@@ -8,12 +8,14 @@ FG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fieldguard')
 
 def check_frozen(fg_dir=FG_DIR):
     """返回不一致的文件列表；空列表表示通过。"""
-    manifest = json.load(open(os.path.join(fg_dir, 'FREEZE.json'), encoding='utf-8'))
+    with open(os.path.join(fg_dir, 'FREEZE.json'), encoding='utf-8') as f:
+        manifest = json.load(f)
     bad = []
     for rel, digest in manifest['files'].items():
         local = os.path.join(fg_dir, rel.split('/', 1)[1] if rel.startswith('fieldguard/') else rel)
         try:
-            actual = hashlib.sha256(open(local, 'rb').read()).hexdigest()
+            with open(local, 'rb') as f:
+                actual = hashlib.sha256(f.read()).hexdigest()
         except FileNotFoundError:
             actual = None
         if actual != digest:

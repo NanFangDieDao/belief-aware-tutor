@@ -19,3 +19,10 @@ def setup_paths():
 
 
 setup_paths()
+
+# 以顶层模块名导入（与定版代码看到的是同一个模块对象），再从本包导出，供系统代码使用。
+import llm as llm_shim
+import llm_ref
+import units
+
+__all__ = ['llm_ref', 'llm_shim', 'setup_paths', 'units']

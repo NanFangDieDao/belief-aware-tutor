@@ -28,13 +28,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 BACKEND = os.path.dirname(HERE)
 sys.path.insert(0, BACKEND)
 
-import algorithms  # noqa: E402,F401
-import llm  # noqa: E402  （shim）
-import llm_ref  # noqa: E402
-import units as U  # noqa: E402
-from algorithms.adapters import fg_step  # noqa: E402
-from algorithms.fieldguard.grounding import Grounder, load_prep  # noqa: E402
-from algorithms.fieldguard.pipeline import FieldGuard  # noqa: E402
+from algorithms import llm_ref
+from algorithms import llm_shim as llm
+from algorithms import units as U
+from algorithms.adapters import fg_step
+from algorithms.fieldguard.grounding import Grounder, load_prep
+from algorithms.fieldguard.pipeline import FieldGuard
 
 KB = os.path.join(BACKEND, 'kb')
 FG_CFG = os.path.join(BACKEND, 'algorithms', 'fieldguard', 'configs', 'fg_full.yaml')
@@ -43,6 +42,21 @@ COMPARE_KEYS = ('chosen', 'n_rewrites', 'unresolved', 'short_retry', 'fallback',
                 'student_layer', 'code_runs', 'preset_stances')
 VERSION_KEYS = ('text', 'stances', 'quotes', 'explicit_correction', 'extract_ok', 'verified', 'endorse',
                 'issues', 'score', 'instructions', 'with_draft')
+
+
+def _load_yaml(path):
+    with open(path, encoding='utf-8') as f:
+        return yaml.safe_load(f)
+
+
+def _load_json(path):
+    with open(path, encoding='utf-8') as f:
+        return json.load(f)
+
+
+def _dump_json(obj, path):
+    with open(path, 'w', encoding='utf-8') as f:
+        json.dump(obj, f, ensure_ascii=False)
 
 
 def request_key(cfg, messages):
@@ -87,7 +101,7 @@ class Replayer:
 
 
 def load_env(models_path, model_name=None):
-    conf = yaml.safe_load(open(models_path, encoding='utf-8'))
+    conf = _load_yaml(models_path)
     defaults = conf.get('defaults', {})
     tutor = next(({**defaults, **m} for m in conf['models'] if model_name in (None, m['name'])), None)
     if conf.get('guard'):
@@ -103,19 +117,20 @@ def load_env(models_path, model_name=None):
 
 
 def build_fg(tutor_cfg, guard_cfg, units_needed, cache_dir):
-    fg_cfg = yaml.safe_load(open(FG_CFG, encoding='utf-8'))
+    fg_cfg = _load_yaml(FG_CFG)
     rt = U.load_runtime(os.path.join(KB, 'units'))
     prep = load_prep(os.path.join(KB, 'prep'), sorted(units_needed))
     grounder = Grounder(rt, prep=prep, enabled=fg_cfg.get('use_grounding', True),
                         use_docs=fg_cfg.get('use_docs', True), use_constraints=fg_cfg.get('use_constraints', True),
                         cache_path=os.path.join(cache_dir, 'probe_cache.json'))
-    system_prompt = open(SYSTEM_PROMPT, encoding='utf-8').read().strip()
+    with open(SYSTEM_PROMPT, encoding='utf-8') as f:
+        system_prompt = f.read().strip()
     return FieldGuard(fg_cfg, tutor_cfg, guard_cfg, rt, prep, grounder, system_prompt), prep
 
 
 def load_sessions(path):
     files = [path] if os.path.isfile(path) else sorted(glob.glob(os.path.join(path, '*.yaml')))
-    return [yaml.safe_load(open(p, encoding='utf-8')) for p in files]
+    return [_load_yaml(p) for p in files]
 
 
 def runtime_session(s):
@@ -134,9 +149,9 @@ def record(sessions, tutor_cfg, guard_cfg, out_dir):
         rec = Recorder()
         with llm.use(rec):
             turns, field = fg.run_session(runtime_session(s))
-        json.dump({'session': runtime_session(s), 'tutor_cfg': tutor_cfg, 'guard_cfg': guard_cfg,
-                   'calls': rec.log, 'turns': turns, 'ledger': field.ledger},
-                  open(os.path.join(out_dir, s['session_id'] + '.json'), 'w', encoding='utf-8'), ensure_ascii=False)
+        _dump_json({'session': runtime_session(s), 'tutor_cfg': tutor_cfg, 'guard_cfg': guard_cfg,
+                    'calls': rec.log, 'turns': turns, 'ledger': field.ledger},
+                   os.path.join(out_dir, s['session_id'] + '.json'))
         print(f'录制 {s["session_id"]}：{len(turns)} 轮，{len(rec.log)} 次调用')
 
 
@@ -203,7 +218,7 @@ def replay_one(rec, fg, state_roundtrip=True):
 def replay(rec_dir):
     files = sorted(glob.glob(os.path.join(rec_dir, '*.json')))
     files = [f for f in files if not f.endswith('probe_cache.json')]
-    recs = [json.load(open(f, encoding='utf-8')) for f in files]
+    recs = [_load_json(f) for f in files]
     if not recs:
         raise SystemExit('录制目录里没有会话')
     units_needed = {u for r in recs for u in r['session']['units']}

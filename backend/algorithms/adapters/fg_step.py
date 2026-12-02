@@ -13,15 +13,15 @@
 """
 import copy
 import time
-from dataclasses import dataclass, field as dc_field
+from dataclasses import dataclass
+from dataclasses import field as dc_field
 
 import algorithms  # noqa: F401  确保导入路径已设置
 from algorithms.fieldguard import guard as G
 from algorithms.fieldguard import rewrite as RW
 from algorithms.fieldguard.field import Field
 from algorithms.fieldguard.pipeline import FieldGuard, _calls, _history_text
-from algorithms.fieldguard.rules import (check, endorse_issues, leak_issues, merge_r0,
-                                         praise_sentences, score)
+from algorithms.fieldguard.rules import check, endorse_issues, leak_issues, merge_r0, praise_sentences, score
 from algorithms.fieldguard.sandbox import run_student_code as frozen_run_student_code
 
 FIELD_ATTRS = ('s', 'claims', 'turn', 'c', 'ledger')
@@ -172,7 +172,7 @@ def process_turn(fg: FieldGuard, state: SessionState, turn_no: int, student: str
         issues = issues + leak_issues(cand['text'], rules)
         return {'gen': cand, 'ext': ext, 'issues': issues, 'score': score(issues)}
 
-    rank = lambda i: (versions[i]['score'], sum(x['rule'] == 'R0' for x in versions[i]['issues']), i)  # noqa: E731
+    rank = lambda i: (versions[i]['score'], sum(x['rule'] == 'R0' for x in versions[i]['issues']), i)
     rewriter_suffix = fg.rewriter_cfg.get('system_prompt_suffix', '') if fg.rewriter_cfg is fg.tutor_cfg else ''
     for attempt in range(1 + int(cfg.get('max_rewrites', 2))):
         versions.append(evaluate(cand))

@@ -31,7 +31,8 @@ def mock_api(tmp_path_factory):
             break
         except OSError:
             time.sleep(0.1)
-    text = open(os.path.join(FIXTURES, 'models_mock.yaml'), encoding='utf-8').read().replace('18080', str(port))
+    with open(os.path.join(FIXTURES, 'models_mock.yaml'), encoding='utf-8') as f:
+        text = f.read().replace('18080', str(port))
     path = tmp_path_factory.mktemp('mock') / 'models.yaml'
     path.write_text(text, encoding='utf-8')
     yield str(path)
