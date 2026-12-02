@@ -103,8 +103,8 @@ def process_turn(fg: FieldGuard, state: SessionState, turn_no: int, student: str
 
     run_code：运行学生消息中代码的函数，签名同定版 run_student_code；默认用定版沙箱。
     emit：emit(stage, data) 发布中性处理阶段（run_code / checking / rewriting / composing）。
-    classify：True 时学生层改用合并调用（DOC-04 3.4），判别结果写入记录的 fg.utterance；
-              回归检查（代码等价模式）必须为 False。
+    classify：True 时与学生层并行发出判别调用（DOC-04 3.4），结果与其调用计数写入记录的 fg.utterance；
+              学生层请求不变，判别调用不计入 fg.calls。
     """
     run_code = run_code or frozen_run_student_code
     emit = emit or _noop
@@ -133,8 +133,10 @@ def process_turn(fg: FieldGuard, state: SessionState, turn_no: int, student: str
     emit('checking', {})
     if cfg.get('use_student_layer', True):
         if classify:
-            sl, utt = CLS.student_layer_merged(fg.guard_cfg, rt, unit_nodes, unit_mus, _history_text(history), student, runs, meter)
-            log['utterance'] = CLS.classify_record(sl, utt, student, runs)
+            cls_meter = []
+            sl, utt = CLS.student_layer_and_classify(fg.guard_cfg, rt, unit_nodes, unit_mus, _history_text(history), student,
+                                                     runs, meter, cls_meter)
+            log['utterance'] = {**CLS.classify_record(sl, utt, student, runs), 'calls': _calls(cls_meter)}
         else:
             sl = G.student_layer(fg.guard_cfg, rt, unit_nodes, unit_mus, _history_text(history), student, runs, meter)
         field.update_student(sl['levels'], sl['claims'], turn_no, sl.get('abandoned', ()))

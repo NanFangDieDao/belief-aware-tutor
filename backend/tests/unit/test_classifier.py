@@ -1,4 +1,4 @@
-"""话语判别：解析与兜底（TC-022）、声称结果复现（TC-023）、合并调用与评分工具（DOC-09）。"""
+"""话语判别：解析与兜底（TC-022）、声称结果复现（TC-023）、单独判别调用与评分工具（DOC-09）。"""
 import json
 import os
 
@@ -44,33 +44,47 @@ def test_parse_utterance_invalid_is_question(obj):
     assert u['type'] == 'question' and u['ok'] is False
 
 
-def test_merged_call_keeps_student_layer_identical():
-    """合并调用只在学生层请求末尾追加段落；学生层解析结果与定版完全相同；每轮仍只有一次调用。"""
+def routed_chat(student_obj, utt_obj, sent):
+    """学生层请求回 student_obj，判别请求回 utt_obj；记录收到的请求。"""
+    def fn(cfg, messages):
+        sent.append(messages)
+        user = messages[1]['content']
+        obj = utt_obj if user.startswith(CLS.PROMPT.split('\n', 1)[0]) else student_obj
+        return {'choices': [{'message': {'content': json.dumps(obj, ensure_ascii=False)}}], 'usage': {}}, 0.01
+    return fn
+
+
+ARGS = ({}, RT, NODES, MUS, '（这是第一条消息）', '默认参数每次都会重新初始化吧？', [])
+
+
+def test_separate_call_leaves_student_layer_request_unchanged():
+    """判别单独调用：学生层请求与定版逐字相同，学生层结果相同；判别多一次调用，计入单独的计数。"""
     sent_ref, sent_new = [], []
-    args = ({}, RT, NODES, MUS, '（这是第一条消息）', '默认参数每次都会重新初始化吧？', [])
-    with llm.use(fake_chat(STUDENT_OBJ, sent_ref)):
-        ref = G.student_layer(*args)
-    with llm.use(fake_chat({**STUDENT_OBJ, 'utterance': UTT}, sent_new)):
-        sl, utt = CLS.student_layer_merged(*args)
+    with llm.use(routed_chat(STUDENT_OBJ, UTT, sent_ref)):
+        ref = G.student_layer(*ARGS)
+    meter, cls_meter = [], []
+    with llm.use(routed_chat(STUDENT_OBJ, UTT, sent_new)):
+        sl, utt = CLS.student_layer_and_classify(*ARGS, meter, cls_meter)
     assert sl == ref
     assert utt['type'] == 'both' and utt['ok']
-    assert len(sent_new) == 1
-    assert sent_new[0][0] == sent_ref[0][0]
-    assert sent_new[0][1]['content'] == sent_ref[0][1]['content'] + '\n\n' + CLS.APPENDIX
+    assert len(sent_new) == 2 and len(meter) == 1 and len(cls_meter) == 1
+    assert sent_ref[0] in sent_new
 
 
-def test_other_requests_pass_through():
+def test_classifier_prompt_has_inputs():
     sent = []
-    with llm.use(CLS.with_appendix(fake_chat({}, sent), [])):
-        llm.chat({}, [{'role': 'system', 'content': 's'}, {'role': 'user', 'content': '下面是导师对学生的一条回复。'}])
-    assert sent[0][1]['content'] == '下面是导师对学生的一条回复。'
+    with llm.use(routed_chat(STUDENT_OBJ, UTT, sent)):
+        CLS.classify({}, RT, NODES, MUS, '学生：上一条', '默认参数每次都会重新初始化吧？', [])
+    user = sent[0][1]['content']
+    assert '默认参数每次都会重新初始化吧？' in user and '学生：上一条' in user
+    assert all(f'- {v}：' in user for v in NODES) and all(f'- {m}：' in user for m in MUS)
 
 
-def test_missing_utterance_no_extra_call():
+def test_classifier_failure_is_question_without_retry_beyond_frozen():
     sent = []
-    with llm.use(fake_chat(STUDENT_OBJ, sent)):
-        sl, utt = CLS.student_layer_merged({}, RT, NODES, MUS, '', '为什么？', [])
-    assert len(sent) == 1 and sl['ok'] and utt == CLS.empty_utterance()
+    with llm.use(routed_chat(STUDENT_OBJ, {'misconceptions': {}}, sent)):
+        utt = CLS.classify({}, RT, NODES, MUS, '', '为什么？', [])
+    assert utt == CLS.empty_utterance() and len(sent) == 1
 
 
 FOLLOW = """我刚试了一下：
@@ -133,7 +147,7 @@ def test_run_and_score_end_to_end(mock_api, tmp_path):
     data = os.path.join(BACKEND, 'tests', 'fixtures', 'classifier')
     out = tmp_path / 'out'
     argv = ['run', '--sessions', os.path.join(data, 'sessions.jsonl'), '--b0', os.path.join(data, 'b0'),
-            '--models', mock_api, '--out', str(out), '--original', '--workers', '2']
+            '--models', mock_api, '--out', str(out), '--workers', '2']
     CE.main(argv)
     rows = CE.read_jsonl(out / 'pred.jsonl')
     n = sum(len(s['turns']) for s in CE.read_jsonl(os.path.join(data, 'sessions.jsonl')))
@@ -145,5 +159,4 @@ def test_run_and_score_end_to_end(mock_api, tmp_path):
     m = json.loads((out / 'metrics.json').read_text(encoding='utf-8'))['metrics']['mock-tutor']
     assert m['n'] == n
     assert m['invalid_utterance'] == n
-    assert m['merge']['turns'] == n
     assert (out / 'summary.md').exists() and (out / 'errors.md').exists()

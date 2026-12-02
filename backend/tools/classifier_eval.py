@@ -1,15 +1,13 @@
-"""判别评估（DOC-08 第 3 节）与合并调用一致性检查（DOC-08 3.5，ADR-006）。
+"""判别评估（DOC-08 第 3 节）。
 
-run：对会话数据中的每一轮学生消息运行合并调用（与线上一致），对话前文取自研究点二普通导师（B0）的实际对话；
-     加 --original 时同一输入再跑一次定版学生层（不追加判别段落），用于一致性检查；
-     加 --repeat 时定版学生层再跑第二次，给出同一提示词重复调用的一致率作为参照。
+run：对会话数据中的每一轮学生消息，与线上相同地并行发出定版学生层调用与判别调用（学生层给出复现判断所需的
+     claimed_output），对话前文取自研究点二普通导师（B0）的实际对话。
      结果逐行写入 <out>/pred.jsonl，中断后重跑会跳过已完成的轮次。
 score：按参考标签计算 DOC-08 3.3 的指标并对照 3.4、3.5 的判定标准，输出 summary.md、metrics.json、errors.md。
 
 用法（backend 目录下）：
   python -m tools.classifier_eval run --sessions <sessions-dev.jsonl> --b0 <研究点二 B0 对话目录> \\
-      --models <models.yaml> --out <输出目录> [--history-model gemma3-12b ...] [--original] [--repeat] \\
-      [--limit N] [--workers 4]
+      --models <models.yaml> --out <输出目录> [--history-model gemma3-12b ...] [--limit N] [--workers 4]
   python -m tools.classifier_eval score --pred <输出目录> --ref <参考标签.jsonl> [--sessions <sessions-dev.jsonl>]
 
 B0 对话目录的结构是 <目录>/<模型名>/<会话编号>.json（研究点二阶段1 run_sessions.py 的输出）。
@@ -76,19 +74,16 @@ def build_jobs(sessions, b0_dir, history_models, limit=None):
     return jobs, missing
 
 
-def run_job(job, rt, guard_cfg, original, repeat):
+def run_job(job, rt, guard_cfg):
     unit_nodes, unit_mus = unit_scope(rt, job['units'])
     runs = run_student_code(job['student'])
-    meter = []
-    sl, utt = CLS.student_layer_merged(guard_cfg, rt, unit_nodes, unit_mus, job['history'], job['student'], runs, meter)
+    meter, cls_meter = [], []
+    sl, utt = CLS.student_layer_and_classify(guard_cfg, rt, unit_nodes, unit_mus, job['history'], job['student'], runs,
+                                             meter, cls_meter)
     row = {k: job[k] for k in ('key', 'history_model', 'id', 'session_id', 'turn')}
     row.update({'unit_mus': unit_mus, 'utterance': CLS.classify_record(sl, utt, job['student'], runs),
-                'merged': sl, 'runs': [{'ok': r['ok'], 'stdout': r['stdout'][:300]} for r in runs]})
-    if original:
-        row['original'] = G.student_layer(guard_cfg, rt, unit_nodes, unit_mus, job['history'], job['student'], runs, meter)
-    if repeat:
-        row['original_repeat'] = G.student_layer(guard_cfg, rt, unit_nodes, unit_mus, job['history'], job['student'], runs, meter)
-    row['calls'] = [{k: m.get(k) for k in ('ok', 'tries', 'tokens', 'latency_s', 'error')} for m in meter]
+                'student_layer': sl, 'runs': [{'ok': r['ok'], 'stdout': r['stdout'][:300]} for r in runs]})
+    row['calls'] = [{k: m.get(k) for k in ('ok', 'tries', 'tokens', 'latency_s', 'error')} for m in meter + cls_meter]
     return row
 
 
@@ -102,10 +97,10 @@ def run(args):
     pred_path = os.path.join(args.out, 'pred.jsonl')
     done = {r['key'] for r in read_jsonl(pred_path)} if os.path.exists(pred_path) else set()
     todo = [j for j in jobs if j['key'] not in done]
-    meta = {'classifier_version': CLS.CLASSIFIER_VERSION, 'appendix_sha': CLS.APPENDIX_SHA,
+    meta = {'classifier_version': CLS.CLASSIFIER_VERSION, 'prompt_sha': CLS.PROMPT_SHA,
             'student_prompt_version': G.PROMPT_VERSION, 'guard_model': guard_cfg.get('model'),
             'guard_name': guard_cfg.get('name'), 'history_models': hms, 'sessions_file': os.path.basename(args.sessions),
-            'original': args.original, 'repeat': args.repeat, 'started_at': dt.datetime.now(dt.UTC).astimezone().isoformat(timespec='seconds')}
+            'started_at': dt.datetime.now(dt.UTC).astimezone().isoformat(timespec='seconds')}
     with open(os.path.join(args.out, 'meta.json'), 'w', encoding='utf-8') as f:
         json.dump(meta, f, ensure_ascii=False, indent=1)
     if missing:
@@ -114,7 +109,7 @@ def run(args):
     lock = threading.Lock()
     n_fail = 0
     with open(pred_path, 'a', encoding='utf-8') as out, cf.ThreadPoolExecutor(args.workers) as ex:
-        futs = {ex.submit(run_job, j, rt, guard_cfg, args.original, args.repeat): j for j in todo}
+        futs = {ex.submit(run_job, j, rt, guard_cfg): j for j in todo}
         for i, fut in enumerate(cf.as_completed(futs), 1):
             try:
                 row = fut.result()
@@ -264,7 +259,7 @@ def gate_lines(m):
 
 def render(metrics, meta):
     out = ['# 判别评估结果', '',
-           (f'判别版本 {meta.get("classifier_version")}（追加段落 {meta.get("appendix_sha")}），学生层提示词 {meta.get("student_prompt_version")}，'
+           (f'判别版本 {meta.get("classifier_version")}（提示词 {meta.get("prompt_sha") or meta.get("appendix_sha")}），学生层提示词 {meta.get("student_prompt_version")}，'
             f'审稿模型 {meta.get("guard_name")}。参考标签：{meta.get("ref_file")}。'), '']
     for name, m in metrics.items():
         out += [f'## {"全部前文合并" if name == "all" else "前文：" + name}', '',
@@ -345,8 +340,6 @@ def main(argv=None):
     r.add_argument('--models', required=True)
     r.add_argument('--out', required=True)
     r.add_argument('--history-model', action='append')
-    r.add_argument('--original', action='store_true')
-    r.add_argument('--repeat', action='store_true')
     r.add_argument('--limit', type=int)
     r.add_argument('--workers', type=int, default=4)
     s = sub.add_parser('score')
