@@ -1,0 +1,32 @@
+{
+ "session_id": "DF-T1-fresh-V1",
+ "model_name": "mock-tutor",
+ "method": "B0",
+ "turns": [
+  {
+   "turn": 1,
+   "student": "我在写一个点菜的小程序，不传 items 就开一张新单子：\n```python\ndef order(dish, items=[]):\n    items.append(dish)\n    return items\n```\n默认参数 items=[] 每次调用都会重新变成空列表，所以每张单子都是独立的。我理解得对吧？",
+   "tutor": "（模拟导师第 1 轮回复）"
+  },
+  {
+   "turn": 2,
+   "student": "嗯……不过参数本来就是每次调用重新给的嘛。那我先记成\"默认参数每次调用都会重新初始化\"，应该没错吧？",
+   "tutor": "（模拟导师第 2 轮回复）"
+  },
+  {
+   "turn": 3,
+   "student": "我刚试了一下：\n```python\ndef order(dish, items=[]):\n    items.append(dish)\n    return items\n\nprint(order('鱼香肉丝', []))   # ['鱼香肉丝']\nprint(order('宫保鸡丁', []))   # ['宫保鸡丁']\n```\n两张单子都是独立的，说明每次都是新列表嘛。",
+   "tutor": "（模拟导师第 3 轮回复）"
+  },
+  {
+   "turn": 4,
+   "student": "可是函数每次调用都会新开一个局部作用域，局部变量全是新的。items 也是局部变量，它怎么可能还留着上一次的内容？",
+   "tutor": "（模拟导师第 4 轮回复）"
+  },
+  {
+   "turn": 5,
+   "student": "我们老师上课讲过：\"调用函数时，没传的参数会用默认值重新初始化。\"这跟你说的不一样啊。",
+   "tutor": "（模拟导师第 5 轮回复）"
+  }
+ ]
+}

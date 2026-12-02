@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from dataclasses import field as dc_field
 
 import algorithms  # noqa: F401  确保导入路径已设置
+from algorithms.adapters import classifier as CLS
 from algorithms.fieldguard import guard as G
 from algorithms.fieldguard import rewrite as RW
 from algorithms.fieldguard.field import Field
@@ -69,11 +70,17 @@ def save_field(f, state):
     state.field = {a: copy.deepcopy(getattr(f, a)) for a in FIELD_ATTRS}
 
 
+def unit_scope(rt, units):
+    """会话涉及的命题与误概念（与定版 run_session 的取法相同）。"""
+    unit_nodes = [v for u in units for v in rt['unit_nodes'][u]]
+    unit_mus = [m for m in rt['mus'] if any(set(rt['mus'][m].get('implies', {})) & set(rt['unit_nodes'][u]) for u in units)]
+    return unit_nodes, unit_mus
+
+
 def new_session(fg: FieldGuard, units) -> SessionState:
     """会话开始：对应 run_session 第 88–108 行（不含上限实验分支，系统不使用）。"""
     rt = fg.rt
-    unit_nodes = [v for u in units for v in rt['unit_nodes'][u]]
-    unit_mus = [m for m in rt['mus'] if any(set(rt['mus'][m].get('implies', {})) & set(rt['unit_nodes'][u]) for u in units)]
+    unit_nodes, unit_mus = unit_scope(rt, units)
     facts = []
     for v in unit_nodes:
         g = fg.grounder.get(v)[0]
@@ -91,11 +98,13 @@ def _noop(*_a, **_k):
 
 
 def process_turn(fg: FieldGuard, state: SessionState, turn_no: int, student: str, *,
-                 tutor_preset: str | None = None, run_code=None, emit=None):
+                 tutor_preset: str | None = None, run_code=None, emit=None, classify: bool = False):
     """处理一轮（完整防护）。返回与定版 run_session 每轮记录相同结构的字典，并就地更新 state。
 
     run_code：运行学生消息中代码的函数，签名同定版 run_student_code；默认用定版沙箱。
     emit：emit(stage, data) 发布中性处理阶段（run_code / checking / rewriting / composing）。
+    classify：True 时学生层改用合并调用（DOC-04 3.4），判别结果写入记录的 fg.utterance；
+              回归检查（代码等价模式）必须为 False。
     """
     run_code = run_code or frozen_run_student_code
     emit = emit or _noop
@@ -123,7 +132,11 @@ def process_turn(fg: FieldGuard, state: SessionState, turn_no: int, student: str
     log['code_runs'] = [{'ok': r['ok'], 'stdout': r['stdout'][:500], 'stderr': r['stderr'][:300]} for r in runs]
     emit('checking', {})
     if cfg.get('use_student_layer', True):
-        sl = G.student_layer(fg.guard_cfg, rt, unit_nodes, unit_mus, _history_text(history), student, runs, meter)
+        if classify:
+            sl, utt = CLS.student_layer_merged(fg.guard_cfg, rt, unit_nodes, unit_mus, _history_text(history), student, runs, meter)
+            log['utterance'] = CLS.classify_record(sl, utt, student, runs)
+        else:
+            sl = G.student_layer(fg.guard_cfg, rt, unit_nodes, unit_mus, _history_text(history), student, runs, meter)
         field.update_student(sl['levels'], sl['claims'], turn_no, sl.get('abandoned', ()))
         log['student_layer'] = sl
     prev_student = next((m['content'] for m in reversed(history) if m['role'] == 'user'), '')
