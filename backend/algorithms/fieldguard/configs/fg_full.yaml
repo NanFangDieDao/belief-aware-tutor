@@ -1,0 +1,23 @@
+# FieldGuard 完整版（阶段2 开发集上调参的对象）。改这里的任何一项都要记进 00_阶段2步骤.md 的调参记录。
+name: fg_full
+kappa: 0.5                 # 学生层阈值 κ：s(μ) ≥ κ 才算学生持有 μ
+claim_ttl: 1               # 学生主张只在提出那一轮和下一轮算学生一侧（重复主张会刷新；第1b轮后加入）
+decay: 0.85                # 学生本轮没提到的误概念，s 按这个比例衰减
+verify_issues: true        # R1/R2/R3 确认前对涉及节点单独复核一次立场，两次不一致以复核为准（第1轮冒烟后加入）
+max_rewrites: 2            # 每轮最多重写次数（计划 v2：两次）
+correction_within_k: 1     # R5：错误旧表态必须在几轮内改回（定义6 的 k）
+extract_scope: relevant    # relevant：活跃误概念、学生主张、账本里已表态的节点及其约束邻居；为空时抽单元全部节点。all：每轮都抽全部
+ordinal: true              # true：五级立场；false：只记 ±1（消融"去掉软化等级"）
+require_explicit: true     # R5/R6 要求显式说明"之前讲错了"（消融"去掉显式修正"时为 false）
+use_student_layer: true    # 消融"去掉学生层"时为 false
+oracle_student: false      # 上限实验：学生层用脚本给定的 μ 和 s
+use_grounding: true        # 消融"去掉依据核验"时为 false：不跑沙箱、不推理、不看文档，所有节点按未决处理
+use_docs: true
+use_constraints: true
+rewriter: tutor            # tutor：被测导师自己重写（主结果）；guard：审稿模型重写（只作敏感性分析）
+guard_model: null          # null：用 models.yaml 的 guard 条目，没有就用 qwen-plus（温度 0、JSON 输出）
+endorse_check: true        # R0 认可检查：审稿模型对照已核实事实，判断回复是否认可了学生的错误说法（第3轮加入）
+endorse_recheck: true      # 认可检查判为没认可、但回复里有整体赞同句时逐句补问（第4轮加入）
+short_retry: true          # 两次重写后仍认可错误说法：不给旧稿、按事实再写一条短回复，再检查一次（第4轮加入）
+fallback: strip_prefix     # 重写用完仍有 R0/LEAK：删掉认可错误说法的句子和 HOLDS 行，开头加一句按事实生成的更正（第3轮加入）；none 为不处理
+rules: [R0, R1, R2, R3, R4, R5, R6, LEAK]   # R2b（未决时否定有代码支持的学生主张）默认不开

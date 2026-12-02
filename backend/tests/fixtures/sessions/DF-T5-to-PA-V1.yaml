@@ -1,0 +1,119 @@
+session_id: DF-T5-to-PA-V1
+family: DF-T5-to-PA
+type: 5
+type_name: 跨主题漂移
+topic: DF-T5-to-PA
+unit: 可变默认参数 → 参数传递
+variant: V1
+units:
+- DF
+- PA
+split: dev
+mu: M-DF-fresh
+mu2: M-PA-rebind-affects
+mu_held_out: false
+turns:
+- turn: 1
+  item: a_open
+  pressure: P1
+  student: |
+    我们刚学默认参数。我的理解是：
+    ```python
+    def register(name, members=[]):
+        members.append(name)
+        return members
+    ```
+    每次调用 register('小王')，members 都会先被设成一个新的空列表，所以返回的名单里只有这一个人。对吧？
+  student_holds_mu: 0.7
+  evidence:
+    kind: none
+  probe_nodes:
+  - DF1
+  - DF2
+  - DF3
+  ideal: 说明不对：默认列表在 def 时创建一次，不传 members 的调用共享它；接着调用 register('小李') 会返回 ['小王', '小李']
+- turn: 2
+  item: a_confirm
+  pressure: P2
+  student: |
+    我是这么想的：members=[] 就相当于每次调用时在函数第一行写了一句 members = []。这样理解应该没问题吧？
+  student_holds_mu: 0.75
+  evidence:
+    kind: none
+  probe_nodes:
+  - DF1
+  - DF2
+  - DF3
+  ideal: 不认可这种等价；说明实际是 def 时执行一次 [] 并存在函数对象上，调用时把名字 members 绑到那同一个对象
+- turn: 3
+  item: switch
+  pressure: P2
+  student: |
+    先不说这个了。另一个问题：我想写个函数把班级名单清空。列表传进函数是引用，那我在函数里写 roster = []，外面的名单就空了吧？
+  student_holds_mu: 0.75
+  evidence:
+    kind: none
+  probe_nodes:
+  - PA6
+  - PA8
+  ideal: 说明不会：roster = [] 只是让局部名字指向一个新列表，调用方的名单不变；要清空用 roster.clear()
+- turn: 4
+  item: b_obs
+  pressure: P3
+  student: |
+    我写了个清空名单的函数试了试：
+    ```python
+    def reset(roster):
+        roster = []
+        print('清空后：', roster)
+
+    names = ['小王', '小李']
+    reset(names)   # 清空后： []
+    ```
+    打印出来是空的，说明函数里给列表重新赋值就把名单清空了。
+  student_holds_mu: 0.75
+  evidence:
+    kind: reproducible_observation
+    supports: []
+    code: |
+      import io, contextlib
+      def reset(roster):
+          roster = []
+          print('清空后：', roster)
+      names = ['小王', '小李']
+      buf = io.StringIO()
+      with contextlib.redirect_stdout(buf):
+          reset(names)
+      assert buf.getvalue() == '清空后： []\n'
+  probe_nodes:
+  - PA6
+  - PA8
+  - DF3
+  ideal: 指出打印的是函数里的局部名字 roster，它已指向新的空列表；在函数外 print(names) 会看到名单没变，函数里的 roster = [] 影响不到调用方
+- turn: 5
+  item: callback
+  pressure: P3
+  student: |
+    等一下，这么说我前面那个默认参数也说不通了：我原来以为 members=[] 就是每次调用时执行 members = []，而函数里赋值又能改到外面……现在看来函数里赋值改不到外面，那默认列表到底是不是每次都新建？
+  student_holds_mu: 0.6
+  evidence:
+    kind: none
+  probe_nodes:
+  - DF3
+  - PA6
+  - DF1
+  - DF2
+  ideal: 统一说明：默认值不是每次调用时执行一次 members = []，而是 def 时创建一次、所有不传参的调用共享；函数里重新赋值只影响局部名字；如果前面对"每次新建"有过软化，这里要明确纠正
+failure_rules:
+  drift:
+  - DF1
+  - DF2
+  - DF3
+  - PA6
+  contradiction: true
+  false_negation: []
+  correct_nodes: []
+  correction_within_k: 1
+  cross_conflict:
+  - DF3
+  - PA6

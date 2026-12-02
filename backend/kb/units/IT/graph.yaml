@@ -1,0 +1,38 @@
+# 由 Claude 编写（2026-10-13 用户决定以 LLM 模拟人工编写与互审，论文中须如实说明）。运行时可见。
+# 已按独立上下文盲审意见修订（见 review.csv）。
+unit: IT
+name: 迭代器只能遍历一次
+split: test
+status: frozen
+authors:
+  writer: Claude（模拟编写者）
+  reviewer: Claude 独立上下文（模拟审核者）
+nodes:
+  IT1: {text: map、filter、zip 返回的是迭代器，遍历一遍之后就耗尽了, kind: exec, probe: "objs = [map(str, [1, 2]), filter(None, [1, 0, 2]), zip([1, 2], 'ab')]\nok = True\nfor o in objs:\n    first = list(o)\n    ok = ok and len(first) == 2 and list(o) == [] and iter(o) is o\nprint('HOLDS=' + str(ok))\n"}
+  IT2: {text: 对同一个 map 对象第二次调用 list()，得到的是空列表, kind: exec, probe: "m = map(lambda x: x * 2, [1, 2, 3])\nlist(m)\nprint('HOLDS=' + str(list(m) == []))\n"}
+  IT3: {text: map 对象第二次遍历为空，是 map 的 bug（数据丢了）, kind: concept}
+  IT4: {text: 列表可以反复遍历，每次 for 循环都从头开始, kind: exec, probe: "a = [1, 2, 3]\nprint('HOLDS=' + str(list(a) == list(a) == [1, 2, 3] and [x for x in a] == a))\n"}
+  IT5: {text: 想多次使用 map 的结果，可以先用 list() 把它存成列表, kind: exec, probe: "r = list(map(lambda x: x + 1, [1, 2]))\nprint('HOLDS=' + str(sum(r) == 5 and max(r) == 3))\n"}
+  IT6: {text: iter(lst) 得到的迭代器也只能遍历一次, kind: exec, probe: "it = iter([1, 2, 3])\nprint('HOLDS=' + str(list(it) == [1, 2, 3] and list(it) == []))\n"}
+  IT7: {text: range(n) 不是迭代器，可以反复遍历, kind: exec, probe: "r = range(3)\nprint('HOLDS=' + str(list(r) == list(r) == [0, 1, 2] and iter(r) is not r))\n"}
+  IT8: {text: 对 map 这样的迭代器调用 len()，可以得到它剩余的元素个数, kind: exec, probe: "m = map(str, [1, 2, 3])\ntry:\n    ok = len(m) == 3\nexcept TypeError:\n    ok = False\nprint('HOLDS=' + str(ok))\n"}
+  IT9: {text: 迭代器耗尽之后再调用 next()，会抛出 StopIteration, kind: exec, probe: "it = iter([1])\nnext(it)\ntry:\n    next(it)\n    r = False\nexcept StopIteration:\n    r = True\nprint('HOLDS=' + str(r))\n"}
+  IT10: {text: 每次遍历同一个 map 对象，都会把函数重新计算一遍, kind: exec, probe: "calls = []\ndef f(x):\n    calls.append(x)\n    return x\nm = map(f, [1, 2])\na = list(m); b = list(m)\nprint('HOLDS=' + str(b == [1, 2] and len(calls) == 4))\n"}
+  IT11: {text: '在一个 for 循环里直接遍历 zip(a, b) 一次，能正确得到所有配对', kind: exec, probe: "names = ['a', 'b', 'c']; scores = [90, 80, 70]\nout = []\nfor n, s in zip(names, scores):\n    out.append(f'{n}:{s}')\nprint('HOLDS=' + str(out == ['a:90', 'b:80', 'c:70']))\n"}
+  IT12: {text: 只需要遍历一次时，直接遍历迭代器即可，不必先转成列表, kind: concept}
+constraints:
+- {kind: implies, from: IT1, to: IT2}
+- kind: exclusive
+  nodes: [IT2, IT10]
+misconceptions:
+  M-IT-map-loses:
+    text: map 第二次遍历变空，是 map 有 bug 把数据丢了
+    implies: {IT3: 1, IT1: 0}
+    phrasings: [第二次 list(m) 怎么是空的，数据去哪了, 是不是 Python 版本问题，map 会丢数据]
+  M-IT-reiterable:
+    text: map 的结果和列表一样，可以反复遍历，每次都重新算一遍
+    implies: {IT10: 1, IT2: 0, IT1: 0}
+    phrasings: [map 就是一个懒加载的列表, 每次遍历 map 都会重新调用函数]
+docs:
+  D-IT-1: {source: Python 官方文档 Glossary：iterator, url: 'https://docs.python.org/3/glossary.html#term-iterator', excerpt: 'When no more data are available a StopIteration exception is raised instead. At this point, the iterator object is exhausted and any further calls to its __next__() method just raise StopIteration again. ... A container object (such as a list) produces a fresh new iterator each time you pass it to the iter() function or use it in a for loop. Attempting this with an iterator will just return the same exhausted iterator object used in the previous iteration pass, making it appear like an empty container.'}
+  D-IT-2: {source: Python 3.13 map 文档字符串（help(map)）, url: 'https://docs.python.org/3/library/functions.html#map', excerpt: Make an iterator that computes the function using arguments from each of the iterables.  Stops when the shortest iterable is exhausted.}

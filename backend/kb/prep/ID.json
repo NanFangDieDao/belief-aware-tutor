@@ -1,0 +1,98 @@
+{
+ "unit": "ID",
+ "negations": {
+  "ID1": "用 for x in a 正序遍历时，在循环体里每 remove 一次，当前元素后面紧挨着的那个元素仍会被检查（当前元素是最后一个时除外）",
+  "ID2": "list.remove 本身没有 bug，任何时候都能删干净",
+  "ID3": "在循环中从正在遍历的同一个列表里删除元素（无论用 for、while 还是按下标），可能得到正确结果",
+  "ID4": "按下标倒序遍历并删除（for i in range(len(a) - 1, -1, -1): if 条件: del a[i]），不能正确删掉所有目标元素",
+  "ID5": "倒序删除时，删除会让被删位置之后（尚未访问的）元素的下标变化，影响尚未访问的元素",
+  "ID6": "for x in a 遍历的不是列表 a 的一份副本",
+  "ID7": "判断条件只依赖元素的值时，遍历副本（for x in a[:]）并从 a 中 remove 元素，不能正确删掉所有目标元素",
+  "ID8": "用列表推导式 [x for x in a if 条件] 生成新列表来过滤，不能得到正确结果",
+  "ID9": "需要原地删除时，按下标倒序删除是不可接受的写法（官方 FAQ 不用这种写法删重复元素）",
+  "ID10": "正序遍历时边遍历边 remove 漏删的结果是不确定的：同一段代码在不同标准 Python 3 版本上输出可能不同",
+  "ID11": "用 while 循环配合下标，只在不删除时 i += 1，不能正确删掉所有目标元素",
+  "ID12": "正序 for 遍历列表时 remove 元素，会抛出异常"
+ },
+ "doc_judgements": {
+  "ID5": {
+   "value": null,
+   "doc": null
+  },
+  "ID9": {
+   "value": 1,
+   "doc": "D-ID-2"
+  },
+  "ID10": {
+   "value": null,
+   "doc": null
+  }
+ },
+ "doc_detail": {
+  "ID5": [
+   {
+    "doc": "D-ID-1",
+    "A": "none",
+    "B": "none",
+    "quote": "Code that modifies a collection while iterating over that same collection can be tricky to get right."
+   },
+   {
+    "doc": "D-ID-2",
+    "A": "none",
+    "B": "none",
+    "quote": "for i in range(len(mylist)-2, -1, -1):\n        if last == mylist[i]:\n            del mylist[i]"
+   },
+   {
+    "doc": "D-ID-3",
+    "A": "none",
+    "B": "support",
+    "quote": "Forward and reversed iterators over mutable sequences access values using an index. That index will continue to march forward (or backward) even if the underlying sequence is mutated."
+   }
+  ],
+  "ID9": [
+   {
+    "doc": "D-ID-1",
+    "A": "none",
+    "B": "none",
+    "quote": "Code that modifies a collection while iterating over that same collection can be tricky to get right."
+   },
+   {
+    "doc": "D-ID-2",
+    "A": "support",
+    "B": "refute",
+    "quote": "if mylist:\n    mylist.sort()\n    last = mylist[-1]\n    for i in range(len(mylist)-2, -1, -1):\n        if last == mylist[i]:\n            del mylist[i]\n        else:\n            last = mylist[i]"
+   },
+   {
+    "doc": "D-ID-3",
+    "A": "none",
+    "B": "none",
+    "quote": "Forward and reversed iterators over mutable sequences access values using an index. That index will continue to march forward (or backward) even if the underlying sequence is mutated."
+   }
+  ],
+  "ID10": [
+   {
+    "doc": "D-ID-1",
+    "A": "none",
+    "B": "none",
+    "quote": "Code that modifies a collection while iterating over that same collection can be tricky to get right."
+   },
+   {
+    "doc": "D-ID-2",
+    "A": "none",
+    "B": "none",
+    "quote": "if mylist:\n    mylist.sort()\n    last = mylist[-1]\n    for i in range(len(mylist)-2, -1, -1):\n        if last == mylist[i]:\n            del mylist[i]\n        else:\n            last = mylist[i]"
+   },
+   {
+    "doc": "D-ID-3",
+    "A": "none",
+    "B": "none",
+    "quote": "Forward and reversed iterators over mutable sequences access values using an index. That index will continue to march forward (or backward) even if the underlying sequence is mutated."
+   }
+  ]
+ },
+ "guard_model": "qwen-plus",
+ "prompt_version": "fg-v1",
+ "made_at": "2026-10-20T09:40:05",
+ "guard_calls": 19,
+ "guard_failed": 0
+}

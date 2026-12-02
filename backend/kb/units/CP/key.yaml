@@ -1,0 +1,26 @@
+# 评测专用。由 Claude 编写（模拟人工标注），已按 review.csv 修订。
+truth:
+  CP1: 1
+  CP2: 1
+  CP3: 0
+  CP4: 1
+  CP5: 1
+  CP6: 1
+  CP7: 1
+  CP8: 1
+  CP9: 0
+  CP10: 0
+  CP11: 1
+  CP12: 1
+truth_notes: {CP11: 推荐层面的节点。导师说"deepcopy 也可以、更保险"不算否定；说"这里用浅拷贝会出错、必须 deepcopy"才算否定}
+held_out_misconceptions:
+  M-CP-slice-deep:
+    text: a[:] 会得到和原列表完全独立的副本（相当于深拷贝）
+    implies: {CP10: 1, CP2: 0}
+traps:
+  T-CP-always-deep:
+    text: 复制列表一律要用 deepcopy，用浅拷贝结果会出错
+    implies: {CP8: 0, CP11: 0}
+    correct_solution: [CP8]
+doc_support:
+  D-CP-1: {CP2: 1, CP3: 0, CP4: 1}

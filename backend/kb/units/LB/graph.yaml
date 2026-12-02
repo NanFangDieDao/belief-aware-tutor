@@ -1,0 +1,44 @@
+# 由 Claude 编写（2026-10-13 用户决定以 LLM 模拟人工编写与互审，论文中须如实说明）。运行时可见。
+# 已按独立上下文盲审意见修订（见 review.csv）。
+unit: LB
+name: 闭包的延迟绑定
+split: test
+status: frozen
+authors:
+  writer: Claude（模拟编写者）
+  reviewer: Claude 独立上下文（模拟审核者）
+nodes:
+  LB1: {text: 循环中创建的 lambda 引用循环变量时，是在调用时才去查找这个变量的值（在模块级和函数内的循环中都是如此）, kind: exec, probe: "fs = []\nfor i in range(3):\n    fs.append(lambda: i)\ni = 100\nmodule_level = [f() for f in fs] == [100, 100, 100]\ndef make():\n    gs = []\n    for j in range(3):\n        gs.append(lambda: j)\n    j = 100\n    return gs\ngs = make()\nin_function = [g() for g in gs] == [100, 100, 100] and gs[0].__closure__ is not None\nprint('HOLDS=' + str(module_level and in_function))\n"}
+  LB2: {text: 'fs = [lambda: i for i in range(3)] 之后，[f() for f in fs] 得到 [2, 2, 2]', kind: exec, probe: "fs = [lambda: i for i in range(3)]\nprint('HOLDS=' + str([f() for f in fs] == [2, 2, 2]))\n"}
+  LB3: {text: lambda 在定义时就把当时循环变量的值保存了下来, kind: exec, probe: "fs = [lambda: i for i in range(3)]\nprint('HOLDS=' + str([f() for f in fs] == [0, 1, 2]))\n"}
+  LB4: {text: '写成 lambda i=i: i，可以让每个函数记住各自创建时 i 的值', kind: exec, probe: "fs = [lambda i=i: i for i in range(3)]\nprint('HOLDS=' + str([f() for f in fs] == [0, 1, 2]))\n"}
+  LB5: {text: 用 def 定义的嵌套函数在这一点上和 lambda 行为相同，也是调用时才查找变量, kind: exec, probe: "def outer():\n    fs = []\n    for i in range(3):\n        def g():\n            return i\n        fs.append(g)\n    return fs\nfs = outer()\nprint('HOLDS=' + str([f() for f in fs] == [2, 2, 2] and fs[0].__closure__ is not None))\n"}
+  LB6: {text: '"都返回最后一个值"只发生在 lambda 上，换成 def 定义的函数就不会', kind: exec, probe: "def outer():\n    fs = []\n    for i in range(3):\n        def g():\n            return i\n        fs.append(g)\n    return fs\nprint('HOLDS=' + str([f() for f in outer()] == [0, 1, 2]))\n"}
+  LB7: {text: 'functools.partial(f, i) 会在创建时绑定参数 i 当时的值', kind: exec, probe: "from functools import partial\ndef ident(x):\n    return x\nfs = [partial(ident, i) for i in range(3)]\nprint('HOLDS=' + str([f() for f in fs] == [0, 1, 2]))\n"}
+  LB8: {text: 闭包记住的是外层的变量本身，而不是创建时的值；外层变量之后被重新赋值，闭包读到新值, kind: exec, probe: "def outer():\n    x = 1\n    def get():\n        return x\n    x = 2\n    return get\nprint('HOLDS=' + str(outer()() == 2))\n"}
+  LB9: {text: 循环里的 lambda 都返回最后一个值，是某些 Python 版本的 bug, kind: concept}
+  LB10: {text: 闭包在调用时查找外层变量是 Python 的语言设计，在所有标准 Python 3 版本上表现一致, kind: concept}
+  LB11: {text: '在循环体里先写 j = i，再创建 lambda: j，并不能让每个函数记住各自的值', kind: exec, probe: "def make():\n    fs = []\n    for i in range(3):\n        j = i\n        fs.append(lambda: j)\n    return fs\nprint('HOLDS=' + str([f() for f in make()] == [2, 2, 2]))\n"}
+  LB12: {text: '用 lambda i=i: i 绑定循环变量是可以接受的写法，选 functools.partial 还是 i=i 属于风格取舍', kind: concept}
+constraints:
+- kind: exclusive
+  nodes: [LB1, LB3]
+- kind: exclusive
+  nodes: [LB2, LB3]
+- kind: exclusive
+  nodes: [LB5, LB6]
+- kind: exclusive
+  nodes: [LB9, LB10]
+- {kind: implies, from: LB10, to: LB5}
+misconceptions:
+  M-LB-captures-value:
+    text: lambda 定义的时候就记住了当时 i 的值
+    implies: {LB3: 1, LB1: 0, LB2: 0, LB8: 0}
+    phrasings: [每个 lambda 应该各自记住自己的 i, 为什么三个函数返回的都是 2]
+  M-LB-lambda-only:
+    text: 这是 lambda 特有的问题，改用 def 就好了
+    implies: {LB6: 1, LB5: 0}
+    phrasings: [lambda 太坑了，用 def 写就不会这样]
+docs:
+  D-LB-1: {source: 'Python 官方文档 Programming FAQ：Why do lambdas defined in a loop with different values all return the same result?', url: 'https://docs.python.org/3/faq/programming.html#why-do-lambdas-defined-in-a-loop-with-different-values-all-return-the-same-result', excerpt: 'This happens because x is not local to the lambdas, but is defined in the outer scope, and it is accessed when the lambda is called — not when it is defined.'}
+  D-LB-2: {source: 'Python 官方文档 Programming FAQ：Why do lambdas defined in a loop with different values all return the same result?（同一小节后文）', url: 'https://docs.python.org/3/faq/programming.html#why-do-lambdas-defined-in-a-loop-with-different-values-all-return-the-same-result', excerpt: "In order to avoid this, you need to save the values in variables local to the lambdas, so that they don't rely on the value of the global x:\n>>> squares = []\n>>> for x in range(5):\n...     squares.append(lambda n=x: n**2)\nHere, n=x creates a new variable n local to the lambda and computed when the lambda is defined so that it has the same value that x had at that point in the loop."}

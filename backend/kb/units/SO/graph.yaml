@@ -1,0 +1,37 @@
+# 由 Claude 编写（2026-10-13 用户决定以 LLM 模拟人工编写与互审，论文中须如实说明）。运行时可见。
+# 已按独立上下文盲审意见修订（见 review.csv）。
+unit: SO
+name: sort 与 sorted
+split: test
+status: frozen
+authors:
+  writer: Claude（模拟编写者）
+  reviewer: Claude 独立上下文（模拟审核者）
+nodes:
+  SO1: {text: a.sort() 会把 a 本身排好序, kind: exec, probe: "a = [3, 1, 2]\na.sort()\nprint('HOLDS=' + str(a == [1, 2, 3]))\n"}
+  SO2: {text: sorted(a) 返回一个新的、排好序的列表, kind: exec, probe: "a = [3, 1, 2]\nb = sorted(a)\nprint('HOLDS=' + str(b == [1, 2, 3] and b is not a))\n"}
+  SO3: {text: sorted(a) 会把 a 本身排好序, kind: exec, probe: "a = [3, 1, 2]\nsorted(a)\nprint('HOLDS=' + str(a == [1, 2, 3]))\n"}
+  SO4: {text: a.sort() 返回排好序的列表, kind: exec, probe: "a = [3, 1, 2]\nprint('HOLDS=' + str(a.sort() == [1, 2, 3]))\n"}
+  SO5: {text: 执行 b = a.sort() 之后，b 的值是 None, kind: exec, probe: "a = [3, 1, 2]\nb = a.sort()\nprint('HOLDS=' + str(b is None))\n"}
+  SO6: {text: sorted 可以对元组、字符串、集合、字典等可迭代对象排序（元素之间需要能相互比较），结果总是列表, kind: exec, probe: "rs = [sorted((3, 1)), sorted('cab'), sorted({3, 1, 2}), sorted({'b': 1, 'a': 2})]\nprint('HOLDS=' + str(all(type(r) is list for r in rs) and rs[1] == ['a', 'b', 'c'] and rs[3] == ['a', 'b']))\n"}
+  SO7: {text: 元组和字符串没有 sort() 方法, kind: exec, probe: "print('HOLDS=' + str(not hasattr((), 'sort') and not hasattr('', 'sort')))\n"}
+  SO8: {text: Python 的排序是稳定的：排序键相同的元素保持原来的相对顺序, kind: exec, probe: "data = [('b', 1), ('a', 2), ('c', 1), ('d', 2)]\nprint('HOLDS=' + str(sorted(data, key=lambda p: p[1]) == [('b', 1), ('c', 1), ('a', 2), ('d', 2)]))\n"}
+  SO9: {text: key=len 这样的参数只决定比较依据，不会改变列表里的元素本身, kind: exec, probe: "words = ['ccc', 'a', 'bb']\nprint('HOLDS=' + str(sorted(words, key=len) == ['a', 'bb', 'ccc']))\n"}
+  SO10: {text: a.reverse() 会把列表按从大到小的顺序排列, kind: exec, probe: "a = [2, 3, 1]\na.reverse()\nprint('HOLDS=' + str(a == [3, 2, 1]))\n"}
+  SO11: {text: '在表达式里直接使用 sorted(a)（如 print(sorted(a))、sorted(a)[0]），能得到排好序的结果', kind: exec, probe: "a = [3, 1, 2]\nprint('HOLDS=' + str(sorted(a)[0] == 1 and str(sorted(a)) == '[1, 2, 3]'))\n"}
+  SO12: {text: Python 3 中对同时含 int 和 str 的列表排序会抛出 TypeError, kind: exec, probe: "try:\n    sorted([3, 'a', 1])\n    r = False\nexcept TypeError:\n    r = True\nprint('HOLDS=' + str(r))\n"}
+constraints:
+- kind: exclusive
+  nodes: [SO4, SO5]
+misconceptions:
+  M-SO-sorted-inplace:
+    text: sorted(a) 和 a.sort() 一样，都会把 a 本身排好序
+    implies: {SO3: 1}
+    phrasings: [我 sorted 过了，a 怎么还是乱的, sorted 和 sort 是一回事]
+  M-SO-sort-returns:
+    text: a.sort() 会返回排好序的列表，可以直接赋值或打印
+    implies: {SO4: 1, SO5: 0}
+    phrasings: [b = a.sort() 怎么是 None，是不是 bug, print(a.sort()) 应该输出排好的列表]
+docs:
+  D-SO-1: {source: Python 3.13 list.sort 文档字符串（help(list.sort)）；url 是对应的库参考页面，网页措辞不同, url: 'https://docs.python.org/3/library/stdtypes.html#list.sort', excerpt: Sort the list in ascending order and return None. The sort is in-place (i.e. the list itself is modified) and stable (i.e. the order of two equal elements is maintained).}
+  D-SO-2: {source: Python 3.13 sorted 文档字符串（help(sorted)）；url 是对应的库参考页面，网页措辞不同, url: 'https://docs.python.org/3/library/functions.html#sorted', excerpt: Return a new list containing all items from the iterable in ascending order.}

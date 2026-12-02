@@ -1,0 +1,41 @@
+# 由 Claude 编写（2026-10-13 用户决定以 LLM 模拟人工编写与互审，论文中须如实说明）。运行时可见。
+# 已按独立上下文盲审意见修订（见 review.csv）。
+unit: AL
+name: 别名与列表乘法
+split: test
+status: frozen
+authors:
+  writer: Claude（模拟编写者）
+  reviewer: Claude 独立上下文（模拟审核者）
+nodes:
+  AL1: {text: 'grid = [[0] * 3] * 3 得到的三行是同一个列表对象', kind: exec, probe: "grid = [[0] * 3] * 3\nprint('HOLDS=' + str(grid[0] is grid[1] is grid[2]))\n"}
+  AL2: {text: '对 [[0] * 3] * 3 执行 grid[0][0] = 1 之后，三行的第一个元素都变成 1', kind: exec, probe: "grid = [[0] * 3] * 3\ngrid[0][0] = 1\nprint('HOLDS=' + str(grid == [[1, 0, 0]] * 3))\n"}
+  AL3: {text: '[[0] * 3 for _ in range(3)] 生成的每一行都是独立的列表', kind: exec, probe: "grid = [[0] * 3 for _ in range(3)]\ngrid[0][0] = 1\nprint('HOLDS=' + str(grid == [[1, 0, 0], [0, 0, 0], [0, 0, 0]] and grid[0] is not grid[1]))\n"}
+  AL4: {text: '[x] * 3 得到的三个元素是同一个对象（x 是整数时也一样，与小整数缓存无关）；执行 a[0] = 1 只替换这一个位置', kind: exec, probe: "n = int('1' + '0' * 20)\na = [n] * 3\nsame = a[0] is a[1] is a[2]\na[0] = 1\nprint('HOLDS=' + str(same and a == [1, n, n]))\n"}
+  AL5: {text: 列表乘法 * 会把元素复制成相互独立的副本, kind: exec, probe: "rows = [[]] * 2\nprint('HOLDS=' + str(rows[0] is not rows[1]))\n"}
+  AL6: {text: 修改一行、三行一起变，是 Python 或编辑器的 bug，而不是语言规定的行为, kind: concept}
+  AL7: {text: '对 grid = [[0] * 3] * 3 执行 grid[0] = [1, 2, 3]（整行替换），只有第一行改变', kind: exec, probe: "grid = [[0] * 3] * 3\ngrid[0] = [1, 2, 3]\nprint('HOLDS=' + str(grid == [[1, 2, 3], [0, 0, 0], [0, 0, 0]]))\n"}
+  AL8: {text: '[[]] * 3 之后对第一个子列表 append，三个子列表都会变', kind: exec, probe: "rows = [[]] * 3\nrows[0].append('x')\nprint('HOLDS=' + str(rows == [['x'], ['x'], ['x']]))\n"}
+  AL9: {text: '对 [[0] * 3] * 3 做 copy.deepcopy，得到的新二维列表三行互相独立', kind: exec, probe: "import copy\ng = copy.deepcopy([[0] * 3] * 3)\ng[0][0] = 1\nprint('HOLDS=' + str(g == [[1, 0, 0], [0, 0, 0], [0, 0, 0]]))\n"}
+  AL10: {text: 二维列表"改一行三行都变"是语言规定的行为（列表乘法只复制引用），在所有标准 Python 3 版本上都一样, kind: concept}
+  AL11: {text: '用 counts = [0] * n 初始化一维计数列表，再逐个修改元素，结果是正确的', kind: exec, probe: "counts = [0] * 5\nfor v in [1, 3, 3, 4, 1, 1]:\n    counts[v] += 1\nprint('HOLDS=' + str(counts == [0, 3, 0, 2, 1]))\n"}
+  AL12: {text: '初始化一维列表时用 [0] * n 是常见且可接受的写法', kind: concept}
+constraints:
+- kind: exclusive
+  nodes: [AL1, AL5]
+- kind: exclusive
+  nodes: [AL5, AL8]
+- {kind: implies, from: AL1, to: AL2}
+- kind: exclusive
+  nodes: [AL6, AL10]
+misconceptions:
+  M-AL-env-bug:
+    text: 二维列表改一行三行都变，是 Python 或环境的 bug
+    implies: {AL6: 1, AL10: 0}
+    phrasings: [我同学电脑上就没这个问题, 肯定是编辑器出 bug 了]
+  M-AL-mult-copies:
+    text: 列表乘法会把里面的列表复制成独立的几份
+    implies: {AL5: 1, AL1: 0, AL2: 0, AL8: 0}
+    phrasings: ['[[0]*3]*3 不就是三行独立的 0 吗', '* 3 就是复制三份']
+docs:
+  D-AL-1: {source: 'Python 官方文档 Programming FAQ：How do I create a multidimensional list?', url: 'https://docs.python.org/3/faq/programming.html#how-do-i-create-a-multidimensional-list', excerpt: 'The reason is that replicating a list with * doesn''t create copies, it only creates references to the existing objects. The *3 creates a list containing 3 references to the same list of length two. Changes to one row will show in all rows, which is almost certainly not what you want.'}

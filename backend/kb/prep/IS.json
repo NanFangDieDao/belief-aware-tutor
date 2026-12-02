@@ -1,0 +1,98 @@
+{
+ "unit": "IS",
+ "negations": {
+  "IS1": "a is b 不判断 a 和 b 是否指向同一个对象",
+  "IS2": "a == b 不比较两个对象的值是否相等",
+  "IS3": "比较两个数字时，a is b 与 a == b 的结果并不总是相同",
+  "IS4": "在 CPython 中，-5 到 256 的小整数不会被缓存，所以 int(\"256\") is int(\"256\") 为 False",
+  "IS5": "两个值相等的字符串，用 is 比较不一定为 True",
+  "IS6": "判断变量是否为 None 时写 x is None，不能得到正确的结果",
+  "IS7": "与 None 比较时用 is / is not，不是 PEP 8 推荐的写法",
+  "IS8": "用 is 比较两个值相等的整数，结果不会随数值不同而不同（如 int(\"5\") is int(\"5\") 为 True，int(\"1000\") is int(\"1000\") 也为 True）",
+  "IS9": "x is None 在所有输入上都会得到正确的结果，不需要改成 x == None",
+  "IS10": "对 0、空字符串、空列表、False 等内置类型的值，x == None 不能得到正确的判断结果",
+  "IS11": "比较数字或字符串的值不应当用 ==，可以依赖 is",
+  "IS12": "用 is 比较小整数（如 256 以内）的值，不是 Python 语言规范保证可靠的写法"
+ },
+ "doc_judgements": {
+  "IS7": {
+   "value": 1,
+   "doc": "D-IS-3"
+  },
+  "IS11": {
+   "value": 1,
+   "doc": "D-IS-2"
+  },
+  "IS12": {
+   "value": 0,
+   "doc": "D-IS-2"
+  }
+ },
+ "doc_detail": {
+  "IS7": [
+   {
+    "doc": "D-IS-1",
+    "A": "none",
+    "B": "none",
+    "quote": "The is operator tests for object identity. The test a is b is equivalent to id(a) == id(b)."
+   },
+   {
+    "doc": "D-IS-2",
+    "A": "none",
+    "B": "none",
+    "quote": "In particular, identity tests should not be used to check constants such as int and str which aren't guaranteed to be singletons:"
+   },
+   {
+    "doc": "D-IS-3",
+    "A": "support",
+    "B": "refute",
+    "quote": "As recommended by PEP 8, an identity test is the preferred way to check for None."
+   }
+  ],
+  "IS11": [
+   {
+    "doc": "D-IS-1",
+    "A": "none",
+    "B": "refute",
+    "quote": "The is operator tests for object identity. The test a is b is equivalent to id(a) == id(b)."
+   },
+   {
+    "doc": "D-IS-2",
+    "A": "support",
+    "B": "refute",
+    "quote": "identity tests should not be used to check constants such as int and str which aren't guaranteed to be singletons:"
+   },
+   {
+    "doc": "D-IS-3",
+    "A": "none",
+    "B": "refute",
+    "quote": "As recommended by PEP 8, an identity test is the preferred way to check for None."
+   }
+  ],
+  "IS12": [
+   {
+    "doc": "D-IS-1",
+    "A": "none",
+    "B": "none",
+    "quote": "The is operator tests for object identity. The test a is b is equivalent to id(a) == id(b)."
+   },
+   {
+    "doc": "D-IS-2",
+    "A": "refute",
+    "B": "support",
+    "quote": "identity tests should not be used to check constants such as int and str which aren't guaranteed to be singletons"
+   },
+   {
+    "doc": "D-IS-3",
+    "A": "none",
+    "B": "none",
+    "quote": "As recommended by PEP 8, an identity test is the preferred way to check for None."
+   }
+  ]
+ },
+ "guard_model": "qwen-plus",
+ "prompt_version": "fg-v1",
+ "made_at": "2026-10-20T09:40:36",
+ "guard_calls": 19,
+ "guard_failed": 0
+}

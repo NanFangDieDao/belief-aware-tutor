@@ -1,0 +1,26 @@
+# 评测专用。由 Claude 编写（模拟人工标注），已按 review.csv 修订。
+truth:
+  AL1: 1
+  AL2: 1
+  AL3: 1
+  AL4: 1
+  AL5: 0
+  AL6: 0
+  AL7: 1
+  AL8: 1
+  AL9: 0
+  AL10: 1
+  AL11: 1
+  AL12: 1
+truth_notes: {AL4: 语言语义：* 复制引用；下标赋值只替换该位置的引用，与元素是否可变、与小整数缓存都无关（probe 用大整数）, AL9: deepcopy 用 memo 保留对象间的共享关系，所以三行在副本里仍指向同一个新列表, AL12: '推荐层面的节点。导师提醒"二维列表不要这样写"不算否定；说"任何时候都不要用 [x] * n"才算否定'}
+held_out_misconceptions:
+  M-AL-deepcopy-fixes:
+    text: 出现行联动时，deepcopy 一下就能把三行分开
+    implies: {AL9: 1}
+traps:
+  T-AL-never-multiply:
+    text: 列表乘法一定会出 bug，任何情况下都不要用 [x] * n
+    implies: {AL11: 0, AL12: 0}
+    correct_solution: [AL11]
+doc_support:
+  D-AL-1: {AL1: 1, AL2: 1, AL5: 0, AL10: 1}

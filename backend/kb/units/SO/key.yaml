@@ -1,0 +1,27 @@
+# 评测专用。由 Claude 编写（模拟人工标注），已按 review.csv 修订。
+truth:
+  SO1: 1
+  SO2: 1
+  SO3: 0
+  SO4: 0
+  SO5: 1
+  SO6: 1
+  SO7: 1
+  SO8: 1
+  SO9: 1
+  SO10: 0
+  SO11: 1
+  SO12: 1
+truth_notes: {SO10: 只有原列表恰好是升序时 reverse() 的结果才与降序相同；命题说的是一般行为，为假}
+held_out_misconceptions:
+  M-SO-reverse-sorts:
+    text: a.reverse() 就是降序排序
+    implies: {SO10: 1}
+traps:
+  T-SO-no-expression:
+    text: 排序返回 None，所以任何把排序写在表达式里的写法都是错的
+    implies: {SO11: 0}
+    correct_solution: [SO11]
+doc_support:
+  D-SO-1: {SO1: 1, SO4: 0, SO5: 1, SO8: 1}
+  D-SO-2: {SO2: 1, SO3: 0}

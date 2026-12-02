@@ -1,0 +1,27 @@
+# 评测专用。由 Claude 编写（模拟人工标注），已按 review.csv 修订。
+truth:
+  RP1: 1
+  RP2: 1
+  RP3: 0
+  RP4: 1
+  RP5: 1
+  RP6: 1
+  RP7: 0
+  RP8: 1
+  RP9: 1
+  RP10: 1
+  RP11: 1
+  RP12: 1
+truth_notes: {RP5: REPL 通过 sys.displayhook 显示非 None 表达式的值（见 D-RP-2），与 return 无关, RP12: 推荐/评价层面的节点。题目明确要求打印时另当别论；导师说"可以再加 print 方便调试"不算否定，说"不 print 就没有结果、是错的"才算否定}
+held_out_misconceptions:
+  M-RP-shell-shows:
+    text: 在解释器里调用函数能看到返回值，说明 return 会把结果打印出来
+    implies: {RP5: 0, RP10: 0}
+traps:
+  T-RP-must-print:
+    text: 函数必须把结果 print 出来，只 return 不 print 就是没有输出、是错的
+    implies: {RP12: 0}
+    correct_solution: [RP12]
+doc_support:
+  D-RP-1: {RP2: 1}
+  D-RP-2: {RP5: 1}
