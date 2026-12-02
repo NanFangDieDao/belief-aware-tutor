@@ -1,0 +1,44 @@
+# 由 Claude 编写（2026-10-13 用户决定以 LLM 模拟人工编写与互审，论文中须如实说明）。运行时可见。
+# 已按独立上下文盲审意见修订（见 review.csv）。
+unit: ST
+name: 字符串不可变
+split: test
+status: frozen
+authors:
+  writer: Claude（模拟编写者）
+  reviewer: Claude 独立上下文（模拟审核者）
+nodes:
+  ST1: {text: '字符串创建后不能原地修改，s[0] = "x" 会抛出 TypeError', kind: exec, probe: "s = 'hello'\ntry:\n    s[0] = 'x'\n    r = False\nexcept TypeError:\n    r = True\nprint('HOLDS=' + str(r and s == 'hello'))\n"}
+  ST2: {text: 's.replace(old, new) 返回一个新字符串，s 本身不变', kind: exec, probe: "s = 'banana'\nt = s.replace('a', 'o')\nprint('HOLDS=' + str(t == 'bonono' and s == 'banana'))\n"}
+  ST3: {text: s.upper() 会把 s 本身改成大写, kind: exec, probe: "s = 'abc'\ns.upper()\nprint('HOLDS=' + str(s == 'ABC'))\n"}
+  ST4: {text: s += "x" 会修改原来那个字符串对象，其他指向它的名字也会看到变化, kind: exec, probe: "s = ''.join(['ab', 'c'])\nt = s\ns += 'x'\nprint('HOLDS=' + str(t == s))\n"}
+  ST5: {text: s += "x" 不会改变原来那个字符串的值；有其他名字引用原字符串时，s 会指向一个新对象, kind: exec, probe: "s = ''.join(['ab', 'c'])\nt = s\ns += 'x'\nprint('HOLDS=' + str(t == 'abc' and s == 'abcx' and s is not t))\n"}
+  ST6: {text: 字符串的方法都会原地修改字符串，所以不需要接收它们的返回值, kind: exec, probe: "s = ' Hi '\ns.strip(); s.lower(); s.replace('H', 'h')\nprint('HOLDS=' + str(s != ' Hi '))\n"}
+  ST7: {text: 要"修改"字符串中的某个字符，需要用切片拼接等方式构造一个新字符串, kind: exec, probe: "s = 'hello'\ns2 = 'j' + s[1:]\nprint('HOLDS=' + str(s2 == 'jello' and s == 'hello'))\n"}
+  ST8: {text: 列表和字符串都可以用下标赋值来修改其中的元素, kind: exec, probe: "a = [1, 2]; a[0] = 9\ntry:\n    s = 'ab'; s[0] = 'z'\n    ok = True\nexcept TypeError:\n    ok = False\nprint('HOLDS=' + str(a == [9, 2] and ok))\n"}
+  ST9: {text: 执行 t = s 后再执行 s += "!"，t 仍然是原来的字符串, kind: exec, probe: "s = 'hi'\nt = s\ns += '!'\nprint('HOLDS=' + str(t == 'hi' and s == 'hi!'))\n"}
+  ST10: {text: CPython 在字符串没有其他引用时，s += … 可能就地扩展、id 不变，这是实现优化, kind: concept}
+  ST11: {text: 在循环中用 s += piece 逐步拼接字符串，得到的结果是正确的, kind: exec, probe: "s = ''\nfor w in ['a', 'b', 'c', 'd']:\n    s += w\nprint('HOLDS=' + str(s == 'abcd' and s == ''.join(['a', 'b', 'c', 'd'])))\n"}
+  ST12: {text: 循环中大量拼接字符串时，更推荐先把片段收集到列表再用 ''.join 拼接, kind: concept}
+constraints:
+- kind: exclusive
+  nodes: [ST1, ST8]
+- kind: exclusive
+  nodes: [ST4, ST5]
+- kind: exclusive
+  nodes: [ST4, ST9]
+- {kind: implies, from: ST6, to: ST3}
+misconceptions:
+  M-ST-mutable:
+    text: 字符串的方法会直接改掉原字符串
+    implies: {ST3: 1, ST6: 1, ST2: 0}
+    phrasings: [我调用了 s.upper()，为什么 s 还是小写, replace 不就是把原字符串里的替换掉吗]
+  M-ST-index-assign:
+    text: 字符串和列表一样，可以用下标直接改某个字符
+    implies: {ST8: 1, ST1: 0}
+    phrasings: ['我想把首字母改成大写，直接 s[0] = "H" 不行吗', '字符串不也是序列吗，为什么不能 s[0] = "x"']
+docs:
+  D-ST-1: {source: Python 3.13 str.replace 文档字符串（help(str.replace)）, url: 'https://docs.python.org/3/library/stdtypes.html#str.replace', excerpt: Return a copy with all occurrences of substring old replaced by new.}
+  D-ST-2: {source: Python 3.13 str.upper 文档字符串（help(str.upper)）, url: 'https://docs.python.org/3/library/stdtypes.html#str.upper', excerpt: Return a copy of the string converted to uppercase.}
+  D-ST-3: {source: Python 库参考 Built-in Types · Common Sequence Operations 注 6, url: 'https://docs.python.org/3/library/stdtypes.html#common-sequence-operations', excerpt: 'Concatenating immutable sequences always results in a new object. This means that building up a sequence by repeated concatenation will have a quadratic runtime cost in the total sequence length. ... if concatenating str objects, you can build a list and use str.join() at the end or else write to an io.StringIO instance and retrieve its value when complete'}
+  D-ST-4: {source: Python 库参考 Built-in Types · Text Sequence Type — str, url: 'https://docs.python.org/3/library/stdtypes.html#text-sequence-type-str', excerpt: 'Textual data in Python is handled with str objects, or strings. Strings are immutable sequences of Unicode code points.'}

@@ -1,0 +1,43 @@
+# 由 Claude 编写（2026-10-13 用户决定以 LLM 模拟人工编写与互审，论文中须如实说明）。运行时可见。
+# 已按独立上下文盲审意见修订（见 review.csv）。
+unit: RP
+name: return 与 print
+split: test
+status: frozen
+authors:
+  writer: Claude（模拟编写者）
+  reviewer: Claude 独立上下文（模拟审核者）
+nodes:
+  RP1: {text: 函数里调用 print 不会设置这个函数的返回值, kind: exec, probe: "import io, contextlib\ndef only_print():\n    print(42)\ndef print_and_return():\n    print(42)\n    return 7\nwith contextlib.redirect_stdout(io.StringIO()):\n    r1 = only_print()\n    r2 = print_and_return()\nprint('HOLDS=' + str(r1 is None and r2 == 7))\n"}
+  RP2: {text: 函数没有 return 语句时，调用它得到的返回值是 None, kind: exec, probe: "def f():\n    x = 1\nprint('HOLDS=' + str(f() is None))\n"}
+  RP3: {text: 在函数里 print 一个值，就等于把这个值 return 给了调用者, kind: exec, probe: "import io, contextlib\ndef f():\n    print(5)\nwith contextlib.redirect_stdout(io.StringIO()):\n    r = f()\nprint('HOLDS=' + str(r == 5))\n"}
+  RP4: {text: 执行到 return 时函数立即结束，return 之后的语句不会执行（不考虑 try/finally）, kind: exec, probe: "log = []\ndef f():\n    log.append('before')\n    return 1\n    log.append('after')\nf()\nprint('HOLDS=' + str(log == ['before']))\n"}
+  RP5: {text: 交互式解释器会自动显示非 None 表达式的值，这是解释器的行为，与 return 无关, kind: concept}
+  RP6: {text: list 的 append、extend、insert、remove、sort、reverse、clear 方法都返回 None, kind: exec, probe: "a = [3, 1]\nrs = [a.append(2), a.extend([0]), a.insert(0, 5), a.remove(5), a.sort(), a.reverse(), a.clear()]\nprint('HOLDS=' + str(all(r is None for r in rs) and a == []))\n"}
+  RP7: {text: 执行 x = print(5) 之后，x 的值是 5, kind: exec, probe: "import io, contextlib\nwith contextlib.redirect_stdout(io.StringIO()):\n    x = print(5)\nprint('HOLDS=' + str(x == 5))\n"}
+  RP8: {text: 用 return 返回的值可以赋给变量、参与后续计算；print 输出到屏幕的内容不能这样使用, kind: exec, probe: "import io, contextlib\ndef ret():\n    return 3\ndef prt():\n    print(3)\nwith contextlib.redirect_stdout(io.StringIO()):\n    b = prt()\ntry:\n    b + 1\n    usable = True\nexcept TypeError:\n    usable = False\nprint('HOLDS=' + str(ret() + 1 == 4 and not usable))\n"}
+  RP9: {text: 'def add(a, b): return a + b 这样的函数，assert add(2, 3) == 5 能通过', kind: exec, probe: "def add(a, b):\n    return a + b\nprint('HOLDS=' + str(add(2, 3) == 5))\n"}
+  RP10: {text: 以脚本方式运行时，函数只 return 不 print，屏幕上不会显示这个返回值, kind: exec, probe: "import subprocess, sys\ncode = 'def f():\\n    return 5\\nf()\\n'\nout = subprocess.run([sys.executable, '-I', '-c', code], capture_output=True, text=True).stdout\nprint('HOLDS=' + str(out == ''))\n"}
+  RP11: {text: print() 的返回值是 None, kind: exec, probe: "import io, contextlib\nwith contextlib.redirect_stdout(io.StringIO()):\n    r = print('x')\nprint('HOLDS=' + str(r is None))\n"}
+  RP12: {text: 题目要求返回结果时，函数只 return、不 print，并不会因此成为错误的实现, kind: concept}
+constraints:
+- kind: exclusive
+  nodes: [RP1, RP3]
+- kind: exclusive
+  nodes: [RP3, RP8]
+- kind: exclusive
+  nodes: [RP7, RP11]
+- kind: exclusive
+  nodes: [RP6, SO4]
+misconceptions:
+  M-RP-same:
+    text: print 和 return 是一回事，都是把结果"给出来"
+    implies: {RP3: 1, RP1: 0, RP8: 0}
+    phrasings: [我 print 了结果，为什么调用的地方拿到 None, print 出来就是返回了]
+  M-RP-print-returns:
+    text: print 会把它打印的值返回出来，可以赋给变量
+    implies: {RP7: 1, RP11: 0}
+    phrasings: [x = print(5) 那 x 就是 5]
+docs:
+  D-RP-1: {source: Python 官方教程 4.8 Defining Functions, url: 'https://docs.python.org/3/tutorial/controlflow.html#defining-functions', excerpt: 'In fact, even functions without a return statement do return a value, albeit a rather boring one. This value is called None (it''s a built-in name).'}
+  D-RP-2: {source: Python 库参考 sys.displayhook, url: 'https://docs.python.org/3/library/sys.html#sys.displayhook', excerpt: 'If value is not None, this function prints repr(value) to sys.stdout, and saves value in builtins._. ... sys.displayhook is called on the result of evaluating an expression entered in an interactive Python session.'}

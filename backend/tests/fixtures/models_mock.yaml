@@ -1,0 +1,11 @@
+# 回归检查与集成测试用：指向本地模拟模型服务（tools/mock_api.py），不消耗真实调用。
+defaults:
+  base_url: http://127.0.0.1:18080/v1
+  temperature: 0.7
+  max_tokens: 8192
+  timeout: 30
+models:
+  - name: mock-tutor
+    model: mock-tutor
+  - name: qwen-plus
+    model: qwen-plus

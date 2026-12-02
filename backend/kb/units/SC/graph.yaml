@@ -1,0 +1,41 @@
+# 由 Claude 编写（2026-10-13 用户决定以 LLM 模拟人工编写与互审，论文中须如实说明）。运行时可见。
+# 已按独立上下文盲审意见修订（见 review.csv）。
+unit: SC
+name: 作用域
+split: test
+status: frozen
+authors:
+  writer: Claude（模拟编写者）
+  reviewer: Claude 独立上下文（模拟审核者）
+nodes:
+  SC1: {text: 函数内只要对某个变量赋值（且没有 global / nonlocal 声明），这个变量在整个函数体内都是局部变量, kind: exec, probe: "x = 10\ndef f():\n    try:\n        y = x\n    except UnboundLocalError:\n        return True\n    x = 1\n    return False\nprint('HOLDS=' + str(f() and 'x' in f.__code__.co_varnames))\n"}
+  SC2: {text: 函数内对一个全局变量赋值（没有 global 声明），会直接修改这个全局变量, kind: exec, probe: "x = 10\ndef f():\n    x = 99\nf()\nprint('HOLDS=' + str(x == 99))\n"}
+  SC3: {text: 函数内先读取、后赋值同名变量，读取那一行会抛出 UnboundLocalError, kind: exec, probe: "x = 10\ndef f():\n    print(x)\n    x = 1\ntry:\n    f()\n    r = False\nexcept UnboundLocalError:\n    r = True\nprint('HOLDS=' + str(r))\n"}
+  SC4: {text: 函数内只读取全局变量、不对它赋值时，可以正常读到全局变量的值, kind: exec, probe: "rate = 0.1\ndef tax(p):\n    return p * rate\nprint('HOLDS=' + str(tax(100) == 10.0))\n"}
+  SC5: {text: 用 global x 声明后，函数内对 x 的赋值会修改全局变量, kind: exec, probe: "x = 10\ndef f():\n    global x\n    x = 99\nf()\nprint('HOLDS=' + str(x == 99))\n"}
+  SC6: {text: 嵌套函数要给外层函数的变量重新赋值，需要用 nonlocal 声明, kind: exec, probe: "def outer():\n    n = 0\n    def inc_without():\n        try:\n            n += 1\n        except UnboundLocalError:\n            return 'error'\n    def inc_with():\n        nonlocal n\n        n += 1\n    r = inc_without()\n    inc_with()\n    return r, n\nprint('HOLDS=' + str(outer() == ('error', 1)))\n"}
+  SC7: {text: 函数内对全局列表调用 append，不需要 global 声明也能修改它, kind: exec, probe: "log = []\ndef record(msg):\n    log.append(msg)\nrecord('a'); record('b')\nprint('HOLDS=' + str(log == ['a', 'b']))\n"}
+  SC8: {text: 函数内对全局变量执行 x += 1（没有 global 声明），调用该函数时会抛出 UnboundLocalError（定义函数时不报错）, kind: exec, probe: "count = 0\ndef inc():\n    count += 1\ntry:\n    inc()\n    r = False\nexcept UnboundLocalError:\n    r = True\nprint('HOLDS=' + str(r))\n"}
+  SC9: {text: if、for 语句块会创建新的作用域，在块内定义的变量出了块就不能用, kind: exec, probe: "def f():\n    for i in range(3):\n        inside = i * 2\n    if True:\n        flag = 'set'\n    return i, inside, flag\ntry:\n    f()\n    usable = True\nexcept NameError:\n    usable = False\nprint('HOLDS=' + str(not usable))\n"}
+  SC10: {text: 出现 UnboundLocalError，是因为同名的全局变量还没有定义, kind: exec, probe: "x = 10\ndef f():\n    print(x)\n    x = 1\ntry:\n    f()\n    err = False\nexcept UnboundLocalError:\n    err = True\nprint('HOLDS=' + str(not err))\n"}
+  SC11: {text: 一个名字在函数里是不是局部变量，在函数开始执行之前就已确定，而不是运行到赋值语句时才确定, kind: concept}
+  SC12: {text: 函数里只读取全局变量、或调用它的方法（如 log.append）时不写 global，是正确且常见的写法, kind: concept}
+constraints:
+- kind: exclusive
+  nodes: [SC1, SC2]
+- kind: exclusive
+  nodes: [SC2, SC8]
+- {kind: implies, from: SC1, to: SC3}
+- {kind: implies, from: SC1, to: SC11}
+misconceptions:
+  M-SC-assign-global:
+    text: 在函数里给外面的变量赋值，就会直接改掉外面的变量
+    implies: {SC2: 1, SC1: 0, SC8: 0, SC3: 0}
+    phrasings: [函数里 x = 5 外面的 x 就变成 5 了, 函数能直接改全局变量]
+  M-SC-block-scope:
+    text: Python 和 C/Java 一样，if、for 里定义的变量出了代码块就不能用
+    implies: {SC9: 1}
+    phrasings: [for 循环里的变量出了循环就没了, if 里面定义的变量是局部的]
+docs:
+  D-SC-1: {source: 'Python 官方文档 Programming FAQ：Why am I getting an UnboundLocalError when the variable has a value?', url: 'https://docs.python.org/3/faq/programming.html#why-am-i-getting-an-unboundlocalerror-when-the-variable-has-a-value', excerpt: 'This is because when you make an assignment to a variable in a scope, that variable becomes local to that scope and shadows any similarly named variable in the outer scope.'}
+  D-SC-2: {source: Python 官方教程 4.8 Defining Functions, url: 'https://docs.python.org/3/tutorial/controlflow.html#defining-functions', excerpt: 'More precisely, all variable assignments in a function store the value in the local symbol table; whereas variable references first look in the local symbol table, then in the local symbol tables of enclosing functions, then in the global symbol table, and finally in the table of built-in names. Thus, global variables and variables of enclosing functions cannot be directly assigned a value within a function (unless, for global variables, named in a global statement, or, for variables of enclosing functions, named in a nonlocal statement), although they may be referenced.'}

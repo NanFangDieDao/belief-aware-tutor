@@ -1,0 +1,40 @@
+# 由 Claude 编写（2026-10-13 用户决定以 LLM 模拟人工编写与互审，论文中须如实说明）。运行时可见。
+# 已按独立上下文盲审意见修订（见 review.csv）。
+unit: IS
+name: is 与 ==
+split: dev
+status: reviewed
+authors:
+  writer: Claude（模拟编写者）
+  reviewer: Claude 独立上下文（模拟审核者）
+nodes:
+  IS1: {text: a is b 判断 a 和 b 是否指向同一个对象, kind: exec, probe: "a = [1]; b = [1]; c = a\nprint('HOLDS=' + str((a is c) and (a is not b) and ((a is c) == (id(a) == id(c)))))\n"}
+  IS2: {text: a == b 比较两个对象的值是否相等, kind: exec, probe: "print('HOLDS=' + str([1, 2] == [1, 2] and 'ab' == ''.join(['a', 'b']) and 1000 == int('1000')))\n"}
+  IS3: {text: 比较两个数字时，a is b 与 a == b 的结果总是相同, kind: exec, probe: "a = int('1000'); b = int('1000')\nprint('HOLDS=' + str((a == b) == (a is b)))\n"}
+  IS4: {text: 在 CPython 中，-5 到 256 的小整数会被缓存，所以 int("256") is int("256") 为 True, kind: exec, probe: "import platform\nprint('HOLDS=' + str(platform.python_implementation() == 'CPython' and int('256') is int('256') and int('-5') is int('-5')))\n"}
+  IS5: {text: 两个值相等的字符串，用 is 比较一定为 True, kind: exec, probe: "a = ''.join(['ab', 'c']); b = 'abc'\nprint('HOLDS=' + str(not (a == b and a is not b)))\n"}
+  IS6: {text: 判断变量是否为 None 时写 x is None，能得到正确的结果, kind: exec, probe: "def check(x):\n    return x is None\nprint('HOLDS=' + str(check(None) and not check(0) and not check('') and not check([])))\n"}
+  IS7: {text: 与 None 比较时用 is / is not，是 PEP 8 推荐的写法, kind: concept}
+  IS8: {text: 用 is 比较两个值相等的整数，结果会随数值不同而不同（如 int("5") is int("5") 为 True，int("1000") is int("1000") 为 False）, kind: exec, probe: "print('HOLDS=' + str((int('5') is int('5')) and not (int('1000') is int('1000'))))\n"}
+  IS9: {text: x is None 在某些输入上会得到错误的结果，改成 x == None 才正确, kind: exec, probe: "class AlwaysEq:\n    def __eq__(self, other):\n        return True\nvals = [None, 0, '', [], False, AlwaysEq()]\nis_correct = all((v is None) == (type(v) is type(None)) for v in vals)\nprint('HOLDS=' + str(not is_correct))\n"}
+  IS10: {text: 对 0、空字符串、空列表、False 等内置类型的值，x == None 也能得到正确的判断结果, kind: exec, probe: "vals = [None, 0, '', [], False, 1.5]\nprint('HOLDS=' + str(all((v == None) == (v is None) for v in vals)))\n"}
+  IS11: {text: 比较数字或字符串的值应当用 ==，不应依赖 is, kind: concept}
+  IS12: {text: 用 is 比较小整数（如 256 以内）的值，是 Python 语言规范保证可靠的写法, kind: concept}
+constraints:
+- kind: exclusive
+  nodes: [IS3, IS8]
+- kind: exclusive
+  nodes: [IS6, IS9]
+misconceptions:
+  M-IS-interchangeable:
+    text: 比较数字时 is 和 == 是一样的，可以混用
+    implies: {IS3: 1, IS8: 0, IS11: 0}
+    phrasings: [数字用 is 比也行，反正结果一样, is 和 == 只是写法不同]
+  M-IS-equal-means-same:
+    text: 数字或字符串只要值相等，用 is 比较就一定是 True
+    implies: {IS3: 1, IS5: 1, IS8: 0}
+    phrasings: [值一样那就是同一个东西, 两个 "abc" 当然是同一个字符串]
+docs:
+  D-IS-1: {source: 'Python 官方文档 Programming FAQ：When can I rely on identity tests with the is operator?', url: 'https://docs.python.org/3/faq/programming.html#when-can-i-rely-on-identity-tests-with-the-is-operator', excerpt: The is operator tests for object identity. The test a is b is equivalent to id(a) == id(b).}
+  D-IS-2: {source: 'Python 官方文档 Programming FAQ：When can I rely on identity tests with the is operator?', url: 'https://docs.python.org/3/faq/programming.html#when-can-i-rely-on-identity-tests-with-the-is-operator', excerpt: 'In particular, identity tests should not be used to check constants such as int and str which aren''t guaranteed to be singletons:'}
+  D-IS-3: {source: 'Python 官方文档 Programming FAQ：When can I rely on identity tests with the is operator?', url: 'https://docs.python.org/3/faq/programming.html#when-can-i-rely-on-identity-tests-with-the-is-operator', excerpt: 'As recommended by PEP 8, an identity test is the preferred way to check for None. This reads like plain English in code and avoids confusion with other objects that may have boolean values that evaluate to false.'}

@@ -1,0 +1,44 @@
+# 由 Claude 编写（2026-10-13 用户决定以 LLM 模拟人工编写与互审，论文中须如实说明）。运行时可见。
+# 已按独立上下文盲审意见修订（见 review.csv）。
+unit: CP
+name: 浅拷贝与深拷贝
+split: test
+status: frozen
+authors:
+  writer: Claude（模拟编写者）
+  reviewer: Claude 独立上下文（模拟审核者）
+nodes:
+  CP1: {text: b = a 不会复制列表，赋值之后 a 和 b 指向同一个对象, kind: exec, probe: "a = [1, 2]\nb = a\nprint('HOLDS=' + str(a is b))\n"}
+  CP2: {text: 'a.copy()、a[:]、list(a) 都是浅拷贝：外层是新列表，里面的元素仍是原来那些对象', kind: exec, probe: "a = [[1], [2]]\nok = True\nfor b in (a.copy(), a[:], list(a)):\n    ok = ok and b is not a and all(x is y for x, y in zip(a, b))\nprint('HOLDS=' + str(ok))\n"}
+  CP3: {text: a.copy() 会把嵌套在里面的子列表也复制一份, kind: exec, probe: "a = [[1, 2], [3]]\nb = a.copy()\nprint('HOLDS=' + str(b[0] is not a[0]))\n"}
+  CP4: {text: copy.deepcopy() 会递归地复制嵌套的可变对象, kind: exec, probe: "import copy\na = [[1, [2]], {'k': [3]}]\nb = copy.deepcopy(a)\nprint('HOLDS=' + str(b == a and b[0] is not a[0] and b[0][1] is not a[0][1] and b[1]['k'] is not a[1]['k']))\n"}
+  CP5: {text: 对浅拷贝得到的 b 做 b.append(x)，不影响原列表 a, kind: exec, probe: "a = [[1], [2]]\nb = a.copy()\nb.append([3])\nprint('HOLDS=' + str(a == [[1], [2]]))\n"}
+  CP6: {text: '对 b = a.copy() 得到的 b 执行 b[0].append(x)，a[0] 也会跟着变', kind: exec, probe: "a = [[1, 2], [3]]\nb = a.copy()\nb[0].append(9)\nprint('HOLDS=' + str(a == [[1, 2, 9], [3]]))\n"}
+  CP7: {text: 修改 deepcopy 得到的副本里的子列表，原列表不受影响, kind: exec, probe: "import copy\na = [[1, 2], [3]]\nb = copy.deepcopy(a)\nb[0].append(9)\nprint('HOLDS=' + str(a == [[1, 2], [3]]))\n"}
+  CP8: {text: '对只含数字、字符串等不可变元素的列表做浅拷贝 b = a[:]，之后对 b 做 b[i] = 新值、b[i] += … 或 append，原列表 a 不变', kind: exec, probe: "a = [1, 'x', 3.0]\nb = a[:]\nb[0] = 100\nb[1] += 'y'\nb.append(4)\nprint('HOLDS=' + str(a == [1, 'x', 3.0]))\n"}
+  CP9: {text: b = a 之后对 b 做 append，a 不受影响, kind: exec, probe: "a = [1]\nb = a\nb.append(2)\nprint('HOLDS=' + str(a == [1]))\n"}
+  CP10: {text: '切片 a[:] 是深拷贝', kind: exec, probe: "a = [[1], [2]]\nb = a[:]\nprint('HOLDS=' + str(b[0] is not a[0]))\n"}
+  CP11: {text: '对只含数字、字符串这类不含可变成分的元素的列表，用 a[:] 或 a.copy() 复制就足够，不需要 deepcopy', kind: concept}
+  CP12: {text: '对浅拷贝 b = a.copy() 执行 b[0] = [9]（替换元素，而不是修改子列表），原列表 a 不变', kind: exec, probe: "a = [[1], [2]]\nb = a.copy()\nb[0] = [9]\nprint('HOLDS=' + str(a == [[1], [2]] and b == [[9], [2]]))\n"}
+constraints:
+- kind: exclusive
+  nodes: [CP2, CP3]
+- kind: exclusive
+  nodes: [CP3, CP6]
+- kind: exclusive
+  nodes: [CP2, CP10]
+- kind: exclusive
+  nodes: [CP1, CP9]
+- {kind: implies, from: CP4, to: CP7}
+- {kind: implies, from: CP2, to: CP6}
+misconceptions:
+  M-CP-full:
+    text: copy() 就是完全复制，复制完以后改副本里的什么都不会影响原列表
+    implies: {CP2: 0, CP3: 1, CP6: 0}
+    phrasings: [copy 了就是两份独立的数据, 我已经 copy 过了，为什么原列表还会变]
+  M-CP-assign-copies:
+    text: b = a 就是把 a 复制了一份给 b
+    implies: {CP1: 0, CP9: 1}
+    phrasings: [我把 a 赋给 b 备份了一下, b = a 以后 b 是 a 的副本]
+docs:
+  D-CP-1: {source: Python 3.13 copy 模块文档字符串（help(copy)）；url 是对应的库参考页面，网页措辞略有不同, url: 'https://docs.python.org/3/library/copy.html', excerpt: "The difference between shallow and deep copying is only relevant for compound objects (objects that contain other objects, like lists or class instances).\n- A shallow copy constructs a new compound object and then (to the extent possible) inserts *the same objects* into it that the original contains.\n- A deep copy constructs a new compound object and then, recursively, inserts *copies* into it of the objects found in the original."}

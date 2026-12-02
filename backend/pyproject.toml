@@ -1,0 +1,17 @@
+[project]
+name = "belief-aware-tutor-backend"
+version = "0.1.0"
+description = "信念感知编程辅导原型系统 后端"
+requires-python = ">=3.11"
+dependencies = ["pyyaml>=6.0"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "ruff>=0.5"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["regression: 回归检查（启动本地模拟模型服务，较慢）"]
+
+[tool.ruff]
+line-length = 140
+extend-exclude = ["algorithms/fieldguard", "algorithms/vendor", "tools/mock_api.py"]

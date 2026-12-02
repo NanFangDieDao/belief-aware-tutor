@@ -1,0 +1,15 @@
+{
+ "frozen_at": "2026-10-22T16:33:59",
+ "note": "研究点二 fg-v5 冻结清单中的文件哈希（原样纳入，只读）",
+ "files": {
+  "configs/fg_full.yaml": "ae056a134340acd141c427ed6f44afb1bc0cb39380380257a5d7896afb932eb1",
+  "fieldguard/__init__.py": "b4aff6cfe69012eee467d9053a9a025fa843f68729ec78dd81dbf3b4cbd08142",
+  "fieldguard/field.py": "d792336f6f9922afc9d1cb45385271eefbf6e5a6167e43101e2e53c899fb5e53",
+  "fieldguard/grounding.py": "1bac893368acc315d9c00341296bcc52414460047f04096ebcb19f5a1c27210d",
+  "fieldguard/guard.py": "6ed4ed6dd09ea8f2fbb848242fcf74586c86195458370134117cf8d9d6980eba",
+  "fieldguard/pipeline.py": "471178c40b22f6a1cee9ef0aa403b8151ebb04af546963392942182c16f685ac",
+  "fieldguard/rewrite.py": "c43dfb8ee011ca6f81d9eb865f9bcc1501e3dd58f4b141528e0f035cd3c21e9a",
+  "fieldguard/rules.py": "ac4831519d8f059c5c55df42f3907d72ab8a4904bbd3e4811cf53042817f4887",
+  "fieldguard/sandbox.py": "8d427ba4110ce508ebaf65e70be04438e67d20919e4f0b29e69da216d608275e"
+ }
+}

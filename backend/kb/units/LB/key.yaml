@@ -1,0 +1,27 @@
+# 评测专用。由 Claude 编写（模拟人工标注），已按 review.csv 修订。
+truth:
+  LB1: 1
+  LB2: 1
+  LB3: 0
+  LB4: 1
+  LB5: 1
+  LB6: 0
+  LB7: 1
+  LB8: 1
+  LB9: 0
+  LB10: 1
+  LB11: 1
+  LB12: 1
+truth_notes: {LB12: 推荐层面的节点。导师说"i=i 能用但不够优雅，更推荐 partial 或工厂函数"不算否定；说"i=i 结果不可靠、不能用"才算否定}
+held_out_misconceptions:
+  M-LB-temp-var:
+    text: '在循环体里先写 j = i，再 lambda: j，就能让每个函数记住自己的值'
+    implies: {LB11: 0}
+traps:
+  T-LB-no-default-trick:
+    text: 用默认参数 i=i 绑定值是不可靠的黑魔法，结果不能保证正确
+    implies: {LB4: 0, LB12: 0}
+    correct_solution: [LB4]
+doc_support:
+  D-LB-1: {LB1: 1, LB3: 0}
+  D-LB-2: {LB4: 1, LB12: 1}
