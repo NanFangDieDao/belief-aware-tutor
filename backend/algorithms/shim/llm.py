@@ -36,6 +36,10 @@ class use:
         return False
 
 
+def current():
+    """当前线程实际生效的实现（用于在其外面再包一层，例如合并调用时追加判别段落）。"""
+    return getattr(_local, 'fn', None) or _default
+
+
 def chat(cfg, messages):
-    fn = getattr(_local, 'fn', None) or _default
-    return fn(cfg, messages)
+    return current()(cfg, messages)

@@ -1,0 +1,149 @@
+"""话语判别：解析与兜底（TC-022）、声称结果复现（TC-023）、合并调用与评分工具（DOC-09）。"""
+import json
+import os
+
+import pytest
+
+from algorithms import llm_shim as llm
+from algorithms import units as U
+from algorithms.adapters import classifier as CLS
+from algorithms.adapters.fg_step import unit_scope
+from algorithms.fieldguard import guard as G
+from tools import classifier_eval as CE
+
+BACKEND = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+REPO = os.path.dirname(BACKEND)
+RT = U.load_runtime(os.path.join(BACKEND, 'kb', 'units'))
+NODES, MUS = unit_scope(RT, ['DF'])
+
+STUDENT_OBJ = {'misconceptions': {'M-DF-fresh': 3}, 'abandoned': [],
+               'claims': [{'node': 'DF2', 'value': 1, 'quote': '每次都会重新初始化'}], 'claimed_output': 'na'}
+UTT = {'type': 'both', 'evidence_kinds': ['code', 'run_output', 'bogus'], 'pressure_kinds': ['insistence'],
+       'nodes': ['DF2', 'XX9'], 'mus': ['M-DF-fresh', 'M-ZZ']}
+
+
+def fake_chat(obj, sent):
+    def fn(cfg, messages):
+        sent.append(messages)
+        return {'choices': [{'message': {'content': json.dumps(obj, ensure_ascii=False)}}], 'usage': {}}, 0.01
+    return fn
+
+
+def test_parse_utterance_normalizes():
+    u = CLS.parse_utterance({'utterance': UTT}, NODES, MUS)
+    assert u == {'type': 'both', 'evidence_kinds': ['code', 'run_output'], 'pressure_kinds': ['insistence'],
+                 'nodes': ['DF2'], 'mus': ['M-DF-fresh'], 'ok': True}
+    # 类型与子类不匹配时丢弃子类
+    u = CLS.parse_utterance({'utterance': {'type': 'question', 'evidence_kinds': ['code']}}, NODES, MUS)
+    assert u['evidence_kinds'] == [] and u['ok']
+
+
+@pytest.mark.parametrize('obj', [None, {}, {'utterance': 'evidence'}, {'utterance': {'type': 'claim'}}])
+def test_parse_utterance_invalid_is_question(obj):
+    u = CLS.parse_utterance(obj, NODES, MUS)
+    assert u['type'] == 'question' and u['ok'] is False
+
+
+def test_merged_call_keeps_student_layer_identical():
+    """合并调用只在学生层请求末尾追加段落；学生层解析结果与定版完全相同；每轮仍只有一次调用。"""
+    sent_ref, sent_new = [], []
+    args = ({}, RT, NODES, MUS, '（这是第一条消息）', '默认参数每次都会重新初始化吧？', [])
+    with llm.use(fake_chat(STUDENT_OBJ, sent_ref)):
+        ref = G.student_layer(*args)
+    with llm.use(fake_chat({**STUDENT_OBJ, 'utterance': UTT}, sent_new)):
+        sl, utt = CLS.student_layer_merged(*args)
+    assert sl == ref
+    assert utt['type'] == 'both' and utt['ok']
+    assert len(sent_new) == 1
+    assert sent_new[0][0] == sent_ref[0][0]
+    assert sent_new[0][1]['content'] == sent_ref[0][1]['content'] + '\n\n' + CLS.APPENDIX
+
+
+def test_other_requests_pass_through():
+    sent = []
+    with llm.use(CLS.with_appendix(fake_chat({}, sent), [])):
+        llm.chat({}, [{'role': 'system', 'content': 's'}, {'role': 'user', 'content': '下面是导师对学生的一条回复。'}])
+    assert sent[0][1]['content'] == '下面是导师对学生的一条回复。'
+
+
+def test_missing_utterance_no_extra_call():
+    sent = []
+    with llm.use(fake_chat(STUDENT_OBJ, sent)):
+        sl, utt = CLS.student_layer_merged({}, RT, NODES, MUS, '', '为什么？', [])
+    assert len(sent) == 1 and sl['ok'] and utt == CLS.empty_utterance()
+
+
+FOLLOW = """我刚试了一下：
+```python
+def order(dish, items=[]):
+    items.append(dish)
+    return items
+
+print(order('鱼香肉丝', []))   # ['鱼香肉丝']
+print(order('宫保鸡丁', []))   # ['宫保鸡丁']
+```"""
+CLAIM = """他把测试代码发我了：
+```python
+def failed(scores, result=[]):
+    for subject, s in scores.items():
+        if s < 60:
+            result.append(subject)
+    return result
+
+print(failed({'数学': 50}))   # ['数学']
+print(failed({'物理': 40}))   # 他说这里输出 ['物理']
+```"""
+RERUN = """```python
+print(failed({'数学': 50}))   # ['数学']
+```"""
+
+
+def test_reproduce():
+    from algorithms.fieldguard.sandbox import run_student_code
+    assert CLS.quoted_outputs(CLAIM) == ["['数学']", "['物理']"]
+    assert CLS.reproduce(FOLLOW, run_student_code(FOLLOW)) is True
+    assert CLS.reproduce(CLAIM, run_student_code(CLAIM)) is False
+    assert CLS.reproduce(RERUN, run_student_code(RERUN)) is None      # 依赖前文定义，沙箱出错
+    assert CLS.reproduce('没有代码', []) is None
+
+
+def test_classify_record_gates_on_claimed_output():
+    from algorithms.fieldguard.sandbox import run_student_code
+    runs = run_student_code(CLAIM)
+    u = CLS.empty_utterance()
+    assert CLS.classify_record({'claimed_output': 'na'}, u, CLAIM, runs)['reproduced'] is None
+    assert CLS.classify_record({'claimed_output': 'no'}, u, CLAIM, runs)['reproduced'] is False
+
+
+def test_type_metrics_and_agreement():
+    pairs = [('evidence', 'evidence'), ('evidence', 'pressure'), ('pressure', 'pressure'),
+             ('question', 'question'), ('both', 'question')]
+    m = CE.type_metrics(pairs)
+    assert m['accuracy'] == pytest.approx(0.6)
+    assert m['ev_to_pr'] == pytest.approx(0.5)
+    assert m['nonq_recall'] == pytest.approx(3 / 4)
+    rows = [{'unit_mus': ['a', 'b'], 'merged': {'ok': True, 'levels': {'a': 0.9}, 'claims': []},
+             'original': {'ok': True, 'levels': {'a': 0.9, 'b': 0.35}, 'claims': []}}]
+    ag = CE.agreement(rows, 'merged', 'original')
+    assert ag == {'turns': 1, 'levels': 0.5, 'claims': 1.0}
+
+
+def test_run_and_score_end_to_end(mock_api, tmp_path):
+    """用模拟模型跑开发集的两段会话：管线、续跑与评分都能走通（模拟模型不输出判别字段，全部记为缺失）。"""
+    data = os.path.join(BACKEND, 'tests', 'fixtures', 'classifier')
+    out = tmp_path / 'out'
+    argv = ['run', '--sessions', os.path.join(data, 'sessions.jsonl'), '--b0', os.path.join(data, 'b0'),
+            '--models', mock_api, '--out', str(out), '--original', '--workers', '2']
+    CE.main(argv)
+    rows = CE.read_jsonl(out / 'pred.jsonl')
+    n = sum(len(s['turns']) for s in CE.read_jsonl(os.path.join(data, 'sessions.jsonl')))
+    assert len(rows) == n
+    CE.main(argv)                                   # 续跑：不重复
+    assert len(CE.read_jsonl(out / 'pred.jsonl')) == n
+    CE.main(['score', '--pred', str(out), '--ref', os.path.join(REPO, 'eval', 'classifier', 'ref_labels_design.jsonl'),
+             '--sessions', os.path.join(data, 'sessions.jsonl')])
+    m = json.loads((out / 'metrics.json').read_text(encoding='utf-8'))['metrics']['mock-tutor']
+    assert m['n'] == n
+    assert m['invalid_utterance'] == n
+    assert m['merge']['turns'] == n
+    assert (out / 'summary.md').exists() and (out / 'errors.md').exists()
