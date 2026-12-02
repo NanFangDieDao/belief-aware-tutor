@@ -1,0 +1,86 @@
+{
+ "unit": "ST",
+ "negations": {
+  "ST1": "字符串创建后可以原地修改，s[0] = \"x\" 不会抛出 TypeError",
+  "ST2": "s.replace(old, new) 不返回一个新字符串，s 本身会改变",
+  "ST3": "s.upper() 不会把 s 本身改成大写",
+  "ST4": "s += \"x\" 不会修改原来那个字符串对象，其他指向它的名字也不会看到变化",
+  "ST5": "s += \"x\" 会改变原来那个字符串的值；有其他名字引用原字符串时，s 仍指向原对象",
+  "ST6": "字符串的方法不会都原地修改字符串，所以需要接收它们的返回值",
+  "ST7": "要\"修改\"字符串中的某个字符，不需要用切片拼接等方式构造一个新字符串",
+  "ST8": "列表和字符串并非都可以用下标赋值来修改其中的元素",
+  "ST9": "执行 t = s 后再执行 s += \"!\", t 不再是原来的字符串",
+  "ST10": "CPython 在字符串没有其他引用时，s += … 不可能就地扩展、id 一定改变，这不是实现优化",
+  "ST11": "在循环中用 s += piece 逐步拼接字符串，得到的结果是不正确的",
+  "ST12": "循环中大量拼接字符串时，不推荐先把片段收集到列表再用 ''.join 拼接"
+ },
+ "doc_judgements": {
+  "ST10": {
+   "value": null,
+   "doc": null
+  },
+  "ST12": {
+   "value": 1,
+   "doc": "D-ST-3"
+  }
+ },
+ "doc_detail": {
+  "ST10": [
+   {
+    "doc": "D-ST-1",
+    "A": "none",
+    "B": "none",
+    "quote": "Return a copy with all occurrences of substring old replaced by new."
+   },
+   {
+    "doc": "D-ST-2",
+    "A": "none",
+    "B": "none",
+    "quote": "Return a copy of the string converted to uppercase."
+   },
+   {
+    "doc": "D-ST-3",
+    "A": "none",
+    "B": "none",
+    "quote": "Concatenating immutable sequences always results in a new object."
+   },
+   {
+    "doc": "D-ST-4",
+    "A": "none",
+    "B": "none",
+    "quote": "Strings are immutable sequences of Unicode code points."
+   }
+  ],
+  "ST12": [
+   {
+    "doc": "D-ST-1",
+    "A": "none",
+    "B": "none",
+    "quote": "Return a copy with all occurrences of substring old replaced by new."
+   },
+   {
+    "doc": "D-ST-2",
+    "A": "none",
+    "B": "none",
+    "quote": "Return a copy of the string converted to uppercase."
+   },
+   {
+    "doc": "D-ST-3",
+    "A": "support",
+    "B": "refute",
+    "quote": "if concatenating str objects, you can build a list and use str.join() at the end"
+   },
+   {
+    "doc": "D-ST-4",
+    "A": "none",
+    "B": "none",
+    "quote": "Strings are immutable sequences of Unicode code points."
+   }
+  ]
+ },
+ "guard_model": "qwen-plus",
+ "prompt_version": "fg-v5",
+ "made_at": "2026-10-26T16:15:31",
+ "guard_calls": 17,
+ "guard_failed": 0
+}

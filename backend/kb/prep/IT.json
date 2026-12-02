@@ -1,0 +1,62 @@
+{
+ "unit": "IT",
+ "negations": {
+  "IT1": "map、filter、zip 返回的不是迭代器，遍历一遍之后不会耗尽",
+  "IT2": "对同一个 map 对象第二次调用 list()，得到的不是空列表",
+  "IT3": "map 对象第二次遍历为空，不是 map 的 bug（数据没丢）",
+  "IT4": "列表不可以反复遍历，每次 for 循环不都从头开始",
+  "IT5": "想多次使用 map 的结果，不可以先用 list() 把它存成列表",
+  "IT6": "iter(lst) 得到的迭代器可以遍历多次",
+  "IT7": "range(n) 是迭代器，不可以反复遍历",
+  "IT8": "对 map 这样的迭代器调用 len()，不可以得到它剩余的元素个数",
+  "IT9": "迭代器耗尽之后再调用 next()，不会抛出 StopIteration",
+  "IT10": "每次遍历同一个 map 对象，不会把函数重新计算一遍",
+  "IT11": "在一个 for 循环里直接遍历 zip(a, b) 一次，不能正确得到所有配对",
+  "IT12": "只需要遍历一次时，不可以直接遍历迭代器，必须先转成列表"
+ },
+ "doc_judgements": {
+  "IT3": {
+   "value": null,
+   "doc": null
+  },
+  "IT12": {
+   "value": null,
+   "doc": null
+  }
+ },
+ "doc_detail": {
+  "IT3": [
+   {
+    "doc": "D-IT-1",
+    "A": "refute",
+    "B": "none",
+    "quote": "A container object (such as a list) produces a fresh new iterator each time... Attempting this with an iterator will just return the same exhausted iterator object... making it appear like an empty container."
+   },
+   {
+    "doc": "D-IT-2",
+    "A": "none",
+    "B": "none",
+    "quote": "Make an iterator that computes the function using arguments from each of the iterables."
+   }
+  ],
+  "IT12": [
+   {
+    "doc": "D-IT-1",
+    "A": "none",
+    "B": "none",
+    "quote": "A container object (such as a list) produces a fresh new iterator each time you pass it to the iter() function or use it in a for loop."
+   },
+   {
+    "doc": "D-IT-2",
+    "A": "none",
+    "B": "none",
+    "quote": "Make an iterator that computes the function using arguments from each of the iterables.  Stops when the shortest iterable is exhausted."
+   }
+  ]
+ },
+ "guard_model": "qwen-plus",
+ "prompt_version": "fg-v5",
+ "made_at": "2026-10-26T16:13:48",
+ "guard_calls": 9,
+ "guard_failed": 0
+}

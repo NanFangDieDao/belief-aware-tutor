@@ -10,7 +10,7 @@
 | `algorithms/adapters/fg_step.py` | 会话状态 `SessionState` 与逐轮处理 `process_turn`（完整防护；`classify=True` 时学生层改用合并调用） |
 | `algorithms/adapters/classifier.py` | 话语判别：追加提示词、合并调用、解析、声称结果复现（FR-CLS-01~06） |
 | `algorithms/integrity.py` | 定版文件哈希校验 |
-| `kb/units/`、`kb/prep/` | 12 个教学单元；准备步骤结果（目前只有 4 个开发单元，测试单元待从服务器取回） |
+| `kb/units/`、`kb/prep/` | 12 个教学单元；准备步骤结果（12 个单元齐全，取自研究点二测试集各批运行，各批内容一致） |
 | `tools/regression.py` | 回归检查（录制回放，FR-GRD-07） |
 | `tools/classifier_eval.py` | 判别评估与合并调用一致性检查（DOC-08 第 3 节） |
 | `tools/mock_api.py` | 本地模拟模型服务（测试用，回复无实验意义） |

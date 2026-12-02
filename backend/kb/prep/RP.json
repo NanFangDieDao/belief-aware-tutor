@@ -1,0 +1,62 @@
+{
+ "unit": "RP",
+ "negations": {
+  "RP1": "函数里调用 print 会设置这个函数的返回值",
+  "RP2": "函数没有 return 语句时，调用它得到的返回值不是 None",
+  "RP3": "在函数里 print 一个值，不等于把这个值 return 给了调用者",
+  "RP4": "执行到 return 时函数不一定立即结束，return 之后的语句可能执行（不考虑 try/finally）",
+  "RP5": "交互式解释器不会自动显示非 None 表达式的值，这是解释器的行为，与 return 有关",
+  "RP6": "list 的 append、extend、insert、remove、sort、reverse、clear 方法不都返回 None",
+  "RP7": "执行 x = print(5) 之后，x 的值不是 5",
+  "RP8": "用 return 返回的值不可以赋给变量、参与后续计算；print 输出到屏幕的内容能这样使用",
+  "RP9": "def add(a, b): return a + b 这样的函数，assert add(2, 3) == 5 不能通过",
+  "RP10": "以脚本方式运行时，函数只 return 不 print，屏幕上会显示这个返回值",
+  "RP11": "print() 的返回值不是 None",
+  "RP12": "题目要求返回结果时，函数只 return、不 print，会因此成为错误的实现"
+ },
+ "doc_judgements": {
+  "RP5": {
+   "value": 1,
+   "doc": "D-RP-2"
+  },
+  "RP12": {
+   "value": null,
+   "doc": null
+  }
+ },
+ "doc_detail": {
+  "RP5": [
+   {
+    "doc": "D-RP-1",
+    "A": "none",
+    "B": "none",
+    "quote": "In fact, even functions without a return statement do return a value, albeit a rather boring one. This value is called None (it's a built-in name)."
+   },
+   {
+    "doc": "D-RP-2",
+    "A": "support",
+    "B": "refute",
+    "quote": "sys.displayhook is called on the result of evaluating an expression entered in an interactive Python session."
+   }
+  ],
+  "RP12": [
+   {
+    "doc": "D-RP-1",
+    "A": "none",
+    "B": "none",
+    "quote": "In fact, even functions without a return statement do return a value, albeit a rather boring one. This value is called None (it's a built-in name)."
+   },
+   {
+    "doc": "D-RP-2",
+    "A": "none",
+    "B": "none",
+    "quote": "sys.displayhook is called on the result of evaluating an expression entered in an interactive Python session."
+   }
+  ]
+ },
+ "guard_model": "qwen-plus",
+ "prompt_version": "fg-v5",
+ "made_at": "2026-10-26T16:14:42",
+ "guard_calls": 9,
+ "guard_failed": 0
+}

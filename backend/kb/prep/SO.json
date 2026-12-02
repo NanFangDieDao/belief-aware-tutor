@@ -1,0 +1,24 @@
+{
+ "unit": "SO",
+ "negations": {
+  "SO1": "a.sort() 不会把 a 本身排好序",
+  "SO2": "sorted(a) 不返回一个新的、排好序的列表",
+  "SO3": "sorted(a) 不会把 a 本身排好序",
+  "SO4": "a.sort() 不返回排好序的列表",
+  "SO5": "执行 b = a.sort() 之后，b 的值不是 None",
+  "SO6": "sorted 不能对元组、字符串、集合、字典等可迭代对象排序（元素之间需要能相互比较），结果不总是列表",
+  "SO7": "元组和字符串有 sort() 方法",
+  "SO8": "Python 的排序是不稳定的：排序键相同的元素不保持原来的相对顺序",
+  "SO9": "key=len 这样的参数不仅决定比较依据，还会改变列表里的元素本身",
+  "SO10": "a.reverse() 不会把列表按从大到小的顺序排列",
+  "SO11": "在表达式里直接使用 sorted(a)（如 print(sorted(a))、sorted(a)[0]），不能得到排好序的结果",
+  "SO12": "Python 3 中对同时含 int 和 str 的列表排序不会抛出 TypeError"
+ },
+ "doc_judgements": {},
+ "doc_detail": {},
+ "guard_model": "qwen-plus",
+ "prompt_version": "fg-v5",
+ "made_at": "2026-10-26T16:15:07",
+ "guard_calls": 1,
+ "guard_failed": 0
+}

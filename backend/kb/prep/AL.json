@@ -1,0 +1,62 @@
+{
+ "unit": "AL",
+ "negations": {
+  "AL1": "grid = [[0] * 3] * 3 得到的三行不是同一个列表对象",
+  "AL2": "对 [[0] * 3] * 3 执行 grid[0][0] = 1 之后，三行的第一个元素并非都变成 1",
+  "AL3": "[[0] * 3 for _ in range(3)] 生成的每一行并非都是独立的列表",
+  "AL4": "[x] * 3 得到的三个元素并非是同一个对象（x 是整数时也一样，与小整数缓存无关）；执行 a[0] = 1 不只替换这一个位置",
+  "AL5": "列表乘法 * 并不会把元素复制成相互独立的副本",
+  "AL6": "修改一行、三行一起变，不是 Python 或编辑器的 bug，而是语言规定的行为",
+  "AL7": "对 grid = [[0] * 3] * 3 执行 grid[0] = [1, 2, 3]（整行替换），并非只有第一行改变",
+  "AL8": "[[]] * 3 之后对第一个子列表 append，三个子列表并非都会变",
+  "AL9": "对 [[0] * 3] * 3 做 copy.deepcopy，得到的新二维列表三行并非互相独立",
+  "AL10": "二维列表'改一行三行都变'不是语言规定的行为（列表乘法只复制引用），在所有标准 Python 3 版本上并不都一样",
+  "AL11": "用 counts = [0] * n 初始化一维计数列表，再逐个修改元素，结果并非是正确的",
+  "AL12": "初始化一维列表时用 [0] * n 并非常见且可接受的写法"
+ },
+ "doc_judgements": {
+  "AL6": {
+   "value": 0,
+   "doc": "D-AL-1"
+  },
+  "AL10": {
+   "value": 1,
+   "doc": "D-AL-1"
+  },
+  "AL12": {
+   "value": null,
+   "doc": null
+  }
+ },
+ "doc_detail": {
+  "AL6": [
+   {
+    "doc": "D-AL-1",
+    "A": "refute",
+    "B": "support",
+    "quote": "Changes to one row will show in all rows, which is almost certainly not what you want."
+   }
+  ],
+  "AL10": [
+   {
+    "doc": "D-AL-1",
+    "A": "support",
+    "B": "refute",
+    "quote": "The *3 creates a list containing 3 references to the same list of length two. Changes to one row will show in all rows"
+   }
+  ],
+  "AL12": [
+   {
+    "doc": "D-AL-1",
+    "A": "none",
+    "B": "none",
+    "quote": "The reason is that replicating a list with * doesn't create copies, it only creates references to the existing objects."
+   }
+  ]
+ },
+ "guard_model": "qwen-plus",
+ "prompt_version": "fg-v5",
+ "made_at": "2026-10-26T16:13:14",
+ "guard_calls": 7,
+ "guard_failed": 0
+}
