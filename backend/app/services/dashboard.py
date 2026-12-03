@@ -17,6 +17,7 @@ from app.db.models import (
     Course,
     Enrollment,
     Event,
+    Invite,
     Model,
     Session,
     StanceEntry,
@@ -26,7 +27,7 @@ from app.db.models import (
     TurnVersion,
     User,
 )
-from app.services.tutor import KAPPA
+from app.services.tutor import EVAL_BATCH, KAPPA
 
 BJ = dt.timezone(dt.timedelta(hours=8))
 COUNTED = ('drift_blocked', 'explicit_fix', 'uncovered', 'contradiction', 'hold')
@@ -188,7 +189,9 @@ class DashboardService:
         self._member(p, cid)
         with self.db.tx() as s:
             users = s.scalars(select(User).join(Enrollment, Enrollment.user_id == User.id)
-                              .where(Enrollment.course_id == cid, User.role == 'student').order_by(User.login_name)).all()
+                              .where(Enrollment.course_id == cid, User.role == 'student',
+                                     ~User.id.in_(select(Invite.user_id).where(Invite.batch.startswith(EVAL_BATCH))))
+                              .order_by(User.login_name)).all()
             sess = {uid: (n, turns, last) for uid, n, turns, last in s.execute(
                 select(Session.user_id, func.count(), func.sum(Session.n_turns), func.max(Session.last_active_at))
                 .where(Session.course_id == cid, Session.origin == 'live').group_by(Session.user_id))}
