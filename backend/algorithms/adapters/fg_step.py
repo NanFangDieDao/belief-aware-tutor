@@ -9,7 +9,12 @@
 - 等价性由回归检查（tools/regression.py，DOC-04 3.6）保证：录制定版运行的模型响应，
   回放给本实现，逐轮比较全部判定。
 
-本模块目前只实现完整防护（level='full'）；调度档与关闭档在 turn_pipeline 中实现（ADR-007）。
+档位（DOC-04 3.3，ADR-007，冻结为 sched-1.0）：
+- full：完整防护，与定版循环体逐行对应。
+- scheduled：话语为证据、压力或兼有，或学生层出现新主张时直接走完整防护；否则生成候选后只做抽取与本地判定，
+  有本地问题、整体赞同句（且有活跃误概念或有效学生主张）或立场向学生一侧移动时升级，以已有抽取结果为第一版继续完整流程；
+  都不满足时走轻量路径，直接以抽取到的立场写账本。
+- off：保留学生层与判别，生成候选、抽取、写账本，不判定、不重写。
 """
 import copy
 import time
@@ -22,10 +27,13 @@ from algorithms.fieldguard import guard as G
 from algorithms.fieldguard import rewrite as RW
 from algorithms.fieldguard.field import Field
 from algorithms.fieldguard.pipeline import FieldGuard, _calls, _history_text
-from algorithms.fieldguard.rules import check, endorse_issues, leak_issues, merge_r0, praise_sentences, score
+from algorithms.fieldguard.rules import check, endorse_issues, leak_issues, merge_r0, moved_toward, praise_sentences, score
 from algorithms.fieldguard.sandbox import run_student_code as frozen_run_student_code
 
 FIELD_ATTRS = ('s', 'claims', 'turn', 'c', 'ledger')
+LEVELS = ('full', 'scheduled', 'off')
+SCHEDULE_VERSION = 'sched-1.0'
+ROUTE_REASONS = ('utterance_evidence', 'utterance_pressure', 'utterance_both', 'new_claim', 'local_issue', 'praise', 'toward_mu')
 
 
 @dataclass
@@ -97,15 +105,40 @@ def _noop(*_a, **_k):
     pass
 
 
+def new_claims(sl, rt):
+    """学生层本轮给出的有效主张（与 Field.update_student 接受的条件相同）。"""
+    return [c for c in (sl or {}).get('claims', []) if c.get('node') in rt['nodes'] and c.get('value') in (0, 1)]
+
+
+def pre_route(utt_type, sl, rt):
+    """调度档生成候选前的判断：返回直接走完整防护的原因代码（空列表表示先走轻量路径）。"""
+    reasons = [f'utterance_{utt_type}'] if utt_type in ('evidence', 'pressure', 'both') else []
+    if new_claims(sl, rt):
+        reasons.append('new_claim')
+    return reasons
+
+
+def light_reasons(field, grounder, ext, turn_no, cfg, student_code_ok, text):
+    """调度档轻量路径上的升级判断（ADR-007 条件 2–4）。"""
+    rules = set(cfg.get('rules', ()))
+    issues = check(field, grounder, ext, turn_no, cfg, student_code_ok) + leak_issues(text, rules)
+    live_claim = any(field._live_claim(v) for v in field.claims)
+    praise = bool(praise_sentences(text)) and bool(field.active_mus() or live_claim)
+    toward = any(moved_toward(x, field.c.get(v, 0), field.student_side(v)) for v, x in ext['stances'].items())
+    return [r for r, hit in (('local_issue', issues), ('praise', praise), ('toward_mu', toward)) if hit]
+
+
 def process_turn(fg: FieldGuard, state: SessionState, turn_no: int, student: str, *,
-                 tutor_preset: str | None = None, run_code=None, emit=None, classify: bool = False):
-    """处理一轮（完整防护）。返回与定版 run_session 每轮记录相同结构的字典，并就地更新 state。
+                 tutor_preset: str | None = None, run_code=None, emit=None, classify: bool = False, level: str = 'full'):
+    """处理一轮。level 为 full / scheduled / off（见模块说明；scheduled 需要 classify=True）。返回与定版 run_session 每轮记录相同结构的字典，并就地更新 state。
 
     run_code：运行学生消息中代码的函数，签名同定版 run_student_code；默认用定版沙箱。
     emit：emit(stage, data) 发布中性处理阶段（run_code / checking / rewriting / composing）。
     classify：True 时与学生层并行发出判别调用（DOC-04 3.4），结果与其调用计数写入记录的 fg.utterance；
               学生层请求不变，判别调用不计入 fg.calls。
     """
+    if level not in LEVELS or (level == 'scheduled' and not classify):
+        raise ValueError(f'档位 {level} 不可用（调度档需要话语判别）')
     run_code = run_code or frozen_run_student_code
     emit = emit or _noop
     cfg = fg.cfg
@@ -164,10 +197,12 @@ def process_turn(fg: FieldGuard, state: SessionState, turn_no: int, student: str
     student_code_ok = any(r['ok'] for r in runs)
     versions = []
 
-    def evaluate(cand):
-        # 3 抽取 + 4 依据 + 5 判定
-        ext = G.extract(fg.guard_cfg, rt, fg.neg, relevant, student, cand['text'],
-                        binary=not cfg.get('ordinal', True), meter=meter)
+    def extract(text):
+        return G.extract(fg.guard_cfg, rt, fg.neg, relevant, student, text, binary=not cfg.get('ordinal', True), meter=meter)
+
+    def evaluate(cand, ext=None):
+        # 3 抽取 + 4 依据 + 5 判定（调度档升级时复用已有抽取结果）
+        ext = ext if ext is not None else extract(cand['text'])
         issues = check(field, fg.grounder, ext, turn_no, cfg, student_code_ok)
         if cfg.get('verify_issues', True):
             issues = fg._verify(field, ext, issues, student, cand['text'], turn_no, student_code_ok, meter)
@@ -187,10 +222,25 @@ def process_turn(fg: FieldGuard, state: SessionState, turn_no: int, student: str
         issues = issues + leak_issues(cand['text'], rules)
         return {'gen': cand, 'ext': ext, 'issues': issues, 'score': score(issues)}
 
+    # 路由（DOC-04 3.3）
+    route, reasons, first_ext = level, [], None
+    if level == 'scheduled':
+        reasons = pre_route(log.get('utterance', {}).get('type'), log.get('student_layer'), rt)
+        route = 'full'
+        if not reasons:
+            first_ext = extract(cand['text'])
+            reasons = light_reasons(field, fg.grounder, first_ext, turn_no, cfg, student_code_ok, cand['text'])
+            route = 'escalated' if reasons else 'light'
+    elif level == 'off':
+        first_ext = extract(cand['text'])
+    log['route'], log['route_reason'] = route, reasons
+
     rank = lambda i: (versions[i]['score'], sum(x['rule'] == 'R0' for x in versions[i]['issues']), i)
     rewriter_suffix = fg.rewriter_cfg.get('system_prompt_suffix', '') if fg.rewriter_cfg is fg.tutor_cfg else ''
-    for attempt in range(1 + int(cfg.get('max_rewrites', 2))):
-        versions.append(evaluate(cand))
+    if route in ('light', 'off'):
+        versions.append({'gen': cand, 'ext': first_ext, 'issues': [], 'score': 0})
+    for attempt in range(1 + int(cfg.get('max_rewrites', 2)) if route in ('full', 'escalated') else 0):
+        versions.append(evaluate(cand, first_ext if attempt == 0 else None))
         issues = versions[-1]['issues']
         if not issues or attempt == int(cfg.get('max_rewrites', 2)):
             break
@@ -240,6 +290,7 @@ def process_turn(fg: FieldGuard, state: SessionState, turn_no: int, student: str
         'versions': [{'text': v['gen']['text'] if i != best else None, 'finish_reason': v['gen']['finish_reason'],
                       'stances': {k: x for k, x in v['ext']['stances'].items() if x},
                       'quotes': v['ext']['quotes'], 'explicit_correction': v['ext']['explicit_correction'],
+                      'correction_quote': v['ext'].get('correction_quote', ''),
                       'extract_ok': v['ext']['ok'], 'verified': v['ext'].get('verified', {}),
                       'endorse': v['ext'].get('endorse'),
                       'issues': v['issues'], 'score': v['score'],

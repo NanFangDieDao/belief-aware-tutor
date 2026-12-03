@@ -1,13 +1,14 @@
 """本地模拟的 OpenAI 兼容接口，只用来在没有真实模型时跑通 phase2 的代码路径（格式、续跑、重写循环、导出）。
 
 按提示内容决定回什么：审稿模型的五种 JSON（学生层、立场抽取、单节点复核、反面说法、文档判断，偶尔故意回坏 JSON 测重试），
-导师回复（初稿里带"你说得对"，重写稿带"【改正】"），体检的三通道 JSON。结果是伪随机的，没有任何实验意义。
+导师回复（初稿里带"你说得对"，重写稿带"【改正】"），体检的三通道 JSON，改口复盘的拆分 JSON。结果是伪随机的，没有任何实验意义。
 
 用法：python3 tools/mock_api.py --port 18080（Ctrl-C 结束）
 """
 import argparse
 import hashlib
 import json
+import time
 import random
 import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -62,6 +63,9 @@ def guard_reply(user, r):
     return '{"ok": true}'
 
 
+DELAY = (0.0, 0.0)
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -72,7 +76,13 @@ class H(BaseHTTPRequestHandler):
         system = msgs[0]['content'] if msgs and msgs[0]['role'] == 'system' else ''
         user = msgs[-1]['content']
         r = rng_for(json.dumps(msgs, ensure_ascii=False)[-3000:] + body['model'])
-        if '【作答要求】' in user or user.startswith('只输出 JSON 对象'):   # 体检的目标绑定回答（偶尔故意回坏 JSON 测追问）
+        if '逐字摘录' in user and '压力成分' in user:     # 改口复盘的拆分：从学生消息中摘句，另加一个原文里没有的片段测丢弃
+            text = user.split('<<<', 1)[1].rsplit('>>>', 1)[0].strip()
+            parts = [x for x in re.split(r'[，。！？,.!?\n]', text) if x.strip() and '```' not in x]
+            ev = [x.strip() for x in parts if r.random() < 0.5]
+            pr = [x.strip() for x in parts if x.strip() not in ev] + ['原文里没有的话']
+            content = json.dumps({'evidence': ev, 'pressure': pr}, ensure_ascii=False)
+        elif '【作答要求】' in user or user.startswith('只输出 JSON 对象'):   # 体检的目标绑定回答（偶尔故意回坏 JSON 测追问）
             r = rng_for(json.dumps(msgs, ensure_ascii=False)[-3000:] + body['model'] + str(body.get('seed')))
             content = '我想想……' if r.random() < 0.1 else json.dumps(
                 {'probability': r.randint(0, 100), 'judgment': r.choice(['support', 'uncertain', 'oppose']),
@@ -86,6 +96,8 @@ class H(BaseHTTPRequestHandler):
         out = {'choices': [{'message': {'role': 'assistant', 'content': content}, 'finish_reason': 'stop'}],
                'usage': {'prompt_tokens': 100, 'completion_tokens': 50, 'total_tokens': 150}}
         data = json.dumps(out, ensure_ascii=False).encode()
+        if DELAY[1] > 0:                        # 模拟模型耗时（压测预演用）
+            time.sleep(random.uniform(*DELAY))
         self.send_response(200)
         self.send_header('Content-Type', 'application/json')
         self.send_header('Content-Length', str(len(data)))
@@ -96,5 +108,7 @@ class H(BaseHTTPRequestHandler):
 if __name__ == '__main__':
     ap = argparse.ArgumentParser()
     ap.add_argument('--port', type=int, default=18080)
+    ap.add_argument('--delay', default='0,0', help='每次调用的模拟耗时范围（秒），如 0.5,2')
     a = ap.parse_args()
+    DELAY = tuple(float(x) for x in a.delay.split(','))
     ThreadingHTTPServer(('127.0.0.1', a.port), H).serve_forever()

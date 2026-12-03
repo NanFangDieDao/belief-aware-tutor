@@ -1,0 +1,68 @@
+"""通用请求与响应模型（DOC-05 2、3.1、4.1）。"""
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+
+class UserOut(BaseModel):
+    id: int
+    login_name: str
+    display_name: str
+    role: Literal['student', 'teacher', 'admin']
+
+
+class CourseOut(BaseModel):
+    id: int
+    name: str
+
+
+class LoginIn(BaseModel):
+    login_name: str = Field(min_length=1, max_length=20)
+    invite_code: str = Field(min_length=1, max_length=20)
+
+
+class MeOut(BaseModel):
+    user: UserOut
+    courses: list[CourseOut]
+
+
+class HealthOut(BaseModel):
+    status: Literal['ok', 'degraded']
+    detail: dict | None = None
+
+
+class InviteIn(BaseModel):
+    role: Literal['student', 'teacher']
+    course_id: int
+    count: int = Field(ge=1, le=200)
+    batch: str = Field(min_length=1, max_length=40, pattern=r'^[\w\-]+$')
+    expires_at: str | None = Field(default=None, pattern=r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$')
+
+
+class InviteCode(BaseModel):
+    login_name: str
+    invite_code: str
+
+
+class InviteCreated(BaseModel):
+    batch: str
+    items: list[InviteCode]
+
+
+class InviteRow(BaseModel):
+    login_name: str
+    role: str
+    course_id: int | None
+    disabled: bool
+    expires_at: str | None
+    last_login_at: str | None
+
+
+class InviteBatch(BaseModel):
+    batch: str
+    items: list[InviteRow]
+
+
+class RevokeOut(BaseModel):
+    batch: str
+    revoked: int
