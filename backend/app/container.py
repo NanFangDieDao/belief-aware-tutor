@@ -16,8 +16,11 @@ from app.core.task_runner import TaskRunner
 from app.db.database import Database
 from app.db.models import LLMCall, Session, Turn
 from app.services.auth import AuthService
+from app.services.guard import GuardService
 from app.services.health import HealthService
+from app.services.kb import KbService
 from app.services.tasks import TaskService
+from app.services.tutor import TutorService
 
 log = logging.getLogger('app.container')
 
@@ -38,6 +41,9 @@ class Container:
         self.auth = AuthService(self.db, settings.session_hours)
         self.health = HealthService(self.db, self.sandbox, settings.kb_dir, BACKEND)
         self.tasks = TaskService(self.db, self.task_runner)
+        self.kb = KbService(settings.kb_dir, settings.cache_dir)
+        self.guard = GuardService(self.kb, self.gateway)
+        self.tutor = TutorService(self.db, self.bus, self.kb, self.guard, self.sandbox, self.executor)
 
     def record_call(self, row: dict) -> int:
         """模型调用记录（FR-LOG-01）：独立短事务，不与轮次事务合并。"""
@@ -63,6 +69,7 @@ class Container:
         rep = await loop.run_in_executor(self.executor, self.sandbox.self_test, BACKEND)
         if not rep.ok:
             log.error('沙箱自检未通过：%s', rep.checks)
+        await loop.run_in_executor(self.executor, self.kb.warm_up)
         self.recover()
         await self.task_runner.start()
 
