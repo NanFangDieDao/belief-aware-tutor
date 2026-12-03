@@ -1,0 +1,11 @@
+# 服务器上用真实模型做回归检查时的模型配置（DOC-04 3.6，DOC-11 第 7 节）。复制后按需修改。
+# 格式与研究点二运行器相同：api_key_env 填环境变量的名字，不是密钥本身。
+defaults:
+  base_url: https://dashscope.aliyuncs.com/compatible-mode/v1
+  api_key_env: DASHSCOPE_API_KEY
+  temperature: 0.7
+  max_tokens: 8192
+  timeout: 120
+models:
+  - name: qwen-plus
+    model: qwen-plus

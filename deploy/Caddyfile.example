@@ -1,0 +1,9 @@
+# 有域名时在应用前面加 Caddy 自动申请证书（DOC-03 第 8 节，DOC-11 第 8 节）。
+# 把 example.edu.cn 换成实际域名；应用改为只监听本机（BAT_HOST=127.0.0.1），并设 BAT_COOKIE_SECURE=1。
+example.edu.cn {
+	encode gzip
+	reverse_proxy 127.0.0.1:8000 {
+		# SSE 推送不缓冲
+		flush_interval -1
+	}
+}

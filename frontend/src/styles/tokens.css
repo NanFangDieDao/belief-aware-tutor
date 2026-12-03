@@ -1,0 +1,48 @@
+/* 夜航主题令牌（DOC-07 第 2–4 节）。组件只用这些变量，不写死色值。 */
+:root {
+  --bg: #0a0f1e;
+  --surface: rgba(255, 255, 255, 0.05);
+  --surface-strong: #111729;
+  --inset: rgba(3, 6, 15, 0.55);
+  --inset-deep: rgba(3, 6, 15, 0.7);
+  --border: rgba(255, 255, 255, 0.1);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --divider: rgba(255, 255, 255, 0.06);
+  --text: #e8ebf4;
+  --text-2: #c9d0e0;
+  --text-muted: #9aa4ba;
+  --text-dim: #6b7590;
+
+  --accent-a: #5eead4;
+  --accent-b: #a78bfa;
+  --accent-grad: linear-gradient(135deg, #5eead4 0%, #a78bfa 100%);
+  --on-accent: #06121c;
+  --evidence: #7dd3fc;
+  --pressure: #fbbf24;
+  --both: #f97316;
+  --both-soft: #fdba74;
+  --question: #475569;
+  --question-soft: #94a3b8;
+  --drift: #fb7185;
+  --drift-soft: #fda4af;
+  --fix: #86efac;
+  --hold: #cbd5e1;
+
+  --font-sans: 'Noto Sans SC', system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-num: 'Space Grotesk', 'Noto Sans SC', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+
+  --r-panel: 18px;
+  --r-card: 14px;
+  --r-input: 12px;
+  --r-tag: 10px;
+  --r-pill: 20px;
+  --gutter: 40px;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --glow-a: 0 0 0 1px rgba(94, 234, 212, 0.35), 0 0 24px rgba(94, 234, 212, 0.12);
+  --shadow-float: 0 24px 60px -24px rgba(0, 0, 0, 0.65);
+}
+
+@media (max-width: 720px) {
+  :root { --gutter: 16px; }
+}
