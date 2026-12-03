@@ -12,7 +12,7 @@ from typing import Protocol
 from sqlalchemy import select, update
 
 from app.core.clock import utcnow
-from app.core.errors import AppError
+from app.core.errors import STATUS, AppError
 from app.db.models import Task
 
 log = logging.getLogger('app.task_runner')
@@ -22,12 +22,13 @@ FAIL_RATIO = 0.05
 class TaskHandler(Protocol):
     kind: str
     parallelism: int                                   # 同一任务内同时执行的工作项数
+    progress_every: int                                # 每完成几个工作项推送一次 progress 事件（可省略，默认 1）
 
     def topic(self, task: Task) -> str: ...            # 事件总线主题，如 checkup:3
     def plan(self, task: Task) -> list: ...            # 全部工作项（含已完成的），每项有 .key
     def done_keys(self, task: Task) -> set: ...        # 已完成工作项的唯一键
     def run_item(self, task: Task, item) -> None: ...  # 在线程池中执行，结果直接落库
-    def finalize(self, task: Task) -> None: ...        # 全部完成后计算汇总
+    def finalize(self, task: Task) -> dict | None: ... # 全部完成后计算汇总；返回值并入 done 事件
 
 
 class TaskRunner:
@@ -132,7 +133,8 @@ class TaskRunner:
             except Exception as e:
                 log.exception('任务 %s 执行出错', task.id)
                 self._finish(task.id, 'failed', f'{type(e).__name__}')
-                self.bus.publish(self.handlers[kind].topic(task), 'failed', {'error': 'E_INTERNAL'})
+                self.bus.publish(self.handlers[kind].topic(task), 'failed',
+                                 {'code': 'E_INTERNAL', 'message': '任务执行出错，可以续跑。', 'resumable': True}, close=True)
 
     def _set(self, task_id, **values):
         with self.db.tx() as s:
@@ -145,6 +147,7 @@ class TaskRunner:
     async def _run(self, h: TaskHandler, task: Task):
         loop = asyncio.get_running_loop()
         topic = h.topic(task)
+        self.bus.reopen(topic)                         # 失败后续跑：主题已关闭，重新打开以继续推送
         items = await loop.run_in_executor(self.executor, h.plan, task)
         done = await loop.run_in_executor(self.executor, h.done_keys, task)
         todo = [it for it in items if it.key not in done]
@@ -152,7 +155,9 @@ class TaskRunner:
         self._set(task.id, progress_total=total, progress_done=n_done)
         self.bus.publish(topic, 'progress', {'done': n_done, 'total': total, 'status': 'running'})
         sem = asyncio.Semaphore(max(1, getattr(h, 'parallelism', 1)))
+        every = max(1, getattr(h, 'progress_every', 1))
         stop: list[str] = []
+        last_code: list[str] = []
 
         async def one(item):
             nonlocal n_done, n_fail
@@ -163,9 +168,11 @@ class TaskRunner:
                     await loop.run_in_executor(self.executor, h.run_item, task, item)
                     n_done += 1
                     self._set(task.id, progress_done=n_done)
-                    self.bus.publish(topic, 'item', {'key': _jsonable(item.key), 'done': n_done, 'total': total})
+                    if n_done % every == 0 or n_done == total:
+                        self.bus.publish(topic, 'progress', {'done': n_done, 'total': total, 'failed': n_fail})
                 except Exception as e:  # noqa: BLE001  单个工作项失败计数并跳过
                     n_fail += 1
+                    last_code[:] = [getattr(e, 'code', 'E_INTERNAL')]
                     log.warning('任务 %s 工作项 %s 失败：%s', task.id, item.key, type(e).__name__)
                     self._set(task.id, error=f'{n_fail} 个工作项失败；最近一次：{getattr(e, "code", type(e).__name__)}')
                     if n_fail > FAIL_RATIO * total:
@@ -178,12 +185,13 @@ class TaskRunner:
         if stop:
             status = {'pause': 'paused', 'cancel': 'cancelled', 'failed': 'failed'}[stop[0]]
             self._finish(task.id, status, None if status != 'failed' else f'失败的工作项超过 {FAIL_RATIO:.0%}，可续跑')
-            self.bus.publish(topic, status, {'done': n_done, 'total': total}, close=status != 'paused')
+            data = {'done': n_done, 'total': total}
+            if status == 'failed':
+                code = last_code[0] if last_code and last_code[0] in STATUS else 'E_INTERNAL'
+                data |= {'code': code, 'message': f'失败的采样超过 {FAIL_RATIO:.0%}，已完成的结果保留，可以续跑。',
+                         'resumable': True}
+            self.bus.publish(topic, status, data, close=status != 'paused')
             return
-        await loop.run_in_executor(self.executor, h.finalize, task)
+        extra = await loop.run_in_executor(self.executor, h.finalize, task)
         self._finish(task.id, 'done', None if not n_fail else f'{n_fail} 个工作项失败，已跳过')
-        self.bus.publish(topic, 'done', {'done': n_done, 'total': total, 'failed_items': n_fail}, close=True)
-
-
-def _jsonable(key):
-    return list(key) if isinstance(key, tuple) else key
+        self.bus.publish(topic, 'done', {**(extra or {}), 'done': n_done, 'total': total, 'failed_items': n_fail}, close=True)

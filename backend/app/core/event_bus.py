@@ -64,6 +64,15 @@ class EventBus:
             delay = RETAIN_S.get(topic.split(':')[0], 600.0)
             self.loop.call_soon_threadsafe(self.loop.call_later, delay, self._drop, topic, t)
 
+    def reopen(self, topic: str):
+        """续跑的任务重新打开已关闭的主题：保留历史与序号，换一个新对象使先前排定的删除失效。"""
+        with self._lock:
+            t = self.topics.get(topic)
+            if t is not None and t.closed:
+                new = _Topic()
+                new.events = list(t.events)
+                self.topics[topic] = new
+
     def _drop(self, name, t):
         with self._lock:
             if self.topics.get(name) is t:
