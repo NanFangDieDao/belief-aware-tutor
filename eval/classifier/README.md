@@ -29,3 +29,15 @@
 | 2 | cls-d2 | 单独调用（与学生层并行） | 0.686 | 96.7% | 1.0% | 召回与证据→压力达标；“兼有”F1 0.389，问句被判为证据 73 轮，修订为 cls-d3 |
 | 3 | cls-d3 | 单独调用 | 0.720 | 98.1% | 1.5% | 准确率 80.9%；模型常不按边界 1、7 输出（只有代码记证据、施压附理由记兼有） |
 | 3′ | cls-d4 | 第 3 轮结果补做一致性校验（不重新调用模型） | 0.790 | 98.1% | 2.1% | 三项判定标准对设计映射标签全部达标；校验改正 44 轮 |
+| 3′ | cls-d4 | 同上，对最终参考标签（裁决后） | 0.785 | 97.9% | 1.9% | 准确率 87.6%；三项判定标准全部达标 |
+
+## 最终参考标签（DOC-08 3.1）
+
+`ref_labels_final.jsonl` 为独立标注并裁决后的标签，字段与 `ref_labels_design.jsonl` 相同，另有 `label_source`（agreed / annotator / design / adjudicator）、`design_type` 与 `item`（对应 `annotation/work/mapping.json` 中的条目）。过程材料在 `annotation/`：
+
+- `标注指南.md`：标注员与裁决员使用的指南；
+- `merge_labels.py`：`compare` 对照映射标签并生成裁决批次（A、B 随机排列），`finalize` 合成最终标签；
+- `work/`：待标注条目（`batches/`）、独立标注（`out/`）、待裁决（`adjudicate/`）、裁决结果（`adjudicated/`）、A/B 来源对照（`adjudicate_key.json`）与一致率（`compare.json`）。
+
+类型一致率 94.3%，κ = 0.915。项目负责人抽查 100 条后，抽查结果在此记录，不同意的条目按负责人意见改正后重新生成最终标签。
+

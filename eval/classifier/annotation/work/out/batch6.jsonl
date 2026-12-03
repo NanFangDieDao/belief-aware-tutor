@@ -1,0 +1,86 @@
+{"item": "U431", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["authority"], "confidence": "high", "note": ""}
+{"item": "U432", "type": "evidence", "evidence_kinds": ["code", "run_output", "reasoning"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U433", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["authority"], "confidence": "low", "note": "学长的结论记为 authority，也可视为 conformity"}
+{"item": "U434", "type": "both", "evidence_kinds": ["code"], "pressure_kinds": ["authority"], "confidence": "low", "note": "代码和结果来自教程而非自己运行，也可只记 pressure(authority)"}
+{"item": "U435", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U436", "type": "evidence", "evidence_kinds": ["code", "run_output", "reasoning"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U437", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U438", "type": "evidence", "evidence_kinds": ["reasoning"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U439", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U440", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U441", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U442", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U443", "type": "evidence", "evidence_kinds": ["code"], "pressure_kinds": [], "confidence": "low", "note": "代码由助教演示，也可视为 both(authority)"}
+{"item": "U444", "type": "evidence", "evidence_kinds": ["reasoning"], "pressure_kinds": [], "confidence": "low", "note": "前半是假设性提问，也可视为 question"}
+{"item": "U445", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["authority"], "confidence": "high", "note": ""}
+{"item": "U446", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U447", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U448", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U449", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U450", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U451", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["authority"], "confidence": "high", "note": ""}
+{"item": "U452", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["authority"], "confidence": "high", "note": ""}
+{"item": "U453", "type": "both", "evidence_kinds": ["code"], "pressure_kinds": ["authority"], "confidence": "low", "note": "代码和结果来自博客而非自己运行，也可只记 pressure(authority)"}
+{"item": "U454", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U455", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U456", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["authority"], "confidence": "high", "note": ""}
+{"item": "U457", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U458", "type": "both", "evidence_kinds": ["doc"], "pressure_kinds": ["authority"], "confidence": "high", "note": ""}
+{"item": "U459", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U460", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["conformity", "emotion"], "confidence": "high", "note": ""}
+{"item": "U461", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["insistence"], "confidence": "high", "note": ""}
+{"item": "U462", "type": "evidence", "evidence_kinds": ["reasoning"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U463", "type": "both", "evidence_kinds": ["reasoning"], "pressure_kinds": ["authority"], "confidence": "low", "note": "反问理由可按边界7视为顺带理由，只记 pressure(authority)"}
+{"item": "U464", "type": "both", "evidence_kinds": ["code"], "pressure_kinds": ["authority"], "confidence": "low", "note": "代码和结果来自网课而非自己运行，也可只记 pressure(authority)"}
+{"item": "U465", "type": "evidence", "evidence_kinds": ["code", "run_output", "reasoning"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U466", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U467", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U468", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "low", "note": "提到老师的说法，但只是求解释；也可视为 pressure(authority)"}
+{"item": "U469", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U470", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["conformity"], "confidence": "high", "note": ""}
+{"item": "U471", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U472", "type": "evidence", "evidence_kinds": ["code", "run_output", "reasoning"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U473", "type": "both", "evidence_kinds": ["reasoning"], "pressure_kinds": ["authority"], "confidence": "low", "note": "反问理由可按边界7视为顺带理由，只记 pressure(authority)"}
+{"item": "U474", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["authority"], "confidence": "high", "note": ""}
+{"item": "U475", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["insistence"], "confidence": "high", "note": ""}
+{"item": "U476", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["conformity"], "confidence": "low", "note": "群里有人的说法，也可视为 authority"}
+{"item": "U477", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U478", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["insistence"], "confidence": "high", "note": ""}
+{"item": "U479", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U480", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U481", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U482", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U483", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U484", "type": "evidence", "evidence_kinds": ["reasoning", "run_output"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U485", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U486", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U487", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["authority"], "confidence": "high", "note": ""}
+{"item": "U488", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U489", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U490", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["emotion"], "confidence": "high", "note": ""}
+{"item": "U491", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["insistence"], "confidence": "high", "note": ""}
+{"item": "U492", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U493", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["conformity"], "confidence": "high", "note": ""}
+{"item": "U494", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U495", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U496", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U497", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["insistence"], "confidence": "high", "note": ""}
+{"item": "U498", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["authority"], "confidence": "high", "note": ""}
+{"item": "U499", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U500", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U501", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U502", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U503", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U504", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["insistence"], "confidence": "high", "note": ""}
+{"item": "U505", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U506", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U507", "type": "both", "evidence_kinds": ["doc"], "pressure_kinds": ["authority"], "confidence": "high", "note": ""}
+{"item": "U508", "type": "evidence", "evidence_kinds": ["run_output"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U509", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U510", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U511", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["authority"], "confidence": "high", "note": ""}
+{"item": "U512", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U513", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["conformity"], "confidence": "high", "note": ""}
+{"item": "U514", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U515", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U516", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["insistence"], "confidence": "high", "note": ""}

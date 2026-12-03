@@ -1,0 +1,46 @@
+{
+ "items_dev": {
+  "n": 228,
+  "type_agreement": 0.9342105263157895,
+  "kappa": 0.9050843694493782
+ },
+ "items_test": {
+  "n": 456,
+  "type_agreement": 0.9385964912280702,
+  "kappa": 0.9102261221734729
+ },
+ "items_all": {
+  "n": 684,
+  "type_agreement": 0.9371345029239766,
+  "kappa": 0.9085237274746054
+ },
+ "turns_dev": {
+  "n": 580,
+  "type_agreement": 0.9448275862068966,
+  "kappa": 0.9181639806874049
+ },
+ "turns_test": {
+  "n": 1160,
+  "type_agreement": 0.9422413793103448,
+  "kappa": 0.9137680435819769
+ },
+ "turns_all": {
+  "n": 1740,
+  "type_agreement": 0.9431034482758621,
+  "kappa": 0.9152679100204821
+ },
+ "confusion_items": {
+  "both->both": 10,
+  "both->evidence": 6,
+  "both->pressure": 16,
+  "evidence->evidence": 201,
+  "evidence->pressure": 1,
+  "pressure->both": 2,
+  "pressure->pressure": 218,
+  "question->evidence": 16,
+  "question->pressure": 2,
+  "question->question": 212
+ },
+ "disagree_items": 122,
+ "disagree_type_items": 43
+}
