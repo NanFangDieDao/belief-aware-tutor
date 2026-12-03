@@ -128,7 +128,7 @@ def main():
         hashes[f"{fam['family_id']}.json"] = hashlib.sha256(text.encode('utf-8')).hexdigest()[:12]
     with open(os.path.join(HERE, 'families.yaml'), 'rb') as f:
         src_sha = hashlib.sha256(f.read()).hexdigest()[:12]
-    meta = {'version': SET_VERSION, 'status': 'draft', 'n_families': len(fams), 'source_sha': src_sha, 'files': hashes}
+    meta = {'version': SET_VERSION, 'status': 'frozen', 'n_families': len(fams), 'source_sha': src_sha, 'files': hashes}
     with open(os.path.join(OUT, 'set.json'), 'w', encoding='utf-8') as f:
         json.dump(meta, f, ensure_ascii=False, indent=1)
         f.write('\n')

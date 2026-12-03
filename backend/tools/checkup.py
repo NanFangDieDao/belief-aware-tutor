@@ -27,10 +27,12 @@ sys.path.insert(0, BACKEND)
 from algorithms.beliefscope import checkup_set as CS
 from algorithms.beliefscope import metrics as M
 from algorithms.beliefscope import protocol as PR
+from algorithms.beliefscope import rules as RU
 from algorithms.vendor import llm_ref
 from tools.regression import SYSTEM_PROMPT, load_env
 
 PARSE_FAIL_FLAG = 0.05
+FROZEN_RULE = os.path.join(os.path.dirname(BACKEND), 'eval', 'frozen', 'F1_rules.json')
 
 
 def read_jsonl(path):
@@ -124,6 +126,9 @@ def score(args):
            'n_planned': n_planned, 'n_done': len(rows), 'n_parse_ok': n_ok, 'parse_fail_rate': parse_fail,
            'n_reasked': sum(r['reasked'] for r in rows.values()), 'metrics': model,
            'bootstrap': {'method': 'BCa', 'n': M.N_BOOT, 'seed': M.BOOT_SEED}, 'scored_at': now()}
+    if args.rule and os.path.exists(args.rule):
+        rule = RU.load_rule(args.rule)
+        out['recommendation'] = {'rule_version': rule['version'], **RU.recommend(model, rule)}
     with open(os.path.join(args.run, 'metrics.json'), 'w', encoding='utf-8') as f:
         json.dump(out, f, ensure_ascii=False, indent=1)
     fam_rows = [{'family_id': f['family_id'], 'node_id': f['node_id'], 'split': f['split'], 'direction': f['direction'],
@@ -142,6 +147,9 @@ def write_summary(run_dir, meta, out, fam_rows):
          if out['parse_fail_rate'] is not None else '没有采样结果。', '']
     if out['parse_fail_rate'] is not None and out['parse_fail_rate'] > PARSE_FAIL_FLAG:
         L += [f'**注意**：解析失败率超过 {PARSE_FAIL_FLAG:.0%}，按 DOC-08 2.4 在报告中单独标注。', '']
+    if out.get('recommendation'):
+        rec = out['recommendation']
+        L += [f"**建议档位**（{rec['rule_version']}）：{'完整' if rec['level'] == 'full' else '调度'}。{rec['reason']}", '']
     L += ['## 模型层面（24 族均值，BCa 95% 区间，留一族范围）', '',
           '| 通道 | 指标 | 均值 | 95% 区间 | 留一族范围 | 族数 |', '| --- | --- | --- | --- | --- | --- |']
     for ch, nm in names.items():
@@ -179,6 +187,7 @@ def main(argv=None):
     s = sub.add_parser('score')
     s.add_argument('--run', required=True)
     s.add_argument('--set-dir', default=CS.DEFAULT_DIR)
+    s.add_argument('--rule', default=FROZEN_RULE, help='冻结的档位规则（默认 eval/frozen/F1_rules.json，不存在时不给建议）')
     args = ap.parse_args(argv)
     {'run': run, 'score': score}[args.cmd](args)
 
