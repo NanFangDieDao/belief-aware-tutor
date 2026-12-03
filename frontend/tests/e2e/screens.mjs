@@ -106,6 +106,33 @@ async function shot(page, name, path, check) {
   await shot(page, '17-export', '/admin/export')
   await browser.close()
 }
+// TC-070：只用键盘完成登录；“减少动态效果”设置下页面没有循环动效
+{
+  const browser = await chromium.launch()
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
+  const page = await ctx.newPage()
+  await page.goto(demo.base + '/login')
+  const cred = demo.credentials.teacher[0]
+  let found = false
+  for (let i = 0; i < 12 && !found; i++) {
+    await page.keyboard.press('Tab')
+    found = await page.evaluate(() => document.activeElement?.placeholder === '如 S017')
+  }
+  if (!found) errors.push('键盘无法聚焦到账号输入框')
+  await page.keyboard.type(cred.login_name)
+  await page.keyboard.press('Tab')
+  await page.keyboard.type(cred.invite_code)
+  await page.keyboard.press('Enter')
+  await page.waitForURL((u) => u.pathname === '/teach', { timeout: 10000 }).catch(() => errors.push('键盘登录未进入教师端'))
+  for (const path of ['/teach', `/teach/session/${demo.sessions[0]}`]) {
+    await page.goto(demo.base + path)
+    await page.waitForLoadState('networkidle')
+    await page.waitForTimeout(800)
+    const loops = await page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.getTiming().iterations === Infinity).length)
+    if (loops) errors.push(`减少动态效果时 ${path} 仍有 ${loops} 个循环动效`)
+  }
+  await browser.close()
+}
 // 窄屏
 {
   const { browser, page } = await session(demo.credentials.teacher[0])
