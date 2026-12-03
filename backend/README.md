@@ -1,6 +1,33 @@
 # 后端
 
-按 DOC-03 架构设计说明书与 DOC-04 详细设计说明书实现。当前已完成研究点二定版的接入基础：
+按 DOC-03 架构设计说明书与 DOC-04 详细设计说明书实现。
+
+## Web 服务（`app/`）
+
+| 路径 | 内容 |
+| --- | --- |
+| `app/main.py` | FastAPI 入口：接口前缀 `/api/v1`、统一错误响应、跨站请求头校验、请求编号、托管前端构建结果 |
+| `app/container.py` | 组装基础设施与服务；启动时校验定版哈希、沙箱自检、清理中断的轮次、恢复后台任务 |
+| `app/core/` | 配置（环境变量 `BAT_*`）、模型网关、沙箱、事件总线、任务执行器、日志、错误码 |
+| `app/db/` | 数据表（DOC-06）、连接设置、Alembic 迁移脚本 |
+| `app/services/` | 业务服务：登录与邀请码、自检、后台任务控制（其余模块随增量加入） |
+| `app/api/`、`app/schemas/` | 接口路由与请求、响应模型 |
+| `app/cli.py` | 管理命令：`init` 建库并创建第一门课程与管理员，`migrate` 升级数据库结构 |
+
+本地启动（backend 目录下）：
+
+```bash
+pip install -e ".[dev]"
+export BAT_DATA_DIR=../data            # 数据库、日志所在目录
+python -m app.cli init --course "Python 程序设计"    # 只在第一次运行，记下打印出的管理员邀请码
+uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+接口文档在 `/api/v1/docs`。沙箱默认使用 bubblewrap（`BAT_SANDBOX_BACKEND=bwrap`）；没有 bubblewrap 的开发机可设为 `subprocess`，此时沙箱自检不通过，学生代码不会被运行。
+
+## 算法包与工具
+
+当前已完成研究点二定版的接入基础：
 
 | 路径 | 内容 |
 | --- | --- |
@@ -25,6 +52,8 @@ cd backend
 pip install -e ".[dev]"
 python -m pytest -q
 ```
+
+`tests/app/` 为 Web 服务的测试；沙箱隔离相关用例需要本机有可用的 bubblewrap，否则自动跳过。
 
 回归检查（真实模型，在服务器上运行）：
 

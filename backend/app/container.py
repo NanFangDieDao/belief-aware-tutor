@@ -1,0 +1,73 @@
+"""组装：按配置构造基础设施与服务，管理启动与停止（DOC-03 第 4 节容器视图）。"""
+import asyncio
+import concurrent.futures as cf
+import logging
+
+from sqlalchemy import update
+
+import algorithms
+from algorithms.integrity import require_frozen
+from app.core.clock import utcnow
+from app.core.event_bus import EventBus
+from app.core.llm_gateway import LLMGateway
+from app.core.sandbox_client import SandboxClient, make_backend
+from app.core.settings import BACKEND, Settings
+from app.core.task_runner import TaskRunner
+from app.db.database import Database
+from app.db.models import LLMCall, Session, Turn
+from app.services.auth import AuthService
+from app.services.health import HealthService
+from app.services.tasks import TaskService
+
+log = logging.getLogger('app.container')
+
+
+class Container:
+    def __init__(self, settings: Settings, sandbox_backend=None, gateway_transport=None):
+        require_frozen()                                   # 定版文件与冻结清单不一致时拒绝启动（TC-027）
+        self.settings = settings
+        self.db = Database(settings.db_path, settings.run_migrations)
+        self.bus = EventBus()
+        self.gateway = LLMGateway(recorder=self.record_call, transport=gateway_transport)
+        self.sandbox = SandboxClient(sandbox_backend or make_backend(settings.sandbox_backend), settings.sandbox_concurrency,
+                                     settings.sandbox_queue_timeout_s, settings.sandbox_timeout_s)
+        self.executor = cf.ThreadPoolExecutor(settings.turn_threads, thread_name_prefix='work')
+        self.task_runner = TaskRunner(self.db, self.bus, handlers={},
+                                      workers={'checkup': settings.checkup_workers, 'audit': settings.audit_workers},
+                                      executor=self.executor)
+        self.auth = AuthService(self.db, settings.session_hours)
+        self.health = HealthService(self.db, self.sandbox, settings.kb_dir, BACKEND)
+        self.tasks = TaskService(self.db, self.task_runner)
+
+    def record_call(self, row: dict) -> int:
+        """模型调用记录（FR-LOG-01）：独立短事务，不与轮次事务合并。"""
+        with self.db.tx() as s:
+            c = LLMCall(**row)
+            s.add(c)
+            s.flush()
+            return c.id
+
+    def recover(self):
+        """启动时清空会话锁，把未完成的轮次标为失败（DOC-06 5.3）。"""
+        with self.db.tx() as s:
+            s.execute(update(Session).where(Session.busy_turn_id.is_not(None)).values(busy_turn_id=None))
+            n = s.execute(update(Turn).where(Turn.status.in_(('queued', 'running')))
+                          .values(status='failed', error_code='E_INTERRUPTED', finished_at=utcnow())).rowcount
+        if n:
+            log.warning('启动时有 %d 个未完成的轮次标为中断', n)
+
+    async def startup(self):
+        loop = asyncio.get_running_loop()
+        self.bus.bind(loop)
+        algorithms.llm_shim.set_default(self.gateway.chat_cfg)
+        rep = await loop.run_in_executor(self.executor, self.sandbox.self_test, BACKEND)
+        if not rep.ok:
+            log.error('沙箱自检未通过：%s', rep.checks)
+        self.recover()
+        await self.task_runner.start()
+
+    async def shutdown(self):
+        await self.task_runner.stop()
+        self.executor.shutdown(wait=False, cancel_futures=True)
+        self.gateway.close()
+        self.db.dispose()

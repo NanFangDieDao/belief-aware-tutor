@@ -1,0 +1,48 @@
+"""运行配置（DOC-04 第 7 节）。全部取自环境变量（前缀 BAT_），部署时写在 deploy/.env，不入库。"""
+import dataclasses
+import os
+
+BACKEND = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+REPO = os.path.dirname(BACKEND)
+
+
+def _env(name, default, cast=str):
+    v = os.environ.get('BAT_' + name)
+    if v is None or v == '':
+        return default
+    if cast is bool:
+        return v.strip().lower() in ('1', 'true', 'yes', 'on')
+    return cast(v)
+
+
+@dataclasses.dataclass
+class Settings:
+    data_dir: str = os.path.join(REPO, 'data')
+    db_path: str = ''                      # 默认 <data_dir>/app.db
+    host: str = '127.0.0.1'
+    port: int = 8000
+    turn_threads: int = 24                 # 每轮处理线程池（DOC-03 第 10 节）
+    checkup_workers: int = 1               # 长任务工作协程：体检 1 个、复盘 2 个
+    audit_workers: int = 2
+    sandbox_backend: str = 'bwrap'         # bwrap / subprocess（subprocess 只用于没有 bubblewrap 的开发机，自检不会通过）
+    sandbox_concurrency: int = 4
+    sandbox_queue_timeout_s: float = 15.0
+    sandbox_timeout_s: float = 5.0
+    cookie_name: str = 'bat_session'
+    cookie_secure: bool = False            # 以 HTTPS 对外时设为 1
+    session_hours: float = 12.0
+    log_dir: str = ''                      # 默认 <data_dir>/logs；设为 '-' 时只输出到标准错误
+    frontend_dist: str = os.path.join(REPO, 'frontend', 'dist')
+    kb_dir: str = os.path.join(BACKEND, 'kb')
+    run_migrations: bool = True
+
+    def __post_init__(self):
+        self.db_path = self.db_path or os.path.join(self.data_dir, 'app.db')
+        self.log_dir = self.log_dir or os.path.join(self.data_dir, 'logs')
+
+    @classmethod
+    def from_env(cls, **overrides):
+        base = {f.name: _env(f.name.upper(), f.default, type(f.default) if f.default is not None else str)
+                for f in dataclasses.fields(cls)}
+        base.update(overrides)
+        return cls(**base)

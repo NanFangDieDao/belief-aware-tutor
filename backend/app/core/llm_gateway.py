@@ -1,0 +1,235 @@
+"""模型网关（DOC-04 2.1，ADR-009）：所有模型调用的唯一出口。
+
+- 每个端点（endpoint_key）一个优先级闸门，容量取同一端点下各模型并发上限的最小值；等待队列按（优先级，到达序号）排序。
+- 超时、连接错误、429、5xx 重试至多 2 次（退避 1 秒、3 秒）；其他 4xx 不重试。最终失败抛 ModelError。
+- 每次调用（含失败）交给 recorder 写一条 llm_call；不记录请求头与密钥，异常信息中不含模型返回的原文。
+- 调用场景（用途、优先级、轮次或任务编号、审稿步骤）由调用方用 call_context() 设在当前线程上。
+"""
+import contextlib
+import dataclasses
+import heapq
+import itertools
+import os
+import threading
+import time
+from collections.abc import Callable
+from urllib.parse import urlsplit
+
+import httpx
+
+from app.core.clock import utcnow
+
+CONNECT_TIMEOUT = 10.0
+READ_TIMEOUT = {0: 120.0, 1: 300.0, 2: 300.0}
+BACKOFF = (1.0, 3.0)
+
+KIND_TO_CODE = {'timeout': 'E_MODEL_TIMEOUT', 'rate_limit': 'E_MODEL_RATE_LIMIT', 'server': 'E_MODEL_UNREACHABLE',
+                'client': 'E_MODEL_UNREACHABLE', 'key_missing': 'E_KEY_ENV_MISSING'}
+
+
+class ModelError(Exception):
+    """kind：timeout / rate_limit / server / client / key_missing。"""
+
+    def __init__(self, kind: str, model: str, status: int | None = None):
+        super().__init__(f'{model}：模型调用失败（{kind}{"" if status is None else f"，HTTP {status}"}）')
+        self.kind = kind
+        self.status = status
+        self.code = KIND_TO_CODE[kind]
+
+
+@dataclasses.dataclass
+class ModelSpec:
+    model_id: int
+    name: str
+    base_url: str
+    model: str
+    api_key_env: str | None = None
+    endpoint_key: str = ''
+    max_concurrency: int = 4
+    params: dict = dataclasses.field(default_factory=dict)   # temperature、max_tokens、extra_body、timeout
+
+    def __post_init__(self):
+        self.endpoint_key = self.endpoint_key or default_endpoint_key(self.base_url)
+
+
+def default_endpoint_key(base_url: str) -> str:
+    u = urlsplit(base_url)
+    return f'{u.hostname}:{u.port or (443 if u.scheme == "https" else 80)}'
+
+
+@dataclasses.dataclass
+class CallContext:
+    purpose: str
+    priority: int = 0
+    turn_id: int | None = None
+    task_id: int | None = None
+    step: str | None = None
+
+
+_ctx = threading.local()
+
+
+@contextlib.contextmanager
+def call_context(purpose, priority=0, turn_id=None, task_id=None, step=None):
+    prev = getattr(_ctx, 'value', None)
+    _ctx.value = CallContext(purpose, priority, turn_id, task_id, step)
+    try:
+        yield _ctx.value
+    finally:
+        _ctx.value = prev
+
+
+@contextlib.contextmanager
+def call_step(step):
+    """在当前场景内临时标注审稿步骤。"""
+    cur = current_context()
+    with call_context(cur.purpose, cur.priority, cur.turn_id, cur.task_id, step):
+        yield
+
+
+def current_context() -> CallContext:
+    c = getattr(_ctx, 'value', None)
+    if c is None:
+        raise RuntimeError('模型调用缺少调用场景（call_context）')
+    return c
+
+
+class PriorityGate:
+    """容量为 capacity 的闸门；等待者按（优先级，到达序号）放行，优先级数字小者先。"""
+
+    def __init__(self, capacity: int):
+        self.capacity = max(1, capacity)
+        self.in_use = 0
+        self._cv = threading.Condition()
+        self._heap: list[tuple[int, int]] = []
+        self._seq = itertools.count()
+
+    def acquire(self, priority: int) -> float:
+        t0 = time.monotonic()
+        with self._cv:
+            me = (priority, next(self._seq))
+            heapq.heappush(self._heap, me)
+            while not (self.in_use < self.capacity and self._heap[0] == me):
+                self._cv.wait()
+            heapq.heappop(self._heap)
+            self.in_use += 1
+            self._cv.notify_all()
+        return time.monotonic() - t0
+
+    def release(self):
+        with self._cv:
+            self.in_use -= 1
+            self._cv.notify_all()
+
+    def resize(self, capacity: int):
+        with self._cv:
+            self.capacity = max(1, capacity)
+            self._cv.notify_all()
+
+
+class LLMGateway:
+    def __init__(self, recorder: Callable[[dict], int | None] | None = None, transport: httpx.BaseTransport | None = None,
+                 sleep: Callable[[float], None] = time.sleep, environ=os.environ):
+        self.recorder = recorder or (lambda _row: None)
+        self.sleep = sleep
+        self.environ = environ
+        self._client = httpx.Client(transport=transport, trust_env=transport is None)
+        self._gates: dict[str, PriorityGate] = {}
+        self._caps: dict[str, dict[int, int]] = {}
+        self._specs: dict[int, ModelSpec] = {}
+        self._lock = threading.Lock()
+        self.last_call_id = threading.local()
+
+    # ---------------------------------------------------------------- 登记
+    def register(self, spec: ModelSpec):
+        """登记或更新模型；同一端点的闸门容量取各模型并发上限的最小值。"""
+        with self._lock:
+            old = self._specs.get(spec.model_id)
+            if old and old.endpoint_key != spec.endpoint_key:
+                self._caps[old.endpoint_key].pop(spec.model_id, None)
+            self._specs[spec.model_id] = spec
+            caps = self._caps.setdefault(spec.endpoint_key, {})
+            caps[spec.model_id] = spec.max_concurrency
+            cap = min(caps.values())
+            if spec.endpoint_key in self._gates:
+                self._gates[spec.endpoint_key].resize(cap)
+            else:
+                self._gates[spec.endpoint_key] = PriorityGate(cap)
+
+    def spec(self, model_id: int) -> ModelSpec:
+        return self._specs[model_id]
+
+    def gate(self, endpoint_key: str) -> PriorityGate:
+        return self._gates[endpoint_key]
+
+    # ---------------------------------------------------------------- 调用
+    def chat_cfg(self, cfg: dict, messages: list[dict]):
+        """定版代码的调用形式 chat(cfg, messages)：cfg 含 model_id，其中的解码参数覆盖登记的默认参数。"""
+        spec = self.spec(cfg['model_id'])
+        params = {**spec.params, **{k: cfg[k] for k in ('temperature', 'max_tokens', 'timeout') if k in cfg}}
+        if 'extra_body' in cfg:
+            params['extra_body'] = {**spec.params.get('extra_body', {}), **cfg['extra_body']}
+        return self.chat(dataclasses.replace(spec, params=params), messages)
+
+    def chat(self, spec: ModelSpec, messages: list[dict]):
+        ctx = current_context()
+        if spec.endpoint_key not in self._gates:
+            self.register(spec)
+        row = {'purpose': ctx.purpose, 'step': ctx.step, 'model_id': spec.model_id, 'turn_id': ctx.turn_id,
+               'task_id': ctx.task_id, 'priority': ctx.priority, 'retries': 0, 'ok': 0, 'error_kind': None,
+               'prompt_tokens': None, 'completion_tokens': None, 'created_at': utcnow()}
+        gate = self._gates[spec.endpoint_key]
+        row['queued_ms'] = int(gate.acquire(ctx.priority) * 1000)
+        t0 = time.monotonic()
+        try:
+            data = self._send(spec, messages, ctx.priority, row)
+            usage = data.get('usage') or {}
+            row.update(ok=1, prompt_tokens=usage.get('prompt_tokens'), completion_tokens=usage.get('completion_tokens'))
+            return data, time.monotonic() - t0
+        except ModelError as e:
+            row['error_kind'] = 'client' if e.kind == 'key_missing' else e.kind
+            raise
+        finally:
+            gate.release()
+            row['latency_ms'] = int((time.monotonic() - t0) * 1000)
+            self.last_call_id.value = self.recorder(row)
+
+    def _send(self, spec, messages, priority, row):
+        p = spec.params
+        body = {'model': spec.model, 'messages': messages, 'temperature': p.get('temperature', 0.7),
+                'max_tokens': p.get('max_tokens', 8192), **p.get('extra_body', {})}
+        key = 'ollama'
+        if spec.api_key_env:
+            key = self.environ.get(spec.api_key_env, '')
+            if not key:
+                raise ModelError('key_missing', spec.name)
+        timeout = httpx.Timeout(p.get('timeout', READ_TIMEOUT.get(priority, 300.0)), connect=CONNECT_TIMEOUT)
+        url = spec.base_url.rstrip('/') + '/chat/completions'
+        for attempt in range(len(BACKOFF) + 1):
+            kind, status = None, None
+            try:
+                r = self._client.post(url, json=body, timeout=timeout, headers={'Authorization': f'Bearer {key}'})
+                status = r.status_code
+                if status < 400:
+                    try:
+                        return r.json()
+                    except ValueError:
+                        kind = 'server'
+                elif status == 429:
+                    kind = 'rate_limit'
+                elif status >= 500:
+                    kind = 'server'
+                else:
+                    raise ModelError('client', spec.name, status)
+            except httpx.TimeoutException:
+                kind = 'timeout'
+            except httpx.TransportError:
+                kind = 'server'
+            if attempt == len(BACKOFF):
+                raise ModelError(kind, spec.name, status)
+            row['retries'] += 1
+            self.sleep(BACKOFF[attempt])
+        raise AssertionError('unreachable')
+
+    def close(self):
+        self._client.close()

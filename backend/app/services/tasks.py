@@ -1,0 +1,41 @@
+"""后台任务的查询与控制（DOC-05 3.4）：体检只有管理员可以控制；复盘教师与管理员都可以。"""
+from pydantic import BaseModel
+
+from app.core.errors import AppError
+from app.db.models import Task
+
+
+class TaskOut(BaseModel):
+    id: int
+    kind: str
+    status: str
+    progress_done: int
+    progress_total: int
+    error: str | None
+    created_at: str
+    started_at: str | None
+    finished_at: str | None
+
+
+class TaskService:
+    def __init__(self, db, runner):
+        self.db, self.runner = db, runner
+
+    def get(self, p, task_id) -> TaskOut:
+        with self.db.tx() as s:
+            t = s.get(Task, task_id)
+            if t is None:
+                raise AppError('E_NOT_FOUND')
+            if t.kind == 'checkup' and p.role != 'admin':
+                raise AppError('E_FORBIDDEN')
+            if t.kind == 'audit' and p.role == 'teacher' and t.created_by != p.id and not self._same_course(s, p, t):
+                raise AppError('E_FORBIDDEN')
+            return TaskOut.model_validate(t, from_attributes=True)
+
+    def _same_course(self, s, p, t):
+        return False      # 复盘任务与课程的关联在复盘模块（增量 4）中补充
+
+    def control(self, p, task_id, action) -> TaskOut:
+        self.get(p, task_id)
+        getattr(self.runner, action)(task_id)
+        return self.get(p, task_id)
