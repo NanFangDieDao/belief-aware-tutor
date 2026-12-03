@@ -50,10 +50,11 @@ def ready(admin, mock_api):
     return client, s1, s2
 
 
-def read_stream(sc, tid, after=None):
-    headers = {'Last-Event-ID': str(after)} if after else {}
+def read_stream(sc, tid, after=None, via_query=False):
+    headers = {'Last-Event-ID': str(after)} if after and not via_query else {}
+    url = f'{API}/turns/{tid}/stream' + (f'?last_event_id={after}' if after and via_query else '')
     events = []
-    with sc.stream('GET', f'{API}/turns/{tid}/stream', headers=headers) as r:
+    with sc.stream('GET', url, headers=headers) as r:
         assert r.status_code == 200
         ev = {}
         for line in r.iter_lines():
@@ -112,6 +113,9 @@ def test_full_turn_flow(ready):
     # 断线重连：从第 2 个事件之后补发
     again = read_stream(s1, acc['turn_id'], after=2)
     assert [e['id'] for e in again] == [e['id'] for e in events[2:]]
+    # 前端手动重建连接时用查询参数续接（C-014）
+    again = read_stream(s1, acc['turn_id'], after=3, via_query=True)
+    assert [e['id'] for e in again] == [e['id'] for e in events[3:]]
     # 落库（TC-032）
     with c.db.tx() as s:
         t = s.get(Turn, acc['turn_id'])

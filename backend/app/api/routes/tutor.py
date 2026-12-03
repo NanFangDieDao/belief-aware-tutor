@@ -1,8 +1,8 @@
 """学生端接口（DOC-05 3.2）。"""
-from fastapi import APIRouter, Depends, Header, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 
 from app.api.deps import container, current_user, require_role
-from app.core.sse import sse_response, with_pings
+from app.core.sse import resume_after, sse_response, with_pings
 from app.schemas.tutor import FeedbackIn, RunIn, RunOut, SessionIn, SessionPage, SessionView, TurnAccepted, TurnIn, TurnView, UnitOut
 from app.services.auth import Principal
 
@@ -43,9 +43,8 @@ def send(sid: int, body: TurnIn, p: Principal = Depends(student), c=Depends(cont
 
 
 @router.get('/turns/{tid}/stream')
-async def stream(tid: int, request: Request, last_event_id: str | None = Header(default=None),
-                 p: Principal = Depends(student), c=Depends(container)):
-    after = int(last_event_id) if last_event_id and last_event_id.isdigit() else 0
+async def stream(tid: int, request: Request, p: Principal = Depends(student), c=Depends(container)):
+    after = resume_after(request)
     c.tutor.check_turn_owner(p, tid)                     # 归属不符在建立流之前返回 E_FORBIDDEN
     return sse_response(with_pings(c.tutor.stream(p, tid, after)))
 

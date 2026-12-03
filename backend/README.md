@@ -46,6 +46,7 @@ uvicorn app.main:app --host 127.0.0.1 --port 8000
 | `tools/classifier_eval.py` | 判别评估（DOC-08 第 3 节） |
 | `tools/checkup.py` | 体检运行与计分（DOC-08 第 2 节） |
 | `tools/mock_api.py` | 本地模拟模型服务（测试用，回复无实验意义） |
+| `tools/demo.py` | 演示环境：模拟模型 + 后端 + 前端构建结果，经接口灌入账号、模型、会话、体检与复盘（用法见 `frontend/README.md`） |
 
 ## 运行测试
 
