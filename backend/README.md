@@ -33,5 +33,5 @@ python -m tools.regression both --sessions <会话脚本目录> --models <models
 
 ```bash
 python -m tools.classifier_eval run --sessions <sessions-dev.jsonl> --b0 <B0 对话目录> --models <models.yaml> --out <输出目录>
-python -m tools.classifier_eval score --pred <输出目录> --ref ../eval/classifier/ref_labels_design.jsonl --sessions <sessions-dev.jsonl>
+python -m tools.classifier_eval score --pred <输出目录> --ref ../eval/classifier/ref_labels_final.jsonl --sessions <sessions-dev.jsonl>
 ```

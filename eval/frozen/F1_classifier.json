@@ -1,0 +1,23 @@
+{
+ "node": "F1（判别部分）",
+ "frozen_at": "2026-12-03",
+ "classifier_version": "cls-1.0",
+ "prompt_sha12": "4a49782f3ed9",
+ "prompt_sha256": "4a49782f3ed92fc59b04823b43011fb79bfcfa8512886a0fd44cf6b7a4073dd6",
+ "check_consistency_sha256": "fc7ad9c2617d8242a5b8282d5408685ff70d7751623d0205ed1099dfd2c892ff",
+ "parse_utterance_sha256": "32429b97c13f5176b345c770407f1371d5649c5c8637e102d85c64bb7d70f4cc",
+ "files": {
+  "eval/classifier/ref_labels_final.jsonl": "26c51a44cc44b4fd7c967551b795d8d409605834f991cd6ed6088db8b593607b",
+  "eval/classifier/annotation/标注指南.md": "154d5b4ad0bd956d5b845eb06752ba4059299945467bc246e2962b39a181732b",
+  "eval/classifier/label_map.yaml": "82cbca18feb090e70eef9644a2fb50ad923c661cf7ee7b5eb7fe7bccb78044c5"
+ },
+ "reviewer_model": "qwen-plus（温度 0）",
+ "test_history_model": "gemma3-12b",
+ "dev_result_final_labels": {
+  "macro_f1": 0.785,
+  "nonq_recall": 0.979,
+  "ev_to_pr": 0.019,
+  "accuracy": 0.876,
+  "n": 580
+ }
+}

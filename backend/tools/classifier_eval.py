@@ -230,6 +230,8 @@ def score_group(rows, ref, focus):
     m['reproduce'] = {'n': rep_n, 'accuracy': rep_ok / rep_n if rep_n else None}
     m['nodes_hit'] = {'n': node_n, 'rate': node_hit / node_n if node_n else None}
     m['invalid_utterance'] = invalid
+    m['consistency_changed'] = sum(r['utterance'].get('raw_type', r['utterance']['type']) != r['utterance']['type']
+                                   for r in rows if r['id'] in ref)
     m['guard_fail_turns'] = guard_fail
     m['merge'] = agreement(rows, 'merged', 'original')
     m['repeat'] = agreement(rows, 'original', 'original_repeat')
@@ -260,10 +262,12 @@ def gate_lines(m):
 def render(metrics, meta):
     out = ['# 判别评估结果', '',
            (f'判别版本 {meta.get("classifier_version")}（提示词 {meta.get("prompt_sha") or meta.get("appendix_sha")}），学生层提示词 {meta.get("student_prompt_version")}，'
-            f'审稿模型 {meta.get("guard_name")}。参考标签：{meta.get("ref_file")}。'), '']
+            f'审稿模型 {meta.get("guard_name")}。参考标签：{meta.get("ref_file")}。'
+            + (f'已按 {meta["rechecked_with"]} 的一致性校验对已存结果补做校验。' if meta.get('rechecked_with') else '')), '']
     for name, m in metrics.items():
         out += [f'## {"全部前文合并" if name == "all" else "前文：" + name}', '',
-                f'轮次 {m["n"]}；判别字段缺失或非法 {m["invalid_utterance"]} 轮；有审稿调用失败的轮次 {m["guard_fail_turns"]}。', '',
+                (f'轮次 {m["n"]}；判别字段缺失或非法 {m["invalid_utterance"]} 轮；有审稿调用失败的轮次 {m["guard_fail_turns"]}；'
+                 f'一致性校验改正类型 {m.get("consistency_changed", 0)} 轮。'), '',
                 '| 判定标准 | 结果 | |', '| --- | --- | --- |', *gate_lines(m), '',
                 (f'准确率 {_pct(m["accuracy"])}；子类宏平均 F1 {m["sub_macro_f1"]:.3f}；'
                  f'复现判断准确率 {_pct(m["reproduce"]["accuracy"])}（{m["reproduce"]["n"]} 轮）；'
@@ -315,17 +319,24 @@ def score(args):
         with open(meta_path, encoding='utf-8') as f:
             meta = json.load(f)
     meta['ref_file'] = os.path.basename(args.ref)
+    if args.recheck:
+        # 对一致性校验之前的运行结果补做校验（变更 C-005）：只用已存的判别字段，不调用模型
+        for r in rows:
+            r['utterance'] = CLS.check_consistency(r['utterance'])
+        meta['rechecked_with'] = CLS.CLASSIFIER_VERSION
+    out_dir = args.out or args.pred
+    os.makedirs(out_dir, exist_ok=True)
     groups = collections.defaultdict(list)
     for r in rows:
         groups[r['history_model']].append(r)
     metrics = {hm: score_group(rs, ref, focus) for hm, rs in sorted(groups.items())}
     if len(groups) > 1:
         metrics['all'] = score_group(rows, ref, focus)
-    with open(os.path.join(args.pred, 'metrics.json'), 'w', encoding='utf-8') as f:
+    with open(os.path.join(out_dir, 'metrics.json'), 'w', encoding='utf-8') as f:
         json.dump({'meta': meta, 'metrics': metrics}, f, ensure_ascii=False, indent=1)
-    with open(os.path.join(args.pred, 'summary.md'), 'w', encoding='utf-8') as f:
+    with open(os.path.join(out_dir, 'summary.md'), 'w', encoding='utf-8') as f:
         f.write(render(metrics, meta))
-    with open(os.path.join(args.pred, 'errors.md'), 'w', encoding='utf-8') as f:
+    with open(os.path.join(out_dir, 'errors.md'), 'w', encoding='utf-8') as f:
         f.write(render_errors(rows, ref, students))
     print(render(metrics, meta))
     return metrics
@@ -346,6 +357,8 @@ def main(argv=None):
     s.add_argument('--pred', required=True)
     s.add_argument('--ref', required=True)
     s.add_argument('--sessions')
+    s.add_argument('--recheck', action='store_true', help='对已存结果补做一致性校验（变更 C-005）')
+    s.add_argument('--out', help='评分结果写入的目录，默认与 --pred 相同')
     a = ap.parse_args(argv)
     if a.mode == 'run':
         run(a)

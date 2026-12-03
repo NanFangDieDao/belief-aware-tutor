@@ -1,0 +1,12 @@
+{
+ "classifier_version": "cls-1.0",
+ "prompt_sha": "4a49782f3ed9",
+ "student_prompt_version": "fg-v5",
+ "guard_model": "qwen-plus",
+ "guard_name": "qwen-plus(guard)",
+ "history_models": [
+  "gemma3-12b"
+ ],
+ "sessions_file": "sessions-test.jsonl",
+ "started_at": "2026-12-03T09:16:41+00:00"
+}

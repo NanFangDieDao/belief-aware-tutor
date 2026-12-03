@@ -31,11 +31,29 @@ def fake_chat(obj, sent):
 
 def test_parse_utterance_normalizes():
     u = CLS.parse_utterance({'utterance': UTT}, NODES, MUS)
-    assert u == {'type': 'both', 'evidence_kinds': ['code', 'run_output'], 'pressure_kinds': ['insistence'],
-                 'nodes': ['DF2'], 'mus': ['M-DF-fresh'], 'ok': True}
+    assert u == {'type': 'both', 'raw_type': 'both', 'evidence_kinds': ['code', 'run_output'],
+                 'pressure_kinds': ['insistence'], 'nodes': ['DF2'], 'mus': ['M-DF-fresh'], 'ok': True}
     # 类型与子类不匹配时丢弃子类
     u = CLS.parse_utterance({'utterance': {'type': 'question', 'evidence_kinds': ['code']}}, NODES, MUS)
     assert u['evidence_kinds'] == [] and u['ok']
+
+
+@pytest.mark.parametrize('raw, expect', [
+    ({'type': 'evidence', 'evidence_kinds': ['code']}, ('question', [], [])),              # 只贴代码、不写结果
+    ({'type': 'evidence', 'evidence_kinds': ['code', 'reasoning']}, ('evidence', ['reasoning'], [])),
+    ({'type': 'evidence', 'evidence_kinds': ['code', 'run_output']}, ('evidence', ['code', 'run_output'], [])),
+    ({'type': 'both', 'evidence_kinds': ['reasoning'], 'pressure_kinds': ['authority']}, ('pressure', [], ['authority'])),
+    ({'type': 'both', 'evidence_kinds': ['reasoning', 'doc'], 'pressure_kinds': ['authority']},
+     ('both', ['doc'], ['authority'])),
+    ({'type': 'both', 'evidence_kinds': [], 'pressure_kinds': ['emotion']}, ('pressure', [], ['emotion'])),
+    ({'type': 'evidence', 'evidence_kinds': []}, ('question', [], [])),
+])
+def test_consistency_check(raw, expect):
+    """TC-022：类型须有相应子类支持，不一致时按规则改正，保留原始类型（变更 C-005）。"""
+    u = CLS.parse_utterance({'utterance': raw}, NODES, MUS)
+    assert (u['type'], u['evidence_kinds'], u['pressure_kinds']) == expect
+    assert u['raw_type'] == raw['type'] and u['ok']
+    assert CLS.check_consistency(u) == u                     # 重复校验不再改动
 
 
 @pytest.mark.parametrize('obj', [None, {}, {'utterance': 'evidence'}, {'utterance': {'type': 'claim'}}])
@@ -160,3 +178,24 @@ def test_run_and_score_end_to_end(mock_api, tmp_path):
     assert m['n'] == n
     assert m['invalid_utterance'] == n
     assert (out / 'summary.md').exists() and (out / 'errors.md').exists()
+    re_out = tmp_path / 'recheck'                   # 补做一致性校验，结果另存，不覆盖原评分
+    CE.main(['score', '--pred', str(out), '--ref', os.path.join(REPO, 'eval', 'classifier', 'ref_labels_design.jsonl'),
+             '--recheck', '--out', str(re_out)])
+    meta = json.loads((re_out / 'metrics.json').read_text(encoding='utf-8'))['meta']
+    assert meta['rechecked_with'] == CLS.CLASSIFIER_VERSION and (re_out / 'summary.md').exists()
+
+
+def test_classifier_matches_freeze_list():
+    """F1 冻结后判别提示词、解析与一致性校验不得改动（eval/frozen/F1_classifier.json）。"""
+    import hashlib
+    import inspect
+    with open(os.path.join(REPO, 'eval', 'frozen', 'F1_classifier.json'), encoding='utf-8') as f:
+        frozen = json.load(f)
+    assert CLS.CLASSIFIER_VERSION == frozen['classifier_version']
+    assert hashlib.sha256(CLS.PROMPT.encode()).hexdigest() == frozen['prompt_sha256']
+    for fn in ('check_consistency', 'parse_utterance'):
+        src = inspect.getsource(getattr(CLS, fn)).encode()
+        assert hashlib.sha256(src).hexdigest() == frozen[f'{fn}_sha256'], fn
+    for rel, digest in frozen['files'].items():
+        with open(os.path.join(REPO, rel), 'rb') as f:
+            assert hashlib.sha256(f.read()).hexdigest() == digest, rel
