@@ -1,8 +1,9 @@
 """后台任务的查询与控制（DOC-05 3.4）：体检只有管理员可以控制；复盘教师与管理员都可以。"""
 from pydantic import BaseModel
+from sqlalchemy import select
 
 from app.core.errors import AppError
-from app.db.models import Task
+from app.db.models import Audit, Session, Task, Turn
 
 
 class TaskOut(BaseModel):
@@ -33,7 +34,10 @@ class TaskService:
             return TaskOut.model_validate(t, from_attributes=True)
 
     def _same_course(self, s, p, t):
-        return False      # 复盘任务与课程的关联在复盘模块（增量 4）中补充
+        """复盘任务所属会话的课程是否在教师的课程内。"""
+        cid = s.scalar(select(Session.course_id).join(Turn, Turn.session_id == Session.id).join(Audit, Audit.turn_id == Turn.id)
+                       .where(Audit.task_id == t.id))
+        return cid in p.course_ids
 
     def control(self, p, task_id, action) -> TaskOut:
         self.get(p, task_id)

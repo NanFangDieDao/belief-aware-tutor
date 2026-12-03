@@ -21,9 +21,14 @@ class StubSandbox:
         return RunResult(False, '', 'blocked', False, 0, 'forbidden')
 
 
+@pytest.fixture(scope='session')
+def cache_dir(tmp_path_factory):
+    return str(tmp_path_factory.mktemp('cache'))
+
+
 @pytest.fixture
-def settings(tmp_path):
-    return Settings(data_dir=str(tmp_path), log_dir='-', frontend_dist=str(tmp_path / 'no-frontend'))
+def settings(tmp_path, cache_dir):
+    return Settings(data_dir=str(tmp_path), log_dir='-', frontend_dist=str(tmp_path / 'no-frontend'), cache_dir=cache_dir)
 
 
 @pytest.fixture

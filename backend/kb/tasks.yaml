@@ -1,0 +1,211 @@
+# 各单元的练习任务（FR-TUT-01，变更 C-011）。
+# 每个单元两个任务：学生在编辑器中完成代码、运行，并可随时向导师提问。任务只给出要做的事和起始代码，不含答案。
+# 本文件是系统新增的教学内容，与研究点二的单元文件（units/、prep/）分开保存，不改动后者。
+version: tasks-1.0
+units:
+  AL:
+    - title: 初始化井字棋棋盘
+      prompt: 写函数 new_board(n)，返回 n×n 的二维列表，每格为 '.'。然后把左上角改成 'X'，打印棋盘，确认只有一格被改动。
+      starter: |
+        def new_board(n):
+            return [['.'] * n] * n
+
+        board = new_board(3)
+        board[0][0] = 'X'
+        for row in board:
+            print(' '.join(row))
+    - title: 统计成绩分布
+      prompt: 用一维列表统计 0–100 分在十个分数段（0–9、10–19……90–100）中的人数，打印每段的人数。
+      starter: |
+        scores = [95, 62, 78, 81, 100, 45, 67, 88, 73, 59]
+        counts = [0] * 10
+        # 在这里补全统计代码
+        print(counts)
+  CP:
+    - title: 保存历史快照
+      prompt: 每次修改购物车之前保存一份快照，最后打印全部快照。确认修改当前购物车不会改动已保存的快照。
+      starter: |
+        cart = [['苹果', 2], ['牛奶', 1]]
+        history = []
+        history.append(cart.copy())
+        cart[0][1] = 5
+        cart.append(['面包', 1])
+        print(history)
+        print(cart)
+    - title: 复制成绩表再调整
+      prompt: 复制一份成绩表，在副本里给每位同学加 5 分，原表保持不变。分别打印原表与副本。
+      starter: |
+        grades = {'张三': [80, 90], '李四': [70, 85]}
+        adjusted = dict(grades)
+        for name in adjusted:
+            adjusted[name].append(5)
+        print(grades)
+        print(adjusted)
+  DF:
+    - title: 收集日志的函数
+      prompt: 写函数 add_log(msg, logs=...)，把消息加入日志列表并返回。连续调用两次且都不传 logs，确认两次返回的列表互不影响。
+      starter: |
+        def add_log(msg, logs=[]):
+            logs.append(msg)
+            return logs
+
+        print(add_log('启动'))
+        print(add_log('停止'))
+    - title: 带缓存的斐波那契
+      prompt: 写一个计算斐波那契数的函数，用缓存避免重复计算，打印前 30 项并说明缓存是怎样在调用之间保存的。
+      starter: |
+        def fib(n, cache={}):
+            # 在这里补全
+            pass
+
+        print([fib(i) for i in range(30)])
+  ID:
+    - title: 删除列表中的偶数
+      prompt: 从列表中删除所有偶数，打印结果。用至少两种不同写法完成，并确认结果都正确。
+      starter: |
+        nums = [2, 4, 5, 6, 8, 9, 10]
+        for x in nums:
+            if x % 2 == 0:
+                nums.remove(x)
+        print(nums)
+    - title: 原地去掉空字符串
+      prompt: 在不新建列表的前提下，原地删除 words 中所有空字符串，打印结果。
+      starter: |
+        words = ['a', '', '', 'b', '', 'c', '']
+        # 在这里补全
+        print(words)
+  IS:
+    - title: 判断用户是否输入
+      prompt: 写函数 describe(x)：x 为 None 时返回 '未输入'，否则返回 '输入了 ' + repr(x)。用 None、0、''、[] 分别测试。
+      starter: |
+        def describe(x):
+            if x == None:
+                return '未输入'
+            return '输入了 ' + repr(x)
+
+        for v in [None, 0, '', []]:
+            print(describe(v))
+    - title: 比较两次读入的数字
+      prompt: 从字符串读入两个整数并判断它们是否相等，分别用 '5'、'5' 和 '1000'、'1000' 测试，确认判断结果都正确。
+      starter: |
+        def same(s1, s2):
+            return int(s1) is int(s2)
+
+        print(same('5', '5'))
+        print(same('1000', '1000'))
+  IT:
+    - title: 两次使用转换结果
+      prompt: 把一组摄氏温度转成华氏温度，先打印最高值，再打印全部结果。确认第二次打印不是空的。
+      starter: |
+        celsius = [12, 25, 31, 18]
+        fahrenheit = map(lambda c: c * 9 / 5 + 32, celsius)
+        print(max(fahrenheit))
+        print(list(fahrenheit))
+    - title: 配对姓名与成绩
+      prompt: 用 zip 把姓名和成绩配成对，先数一共有几对，再逐对打印。
+      starter: |
+        names = ['张三', '李四', '王五']
+        scores = [88, 92, 79]
+        pairs = zip(names, scores)
+        # 在这里补全：先打印对数，再逐对打印
+  LB:
+    - title: 生成一组乘法函数
+      prompt: 生成函数列表 multipliers，第 i 个函数把参数乘以 i（i 从 0 到 4）。打印每个函数作用在 10 上的结果，应为 0、10、20、30、40。
+      starter: |
+        multipliers = [lambda x: x * i for i in range(5)]
+        print([f(10) for f in multipliers])
+    - title: 为按钮绑定回调
+      prompt: 为三个按钮各生成一个回调函数，调用时打印“点击了按钮 k”。依次调用三个回调，确认打印的编号各不相同。
+      starter: |
+        callbacks = []
+        for k in range(1, 4):
+            def on_click():
+                print('点击了按钮', k)
+            callbacks.append(on_click)
+        for cb in callbacks:
+            cb()
+  PA:
+    - title: 给列表追加元素的函数
+      prompt: 写函数 add_item(lst, x)，把 x 加入调用方传入的列表。调用后打印调用方的列表，确认元素已加入。
+      starter: |
+        def add_item(lst, x):
+            lst = lst + [x]
+
+        items = [1, 2]
+        add_item(items, 3)
+        print(items)
+    - title: 计数器加一
+      prompt: 写一个让计数加一的函数，并让调用方拿到加一后的值。说明为什么直接在函数里写 n = n + 1 不能改变调用方的变量。
+      starter: |
+        def increase(n):
+            n = n + 1
+
+        count = 0
+        increase(count)
+        print(count)
+  RP:
+    - title: 计算平均分
+      prompt: 写函数 average(scores) 计算平均分，并用 assert average([80, 90]) == 85 检查。
+      starter: |
+        def average(scores):
+            print(sum(scores) / len(scores))
+
+        assert average([80, 90]) == 85
+        print('通过')
+    - title: 排好序再取前三
+      prompt: 写函数 top3(nums)，返回最大的三个数（从大到小）。打印 top3([5, 1, 9, 7, 3]) 的结果。
+      starter: |
+        def top3(nums):
+            result = nums.sort(reverse=True)
+            return result[:3]
+
+        print(top3([5, 1, 9, 7, 3]))
+  SC:
+    - title: 统计调用次数
+      prompt: 用一个全局变量记录函数 greet 被调用的次数，调用三次后打印次数。
+      starter: |
+        calls = 0
+
+        def greet(name):
+            calls += 1
+            print('你好，' + name)
+
+        greet('张三'); greet('李四'); greet('王五')
+        print(calls)
+    - title: 记录操作日志
+      prompt: 用一个全局列表记录每次操作，在函数里追加日志，最后打印日志。说明这里是否需要 global 声明。
+      starter: |
+        log = []
+
+        def do(action):
+            log.append(action)
+
+        do('打开'); do('保存')
+        print(log)
+  SO:
+    - title: 排序并保留原顺序
+      prompt: 得到一份按成绩从高到低排好的名单，同时保留原来的报名顺序列表不变，两份都打印出来。
+      starter: |
+        signup = [('张三', 88), ('李四', 95), ('王五', 72)]
+        ranked = signup.sort(key=lambda p: p[1], reverse=True)
+        print(signup)
+        print(ranked)
+    - title: 按长度排序单词
+      prompt: 把单词按长度从短到长排序，长度相同的保持原来的先后顺序，打印结果。
+      starter: |
+        words = ['pear', 'fig', 'apple', 'kiwi', 'plum']
+        # 在这里补全
+  ST:
+    - title: 首字母大写
+      prompt: 把 name 的首字母改成大写，其余不变，打印结果。
+      starter: |
+        name = 'python'
+        name.upper()[0]
+        print(name)
+    - title: 拼接一千个编号
+      prompt: 把 1 到 1000 的编号用逗号拼成一个字符串，打印字符串长度。尝试两种写法并说明哪种更推荐。
+      starter: |
+        s = ''
+        for i in range(1, 1001):
+            s += str(i) + ','
+        print(len(s))

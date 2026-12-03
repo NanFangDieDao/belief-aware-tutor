@@ -32,13 +32,19 @@ class Settings:
     cookie_secure: bool = False            # 以 HTTPS 对外时设为 1
     session_hours: float = 12.0
     log_dir: str = ''                      # 默认 <data_dir>/logs；设为 '-' 时只输出到标准错误
+    cache_dir: str = ''                    # 默认 <data_dir>/cache（依据核验缓存）
     frontend_dist: str = os.path.join(REPO, 'frontend', 'dist')
     kb_dir: str = os.path.join(BACKEND, 'kb')
     run_migrations: bool = True
+    backup_dir: str = ''                   # 默认 <data_dir>/backups（DOC-11）
+    backup_keep_days: int = 14
+    backup_at: str = '04:00'               # 每日备份时刻（北京时间）
 
     def __post_init__(self):
         self.db_path = self.db_path or os.path.join(self.data_dir, 'app.db')
         self.log_dir = self.log_dir or os.path.join(self.data_dir, 'logs')
+        self.cache_dir = self.cache_dir or os.path.join(self.data_dir, 'cache')
+        self.backup_dir = self.backup_dir or os.path.join(self.data_dir, 'backups')
 
     @classmethod
     def from_env(cls, **overrides):

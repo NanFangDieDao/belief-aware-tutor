@@ -144,7 +144,8 @@ def _prompt(rt, unit_nodes, mus, history, student, runs):
 
 def classify(cfg, rt, unit_nodes, mus, history, student, runs, meter=None):
     """单独的判别调用。返回规范化的判别结果；调用或解析失败时为 question 且 ok=False（不另外补调用）。"""
-    obj, _meta = G.call(cfg, _prompt(rt, unit_nodes, mus, history, student, runs), meter)
+    # step 只供系统的调用记录区分用途（llm_call.step），不进入请求
+    obj, _meta = G.call({**cfg, 'step': 'classify'}, _prompt(rt, unit_nodes, mus, history, student, runs), meter)
     return parse_utterance(obj, unit_nodes, mus)
 
 

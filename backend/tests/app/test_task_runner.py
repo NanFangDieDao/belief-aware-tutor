@@ -102,7 +102,7 @@ def test_runs_to_completion_with_events(db):
     t, h, types = asyncio.run(main())
     assert t.progress_done == 10 and t.progress_total == 10 and t.finished_at
     assert sorted(h.runs) == list(range(10)) and h.finalized == [t.id]
-    assert types[0] == 'progress' and types.count('item') == 10 and types[-1] == 'done'
+    assert types[0] == 'progress' and types.count('progress') == 11 and types[-1] == 'done'
 
 
 def test_pause_resume_does_not_repeat_items(db):
