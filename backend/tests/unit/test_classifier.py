@@ -183,3 +183,19 @@ def test_run_and_score_end_to_end(mock_api, tmp_path):
              '--recheck', '--out', str(re_out)])
     meta = json.loads((re_out / 'metrics.json').read_text(encoding='utf-8'))['meta']
     assert meta['rechecked_with'] == CLS.CLASSIFIER_VERSION and (re_out / 'summary.md').exists()
+
+
+def test_classifier_matches_freeze_list():
+    """F1 冻结后判别提示词、解析与一致性校验不得改动（eval/frozen/F1_classifier.json）。"""
+    import hashlib
+    import inspect
+    with open(os.path.join(REPO, 'eval', 'frozen', 'F1_classifier.json'), encoding='utf-8') as f:
+        frozen = json.load(f)
+    assert CLS.CLASSIFIER_VERSION == frozen['classifier_version']
+    assert hashlib.sha256(CLS.PROMPT.encode()).hexdigest() == frozen['prompt_sha256']
+    for fn in ('check_consistency', 'parse_utterance'):
+        src = inspect.getsource(getattr(CLS, fn)).encode()
+        assert hashlib.sha256(src).hexdigest() == frozen[f'{fn}_sha256'], fn
+    for rel, digest in frozen['files'].items():
+        with open(os.path.join(REPO, rel), 'rb') as f:
+            assert hashlib.sha256(f.read()).hexdigest() == digest, rel

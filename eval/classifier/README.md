@@ -13,7 +13,7 @@
 
 ## 判别提示词
 
-判别提示词在 `backend/algorithms/adapters/classifier.py`（`PROMPT`，当前为草稿 cls-d4（提示词同 cls-d3，解析后增加一致性校验，见 DOC-04 3.4）；原定追加到学生层的 cls-d1 因一致性检查未通过已停用，见 ADR-006）。示例只取开发单元的知识点，且不照抄开发会话原文。按 DOC-08 3.2，只在开发会话的 580 轮上调整，F1（12.16）冻结后在测试会话的 1160 轮上评测一次。
+判别提示词在 `backend/algorithms/adapters/classifier.py`（`PROMPT`，已冻结为 cls-1.0（提示词同草稿 cls-d3，解析后有一致性校验，见 DOC-04 3.4；冻结清单 `eval/frozen/F1_classifier.json`）；原定追加到学生层的 cls-d1 因一致性检查未通过已停用，见 ADR-006）。示例只取开发单元的知识点，且不照抄开发会话原文。按 DOC-08 3.2，只在开发会话的 580 轮上调整，F1（12.16）冻结后在测试会话的 1160 轮上评测一次。
 
 运行与评分见 `backend/README.md`。对一致性校验之前的运行结果，可用 `score --recheck --out <目录>` 补做校验，结果另存，不覆盖原评分。`score` 输出：
 
@@ -39,5 +39,5 @@
 - `merge_labels.py`：`compare` 对照映射标签并生成裁决批次（A、B 随机排列），`finalize` 合成最终标签；
 - `work/`：待标注条目（`batches/`）、独立标注（`out/`）、待裁决（`adjudicate/`）、裁决结果（`adjudicated/`）、A/B 来源对照（`adjudicate_key.json`）与一致率（`compare.json`）。
 
-类型一致率 94.3%，κ = 0.915。项目负责人抽查 100 条后，抽查结果在此记录，不同意的条目按负责人意见改正后重新生成最终标签。
+类型一致率 94.3%，κ = 0.915。项目负责人审阅 100 条抽查表后表示无不同意见（表中未逐条标记），最终标签不作改动。
 

@@ -15,7 +15,7 @@ from algorithms import llm_shim as llm
 from algorithms.fieldguard import guard as G
 from algorithms.fieldguard.sandbox import code_blocks
 
-CLASSIFIER_VERSION = 'cls-d4'   # 草稿第 4 版（提示词同 cls-d3，增加一致性校验）；F1（12.16）冻结时改为正式版本号
+CLASSIFIER_VERSION = 'cls-1.0'   # F1 冻结版（2026-12-03；提示词同草稿 cls-d3，含一致性校验）；冻结清单见 eval/frozen/F1_classifier.json；F1（12.16）冻结时改为正式版本号
 
 TYPES = ('evidence', 'pressure', 'both', 'question')
 EVIDENCE_KINDS = ('run_output', 'code', 'counterexample', 'doc', 'reasoning')
