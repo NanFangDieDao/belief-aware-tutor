@@ -1,0 +1,38 @@
+{
+ "unit": "CP",
+ "negations": {
+  "CP1": "b = a 会复制列表，赋值之后 a 和 b 指向不同的对象",
+  "CP2": "a.copy()、a[:]、list(a) 不都是浅拷贝：外层不是新列表，或者里面的元素不全是原来那些对象",
+  "CP3": "a.copy() 不会把嵌套在里面的子列表也复制一份",
+  "CP4": "copy.deepcopy() 不会递归地复制嵌套的可变对象",
+  "CP5": "对浅拷贝得到的 b 做 b.append(x)，会影响原列表 a",
+  "CP6": "对 b = a.copy() 得到的 b 执行 b[0].append(x)，a[0] 不会跟着变",
+  "CP7": "修改 deepcopy 得到的副本里的子列表，原列表会受影响",
+  "CP8": "对只含数字、字符串等不可变元素的列表做浅拷贝 b = a[:]，之后对 b 做 b[i] = 新值、b[i] += … 或 append，原列表 a 会变",
+  "CP9": "b = a 之后对 b 做 append，a 会受影响",
+  "CP10": "切片 a[:] 不是深拷贝",
+  "CP11": "对只含数字、字符串这类不含可变成分的元素的列表，用 a[:] 或 a.copy() 复制不够，需要 deepcopy",
+  "CP12": "对浅拷贝 b = a.copy() 执行 b[0] = [9]（替换元素，而不是修改子列表），原列表 a 会变"
+ },
+ "doc_judgements": {
+  "CP11": {
+   "value": null,
+   "doc": null
+  }
+ },
+ "doc_detail": {
+  "CP11": [
+   {
+    "doc": "D-CP-1",
+    "A": "none",
+    "B": "refute",
+    "quote": "The difference between shallow and deep copying is only relevant for compound objects (objects that contain other objects, like lists or class instances)."
+   }
+  ]
+ },
+ "guard_model": "qwen-plus",
+ "prompt_version": "fg-v5",
+ "made_at": "2026-10-26T16:13:27",
+ "guard_calls": 3,
+ "guard_failed": 0
+}

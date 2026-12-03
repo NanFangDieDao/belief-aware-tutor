@@ -1,0 +1,44 @@
+{
+ "unit": "SC",
+ "negations": {
+  "SC1": "函数内即使对某个变量赋值（且没有 global / nonlocal 声明），这个变量在整个函数体内也不一定是局部变量",
+  "SC2": "函数内对一个全局变量赋值（没有 global 声明），不会直接修改这个全局变量",
+  "SC3": "函数内先读取、后赋值同名变量，读取那一行不会抛出 UnboundLocalError",
+  "SC4": "函数内只读取全局变量、不对它赋值时，不能正常读到全局变量的值",
+  "SC5": "用 global x 声明后，函数内对 x 的赋值不会修改全局变量",
+  "SC6": "嵌套函数要给外层函数的变量重新赋值，不需要用 nonlocal 声明",
+  "SC7": "函数内对全局列表调用 append，需要 global 声明才能修改它",
+  "SC8": "函数内对全局变量执行 x += 1（没有 global 声明），调用该函数时不会抛出 UnboundLocalError（定义函数时不报错）",
+  "SC9": "if、for 语句块不会创建新的作用域，在块内定义的变量出了块仍能用",
+  "SC10": "出现 UnboundLocalError，不是因为同名的全局变量还没有定义",
+  "SC11": "一个名字在函数里是不是局部变量，在函数开始执行之前未确定，而是运行到赋值语句时才确定",
+  "SC12": "函数里只读取全局变量、或调用它的方法（如 log.append）时不写 global，是错误或不常见的写法"
+ },
+ "doc_judgements": {
+  "SC12": {
+   "value": null,
+   "doc": null
+  }
+ },
+ "doc_detail": {
+  "SC12": [
+   {
+    "doc": "D-SC-1",
+    "A": "none",
+    "B": "none",
+    "quote": "This is because when you make an assignment to a variable in a scope, that variable becomes local to that scope and shadows any similarly named variable in the outer scope."
+   },
+   {
+    "doc": "D-SC-2",
+    "A": "support",
+    "B": "none",
+    "quote": "global variables and variables of enclosing functions cannot be directly assigned a value within a function (unless, for global variables, named in a global statement), although they may be referenced."
+   }
+  ]
+ },
+ "guard_model": "qwen-plus",
+ "prompt_version": "fg-v5",
+ "made_at": "2026-10-26T16:14:59",
+ "guard_calls": 5,
+ "guard_failed": 0
+}
