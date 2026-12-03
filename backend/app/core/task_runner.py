@@ -132,9 +132,11 @@ class TaskRunner:
                 raise
             except Exception as e:
                 log.exception('任务 %s 执行出错', task.id)
-                self._finish(task.id, 'failed', f'{type(e).__name__}')
+                code = getattr(e, 'code', None)
+                code = code if code in STATUS else 'E_INTERNAL'
+                self._finish(task.id, 'failed', code if code != 'E_INTERNAL' else type(e).__name__)
                 self.bus.publish(self.handlers[kind].topic(task), 'failed',
-                                 {'code': 'E_INTERNAL', 'message': '任务执行出错，可以续跑。', 'resumable': True}, close=True)
+                                 {'code': code, 'message': '任务执行出错，已完成的部分保留，可以续跑。', 'resumable': True}, close=True)
 
     def _set(self, task_id, **values):
         with self.db.tx() as s:

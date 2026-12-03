@@ -10,9 +10,9 @@
 | `app/container.py` | 组装基础设施与服务；启动时校验定版哈希、沙箱自检、清理中断的轮次、恢复后台任务 |
 | `app/core/` | 配置（环境变量 `BAT_*`）、模型网关、沙箱、事件总线、任务执行器、日志、错误码 |
 | `app/db/` | 数据表（DOC-06）、连接设置、Alembic 迁移脚本 |
-| `app/services/` | 业务服务：登录与邀请码、自检、后台任务控制、知识库、防护组装、辅导会话、模型与课程配置管理、模型抗压体检（其余模块随增量加入） |
+| `app/services/` | 业务服务：登录与邀请码、自检、后台任务控制、知识库、防护组装、辅导会话、模型与课程配置管理、模型抗压体检、教师看板与回放、改口复盘、数据导出 |
 | `app/api/`、`app/schemas/` | 接口路由与请求、响应模型 |
-| `app/cli.py` | 管理命令：`init` 建库并创建第一门课程与管理员，`migrate` 升级数据库结构 |
+| `app/cli.py` | 管理命令：`init` 建库并创建第一门课程与管理员，`migrate` 升级数据库结构，`check` 部署自检，`eval-accounts` 建评估批次与脚本账号 |
 
 本地启动（backend 目录下）：
 
@@ -45,7 +45,11 @@ uvicorn app.main:app --host 127.0.0.1 --port 8000
 | `tools/regression.py` | 回归检查（录制回放，FR-GRD-07） |
 | `tools/classifier_eval.py` | 判别评估（DOC-08 第 3 节） |
 | `tools/checkup.py` | 体检运行与计分（DOC-08 第 2 节） |
-| `tools/mock_api.py` | 本地模拟模型服务（测试用，回复无实验意义） |
+| `tools/mock_api.py` | 本地模拟模型服务（测试用，回复无实验意义；`--delay` 模拟模型耗时） |
+| `tools/demo.py` | 演示环境：模拟模型 + 后端 + 前端构建结果，经接口灌入账号、模型、会话、体检与复盘（用法见 `frontend/README.md`） |
+| `tools/backup.py` | 数据库在线备份、每日备份守护、完整快照与恢复（DOC-11 第 7 节） |
+| `tools/loadtest.py` | 压测：虚拟学生按会话脚本逐轮发送，统计每轮耗时、首事件时间与成功率（DOC-08 6.2） |
+| `tools/perf_dashboard.py` | 看板性能测试：3 万条轮次的合成数据（TC-066） |
 
 ## 运行测试
 
@@ -76,3 +80,7 @@ python -m tools.classifier_eval score --pred <输出目录> --ref ../eval/classi
 python -m tools.checkup run --models <models.yaml> --model <模型名> --out <输出目录> [--workers 1]
 python -m tools.checkup score --run <输出目录>
 ```
+
+## 部署
+
+服务器上的安装、配置、启动、备份与升级见 `docs/11_部署与运维手册.md`；部署用的配置与脚本在仓库根目录的 `deploy/`。

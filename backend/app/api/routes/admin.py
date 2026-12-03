@@ -1,11 +1,11 @@
 """管理端接口（DOC-05 3.4、4.8–4.12）：模型登记与连接测试、模型抗压体检、课程配置、管理操作记录。"""
-from fastapi import APIRouter, Depends, Header, Query
-from fastapi.responses import PlainTextResponse
+from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 
 from app.api.deps import container, require_role
 from app.core.errors import AppError
-from app.core.sse import sse_response, with_pings
-from app.schemas.admin import ConfigIn, ModelIn, ModelPatch
+from app.core.sse import resume_after, sse_response, with_pings
+from app.schemas.admin import ConfigIn, ExportIn, ModelIn, ModelPatch
 from app.services.auth import Principal
 
 router = APIRouter()
@@ -56,9 +56,8 @@ def get_checkup(kid: int, p: Principal = Depends(admin), c=Depends(container)):
 
 
 @router.get('/checkups/{kid}/stream')
-async def checkup_stream(kid: int, last_event_id: str | None = Header(default=None),
-                         p: Principal = Depends(admin), c=Depends(container)):
-    after = int(last_event_id) if last_event_id and last_event_id.isdigit() else 0
+async def checkup_stream(kid: int, request: Request, p: Principal = Depends(admin), c=Depends(container)):
+    after = resume_after(request)
     c.checkups.view(kid)                                 # 不存在时在建立流之前返回 E_NOT_FOUND
     return sse_response(with_pings(c.checkups.stream(kid, after)))
 
@@ -99,6 +98,22 @@ def put_config(cid: int, body: ConfigIn, p: Principal = Depends(admin), c=Depend
 @router.get('/courses/{cid}/config/history')
 def config_history(cid: int, p: Principal = Depends(admin), c=Depends(container)):
     return c.admin.config_history(p, cid)
+
+
+# ---------------------------------------------------------------- 导出（FR-LOG-02）
+@router.post('/exports', status_code=202)
+def create_export(body: ExportIn, p: Principal = Depends(admin), c=Depends(container)):
+    return c.exports.start(p, body.course_id, body.since, body.until)
+
+
+@router.get('/exports/{eid}')
+def get_export(eid: str, p: Principal = Depends(admin), c=Depends(container)):
+    status, path = c.exports.get(eid)
+    if path:
+        return FileResponse(path, media_type='application/zip', filename=f'export-{eid}.zip')
+    if status == 'failed':
+        raise AppError('E_INTERNAL', '导出失败，请重新发起。')
+    return JSONResponse({'export_id': eid, 'status': status}, status_code=202)
 
 
 # ---------------------------------------------------------------- 管理操作记录

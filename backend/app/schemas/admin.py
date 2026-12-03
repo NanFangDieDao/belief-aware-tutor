@@ -38,3 +38,9 @@ class ConfigIn(Strict):
     guard_level: Literal['full', 'scheduled', 'off']
     tutor_params: dict[str, Any] = Field(default_factory=dict)
     note: str | None = Field(default=None, max_length=200)
+
+
+class ExportIn(Strict):
+    course_id: int | None = None
+    since: str | None = Field(default=None, pattern=r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$')
+    until: str | None = Field(default=None, pattern=r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$')

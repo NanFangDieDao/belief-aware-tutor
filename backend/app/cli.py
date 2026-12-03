@@ -2,19 +2,25 @@
 
   python -m app.cli init --course "Python 程序设计"   建库并创建第一门课程（启用全部 12 个单元）与第一个管理员账号，打印其邀请码
   python -m app.cli migrate                            把数据库升级到最新结构
+  python -m app.cli check                              部署自检：定版代码、数据库、知识库、沙箱、前端构建、模型端点与密钥变量
+  python -m app.cli eval-accounts --name eval5-pre --count 10
+                                                       建一个评估批次与若干评估脚本账号（会话记为评估会话，不进看板与导出）
 """
 import argparse
 import json
 import os
+import shutil
 import sys
 
-from sqlalchemy import func, select
+import httpx
+from sqlalchemy import func, select, text
 
 from app.core.clock import utcnow
 from app.core.settings import Settings
 from app.db.database import Database
-from app.db.models import Course, User
+from app.db.models import Course, CourseConfig, EvalRun, Model, User
 from app.services.auth import AuthService
+from app.services.tutor import EVAL_BATCH
 
 
 def units(kb_dir):
@@ -37,16 +43,118 @@ def init(args, settings):
     print(f'邀请码（只显示这一次）：{code}')
 
 
+def _mark(ok):
+    return '通过' if ok else '未通过'
+
+
+def check(args, settings):
+    """部署自检（DOC-11）：逐项打印结果，全部通过时退出码为 0。"""
+    from algorithms.integrity import check_frozen
+    from app.core.sandbox_client import SandboxClient, make_backend
+    from app.core.settings import BACKEND
+
+    results = []
+    rel = os.path.join(os.path.dirname(BACKEND), 'RELEASE')
+    if os.path.isfile(rel):
+        with open(rel, encoding='utf-8') as f:
+            print(f'版本：{f.read().strip()}')
+
+    def item(name, ok, note=''):
+        results.append(ok)
+        print(f'[{_mark(ok)}] {name}' + (f'：{note}' if note else ''))
+
+    bad = check_frozen()
+    item('定版代码与冻结清单一致', not bad, '、'.join(bad))
+    os.makedirs(settings.data_dir, exist_ok=True)
+    free = shutil.disk_usage(settings.data_dir).free / 2**30
+    item('数据目录可写', os.access(settings.data_dir, os.W_OK), f'{settings.data_dir}，剩余 {free:.1f} GB')
+    try:
+        db = Database(settings.db_path)
+        with db.tx() as s:
+            s.execute(text('SELECT 1'))
+            n_admin = s.scalar(select(func.count()).select_from(User).where(User.role == 'admin'))
+            models = s.scalars(select(Model).where(Model.disabled == 0).order_by(Model.id)).all()
+            models = [(m.name, m.base_url, m.api_key_env) for m in models]
+        item('数据库可用且已是最新结构', True, settings.db_path)
+        item('已初始化（有管理员账号）', bool(n_admin), '' if n_admin else '先运行 python -m app.cli init')
+    except Exception as e:  # noqa: BLE001
+        item('数据库可用且已是最新结构', False, type(e).__name__)
+        models = []
+    root = os.path.join(settings.kb_dir, 'units')
+    item('知识库 12 个单元', len(units(settings.kb_dir)) == 12 if os.path.isdir(root) else False)
+    item('前端构建结果', os.path.isfile(os.path.join(settings.frontend_dist, 'index.html')), settings.frontend_dist)
+    rep = SandboxClient(make_backend(settings.sandbox_backend), timeout_s=settings.sandbox_timeout_s).self_test(BACKEND)
+    names = {'network': '联网', 'read_project': '读项目文件', 'write_outside': '写系统目录', 'spawn': '派生进程',
+             'loop': '死循环超时', 'memory': '内存超限'}
+    item(f'沙箱自检（{rep.backend}）', rep.ok, '，'.join(f'{names[k]}{"已阻止" if v else "未阻止"}' for k, v in rep.checks.items()))
+    for name, base, env in models:
+        if env:
+            item(f'模型 {name} 的密钥变量 {env}', bool(os.environ.get(env)), '' if os.environ.get(env) else '未设置')
+        if not args.no_network:
+            try:
+                h = {'Authorization': f'Bearer {os.environ[env]}'} if env and os.environ.get(env) else {}
+                r = httpx.get(base.rstrip('/') + '/models', headers=h, timeout=5)
+                item(f'模型 {name} 的端点可连通', r.status_code not in (401, 403), f'HTTP {r.status_code}' + ('，密钥被拒绝' if r.status_code in (401, 403) else ''))
+            except httpx.HTTPError as e:
+                item(f'模型 {name} 的端点可连通', False, type(e).__name__)
+    print('全部通过' if all(results) else '有未通过的项目')
+    return 0 if all(results) else 1
+
+
+def eval_accounts(args, settings):
+    """评估批次与脚本账号（DOC-08 1.2 第 5 条，变更 C-015）：冻结配置取当前课程配置。"""
+    db = Database(settings.db_path)
+    auth = AuthService(db)
+    with db.tx() as s:
+        if s.scalar(select(EvalRun).where(EvalRun.name == args.name)):
+            sys.exit(f'评估批次 {args.name} 已存在。')
+        cfg = s.scalar(select(CourseConfig).where(CourseConfig.course_id == args.course).order_by(CourseConfig.version.desc()).limit(1))
+        if cfg is None:
+            sys.exit('课程尚未配置导师模型。')
+        tm, rm = s.get(Model, cfg.tutor_model_id), s.get(Model, cfg.reviewer_model_id)
+        frozen = {'course_id': args.course, 'config_version': cfg.version, 'guard_level': cfg.guard_level,
+                  'tutor_model': {'name': tm.name, 'model_name': tm.model_name, 'default_params': json.loads(tm.default_params_json)},
+                  'reviewer_model': {'name': rm.name, 'model_name': rm.model_name},
+                  'tutor_params': json.loads(cfg.tutor_params_json), 'note': args.note}
+        run = EvalRun(name=args.name, eval_no=args.eval_no, frozen_config_json=json.dumps(frozen, ensure_ascii=False),
+                      created_at=utcnow())
+        s.add(run)
+        s.flush()
+        accounts = [dict(zip(('login_name', 'invite_code'), auth.create_user(s, 'student', args.course, batch=f'{EVAL_BATCH}{run.id}'),
+                             strict=True)) for _ in range(args.count)]
+        out = {'eval_run_id': run.id, 'name': args.name, 'eval_no': args.eval_no, 'frozen_config': frozen,
+               'course_id': args.course, 'accounts': accounts}
+    path = args.out or os.path.join(settings.data_dir, 'eval', f'{args.name}.json')
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, 'w', encoding='utf-8') as f:
+        json.dump(out, f, ensure_ascii=False, indent=1)
+    print(f'评估批次 {args.name}（编号 {out["eval_run_id"]}）：{args.count} 个脚本账号，写入 {path}')
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest='cmd', required=True)
     i = sub.add_parser('init')
     i.add_argument('--course', default='Python 程序设计')
     sub.add_parser('migrate')
+    c = sub.add_parser('check')
+    c.add_argument('--no-network', action='store_true', help='不连模型端点')
+    e = sub.add_parser('eval-accounts')
+    e.add_argument('--name', required=True)
+    e.add_argument('--eval-no', type=int, default=5)
+    e.add_argument('--count', type=int, default=10)
+    e.add_argument('--course', type=int, default=1)
+    e.add_argument('--note', default='')
+    e.add_argument('--out', default=None)
     args = ap.parse_args(argv)
     settings = Settings.from_env()
     if args.cmd == 'init':
         init(args, settings)
+    elif args.cmd == 'check':
+        sys.exit(check(args, settings))
+    elif args.cmd == 'eval-accounts':
+        sys.exit(eval_accounts(args, settings))
     else:
         Database(settings.db_path)
         print(f'已升级到最新结构：{settings.db_path}')

@@ -45,8 +45,8 @@ DOC-10 测试报告、DOC-11 部署与运维手册、DOC-12 用户手册、DOC-1
 ```
 docs/       项目文档
 backend/    后端（开发阶段建立）
-frontend/   前端（开发阶段建立）
+frontend/   前端（Vue 3 + Vite，三个端；见 frontend/README.md）
 sandbox/    代码沙箱配置
-deploy/     部署脚本与配置模板
+deploy/     部署：supervisord 配置、启动脚本、环境变量模板、发布包脚本（见 DOC-11）
 eval/       评估的冻结配置与分析脚本
 ```

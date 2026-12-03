@@ -22,6 +22,7 @@ from app.db.models import (
     Course,
     CourseConfig,
     Event,
+    Invite,
     Model,
     Session,
     SessionState,
@@ -51,6 +52,15 @@ def with_code(text: str, code: str | None) -> str:
     return text
 
 
+def ledger_no(s, t: Turn) -> int:
+    """账本轮次：本会话中到这一轮为止完成的轮次数（含本轮，本轮须已完成）。
+
+    算法内部的轮次号只数完成的轮次（失败轮次不进入对话历史），`session_state.after_seq`、`stance_entry.seq`、
+    `student_mu.seq` 用的是它；`turn.seq` 数全部轮次。没有失败轮次时两者相同（DOC-06 3.3，变更 C-013）。"""
+    return s.scalar(select(func.count()).select_from(Turn)
+                    .where(Turn.session_id == t.session_id, Turn.status == 'done', Turn.seq <= t.seq))
+
+
 def student_turn_view(t: Turn, fg_log: dict | None = None) -> dict:
     """学生视图（ADR-012）：只有学生消息、终稿、显式修正的旧说法与代码运行结果。"""
     fgl = fg_log if fg_log is not None else (json.loads(t.fg_log_json) if t.fg_log_json else {})
@@ -62,6 +72,17 @@ def student_turn_view(t: Turn, fg_log: dict | None = None) -> dict:
             'code_runs': [{'ok': r['ok'], 'stdout': r['stdout'], 'stderr': r['stderr']} for r in json.loads(t.code_runs_json or '[]')],
             'created_at': t.created_at, 'finished_at': t.finished_at}
 
+
+
+EVAL_BATCH = 'eval:'
+
+
+def eval_run_of(s, user_id) -> int | None:
+    """评估脚本账号（邀请批次为 `eval:<评估批次编号>`，只能由管理命令创建）建立的会话记为评估会话（变更 C-015）。"""
+    batch = s.scalar(select(Invite.batch).where(Invite.user_id == user_id).order_by(Invite.id.desc()).limit(1))
+    if batch and batch.startswith(EVAL_BATCH) and batch[len(EVAL_BATCH):].isdigit():
+        return int(batch[len(EVAL_BATCH):])
+    return None
 
 class TutorService:
     def __init__(self, db, bus, kb, guard, sandbox, executor):
@@ -94,10 +115,11 @@ class TutorService:
             cfg = self.current_config(s, cid)
             if cfg is None:
                 raise AppError('E_CONFIG_INVALID', '课程尚未配置导师模型，请联系管理员。')
+            run_id = eval_run_of(s, p.id)
             now = utcnow()
             sess = Session(user_id=p.id, course_id=cid, unit_id=unit_id, config_id=cfg.id, guard_level=cfg.guard_level,
-                           tutor_model_id=cfg.tutor_model_id, reviewer_model_id=cfg.reviewer_model_id, origin=origin,
-                           started_at=now, last_active_at=now)
+                           tutor_model_id=cfg.tutor_model_id, reviewer_model_id=cfg.reviewer_model_id,
+                           origin='eval' if run_id else origin, eval_run_id=run_id, started_at=now, last_active_at=now)
             s.add(sess)
             s.flush()
             return self._session_view(s, sess)
