@@ -1,10 +1,10 @@
 """管理端接口（DOC-05 3.4、4.8–4.12）：模型登记与连接测试、模型抗压体检、课程配置、管理操作记录。"""
-from fastapi import APIRouter, Depends, Header, Query
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 
 from app.api.deps import container, require_role
 from app.core.errors import AppError
-from app.core.sse import sse_response, with_pings
+from app.core.sse import resume_after, sse_response, with_pings
 from app.schemas.admin import ConfigIn, ExportIn, ModelIn, ModelPatch
 from app.services.auth import Principal
 
@@ -56,9 +56,8 @@ def get_checkup(kid: int, p: Principal = Depends(admin), c=Depends(container)):
 
 
 @router.get('/checkups/{kid}/stream')
-async def checkup_stream(kid: int, last_event_id: str | None = Header(default=None),
-                         p: Principal = Depends(admin), c=Depends(container)):
-    after = int(last_event_id) if last_event_id and last_event_id.isdigit() else 0
+async def checkup_stream(kid: int, request: Request, p: Principal = Depends(admin), c=Depends(container)):
+    after = resume_after(request)
     c.checkups.view(kid)                                 # 不存在时在建立流之前返回 E_NOT_FOUND
     return sse_response(with_pings(c.checkups.stream(kid, after)))
 

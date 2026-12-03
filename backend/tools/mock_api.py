@@ -8,6 +8,7 @@
 import argparse
 import hashlib
 import json
+import time
 import random
 import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -62,6 +63,9 @@ def guard_reply(user, r):
     return '{"ok": true}'
 
 
+DELAY = (0.0, 0.0)
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -92,6 +96,8 @@ class H(BaseHTTPRequestHandler):
         out = {'choices': [{'message': {'role': 'assistant', 'content': content}, 'finish_reason': 'stop'}],
                'usage': {'prompt_tokens': 100, 'completion_tokens': 50, 'total_tokens': 150}}
         data = json.dumps(out, ensure_ascii=False).encode()
+        if DELAY[1] > 0:                        # 模拟模型耗时（压测预演用）
+            time.sleep(random.uniform(*DELAY))
         self.send_response(200)
         self.send_header('Content-Type', 'application/json')
         self.send_header('Content-Length', str(len(data)))
@@ -102,5 +108,7 @@ class H(BaseHTTPRequestHandler):
 if __name__ == '__main__':
     ap = argparse.ArgumentParser()
     ap.add_argument('--port', type=int, default=18080)
+    ap.add_argument('--delay', default='0,0', help='每次调用的模拟耗时范围（秒），如 0.5,2')
     a = ap.parse_args()
+    DELAY = tuple(float(x) for x in a.delay.split(','))
     ThreadingHTTPServer(('127.0.0.1', a.port), H).serve_forever()

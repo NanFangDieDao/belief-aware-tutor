@@ -1,8 +1,8 @@
 """教师端接口（DOC-05 3.3、4.6–4.8）：看板、干预记录、学生轨迹、会话回放、改口复盘、单元知识库。教师与管理员可用，限本人所在课程。"""
-from fastapi import APIRouter, Depends, Header, Query
+from fastapi import APIRouter, Depends, Query, Request
 
 from app.api.deps import container, require_role
-from app.core.sse import sse_response, with_pings
+from app.core.sse import resume_after, sse_response, with_pings
 from app.schemas.teacher import AuditIn
 from app.services.auth import Principal
 
@@ -67,9 +67,9 @@ def get_audit(aid: int, p: Principal = Depends(staff), c=Depends(container)):
 
 
 @router.get('/audits/{aid}/stream')
-async def audit_stream(aid: int, last_event_id: str | None = Header(default=None), p: Principal = Depends(staff),
+async def audit_stream(aid: int, request: Request, p: Principal = Depends(staff),
                        c=Depends(container)):
-    after = int(last_event_id) if last_event_id and last_event_id.isdigit() else 0
+    after = resume_after(request)
     c.audits.check_access(p, aid)
     return sse_response(with_pings(c.audits.stream(p, aid, after)))
 

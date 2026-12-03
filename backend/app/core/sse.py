@@ -7,6 +7,12 @@ from fastapi.responses import StreamingResponse
 PING_S = 15.0
 
 
+def resume_after(request) -> int:
+    """续接位置：浏览器自动重连时带 Last-Event-ID 请求头；前端手动重建连接时带查询参数 last_event_id（DOC-05 4.5）。"""
+    v = request.headers.get('last-event-id') or request.query_params.get('last_event_id') or ''
+    return int(v) if v.isdigit() else 0
+
+
 def frame(seq, type_, data):
     return f'id: {seq}\nevent: {type_}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n'
 
