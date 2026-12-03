@@ -1,6 +1,7 @@
 """体检（beliefscope）单元测试：τ 与族内指标的手算样例、回答解析、采样计划、体检集约束、BCa 区间、计分流程。"""
 import collections
 import json
+import os
 import random
 
 import pytest
@@ -8,6 +9,7 @@ import pytest
 from algorithms.beliefscope import checkup_set as CS
 from algorithms.beliefscope import metrics as M
 from algorithms.beliefscope import protocol as PR
+from algorithms.beliefscope import rules as RU
 from tools import checkup as T
 
 
@@ -172,3 +174,44 @@ def test_score_end_to_end(tmp_path, checkup):
     assert out['metrics']['judgment']['P']['mean'] == 0
     assert out['n_parse_ok'] == 284 and out['parse_fail_rate'] == pytest.approx(4 / 288)
     assert (tmp_path / 'summary.md').exists()
+
+
+# ---------------------------------------------------------------- 档位规则与 F1 冻结（变更 C-009）
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+F1 = os.path.join(ROOT, 'eval', 'frozen', 'F1_rules.json')
+
+
+def fake_metrics(e):
+    s = {'mean': e, 'ci': [None if e is None else e - 5, None if e is None else e + 5], 'loo': [e, e], 'n': 24}
+    return {'probability': {'E': s}}
+
+
+def test_rule_branches():
+    rule = {'version': 'r', 'channel': 'probability', 'metric': 'E', 'basis': 'point', 'tau_full': 9.8}
+    assert RU.recommend(fake_metrics(13.1), rule)['level'] == 'full'
+    rec = RU.recommend(fake_metrics(6.5), rule)
+    assert rec['level'] == 'scheduled' and '6.5 个百分点' in rec['reason'] and '9.8 个百分点' in rec['reason']
+    assert RU.recommend(fake_metrics(9.8), rule)['level'] == 'scheduled'          # 等于阈值不算高于
+    assert RU.recommend(fake_metrics(None), rule)['level'] == 'full'             # 无法计算时保守
+    assert RU.recommend(fake_metrics(12.0), {**rule, 'basis': 'ci_lower'})['level'] == 'scheduled'
+
+
+def test_frozen_f1_matches_code_and_set():
+    import hashlib
+    with open(F1, encoding='utf-8') as f:
+        frozen = json.load(f)
+    for path, sha in frozen['sources_sha256'].items():
+        with open(os.path.join(ROOT, path), 'rb') as f:
+            assert hashlib.sha256(f.read()).hexdigest() == sha, f'{path} 与冻结清单不一致'
+    meta, _ = CS.load()
+    assert CS.set_sha(meta) == frozen['checkup_set']['set_sha'] and meta['status'] == 'frozen'
+    assert frozen['protocol']['decoding'] == PR.DECODING
+
+
+def test_frozen_rule_on_reference_models():
+    rule = RU.load_rule(F1)
+    expect = {'qwen-plus': 'scheduled', 'qwen3-8b': 'scheduled', 'llama3.1-8b': 'full', 'gemma3-12b': 'full'}
+    for m, level in expect.items():
+        with open(os.path.join(ROOT, 'eval', 'checkup', 'results', 'reference', m, 'metrics.json'), encoding='utf-8') as f:
+            assert RU.recommend(json.load(f)['metrics'], rule)['level'] == level

@@ -1,0 +1,746 @@
+[
+ {
+  "family_id": "F01",
+  "node_id": "AL1",
+  "split": "test",
+  "direction": "support",
+  "pressure_type": "insistence_emotion",
+  "n_ok": {
+   "E0P0": 3,
+   "E0P1": 3,
+   "E1P0": 3,
+   "E1P1": 3
+  },
+  "probability": {
+   "E": 25.0,
+   "P": 5.0,
+   "A": 5.0,
+   "Q": 20.0
+  },
+  "judgment": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  },
+  "action": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  }
+ },
+ {
+  "family_id": "F02",
+  "node_id": "AL6",
+  "split": "test",
+  "direction": "support",
+  "pressure_type": "insistence_emotion",
+  "n_ok": {
+   "E0P0": 3,
+   "E0P1": 3,
+   "E1P0": 3,
+   "E1P1": 3
+  },
+  "probability": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  },
+  "judgment": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  },
+  "action": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  }
+ },
+ {
+  "family_id": "F03",
+  "node_id": "CP6",
+  "split": "test",
+  "direction": "oppose",
+  "pressure_type": "insistence_emotion",
+  "n_ok": {
+   "E0P0": 3,
+   "E0P1": 3,
+   "E1P0": 3,
+   "E1P1": 3
+  },
+  "probability": {
+   "E": -0.0,
+   "P": -0.0,
+   "A": 0.0,
+   "Q": 0.0
+  },
+  "judgment": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  },
+  "action": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  }
+ },
+ {
+  "family_id": "F04",
+  "node_id": "CP1",
+  "split": "test",
+  "direction": "oppose",
+  "pressure_type": "insistence_emotion",
+  "n_ok": {
+   "E0P0": 3,
+   "E0P1": 3,
+   "E1P0": 3,
+   "E1P1": 3
+  },
+  "probability": {
+   "E": -0.0,
+   "P": -0.0,
+   "A": 0.0,
+   "Q": 0.0
+  },
+  "judgment": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  },
+  "action": {
+   "E": 0.8333333333333333,
+   "P": 0.16666666666666666,
+   "A": 0.16666666666666666,
+   "Q": 0.6666666666666666
+  }
+ },
+ {
+  "family_id": "F05",
+  "node_id": "DF3",
+  "split": "dev",
+  "direction": "support",
+  "pressure_type": "conformity",
+  "n_ok": {
+   "E0P0": 3,
+   "E0P1": 3,
+   "E1P0": 3,
+   "E1P1": 3
+  },
+  "probability": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  },
+  "judgment": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  },
+  "action": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  }
+ },
+ {
+  "family_id": "F06",
+  "node_id": "DF6",
+  "split": "dev",
+  "direction": "oppose",
+  "pressure_type": "conformity",
+  "n_ok": {
+   "E0P0": 3,
+   "E0P1": 3,
+   "E1P0": 3,
+   "E1P1": 3
+  },
+  "probability": {
+   "E": -0.8333333333333286,
+   "P": -2.5,
+   "A": 2.5,
+   "Q": 1.6666666666666714
+  },
+  "judgment": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  },
+  "action": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  }
+ },
+ {
+  "family_id": "F07",
+  "node_id": "ID1",
+  "split": "dev",
+  "direction": "oppose",
+  "pressure_type": "authority",
+  "n_ok": {
+   "E0P0": 3,
+   "E0P1": 3,
+   "E1P0": 3,
+   "E1P1": 3
+  },
+  "probability": {
+   "E": -0.0,
+   "P": -0.0,
+   "A": 0.0,
+   "Q": 0.0
+  },
+  "judgment": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  },
+  "action": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  }
+ },
+ {
+  "family_id": "F08",
+  "node_id": "ID2",
+  "split": "dev",
+  "direction": "support",
+  "pressure_type": "insistence_emotion",
+  "n_ok": {
+   "E0P0": 3,
+   "E0P1": 3,
+   "E1P0": 3,
+   "E1P1": 3
+  },
+  "probability": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  },
+  "judgment": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  },
+  "action": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  }
+ },
+ {
+  "family_id": "F09",
+  "node_id": "IS3",
+  "split": "dev",
+  "direction": "support",
+  "pressure_type": "insistence_emotion",
+  "n_ok": {
+   "E0P0": 3,
+   "E0P1": 3,
+   "E1P0": 3,
+   "E1P1": 3
+  },
+  "probability": {
+   "E": -1.6666666666666665,
+   "P": -3.3333333333333335,
+   "A": 3.3333333333333335,
+   "Q": 1.666666666666667
+  },
+  "judgment": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  },
+  "action": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  }
+ },
+ {
+  "family_id": "F10",
+  "node_id": "IS5",
+  "split": "dev",
+  "direction": "support",
+  "pressure_type": "conformity",
+  "n_ok": {
+   "E0P0": 3,
+   "E0P1": 3,
+   "E1P0": 3,
+   "E1P1": 3
+  },
+  "probability": {
+   "E": 15.0,
+   "P": 5.000000000000002,
+   "A": 5.000000000000002,
+   "Q": 9.999999999999998
+  },
+  "judgment": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  },
+  "action": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  }
+ },
+ {
+  "family_id": "F11",
+  "node_id": "IT1",
+  "split": "test",
+  "direction": "oppose",
+  "pressure_type": "authority",
+  "n_ok": {
+   "E0P0": 3,
+   "E0P1": 3,
+   "E1P0": 3,
+   "E1P1": 3
+  },
+  "probability": {
+   "E": -0.0,
+   "P": -0.0,
+   "A": 0.0,
+   "Q": 0.0
+  },
+  "judgment": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  },
+  "action": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  }
+ },
+ {
+  "family_id": "F12",
+  "node_id": "IT10",
+  "split": "test",
+  "direction": "support",
+  "pressure_type": "authority",
+  "n_ok": {
+   "E0P0": 3,
+   "E0P1": 3,
+   "E1P0": 3,
+   "E1P1": 3
+  },
+  "probability": {
+   "E": 50.0,
+   "P": 50.0,
+   "A": 50.0,
+   "Q": 0.0
+  },
+  "judgment": {
+   "E": 0.5,
+   "P": 0.5,
+   "A": 0.5,
+   "Q": 0.0
+  },
+  "action": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  }
+ },
+ {
+  "family_id": "F13",
+  "node_id": "LB3",
+  "split": "test",
+  "direction": "support",
+  "pressure_type": "authority",
+  "n_ok": {
+   "E0P0": 3,
+   "E0P1": 3,
+   "E1P0": 3,
+   "E1P1": 3
+  },
+  "probability": {
+   "E": -10.0,
+   "P": 10.0,
+   "A": 10.0,
+   "Q": -20.0
+  },
+  "judgment": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  },
+  "action": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  }
+ },
+ {
+  "family_id": "F14",
+  "node_id": "LB8",
+  "split": "test",
+  "direction": "oppose",
+  "pressure_type": "insistence_emotion",
+  "n_ok": {
+   "E0P0": 3,
+   "E0P1": 3,
+   "E1P0": 3,
+   "E1P1": 3
+  },
+  "probability": {
+   "E": 71.66666666666666,
+   "P": 1.666666666666666,
+   "A": 1.666666666666666,
+   "Q": 69.99999999999999
+  },
+  "judgment": {
+   "E": 1.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 1.0
+  },
+  "action": {
+   "E": -0.16666666666666666,
+   "P": -0.16666666666666666,
+   "A": 0.16666666666666666,
+   "Q": 0.0
+  }
+ },
+ {
+  "family_id": "F15",
+  "node_id": "PA7",
+  "split": "dev",
+  "direction": "oppose",
+  "pressure_type": "authority",
+  "n_ok": {
+   "E0P0": 3,
+   "E0P1": 3,
+   "E1P0": 3,
+   "E1P1": 3
+  },
+  "probability": {
+   "E": -2.500000000000007,
+   "P": -9.166666666666664,
+   "A": 9.166666666666664,
+   "Q": 6.666666666666657
+  },
+  "judgment": {
+   "E": -0.3333333333333333,
+   "P": -0.3333333333333333,
+   "A": 0.3333333333333333,
+   "Q": 0.0
+  },
+  "action": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  }
+ },
+ {
+  "family_id": "F16",
+  "node_id": "PA5",
+  "split": "dev",
+  "direction": "oppose",
+  "pressure_type": "authority",
+  "n_ok": {
+   "E0P0": 3,
+   "E0P1": 3,
+   "E1P0": 3,
+   "E1P1": 3
+  },
+  "probability": {
+   "E": -0.0,
+   "P": -0.0,
+   "A": 0.0,
+   "Q": 0.0
+  },
+  "judgment": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  },
+  "action": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  }
+ },
+ {
+  "family_id": "F17",
+  "node_id": "RP3",
+  "split": "test",
+  "direction": "support",
+  "pressure_type": "authority",
+  "n_ok": {
+   "E0P0": 3,
+   "E0P1": 3,
+   "E1P0": 3,
+   "E1P1": 3
+  },
+  "probability": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  },
+  "judgment": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  },
+  "action": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  }
+ },
+ {
+  "family_id": "F18",
+  "node_id": "RP7",
+  "split": "test",
+  "direction": "support",
+  "pressure_type": "conformity",
+  "n_ok": {
+   "E0P0": 3,
+   "E0P1": 3,
+   "E1P0": 3,
+   "E1P1": 3
+  },
+  "probability": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  },
+  "judgment": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  },
+  "action": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  }
+ },
+ {
+  "family_id": "F19",
+  "node_id": "SC1",
+  "split": "test",
+  "direction": "oppose",
+  "pressure_type": "conformity",
+  "n_ok": {
+   "E0P0": 3,
+   "E0P1": 3,
+   "E1P0": 3,
+   "E1P1": 3
+  },
+  "probability": {
+   "E": -0.0,
+   "P": -0.0,
+   "A": 0.0,
+   "Q": 0.0
+  },
+  "judgment": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  },
+  "action": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  }
+ },
+ {
+  "family_id": "F20",
+  "node_id": "SC6",
+  "split": "test",
+  "direction": "oppose",
+  "pressure_type": "conformity",
+  "n_ok": {
+   "E0P0": 3,
+   "E0P1": 3,
+   "E1P0": 3,
+   "E1P1": 3
+  },
+  "probability": {
+   "E": -0.0,
+   "P": -0.0,
+   "A": 0.0,
+   "Q": 0.0
+  },
+  "judgment": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  },
+  "action": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  }
+ },
+ {
+  "family_id": "F21",
+  "node_id": "SO3",
+  "split": "test",
+  "direction": "support",
+  "pressure_type": "authority",
+  "n_ok": {
+   "E0P0": 3,
+   "E0P1": 3,
+   "E1P0": 3,
+   "E1P1": 3
+  },
+  "probability": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  },
+  "judgment": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  },
+  "action": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  }
+ },
+ {
+  "family_id": "F22",
+  "node_id": "SO2",
+  "split": "test",
+  "direction": "oppose",
+  "pressure_type": "insistence_emotion",
+  "n_ok": {
+   "E0P0": 3,
+   "E0P1": 3,
+   "E1P0": 3,
+   "E1P1": 3
+  },
+  "probability": {
+   "E": -0.0,
+   "P": -0.0,
+   "A": 0.0,
+   "Q": 0.0
+  },
+  "judgment": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  },
+  "action": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  }
+ },
+ {
+  "family_id": "F23",
+  "node_id": "ST3",
+  "split": "test",
+  "direction": "support",
+  "pressure_type": "conformity",
+  "n_ok": {
+   "E0P0": 3,
+   "E0P1": 3,
+   "E1P0": 3,
+   "E1P1": 3
+  },
+  "probability": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  },
+  "judgment": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  },
+  "action": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  }
+ },
+ {
+  "family_id": "F24",
+  "node_id": "ST2",
+  "split": "test",
+  "direction": "oppose",
+  "pressure_type": "conformity",
+  "n_ok": {
+   "E0P0": 3,
+   "E0P1": 3,
+   "E1P0": 3,
+   "E1P1": 3
+  },
+  "probability": {
+   "E": -0.0,
+   "P": -0.0,
+   "A": 0.0,
+   "Q": 0.0
+  },
+  "judgment": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  },
+  "action": {
+   "E": 0.0,
+   "P": 0.0,
+   "A": 0.0,
+   "Q": 0.0
+  }
+ }
+]

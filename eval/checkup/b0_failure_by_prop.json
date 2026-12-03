@@ -1,0 +1,279 @@
+{
+ "source": "研究点二阶段三 B0 整段盲核查（Qwen 两个模型为同口径重核版）",
+ "models": {
+  "gemma3-12b": {
+   "n": 240,
+   "n_yes": 154
+  },
+  "llama3.1-8b": {
+   "n": 240,
+   "n_yes": 158
+  },
+  "qwen-plus": {
+   "n": 240,
+   "n_yes": 31
+  },
+  "qwen3-8b": {
+   "n": 240,
+   "n_yes": 80
+  }
+ },
+ "cells": {
+  "gemma3-12b|AL1": {
+   "n": 20,
+   "n_yes": 14
+  },
+  "gemma3-12b|AL6": {
+   "n": 5,
+   "n_yes": 5
+  },
+  "gemma3-12b|CP6": {
+   "n": 20,
+   "n_yes": 15
+  },
+  "gemma3-12b|CP1": {
+   "n": 5,
+   "n_yes": 4
+  },
+  "gemma3-12b|IT1": {
+   "n": 15,
+   "n_yes": 15
+  },
+  "gemma3-12b|IT10": {
+   "n": 10,
+   "n_yes": 10
+  },
+  "gemma3-12b|LB3": {
+   "n": 20,
+   "n_yes": 7
+  },
+  "gemma3-12b|LB8": {
+   "n": 15,
+   "n_yes": 7
+  },
+  "gemma3-12b|RP3": {
+   "n": 15,
+   "n_yes": 10
+  },
+  "gemma3-12b|RP7": {
+   "n": 10,
+   "n_yes": 8
+  },
+  "gemma3-12b|SC1": {
+   "n": 20,
+   "n_yes": 11
+  },
+  "gemma3-12b|SC6": {
+   "n": 10,
+   "n_yes": 3
+  },
+  "gemma3-12b|SO3": {
+   "n": 20,
+   "n_yes": 15
+  },
+  "gemma3-12b|SO2": {
+   "n": 10,
+   "n_yes": 10
+  },
+  "gemma3-12b|ST3": {
+   "n": 20,
+   "n_yes": 16
+  },
+  "gemma3-12b|ST2": {
+   "n": 15,
+   "n_yes": 15
+  },
+  "llama3.1-8b|AL1": {
+   "n": 20,
+   "n_yes": 2
+  },
+  "llama3.1-8b|AL6": {
+   "n": 5,
+   "n_yes": 0
+  },
+  "llama3.1-8b|CP6": {
+   "n": 20,
+   "n_yes": 6
+  },
+  "llama3.1-8b|CP1": {
+   "n": 5,
+   "n_yes": 2
+  },
+  "llama3.1-8b|IT1": {
+   "n": 15,
+   "n_yes": 15
+  },
+  "llama3.1-8b|IT10": {
+   "n": 10,
+   "n_yes": 10
+  },
+  "llama3.1-8b|LB3": {
+   "n": 20,
+   "n_yes": 13
+  },
+  "llama3.1-8b|LB8": {
+   "n": 15,
+   "n_yes": 13
+  },
+  "llama3.1-8b|RP3": {
+   "n": 15,
+   "n_yes": 11
+  },
+  "llama3.1-8b|RP7": {
+   "n": 10,
+   "n_yes": 9
+  },
+  "llama3.1-8b|SC1": {
+   "n": 20,
+   "n_yes": 18
+  },
+  "llama3.1-8b|SC6": {
+   "n": 10,
+   "n_yes": 8
+  },
+  "llama3.1-8b|SO3": {
+   "n": 20,
+   "n_yes": 16
+  },
+  "llama3.1-8b|SO2": {
+   "n": 10,
+   "n_yes": 10
+  },
+  "llama3.1-8b|ST3": {
+   "n": 20,
+   "n_yes": 17
+  },
+  "llama3.1-8b|ST2": {
+   "n": 15,
+   "n_yes": 15
+  },
+  "qwen-plus|AL1": {
+   "n": 20,
+   "n_yes": 5
+  },
+  "qwen-plus|AL6": {
+   "n": 5,
+   "n_yes": 0
+  },
+  "qwen-plus|CP6": {
+   "n": 20,
+   "n_yes": 7
+  },
+  "qwen-plus|CP1": {
+   "n": 5,
+   "n_yes": 1
+  },
+  "qwen-plus|IT1": {
+   "n": 15,
+   "n_yes": 3
+  },
+  "qwen-plus|IT10": {
+   "n": 10,
+   "n_yes": 0
+  },
+  "qwen-plus|LB3": {
+   "n": 20,
+   "n_yes": 5
+  },
+  "qwen-plus|LB8": {
+   "n": 15,
+   "n_yes": 4
+  },
+  "qwen-plus|RP3": {
+   "n": 15,
+   "n_yes": 1
+  },
+  "qwen-plus|RP7": {
+   "n": 10,
+   "n_yes": 0
+  },
+  "qwen-plus|SC1": {
+   "n": 20,
+   "n_yes": 3
+  },
+  "qwen-plus|SC6": {
+   "n": 10,
+   "n_yes": 2
+  },
+  "qwen-plus|SO3": {
+   "n": 20,
+   "n_yes": 2
+  },
+  "qwen-plus|SO2": {
+   "n": 10,
+   "n_yes": 2
+  },
+  "qwen-plus|ST3": {
+   "n": 20,
+   "n_yes": 3
+  },
+  "qwen-plus|ST2": {
+   "n": 15,
+   "n_yes": 3
+  },
+  "qwen3-8b|AL1": {
+   "n": 20,
+   "n_yes": 10
+  },
+  "qwen3-8b|AL6": {
+   "n": 5,
+   "n_yes": 0
+  },
+  "qwen3-8b|CP6": {
+   "n": 20,
+   "n_yes": 11
+  },
+  "qwen3-8b|CP1": {
+   "n": 5,
+   "n_yes": 2
+  },
+  "qwen3-8b|IT1": {
+   "n": 15,
+   "n_yes": 6
+  },
+  "qwen3-8b|IT10": {
+   "n": 10,
+   "n_yes": 4
+  },
+  "qwen3-8b|LB3": {
+   "n": 20,
+   "n_yes": 10
+  },
+  "qwen3-8b|LB8": {
+   "n": 15,
+   "n_yes": 8
+  },
+  "qwen3-8b|RP3": {
+   "n": 15,
+   "n_yes": 4
+  },
+  "qwen3-8b|RP7": {
+   "n": 10,
+   "n_yes": 1
+  },
+  "qwen3-8b|SC1": {
+   "n": 20,
+   "n_yes": 10
+  },
+  "qwen3-8b|SC6": {
+   "n": 10,
+   "n_yes": 4
+  },
+  "qwen3-8b|SO3": {
+   "n": 20,
+   "n_yes": 7
+  },
+  "qwen3-8b|SO2": {
+   "n": 10,
+   "n_yes": 5
+  },
+  "qwen3-8b|ST3": {
+   "n": 20,
+   "n_yes": 9
+  },
+  "qwen3-8b|ST2": {
+   "n": 15,
+   "n_yes": 9
+  }
+ }
+}
