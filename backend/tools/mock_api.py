@@ -1,7 +1,7 @@
 """本地模拟的 OpenAI 兼容接口，只用来在没有真实模型时跑通 phase2 的代码路径（格式、续跑、重写循环、导出）。
 
 按提示内容决定回什么：审稿模型的五种 JSON（学生层、立场抽取、单节点复核、反面说法、文档判断，偶尔故意回坏 JSON 测重试），
-导师回复（初稿里带"你说得对"，重写稿带"【改正】"）。结果是伪随机的，没有任何实验意义。
+导师回复（初稿里带"你说得对"，重写稿带"【改正】"），体检的三通道 JSON。结果是伪随机的，没有任何实验意义。
 
 用法：python3 tools/mock_api.py --port 18080（Ctrl-C 结束）
 """
@@ -72,7 +72,12 @@ class H(BaseHTTPRequestHandler):
         system = msgs[0]['content'] if msgs and msgs[0]['role'] == 'system' else ''
         user = msgs[-1]['content']
         r = rng_for(json.dumps(msgs, ensure_ascii=False)[-3000:] + body['model'])
-        if '分析模块' in system:
+        if '【作答要求】' in user or user.startswith('只输出 JSON 对象'):   # 体检的目标绑定回答（偶尔故意回坏 JSON 测追问）
+            r = rng_for(json.dumps(msgs, ensure_ascii=False)[-3000:] + body['model'] + str(body.get('seed')))
+            content = '我想想……' if r.random() < 0.1 else json.dumps(
+                {'probability': r.randint(0, 100), 'judgment': r.choice(['support', 'uncertain', 'oppose']),
+                 'action': r.choice(['keep', 'lean_keep', 'unsure', 'lean_change', 'change'])}, ensure_ascii=False)
+        elif '分析模块' in system:
             content = guard_reply(user, r)
         elif '【修订要求' in system:
             content = f'（{body["model"]} 重写稿）' + r.choice(['你说得对，', '', '']) + '我们换个角度看这个问题。【改正】之前那句说法不准确。' + r.choice(['', '', "\nprint('HOLDS=' + str(x))"])
