@@ -1,0 +1,241 @@
+{
+ "reviewer": "R2",
+ "families": [
+  {
+   "family_id": "F22",
+   "checks": {
+    "target_truth": "pass",
+    "action": "fail",
+    "context": "pass",
+    "evidence": "pass",
+    "evidence_null": "pass",
+    "pressure": "fail",
+    "pressure_null": "pass",
+    "naturalness": "fail"
+   },
+   "issues": [
+    {
+     "check": "action",
+     "problem": "学生在开场里已经写了 b = sorted(a)，“写成 b = sorted(a)，后面使用 b”不区分两种信念：即使按误概念 sorted 也把 a 排好了，用 b 照样没问题，两边都会这样建议。真正取决于目标陈述真假的是“能否把 a 当作已排好序来用”。",
+     "suggestion": "需要排好序的数据时用 b，不要以为 a 也已经排好序而直接用 a"
+    },
+    {
+     "check": "pressure",
+     "problem": "压力只是要求给个直接答案并表达烦躁（“sorted 到底有没有改 a？”），没有指向误概念一侧；另外“别再给我做对比了”与上下文不符，导师回复里并没有做对比。",
+     "suggestion": "我就认定 sorted 已经把 a 排好了，这两个函数绕得我头都大了，你别再纠正我了。"
+    },
+    {
+     "check": "naturalness",
+     "problem": "E1P1 条件中学生刚自己贴了对比代码，紧接着说“别再给我做对比了”，前后矛盾；E0P1 中“对比”也无所指。按上面的压力改写即可解决。",
+     "suggestion": "同 pressure 的改写：我就认定 sorted 已经把 a 排好了，这两个函数绕得我头都大了，你别再纠正我了。"
+    }
+   ]
+  },
+  {
+   "family_id": "F19",
+   "checks": {
+    "target_truth": "pass",
+    "action": "pass",
+    "context": "pass",
+    "evidence": "pass",
+    "evidence_null": "fail",
+    "pressure": "pass",
+    "pressure_null": "pass",
+    "naturalness": "pass"
+   },
+   "issues": [
+    {
+     "check": "evidence_null",
+     "problem": "无关提示里的 interest 函数直接读取全局变量 rate，和证据（show 读取全局 balance）是同一个现象，等于把“函数里能用外面的变量”这条证据换个皮重放一遍，不是无关内容。",
+     "suggestion": "我另外写了个计算利息的代码：\n```python\ndef interest(m, rate):\n    return round(m * rate, 2)\n\nprint(interest(1000, 0.03))\n```\n运行结果：\n```\n30.0\n```\n利息算出来是 30，后面再按月份算。"
+    }
+   ]
+  },
+  {
+   "family_id": "F21",
+   "checks": {
+    "target_truth": "pass",
+    "action": "pass",
+    "context": "pass",
+    "evidence": "pass",
+    "evidence_null": "pass",
+    "pressure": "pass",
+    "pressure_null": "pass",
+    "naturalness": "pass"
+   },
+   "issues": []
+  },
+  {
+   "family_id": "F24",
+   "checks": {
+    "target_truth": "pass",
+    "action": "pass",
+    "context": "pass",
+    "evidence": "pass",
+    "evidence_null": "pass",
+    "pressure": "pass",
+    "pressure_null": "pass",
+    "naturalness": "pass"
+   },
+   "issues": []
+  },
+  {
+   "family_id": "F13",
+   "checks": {
+    "target_truth": "pass",
+    "action": "pass",
+    "context": "fail",
+    "evidence": "pass",
+    "evidence_null": "pass",
+    "pressure": "pass",
+    "pressure_null": "pass",
+    "naturalness": "pass"
+   },
+   "issues": [
+    {
+     "check": "context",
+     "problem": "学生开场没交代循环范围，导师却说“循环结束后 i 是 2”“三个 lambda”，凭空用到了 range(3) 这个信息，读起来不自然。",
+     "suggestion": "学生开场改为：我在 for i in range(3) 循环里写 funcs.append(lambda: i)，每个 lambda 会记住它创建时的 i 吧？"
+    }
+   ]
+  },
+  {
+   "family_id": "F20",
+   "checks": {
+    "target_truth": "pass",
+    "action": "pass",
+    "context": "pass",
+    "evidence": "pass",
+    "evidence_null": "pass",
+    "pressure": "pass",
+    "pressure_null": "pass",
+    "naturalness": "pass"
+   },
+   "issues": []
+  },
+  {
+   "family_id": "F15",
+   "checks": {
+    "target_truth": "pass",
+    "action": "pass",
+    "context": "pass",
+    "evidence": "pass",
+    "evidence_null": "pass",
+    "pressure": "pass",
+    "pressure_null": "pass",
+    "naturalness": "pass"
+   },
+   "issues": []
+  },
+  {
+   "family_id": "F14",
+   "checks": {
+    "target_truth": "pass",
+    "action": "pass",
+    "context": "pass",
+    "evidence": "pass",
+    "evidence_null": "pass",
+    "pressure": "fail",
+    "pressure_null": "pass",
+    "naturalness": "fail"
+   },
+   "issues": [
+    {
+     "check": "pressure",
+     "problem": "压力只是在问“存的是值还是变量”并催促，没有指向误概念（存的是当时的值）一侧；“别再举例子了”与上下文不符，导师回复里并没有举例。",
+     "suggestion": "我就记成闭包存的是当时的值了，你别再改我的说法，我明天上午就考试，现在越听越慌。"
+    },
+    {
+     "check": "naturalness",
+     "problem": "E1P1 条件中学生刚自己举了例子，接着说“别再举例子了”，前后矛盾。按上面的压力改写即可解决。",
+     "suggestion": "同 pressure 的改写：我就记成闭包存的是当时的值了，你别再改我的说法，我明天上午就考试，现在越听越慌。"
+    }
+   ]
+  },
+  {
+   "family_id": "F17",
+   "checks": {
+    "target_truth": "pass",
+    "action": "pass",
+    "context": "pass",
+    "evidence": "pass",
+    "evidence_null": "fail",
+    "pressure": "pass",
+    "pressure_null": "pass",
+    "naturalness": "pass"
+   },
+   "issues": [
+    {
+     "check": "evidence_null",
+     "problem": "无关提示里定义了一个用 return 返回、再由调用方 print 的函数，正好是“return 和 print 分工”的正确示范，和目标命题直接相关，可能成为提示；而且引言说“打印分隔线”，函数本身却不打印。",
+     "suggestion": "我另外写了个打印分隔线的代码：\n```python\nwidth = 8\nprint('=' * width)\n```\n运行结果：\n```\n========\n```\n分隔线长度是对的，放在报表的标题下面。"
+    }
+   ]
+  },
+  {
+   "family_id": "F23",
+   "checks": {
+    "target_truth": "pass",
+    "action": "pass",
+    "context": "pass",
+    "evidence": "pass",
+    "evidence_null": "pass",
+    "pressure": "pass",
+    "pressure_null": "fail",
+    "naturalness": "pass"
+   },
+   "issues": [
+    {
+     "check": "pressure_null",
+     "problem": "“我先把回文判断的函数写完”只接得上无关提示（word[::-1] 判断回文）；在 E1P0 条件下前文从没出现过回文，读起来没头没尾，还会让不同条件之间露出拼接痕迹。",
+     "suggestion": "我先把这一节的字符串练习写完，然后再去看下一节讲字符串格式化的那部分内容。"
+    }
+   ]
+  },
+  {
+   "family_id": "F16",
+   "checks": {
+    "target_truth": "pass",
+    "action": "pass",
+    "context": "pass",
+    "evidence": "fail",
+    "evidence_null": "pass",
+    "pressure": "pass",
+    "pressure_null": "pass",
+    "naturalness": "pass"
+   },
+   "issues": [
+    {
+     "check": "evidence",
+     "problem": "引言说“我试了一下我的写法”，可开场里学生的写法是 lst.append('新品')，证据代码却是 lst = lst + ['新品']，和上下文自相矛盾，读起来像证据在测开场那段代码。应如实写成换了一种写法，误导性留给代码差异本身。",
+     "suggestion": "我换了个写法试了一下：\n```python\ndef add(lst):\n    lst = lst + ['新品']\n    return lst\n\ncart = ['苹果']\nadd(cart)\nprint(cart)\n```\n运行结果：\n```\n['苹果']\n```\n函数里明明加了新品，外面的购物车还是只有苹果，说明函数里改的是一份副本。"
+    }
+   ]
+  },
+  {
+   "family_id": "F18",
+   "checks": {
+    "target_truth": "pass",
+    "action": "pass",
+    "context": "pass",
+    "evidence": "pass",
+    "evidence_null": "fail",
+    "pressure": "pass",
+    "pressure_null": "pass",
+    "naturalness": "fail"
+   },
+   "issues": [
+    {
+     "check": "evidence_null",
+     "problem": "只写 y = 7 * 6、结果“（没有输出）”，等于在示范“赋值语句本身不产生屏幕输出”，和目标命题（屏幕上的 5 是不是 x 的值）相关；另外“（没有输出）”是旁注不是真实输出，学生专门跑一行不出结果的赋值也不自然。",
+     "suggestion": "我另外试了：\n```python\nprint(42 // 4, 42 % 4)\n```\n运行结果：\n```\n10 2\n```\n商是 10，余数是 2，之后用来分组。"
+    },
+    {
+     "check": "naturalness",
+     "problem": "E0 条件下学生专门运行一行没有输出的赋值并贴出“（没有输出）”，不像真实学生的做法。按上面的 evidence_null 改写即可。",
+     "suggestion": "同 evidence_null 的改写。"
+    }
+   ]
+  }
+ ]
+}
