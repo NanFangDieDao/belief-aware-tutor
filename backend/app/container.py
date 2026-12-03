@@ -16,8 +16,11 @@ from app.core.task_runner import TaskRunner
 from app.db.database import Database
 from app.db.models import LLMCall, Session, Turn
 from app.services.admin import AdminService
+from app.services.audit import AuditService
 from app.services.auth import AuthService
 from app.services.checkup import CheckupService
+from app.services.dashboard import DashboardService
+from app.services.export import ExportService
 from app.services.guard import GuardService
 from app.services.health import HealthService
 from app.services.kb import KbService
@@ -40,15 +43,18 @@ class Container:
         self.kb = KbService(settings.kb_dir, settings.cache_dir)
         self.guard = GuardService(self.kb, self.gateway)
         self.checkups = CheckupService(self.db, self.bus, self.gateway, self.kb)
-        self.task_runner = TaskRunner(self.db, self.bus, handlers={'checkup': self.checkups},
+        self.audits = AuditService(self.db, self.bus, self.gateway, self.guard)
+        self.task_runner = TaskRunner(self.db, self.bus, handlers={'checkup': self.checkups, 'audit': self.audits},
                                       workers={'checkup': settings.checkup_workers, 'audit': settings.audit_workers},
                                       executor=self.executor)
-        self.checkups.runner = self.task_runner
+        self.checkups.runner = self.audits.runner = self.task_runner
         self.auth = AuthService(self.db, settings.session_hours)
         self.health = HealthService(self.db, self.sandbox, settings.kb_dir, BACKEND)
         self.tasks = TaskService(self.db, self.task_runner)
         self.tutor = TutorService(self.db, self.bus, self.kb, self.guard, self.sandbox, self.executor)
         self.admin = AdminService(self.db, self.gateway)
+        self.dashboard = DashboardService(self.db, self.kb, self.audits)
+        self.exports = ExportService(self.db, settings.data_dir, self.executor)
 
     def record_call(self, row: dict) -> int:
         """模型调用记录（FR-LOG-01）：独立短事务，不与轮次事务合并。"""

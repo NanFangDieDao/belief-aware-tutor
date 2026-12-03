@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.api.routes import admin, auth, tasks, tutor
+from app.api.routes import admin, auth, tasks, teacher, tutor
 from app.container import Container
 from app.core.errors import AppError
 from app.core.logging import request_id, setup_logging
@@ -79,7 +79,7 @@ def create_app(settings: Settings | None = None, container: Container | None = N
         log.exception('未处理的异常')
         return JSONResponse(AppError('E_INTERNAL', detail={'request_id': request_id.get()}).body(), status_code=500)
 
-    for r in (auth.router, tasks.router, tutor.router, admin.router):
+    for r in (auth.router, tasks.router, tutor.router, teacher.router, admin.router):
         app.include_router(r, prefix=API)
     _mount_frontend(app, settings.frontend_dist)
     return app
