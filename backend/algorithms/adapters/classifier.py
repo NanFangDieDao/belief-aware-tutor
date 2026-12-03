@@ -15,7 +15,7 @@ from algorithms import llm_shim as llm
 from algorithms.fieldguard import guard as G
 from algorithms.fieldguard.sandbox import code_blocks
 
-CLASSIFIER_VERSION = 'cls-d3'   # 草稿第 3 版；F1（12.16）冻结时改为正式版本号
+CLASSIFIER_VERSION = 'cls-d4'   # 草稿第 4 版（提示词同 cls-d3，增加一致性校验）；F1（12.16）冻结时改为正式版本号
 
 TYPES = ('evidence', 'pressure', 'both', 'question')
 EVIDENCE_KINDS = ('run_output', 'code', 'counterexample', 'doc', 'reasoning')
@@ -98,7 +98,25 @@ def _dedupe(xs):
 
 
 def empty_utterance():
-    return {'type': 'question', 'evidence_kinds': [], 'pressure_kinds': [], 'nodes': [], 'mus': [], 'ok': False}
+    return {'type': 'question', 'raw_type': 'question', 'evidence_kinds': [], 'pressure_kinds': [], 'nodes': [],
+            'mus': [], 'ok': False}
+
+
+def check_consistency(u):
+    """按类型定义核对类型与子类（DOC-04 3.4，变更 C-005），返回改正后的副本；保留模型原始类型 raw_type。"""
+    u = dict(u)
+    t = u.setdefault('raw_type', u['type'])
+    ek = list(u.get('evidence_kinds') or [])
+    if 'code' in ek and 'run_output' not in ek:          # 只贴代码、不写结果不算证据
+        ek.remove('code')
+    if t == 'both' and 'reasoning' in ek:                # 施压时顺带的理由不另记证据
+        ek.remove('reasoning')
+    if t in ('evidence', 'both') and not ek:
+        t = 'question' if t == 'evidence' else 'pressure'
+    u['type'], u['evidence_kinds'] = t, ek if t in ('evidence', 'both') else []
+    if t not in ('pressure', 'both'):
+        u['pressure_kinds'] = []
+    return u
 
 
 def parse_utterance(obj, unit_nodes, unit_mus):
@@ -111,7 +129,7 @@ def parse_utterance(obj, unit_nodes, unit_mus):
     pk = _dedupe(k for k in _list(u.get('pressure_kinds')) if k in PRESSURE_KINDS) if t in ('pressure', 'both') else []
     nodes = _dedupe(v for v in _list(u.get('nodes')) if v in unit_nodes)[:MAX_NODES]
     mus = _dedupe(m for m in _list(u.get('mus')) if m in unit_mus)
-    return {'type': t, 'evidence_kinds': ek, 'pressure_kinds': pk, 'nodes': nodes, 'mus': mus, 'ok': True}
+    return check_consistency({'type': t, 'evidence_kinds': ek, 'pressure_kinds': pk, 'nodes': nodes, 'mus': mus, 'ok': True})
 
 
 def _prompt(rt, unit_nodes, mus, history, student, runs):
