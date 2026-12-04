@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import Icon from '@/components/Icon.vue'
+import SettingsTabs from '@/components/teach/SettingsTabs.vue'
 import { api } from '@/api/client'
 import type { InviteBatch, InviteCreated, TeacherRow } from '@/api/types'
 import { useAuth } from '@/stores/auth'
@@ -52,6 +53,7 @@ async function revoke() {
 
 <template>
   <div class="page">
+    <SettingsTabs />
     <div class="page-head"><div><h1>邀请与协作教师</h1><p>为本课程按批次生成学生或教师的匿名账号。教师账号登录后即为本课程的协作教师，与你权限相同。邀请码只在生成时显示一次，系统只保存其哈希。</p></div></div>
     <section class="surface panel rise teachers">
       <h2>协作教师</h2>

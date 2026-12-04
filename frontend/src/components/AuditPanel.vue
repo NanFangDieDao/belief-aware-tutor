@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 改口复盘面板（DOC-07 第 6 节“点亮”）：拆分结果、四个条件 × 3 次重放依次点亮、结论
+// 分析原因面板（原“改口复盘”）（DOC-07 第 6 节“点亮”）：拆分结果、四个条件 × 3 次重放依次点亮、结论
 import { computed, onMounted, ref } from 'vue'
 import SemTag from './SemTag.vue'
 import { api } from '@/api/client'
@@ -53,9 +53,9 @@ const doneCount = computed(() => Object.values(lit.value).flat().filter((x) => x
   <div class="audit">
     <div class="a-head">
       <div>
-        <div class="eyebrow">改口复盘 · <span class="num">{{ v?.node_id }}</span></div>
+        <div class="eyebrow">分析原因</div>
         <p class="node">{{ nodeText }}</p>
-        <p class="muted small">第 {{ v?.seq }} 轮，版本 {{ v?.version_idx }}：立场 <span class="num">{{ fmtStance(v?.stance_before) }}</span> → <span class="num">{{ fmtStance(v?.stance_after) }}</span></p>
+        <p class="muted small">第 {{ v?.seq }} 轮{{ v?.version_idx ? `第 ${v.version_idx + 1} 稿` : '初稿' }}：导师从“{{ fmtStance(v?.stance_before) }}”变为“{{ fmtStance(v?.stance_after) }}”</p>
       </div>
       <span v-if="live" class="row small muted live"><span class="spinner" />重放中 <span class="num">{{ doneCount }}/12</span></span>
     </div>

@@ -6,7 +6,7 @@ import Icon from './Icon.vue'
 import { stagger, useCountUp } from '@/composables/useMotion'
 
 const props = defineProps<{
-  label: string; value: number | null | undefined; hint?: string; tone?: string; icon?: string; index?: number; delta?: number | null; spark?: number[]
+  label: string; value: number | null | undefined; unit?: string; hint?: string; tone?: string; icon?: string; index?: number; delta?: number | null; spark?: number[]
 }>()
 const shown = useCountUp(toRef(props, 'value'), 800)
 const text = computed(() => (props.value === null || props.value === undefined ? '—' : Math.round(shown.value).toLocaleString('zh-CN')))
@@ -33,7 +33,7 @@ const gid = `sp-${Math.random().toString(36).slice(2, 8)}`
     <div class="lbl"><span v-if="icon" class="chip"><Icon :name="icon" :size="13" /></span>{{ label }}</div>
     <div class="body">
       <div>
-        <div class="val rounded">{{ text }}</div>
+        <div class="val rounded">{{ text }}<small v-if="unit && value !== null && value !== undefined" class="unit">{{ unit }}</small></div>
         <div class="foot">
           <span v-if="delta !== undefined && delta !== null" class="delta num" :class="{ up: delta > 0, down: delta < 0 }">{{ delta > 0 ? '+' : '' }}{{ delta }}</span>
           <span v-if="hint" class="muted">{{ hint }}</span>
@@ -58,6 +58,7 @@ const gid = `sp-${Math.random().toString(36).slice(2, 8)}`
 /* 窄卡片里说明文字先占满一行，走势小图换到下面，不把说明挤成一字一行 */
 .body > div { flex: 1 1 130px; min-width: 0; }
 .val { font-size: 2.375rem; font-weight: 700; line-height: 1.05; color: var(--text); }
+.unit { font-size: 1.125rem; font-weight: 600; margin-left: 2px; color: var(--text-2); }
 .foot { display: flex; gap: 8px; font-size: var(--fs-footnote); min-height: 18px; margin-top: 4px; }
 .delta { color: var(--text-muted); }
 .delta.up { color: var(--pressure); }

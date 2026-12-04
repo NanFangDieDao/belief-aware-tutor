@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref } from 'vue'
 import Icon from '@/components/Icon.vue'
+import SettingsTabs from '@/components/teach/SettingsTabs.vue'
 import { api } from '@/api/client'
 import { useAuth } from '@/stores/auth'
 import { toastError } from '@/ui'
@@ -35,6 +36,7 @@ async function poll(eid: string) {
 
 <template>
   <div class="page">
+    <SettingsTabs />
     <div class="page-head"><div><h1>数据导出</h1><p>导出轮次、事件与调用记录，供评估分析使用。学生账号会替换为本次导出内一致的随机编号；文件保留 24 小时。</p></div></div>
     <section class="surface panel form rise">
       <div class="grid grid-3">

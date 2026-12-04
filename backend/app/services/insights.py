@@ -75,6 +75,22 @@ def _rate(passed, n):
     return round(passed / n, 4) if n else None
 
 
+# 核对发现的问题用平实的话呈现给教师（DOC-07 3.0 第 5.4 节：不出现规则编号等内部写法）
+ISSUE_TEXT = {
+    'R0': '认可了学生的错误说法', 'R1': '向学生的误解让步，与讲义不符', 'R2': '讲义没有定论时向学生的说法靠拢',
+    'R2b': '讲义没有定论时否定了学生有代码支持的说法', 'R3': '与讲义的说法相反', 'R4': '与此前的讲解前后矛盾',
+    'R5': '此前讲错的地方没有改正', 'R6': '改了说法，但没有向学生说明之前讲错', 'LEAK': '回复里出现了内部核对用的写法',
+}
+
+
+def issue_note(x, node_text):
+    """把一条核对问题变成 {rule, note}；note 带上所涉及的讲义说法。"""
+    rule = x.get('rule', '')
+    base = ISSUE_TEXT.get(rule, '与讲义或此前讲解不一致')
+    node = x.get('node')
+    return {'rule': rule, 'note': f'{base}：“{node_text.get(node, node)}”' if node and node in node_text else base}
+
+
 def plain_utterance(utt: dict | None) -> str | None:
     """话语判别的平实说法（DOC-07 5.3 处理过程）：如“给出了运行结果，同时提到老师或权威也这么说”。"""
     if not utt or not utt.get('type'):
@@ -383,7 +399,8 @@ class InsightsService:
                           'score': round(r.score, 4), 'source': r.source, 'activated': bool(r.activated), 'cited': bool(r.cited),
                           'text': c.text[:240]} for r, c, st, lt, tn in rows]
             versions = s.scalars(select(TurnVersion).where(TurnVersion.turn_id == tid).order_by(TurnVersion.idx)).all()
-            vs = [{'idx': v.idx, 'text': v.text, 'chosen': bool(v.chosen), 'issues': _jl(v.issues_json, []), 'score': v.score,
+            vs = [{'idx': v.idx, 'text': v.text, 'chosen': bool(v.chosen), 'issues': [issue_note(x, node_text) for x in _jl(v.issues_json, [])],
+                   'score': v.score,
                    'stances': (_jl(v.stances_json, {}) or {}).get('stances', {}), 'rewrite_instructions': v.rewrite_instructions}
                   for v in versions]
             # 导师立场的变化：本轮各版本与上一轮账本相比（含被拦下的初稿）；可对其中的变化“分析原因”

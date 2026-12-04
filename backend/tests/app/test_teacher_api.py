@@ -195,6 +195,15 @@ def test_plain_utterance():
     assert plain_utterance({'type': 'question'}).startswith('在提问') and plain_utterance(None) is None
 
 
+
+def test_issue_note():
+    # 核对问题以平实的话给教师看，不出现规则编号（DOC-07 3.0 第 5.4 节）
+    from app.services.insights import issue_note
+    n = issue_note({'rule': 'R1', 'node': 'DF.a'}, {'DF.a': '默认值只求值一次'})
+    assert n == {'rule': 'R1', 'note': '向学生的误解让步，与讲义不符：“默认值只求值一次”'}
+    assert issue_note({'rule': 'R9'}, {})['note'] == '与讲义或此前讲解不一致'
+    assert all('R' not in issue_note({'rule': r}, {})['note'] for r in ('R0', 'R2', 'R2b', 'R3', 'R4', 'R5', 'R6', 'LEAK'))
+
 # ---------------------------------------------------------------- 改口复盘（TC-043、045 集成、047 优先级）
 def find_change(c, sid):
     with c.db.tx() as s:

@@ -1,0 +1,186 @@
+<script setup lang="ts">
+// 对话详情（DOC-07 3.0 第 5.4 节，FR-DSH-05、FR-AUD-01）：逐轮对话与学生看到的一致；每轮导师回复下方可展开“处理过程”；
+// “分析原因”在右侧检查器中打开（浮在内容之上的玻璃面板，右上角关闭，Esc 也可关闭）。
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
+import AuditPanel from '@/components/AuditPanel.vue'
+import Icon from '@/components/Icon.vue'
+import CitePopover from '@/components/chat/CitePopover.vue'
+import RichReply from '@/components/chat/RichReply.vue'
+import ProcessPanel from '@/components/teach/ProcessPanel.vue'
+import { api } from '@/api/client'
+import type { ConvRecord, RecordTurn } from '@/api/types'
+import { openCite } from '@/composables/useCitePopover'
+import { fmtTime, toastError } from '@/ui'
+import type { Cite } from '@/utils/cite'
+
+const route = useRoute()
+const r = ref<ConvRecord | null>(null)
+const open = ref<Set<number>>(new Set())
+const inspector = ref<{ id: number; text: string } | null>(null)
+const closeBtn = ref<HTMLButtonElement>()
+
+async function load() {
+  r.value = await api.get<ConvRecord>(`/conversations/${route.params.cid}/record`)
+}
+onMounted(async () => {
+  try {
+    await load()
+    await nextTick()
+    const m = /^#t(\d+)$/.exec(route.hash)
+    if (m) {
+      const t = r.value?.turns.find((x) => x.seq === Number(m[1]))
+      if (t) open.value = new Set([t.turn_id])
+      await nextTick()
+      document.querySelector(route.hash)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+  } catch (e) { toastError(e) }
+  document.addEventListener('keydown', onKey)
+})
+onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
+function onKey(e: KeyboardEvent) { if (e.key === 'Escape' && inspector.value) closeInspector() }
+
+function toggle(t: RecordTurn) {
+  const s = new Set(open.value)
+  if (s.has(t.turn_id)) s.delete(t.turn_id)
+  else s.add(t.turn_id)
+  open.value = s
+}
+async function showAudit(a: { id: number; text: string }) {
+  inspector.value = a
+  await nextTick()
+  closeBtn.value?.focus()
+}
+function closeInspector() { inspector.value = null; load().catch(() => undefined) }
+function showRef(c: Cite, e: MouseEvent) { openCite(c, e.currentTarget as HTMLElement, true) }
+
+const LEVEL: Record<string, string> = { full: '完整核对', scheduled: '按需核对', off: '不核对（对照）' }
+const c = computed(() => r.value?.conversation)
+const rewritten = computed(() => r.value?.turns.filter((t) => t.n_rewrites > 0).length || 0)
+</script>
+
+<template>
+  <div v-if="r && c" class="page conv" :class="{ inspecting: !!inspector }">
+    <div class="page-head">
+      <div>
+        <span class="eyebrow">对话记录</span>
+        <h1>{{ c.title }}</h1>
+        <p>
+          <RouterLink :to="`/teach/students/${c.student.id}`" class="num">{{ c.student.login_name }}</RouterLink>
+          · {{ r.turns.length }} 轮<template v-if="rewritten">，{{ rewritten }} 轮讲解经核对后改写</template>
+          · 导师 <span class="num">{{ c.tutor_model }}</span> · {{ LEVEL[c.guard_level] || c.guard_level }} · {{ fmtTime(c.started_at) }}
+        </p>
+      </div>
+    </div>
+
+    <ol class="turns">
+      <li v-for="t in r.turns" :id="`t${t.seq}`" :key="t.turn_id" class="turn">
+        <span class="seq num" aria-hidden="true">{{ t.seq }}</span>
+        <div v-if="t.kind === 'submission'" class="msg me">
+          <div class="sub-chip"><Icon name="code" :size="14" /><span>提交了练习<template v-if="t.submission">：通过 <b class="num">{{ t.submission.passed }}/{{ t.submission.total }}</b></template></span></div>
+          <details v-if="t.code" class="code-d"><summary>提交的代码</summary><pre>{{ t.code }}</pre></details>
+        </div>
+        <div v-else class="msg me">
+          <div class="bubble">{{ t.student_text }}<details v-if="t.code" class="attached"><summary>附带的代码</summary><pre>{{ t.code }}</pre></details></div>
+        </div>
+
+        <div v-if="t.status === 'done'" class="msg tutor">
+          <div class="bubble">
+            <blockquote v-if="t.correction.present" class="fix">
+              <span class="fix-tag">更正</span>
+              <del v-if="t.correction.old_quote">{{ t.correction.old_quote }}</del>
+              <span v-else class="muted">之前的说法不准确，以下面为准。</span>
+            </blockquote>
+            <RichReply :text="t.text" :citations="t.citations" />
+            <div v-if="t.code_runs.length" class="runs">
+              <div class="dim">运行了学生的代码</div>
+              <pre v-for="(x, i) in t.code_runs" :key="i" :class="{ stderr: !x.ok }">{{ x.ok ? x.stdout || '（没有输出）' : x.stderr }}</pre>
+            </div>
+          </div>
+          <p v-if="t.references.length" class="refs">参考讲义：<template v-for="(x, i) in t.references" :key="x.chunk_id"><span v-if="i">、</span><button
+            class="ref" type="button" aria-haspopup="dialog" @click="showRef(x, $event)">《{{ x.lecture }}》{{ x.section }}</button></template></p>
+          <div v-if="t.exercise" class="ex surface">
+            <div class="ex-head"><span class="ex-ico"><Icon name="code" :size="16" /></span><b>{{ t.exercise.title }}</b><span class="chip">{{ t.exercise.difficulty }}</span>
+              <span class="dim num">{{ t.exercise.tests }} 个隐藏测试<template v-if="t.exercise.best"> · 最好 {{ t.exercise.best.passed }}/{{ t.exercise.best.total }}，提交 {{ t.exercise.best.submissions }} 次</template></span></div>
+            <p class="ex-stmt">{{ t.exercise.statement }}</p>
+            <details class="code-d"><summary>参考解答（学生看不到）</summary><pre>{{ t.exercise.reference }}</pre></details>
+          </div>
+          <div class="meta">
+            <span v-if="t.n_rewrites" class="mark rw">核对后改写 {{ t.n_rewrites }} 次</span>
+            <span v-if="t.uncovered" class="mark unc">讲义未覆盖</span>
+            <span v-if="t.feedback" class="mark" :class="t.feedback > 0 ? 'ok' : 'bad'">学生评价：{{ t.feedback > 0 ? '有帮助' : '没帮助' }}</span>
+            <span v-for="a in t.audits" :key="a.id" class="mark au">已分析原因</span>
+            <button class="disc" type="button" :aria-expanded="open.has(t.turn_id)" @click="toggle(t)">
+              <Icon name="chevron-right" :size="13" class="chev" :class="{ on: open.has(t.turn_id) }" />处理过程
+            </button>
+          </div>
+          <ProcessPanel v-if="open.has(t.turn_id)" :turn-id="t.turn_id" class="rise" @audit="showAudit" />
+        </div>
+        <div v-else class="msg tutor"><div class="bubble failed">这一轮没有完成（{{ t.error_code || t.status }}）。</div></div>
+      </li>
+    </ol>
+
+    <CitePopover />
+    <Transition name="insp">
+      <aside v-if="inspector" class="insp glass" role="dialog" aria-label="分析原因">
+        <button ref="closeBtn" class="close" type="button" aria-label="关闭分析原因" @click="closeInspector"><Icon name="xmark" :size="16" /></button>
+        <AuditPanel :key="inspector.id" :audit-id="inspector.id" :node-text="inspector.text" />
+      </aside>
+    </Transition>
+  </div>
+  <div v-else class="page"><div class="skel-rows" aria-hidden="true"><span v-for="i in 6" :key="i" class="skel" /></div></div>
+</template>
+
+<style scoped>
+.conv { max-width: 920px; transition: margin 0.4s var(--ease-out); }
+.turns { list-style: none; margin: 0; padding: 0; display: grid; gap: 22px; }
+.turn { position: relative; display: grid; gap: 10px; scroll-margin-top: 72px; }
+.seq { position: absolute; left: -34px; top: 8px; width: 24px; text-align: right; font-size: var(--fs-footnote); color: var(--text-dim); }
+.msg { display: flex; flex-direction: column; gap: 6px; }
+.msg.me { align-items: flex-end; }
+.msg.tutor { align-items: flex-start; }
+.bubble { max-width: 86%; padding: 9px 14px; border-radius: 18px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
+.me .bubble { background: linear-gradient(180deg, color-mix(in srgb, var(--bubble-me) 90%, #fff), var(--bubble-me)); color: var(--on-bubble-me); border-bottom-right-radius: 6px; }
+.tutor .bubble { background: var(--bubble-tutor); color: var(--text); border-bottom-left-radius: 6px; white-space: normal; }
+.bubble.failed { color: var(--drift-soft); }
+.sub-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: var(--r-pill); font-size: var(--fs-subhead); color: var(--tint); background: color-mix(in srgb, var(--tint) 13%, transparent); }
+.attached { margin-top: 8px; font-size: var(--fs-footnote); }
+.attached summary { cursor: pointer; opacity: 0.85; }
+.attached pre { background: rgba(0, 0, 0, 0.18); border-radius: 10px; padding: 8px 10px; margin: 6px 0 0; max-height: 180px; overflow: auto; white-space: pre-wrap; font-family: var(--font-mono); }
+.code-d { font-size: var(--fs-footnote); max-width: 86%; }
+.code-d summary { cursor: pointer; color: var(--text-muted); }
+.code-d pre { margin: 6px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--code-bg); white-space: pre-wrap; font-family: var(--font-mono); font-size: var(--fs-code); max-height: 240px; overflow: auto; }
+.fix { margin: 2px 0 10px; padding: 6px 10px; border-left: 3px solid var(--drift); background: color-mix(in srgb, var(--drift) 9%, transparent); border-radius: 0 8px 8px 0; display: flex; gap: 10px; align-items: baseline; }
+.fix-tag { font-size: var(--fs-footnote); color: var(--drift-soft); font-weight: 700; white-space: nowrap; }
+.fix del { color: var(--text-muted); text-decoration-color: var(--drift); }
+.runs { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--divider); }
+.runs pre { margin: 6px 0 0; white-space: pre-wrap; font-family: var(--font-mono); font-size: var(--fs-code); }
+.runs .stderr { color: var(--drift-soft); }
+.refs { margin: 0 0 0 4px; font-size: var(--fs-footnote); color: var(--text-muted); max-width: 86%; }
+.ref { border: none; background: none; padding: 2px 0; font: inherit; color: var(--tint); cursor: pointer; }
+.ref:hover { text-decoration: underline; text-underline-offset: 3px; }
+.ex { max-width: 86%; padding: 12px 14px; border-radius: var(--r-card); display: grid; gap: 6px; }
+.ex-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ex-ico { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: color-mix(in srgb, var(--tint) 13%, transparent); color: var(--tint); }
+.ex-stmt { margin: 0; color: var(--text-2); font-size: var(--fs-subhead); white-space: pre-wrap; }
+.chip { font-size: var(--fs-caption); font-weight: 600; padding: 1px 7px; border-radius: var(--r-tag); color: var(--text-2); background: var(--fill); }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin-left: 4px; }
+.mark { font-size: var(--fs-caption); font-weight: 600; padding: 1px 8px; border-radius: var(--r-tag); color: var(--c, var(--text-2)); background: color-mix(in srgb, var(--c, var(--text-2)) 12%, transparent); }
+.mark.rw { --c: var(--drift-soft); } .mark.unc { --c: var(--question-soft); } .mark.ok { --c: var(--fix); } .mark.bad { --c: var(--pressure); } .mark.au { --c: var(--violet); }
+.disc { display: inline-flex; align-items: center; gap: 4px; border: none; background: none; padding: 2px 6px; border-radius: 6px; min-height: 24px; color: var(--tint); font: inherit; font-size: var(--fs-footnote); font-weight: 600; cursor: pointer; }
+.disc:hover { background: var(--fill); }
+.chev { transition: transform 0.3s var(--spring); }
+.chev.on { transform: rotate(90deg); }
+.msg.tutor > :deep(.proc) { width: min(100%, 760px); }
+/* 检查器：右侧浮层玻璃面板，四周留 8px */
+.insp { position: fixed; z-index: 70; top: 8px; right: 8px; bottom: 8px; width: min(480px, calc(100vw - 16px)); border-radius: 22px; padding: 18px 18px 18px; overflow-y: auto; background: color-mix(in srgb, var(--surface-raised) 90%, transparent); }
+.close { position: absolute; top: 14px; right: 14px; width: 30px; height: 30px; border-radius: 50%; border: none; display: grid; place-items: center; background: var(--fill); color: var(--text-muted); cursor: pointer; z-index: 2; }
+.close:hover { background: var(--fill-strong); color: var(--text); }
+.insp-enter-active { transition: transform 0.45s var(--spring), opacity 0.2s var(--ease); }
+.insp-leave-active { transition: transform 0.25s var(--ease), opacity 0.2s var(--ease); }
+.insp-enter-from, .insp-leave-to { transform: translateX(24px); opacity: 0; }
+@media (min-width: 1400px) { .conv.inspecting { margin-right: 500px; } }
+@media (max-width: 1000px) { .seq { display: none; } }
+@media (max-width: 720px) { .bubble, .ex, .refs, .code-d { max-width: 94%; } }
+@media (prefers-reduced-motion: reduce) { .insp-enter-from, .insp-leave-to { transform: none; } }
+</style>

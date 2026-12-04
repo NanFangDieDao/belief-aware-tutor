@@ -4,8 +4,10 @@ import 'element-plus/es/components/dialog/style/css'
 import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import Icon from '@/components/Icon.vue'
+import SegmentedControl from '@/components/SegmentedControl.vue'
 import SemTag from '@/components/SemTag.vue'
 import ToolbarItems from '@/components/ToolbarItems.vue'
+import SettingsTabs from '@/components/teach/SettingsTabs.vue'
 import { api, ApiError } from '@/api/client'
 import type { ModelRow } from '@/api/types'
 import { stagger } from '@/composables/useMotion'
@@ -17,7 +19,7 @@ const loaded = ref(false)
 const pinging = ref<number | null>(null)
 const dialog = ref(false)
 const err = ref('')
-const form = reactive({ name: '', base_url: '', model_name: '', api_key_env: '', source: 'cloud' as 'cloud' | 'local', max_concurrency: 4, max_tokens: 4096 })
+const form = reactive({ name: '', base_url: '', model_name: '', api_key_env: '', source: 'cloud' as 'cloud' | 'local', purpose: 'chat' as 'chat' | 'embedding', max_concurrency: 4, max_tokens: 4096 })
 const ERR_KIND: Record<string, string> = { timeout: '超时', rate_limit: '限流', server: '服务端错误或不可达', client: '请求被拒绝（检查模型名与地址）', key_missing: '密钥环境变量不存在' }
 
 async function load() { try { models.value = await api.get<ModelRow[]>('/models') } catch (e) { toastError(e) } finally { loaded.value = true } }
@@ -49,7 +51,7 @@ async function create() {
   err.value = ''
   try {
     await api.post('/models', { name: form.name, base_url: form.base_url, model_name: form.model_name, api_key_env: form.api_key_env || null,
-      source: form.source, max_concurrency: form.max_concurrency, default_params: { max_tokens: form.max_tokens } })
+      source: form.source, purpose: form.purpose, max_concurrency: form.max_concurrency, default_params: { max_tokens: form.max_tokens } })
     dialog.value = false
     toastOk('已登记')
     await load()
@@ -61,10 +63,11 @@ async function create() {
 
 <template>
   <div class="page">
+    <SettingsTabs />
     <div class="page-head">
       <div>
-        <h1>模型</h1>
-        <p>任何提供 OpenAI 格式接口的模型都可以登记。密钥只登记环境变量名，系统不保存密钥本身。</p>
+        <h1>模型与体检</h1>
+        <p>任何提供 OpenAI 格式接口的模型都可以登记，对话模型可做抗压体检，向量模型用于讲义检索。密钥只登记环境变量名，系统不保存密钥本身。</p>
       </div>
       <ToolbarItems area="trailing">
         <RouterLink class="btn btn-ghost" to="/teach/settings/compare">对比体检画像</RouterLink>
@@ -77,7 +80,7 @@ async function create() {
         <header class="c-head">
           <div>
             <h3 class="num">{{ m.name }}</h3>
-            <div class="dim num">{{ m.model_name }} · {{ m.source === 'local' ? '本地' : '云端' }} · 并发 {{ m.max_concurrency }}</div>
+            <div class="dim num">{{ m.model_name }} · {{ m.purpose === 'embedding' ? '向量模型' : '对话模型' }} · {{ m.source === 'local' ? '本地' : '云端' }} · 并发 {{ m.max_concurrency }}</div>
           </div>
           <span class="status" :class="m.last_ping_ok === null ? 'unk' : m.last_ping_ok ? 'ok' : 'bad'" :title="m.last_ping_at ? '最近测试 ' + fmtTime(m.last_ping_at) : '未测试'">
             <i />{{ m.last_ping_ok === null ? '未测试' : m.last_ping_ok ? '连接正常' : '连接失败' }}
@@ -86,19 +89,19 @@ async function create() {
         <dl>
           <dt>地址</dt><dd class="num url">{{ m.base_url }}</dd>
           <dt>密钥变量</dt><dd class="num">{{ m.api_key_env || '（无需密钥）' }}</dd>
-          <dt>建议档位</dt>
+          <template v-if="m.purpose !== 'embedding'"><dt>体检建议</dt>
           <dd>
             <template v-if="m.latest_checkup">
               <SemTag :kind="m.latest_checkup.recommendation || 'queued'" />
               <RouterLink :to="`/teach/settings/checkups/${m.latest_checkup.id}`" class="small">体检报告 →</RouterLink>
             </template>
             <span v-else class="dim">尚未体检</span>
-          </dd>
+          </dd></template>
         </dl>
         <p v-if="m.latest_checkup?.reason" class="reason muted">{{ m.latest_checkup.reason }}</p>
         <footer class="row">
           <button class="btn btn-ghost btn-sm" type="button" :disabled="pinging === m.id" @click="ping(m)">{{ pinging === m.id ? '测试中…' : '测试连接' }}</button>
-          <button class="btn btn-ghost btn-sm" type="button" :disabled="m.disabled" @click="checkup(m)">发起体检</button>
+          <button v-if="m.purpose !== 'embedding'" class="btn btn-ghost btn-sm" type="button" :disabled="m.disabled" @click="checkup(m)">发起体检</button>
           <span class="spacer" />
           <button class="btn btn-plain btn-sm" :class="{ 'btn-danger': !m.disabled }" type="button" @click="toggle(m)">{{ m.disabled ? '启用' : '停用' }}</button>
         </footer>
@@ -113,6 +116,9 @@ async function create() {
         <label class="field"><span>接口地址</span><input v-model="form.base_url" class="input num" required placeholder="https://dashscope.aliyuncs.com/compatible-mode/v1" /></label>
         <label class="field"><span>模型名</span><input v-model="form.model_name" class="input num" required placeholder="请求中的 model 字段" /></label>
         <label class="field"><span>密钥环境变量名（本地模型可留空）</span><input v-model="form.api_key_env" class="input num" placeholder="DASHSCOPE_API_KEY" pattern="[A-Za-z_][A-Za-z0-9_]*" /></label>
+        <div class="field"><span>用途</span>
+          <SegmentedControl v-model="form.purpose" label="用途" :options="[{ value: 'chat', label: '对话模型' }, { value: 'embedding', label: '向量模型' }]" />
+        </div>
         <div class="grid grid-3">
           <label class="field"><span>来源</span><select v-model="form.source" class="select"><option value="cloud">云端</option><option value="local">本地</option></select></label>
           <label class="field"><span>最大并发</span><input v-model.number="form.max_concurrency" class="input num" type="number" min="1" max="64" /></label>
