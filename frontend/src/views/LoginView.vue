@@ -82,7 +82,7 @@ async function submit() {
 .card { width: 100%; max-width: 420px; display: grid; gap: 14px; justify-items: center; text-align: center; padding: 36px 32px 28px; border-radius: 30px; background: var(--glass); }
 @supports (corner-shape: superellipse(1.5)) { .card { border-radius: 38px; } }
 .icon { margin-bottom: 6px; border-radius: 18px; box-shadow: 0 14px 30px -12px color-mix(in srgb, var(--brand-b) 70%, transparent), 0 4px 10px -4px rgba(0, 0, 0, 0.2); }
-h1 { font-size: 30px; }
+h1 { font-size: 1.875rem; }
 .lead { margin: -8px 0 8px; color: var(--text-muted); font-size: var(--fs-callout); }
 .group { width: 100%; background: var(--surface); border-radius: var(--r-card); box-shadow: var(--shadow-card); overflow: hidden; text-align: left; }
 .cell { display: grid; grid-template-columns: 64px 1fr; align-items: center; min-height: 50px; padding: 0 16px; gap: 12px; transition: background 0.2s; }

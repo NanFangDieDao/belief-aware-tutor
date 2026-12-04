@@ -1,14 +1,16 @@
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ApiError } from '@/api/client'
 
+/** 出错提示不自动消失，由用户关闭（accessibility.md › Cognitive：少用限时消失的界面元素）。 */
 export function toastError(e: unknown) {
-  ElMessage({ type: 'error', message: e instanceof ApiError ? e.message : '操作失败，请重试。', grouping: true })
+  ElMessage({ type: 'error', message: e instanceof ApiError ? e.message : '操作没有完成，请再试一次。', grouping: true, duration: 0, showClose: true })
 }
 export function toastOk(message: string) {
   ElMessage({ type: 'success', message, grouping: true })
 }
-export function confirmAction(message: string, title = '请确认') {
-  return ElMessageBox.confirm(message, title, { confirmButtonText: '确定', cancelButtonText: '取消', type: 'warning' })
+/** 确认框的按钮写出动作本身（alerts.md › Buttons：避免“确定”，用描述结果的动词）。 */
+export function confirmAction(message: string, title = '请确认', ok = '确定', cancel = '取消') {
+  return ElMessageBox.confirm(message, title, { confirmButtonText: ok, cancelButtonText: cancel, type: 'warning' })
     .then(() => true).catch(() => false)
 }
 export const fmtTime = (ts?: string | null) => {

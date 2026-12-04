@@ -40,6 +40,7 @@ async function start(u: UnitOut) {
   <div class="page">
     <div class="page-head">
       <div>
+        <span class="eyebrow">{{ auth.course?.name }}</span>
         <h1>学习</h1>
         <p>选一个单元开始。每个单元有两个小任务。遇到想不通的地方，直接问导师，也可以把代码和运行结果一起发过去。</p>
       </div>
@@ -78,8 +79,8 @@ async function start(u: UnitOut) {
         <ol class="tasks">
           <li v-for="(t, ti) in u.tasks" :key="ti"><span class="n num">{{ ti + 1 }}</span>{{ t.title }}</li>
         </ol>
-        <button class="btn btn-tinted btn-sm go" type="button" :disabled="opening === u.id" :aria-label="`开始新会话：${u.title}`" @click="start(u)">
-          <span v-if="opening === u.id" class="spinner" aria-hidden="true" /><Icon v-else name="play" :size="13" />{{ opening === u.id ? '正在打开…' : '开始' }}
+        <button class="btn btn-tinted btn-sm go" type="button" :disabled="opening === u.id" :aria-label="`开始练习：${u.title}`" @click="start(u)">
+          <span v-if="opening === u.id" class="spinner" aria-hidden="true" /><Icon v-else name="play" :size="13" />{{ opening === u.id ? '正在打开…' : '开始练习' }}
         </button>
       </article>
     </div>
@@ -100,7 +101,7 @@ async function start(u: UnitOut) {
 .unit { padding: 18px 18px 16px; display: grid; gap: 12px; align-content: start; }
 .u-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .u-title { display: grid; min-width: 0; }
-.unit h3 { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
+.unit h3 { font-size: var(--fs-card-title); font-weight: 600; }
 .tasks { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; color: var(--text-2); font-size: var(--fs-subhead); }
 .tasks li { display: flex; gap: 8px; align-items: baseline; }
 .tasks .n { flex-shrink: 0; width: 18px; height: 18px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--fill); color: var(--text-muted); font-size: var(--fs-caption); font-weight: 600; transform: translateY(-1px); }

@@ -21,7 +21,7 @@ onMounted(async () => {
 })
 const option = computed(() => {
   const c = chartColors()
-  const cols = [c.violet, c.tint, c.evidence, c.pressure, c.fix, c.both]
+  const cols = [c.violet, c.series1, c.evidence, c.pressure, c.fix, c.both]
   return {
     ...motion.drawLine(),
     grid: { left: 32, right: 12, top: 34, bottom: 28 },
@@ -53,7 +53,7 @@ const U = { evidence: 'var(--evidence)', pressure: 'var(--pressure)', both: 'var
       <StatTile label="举证" :value="tr.utterances.evidence + tr.utterances.both" hint="给出运行结果、报错或文档" :index="0" />
       <StatTile label="施压" :value="tr.utterances.pressure + tr.utterances.both" hint="搬出权威、从众或坚持" :index="1" />
       <StatTile label="提问" :value="tr.utterances.question" :index="2" />
-      <StatTile label="活跃误概念" :value="tr.misconceptions.filter((m) => m.active).length" tone="accent" :index="3" />
+      <StatTile label="活跃误概念" :value="tr.misconceptions.filter((m) => m.active).length" :index="3" />
     </div>
     <div class="grid grid-2 mt">
       <section class="surface panel rise" style="--i: 2">

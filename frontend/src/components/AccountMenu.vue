@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// 账号菜单（DOC-07 2.0 第 5 节）：工具栏末端的下拉按钮；Esc 或点击外部关闭，焦点回到按钮
+// 账号菜单（DOC-07 2.2 第 5 节）：工具栏末端的下拉按钮；Esc 或点击外部关闭，焦点回到按钮。
+// 头像用中性灰（color.md：同一种颜色只表示一件事，强调色留给可操作与选中）；菜单项圆角 = 菜单圆角 18 − 内边距 6，保持同心。
 import { nextTick, onBeforeUnmount, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import Icon from './Icon.vue'
@@ -61,12 +62,12 @@ async function logout() {
 @media (hover: hover) { .trigger:hover { background: var(--glass-strong); } }
 .trigger .ico { color: var(--text-muted); transition: transform 0.35s var(--spring); }
 .trigger[aria-expanded='true'] .ico { transform: rotate(180deg); }
-.avatar { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(160deg, color-mix(in srgb, var(--tint) 75%, #fff), var(--tint)); color: var(--on-tint); font-weight: 700; font-size: var(--fs-subhead); font-family: var(--font-rounded); }
+.avatar { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(180deg, color-mix(in srgb, var(--bar) 62%, #fff), var(--bar)); color: #fff; font-weight: 700; font-size: var(--fs-subhead); font-family: var(--font-rounded); }
 .menu { position: absolute; right: 0; top: calc(100% + 8px); min-width: 230px; padding: 6px; border-radius: 18px; z-index: 80; background: var(--glass-strong); transform-origin: top right; }
 .head { padding: 8px 10px 10px; font-size: var(--fs-subhead); line-height: 1.4; }
 .strong { font-weight: 600; font-size: var(--fs-callout); }
 .sep { height: 0.5px; background: var(--divider); margin: 2px 8px 4px; transform: scaleY(2); }
-.mi { width: 100%; display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 10px; border: none; border-radius: 10px; background: transparent; color: var(--text); font: inherit; font-size: var(--fs-callout); cursor: pointer; text-align: left; }
+.mi { width: 100%; display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 10px; border: none; border-radius: 12px; background: transparent; color: var(--text); font: inherit; font-size: var(--fs-callout); cursor: pointer; text-align: left; }
 .mi:hover, .mi:focus-visible { background: var(--tint); color: var(--on-tint); outline: none; }
 @media (pointer: coarse) { .mi { min-height: 44px; } .trigger { min-height: 44px; } }
 .menu-enter-active { transition: opacity 0.18s var(--ease), transform 0.4s var(--spring), filter 0.2s var(--ease); }

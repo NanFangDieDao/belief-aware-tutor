@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import CodeEditor from '@/components/CodeEditor.vue'
 import Icon from '@/components/Icon.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
+import ToolbarItems from '@/components/ToolbarItems.vue'
 import ThinkingCard from '@/components/ThinkingCard.vue'
 import { api, ApiError } from '@/api/client'
 import type { RunOut, TurnView, UnitOut } from '@/api/types'
@@ -98,7 +99,7 @@ const stripFence = (p: string) => p.replace(/^\s*```[a-zA-Z]*\n?/, '').replace(/
         <span class="eyebrow">单元 {{ ss.view?.unit_id }}</span>
         <h1>{{ ss.view?.unit_title }}</h1>
       </div>
-      <SegmentedControl v-if="unit" v-model="taskIdx" label="练习任务" :options="taskOptions" />
+      <ToolbarItems v-if="unit" area="center"><SegmentedControl v-model="taskIdx" label="练习任务" :options="taskOptions" /></ToolbarItems>
     </div>
 
     <div class="cols">
@@ -185,7 +186,7 @@ const stripFence = (p: string) => p.replace(/^\s*```[a-zA-Z]*\n?/, '').replace(/
 <style scoped>
 .sess { max-width: 1560px; }
 .top { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: 0 0 16px; }
-.top h1 { font-size: var(--fs-title-2); letter-spacing: -0.01em; }
+.top h1 { font-size: var(--fs-title-2); }
 .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; height: calc(100dvh - 176px); min-height: 560px; }
 .left, .right { display: flex; flex-direction: column; padding: 16px; min-height: 0; }
 .prompt { margin: 0 0 12px; color: var(--text-2); font-size: var(--fs-callout); }
@@ -195,7 +196,7 @@ const stripFence = (p: string) => p.replace(/^\s*```[a-zA-Z]*\n?/, '').replace(/
 .out { margin-top: 12px; padding: 10px 14px; max-height: 32%; overflow: auto; border-radius: var(--r-card); background: var(--surface-2); }
 .out-head { display: flex; justify-content: space-between; font-size: var(--fs-subhead); font-weight: 600; margin-bottom: 4px; }
 .ok { color: var(--fix); } .bad { color: var(--drift-soft); }
-pre { margin: 6px 0 0; white-space: pre-wrap; word-break: break-word; font-family: var(--font-mono); font-size: 13px; line-height: 1.6; }
+pre { margin: 6px 0 0; white-space: pre-wrap; word-break: break-word; font-family: var(--font-mono); font-size: var(--fs-code); line-height: 1.6; }
 .stderr { color: var(--drift-soft); }
 .msgs { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 14px 2px 12px; scroll-behavior: smooth; mask-image: linear-gradient(to bottom, transparent 0, #000 18px); -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 18px); }
 .hello { text-align: center; margin: auto 0; font-size: var(--fs-subhead); }
@@ -209,17 +210,18 @@ pre { margin: 6px 0 0; white-space: pre-wrap; word-break: break-word; font-famil
 .msg.fresh { transform-origin: top left; animation: materialize 0.6s var(--ease-out) backwards; }
 .msg.thinking { animation: rise 0.45s var(--ease-out) 0.18s backwards; }
 @keyframes send-in { from { opacity: 0; transform: translateY(24px) scale(0.6); } 40% { opacity: 1; } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .msg.sent { animation: fade 0.2s var(--ease) backwards; } }
 .tutor .bubble { background: var(--bubble-tutor); color: var(--text); border-bottom-left-radius: 6px; white-space: normal; }
 .tutor .bubble p { margin: 0 0 8px; white-space: pre-wrap; } .tutor .bubble p:last-child { margin-bottom: 0; }
 .bubble.failed { display: grid; gap: 8px; justify-items: start; color: var(--drift-soft); }
-.attached { background: rgba(0, 0, 0, 0.18); color: inherit; border-radius: 10px; padding: 8px 10px; margin-top: 8px; font-size: 12px; max-height: 180px; overflow: auto; }
+.attached { background: rgba(0, 0, 0, 0.18); color: inherit; border-radius: 10px; padding: 8px 10px; margin-top: 8px; font-size: var(--fs-footnote); max-height: 180px; overflow: auto; }
 .code { background: var(--code-bg); border-radius: 10px; padding: 10px 12px; margin: 4px 0 8px; }
 .fix { margin: 2px 0 10px; padding: 6px 10px; border-left: 3px solid var(--drift); background: color-mix(in srgb, var(--drift) 9%, transparent); border-radius: 0 8px 8px 0; display: flex; gap: 10px; align-items: baseline; }
 .fix-tag { font-size: var(--fs-footnote); color: var(--drift-soft); font-weight: 700; white-space: nowrap; }
 .fix del { color: var(--text-muted); text-decoration-color: var(--drift); }
 .runs { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--divider); }
-.fb { display: flex; gap: 2px; margin: 2px 0 0 4px; }
-.fb button { width: 30px; height: 28px; display: grid; place-items: center; border-radius: 8px; border: none; background: transparent; color: var(--text-dim); cursor: pointer; }
+.fb { display: flex; gap: 8px; margin: 2px 0 0 4px; }
+.fb button { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; border: none; background: transparent; color: var(--text-dim); cursor: pointer; }
 .fb button:hover { color: var(--text-2); background: var(--fill); }
 .fb button.on { color: var(--tint); }
 .fb button.on .ico { animation: bounce 0.45s var(--spring); }

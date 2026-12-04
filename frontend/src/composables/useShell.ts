@@ -16,3 +16,10 @@ export function toggleSidebar(v = !sidebarOpen.value) {
 /** 大标题滚出视口后，工具栏中间显示的行内标题。 */
 export const inlineTitle = ref('')
 export const showInlineTitle = ref(false)
+
+/** 显示或隐藏边栏的快捷键（toolbars.md › Desktop：工具栏里的每一项也要能用命令触发）。苹果电脑上与系统一致用 ⌃⌘S。 */
+export const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
+export const SIDEBAR_SHORTCUT = isMac ? '⌃⌘S' : 'Ctrl+Alt+S'
+export function isSidebarShortcut(e: KeyboardEvent) {
+  return e.key.toLowerCase() === 's' && e.ctrlKey && (isMac ? e.metaKey && !e.altKey : e.altKey && !e.metaKey)
+}

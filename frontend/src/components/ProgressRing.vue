@@ -27,7 +27,7 @@ circle { fill: none; stroke-width: 9; }
 .track { stroke: var(--fill); }
 .bar { stroke: var(--tint); stroke-linecap: round; transition: stroke-dashoffset 0.6s var(--ease); }
 .center { text-align: center; }
-.big { font-size: 32px; font-weight: 700; line-height: 1; letter-spacing: -0.02em; }
-.big small { font-size: 15px; color: var(--text-muted); margin-left: 1px; }
+.big { font-size: 2rem; font-weight: 700; line-height: 1; }
+.big small { font-size: var(--fs-headline); color: var(--text-muted); margin-left: 1px; }
 .center .muted { font-size: var(--fs-footnote); margin-top: 4px; }
 </style>

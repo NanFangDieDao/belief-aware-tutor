@@ -35,11 +35,11 @@ const KIND: Record<string, string> = { exec: '可运行验证', doc: '文档', r
           <span class="label">{{ u.id }}</span><span>{{ u.title }}</span>
         </button>
       </nav>
-      <section v-if="kb" class="surface panel">
-        <div class="panel-head">
-          <h2>{{ kb.title }}</h2>
-          <SegmentedControl v-model="tab" label="内容" :options="(['nodes', 'mus', 'docs', 'tasks'] as const).map((t) => ({ value: t, label: `${{ nodes: '命题', mus: '误概念', docs: '文档', tasks: '练习任务' }[t]} ${counts?.[t] ?? ''}` }))" />
+      <section v-if="kb" class="surface panel tabview tabview-body">
+        <div class="tabview-tabs">
+          <SegmentedControl v-model="tab" tabs label="内容" :options="(['nodes', 'mus', 'docs', 'tasks'] as const).map((t) => ({ value: t, label: `${{ nodes: '命题', mus: '误概念', docs: '文档', tasks: '练习任务' }[t]} ${counts?.[t] ?? ''}` }))" />
         </div>
+        <div class="panel-head"><h2>{{ kb.title }}</h2></div>
         <ol v-if="tab === 'nodes'" class="items">
           <li v-for="(n, i) in kb.nodes" :key="n.id" class="item rise" :style="stagger(i % 10)">
             <div class="row"><span class="num id">{{ n.id }}</span><span v-if="n.kind" class="dim">{{ KIND[n.kind] || n.kind }}</span></div>
@@ -71,9 +71,10 @@ const KIND: Record<string, string> = { exec: '可运行验证', doc: '文档', r
 </template>
 
 <style scoped>
+.layout .tabview { margin-top: 0; }
 .layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 16px; align-items: start; }
 .units { padding: 6px; display: grid; gap: 2px; position: sticky; top: 64px; }
-.u { display: flex; gap: 10px; align-items: center; min-height: 36px; padding: 6px 10px; border-radius: 8px; border: none; background: transparent; color: var(--text); font: inherit; font-size: var(--fs-callout); text-align: left; cursor: pointer; }
+.u { display: flex; gap: 10px; align-items: center; min-height: 36px; padding: 6px 10px; border-radius: 14px; border: none; background: transparent; color: var(--text); font: inherit; font-size: var(--fs-callout); text-align: left; cursor: pointer; }
 .u:hover { background: var(--fill); }
 .u.on { background: var(--tint); color: var(--on-tint); font-weight: 600; }
 .u.on .label { color: inherit; opacity: 0.85; }
@@ -83,7 +84,7 @@ const KIND: Record<string, string> = { exec: '可运行验证', doc: '文档', r
 .txt { margin: 4px 0; color: var(--text); }
 .neg { margin: 0; color: var(--text-muted); font-size: var(--fs-subhead); }
 .small { font-size: var(--fs-subhead); margin: 4px 0 0; }
-pre { margin: 8px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--code-bg); font-family: var(--font-mono); font-size: 12.5px; white-space: pre-wrap; }
+pre { margin: 8px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--code-bg); font-family: var(--font-mono); font-size: var(--fs-code); white-space: pre-wrap; }
 blockquote { margin: 8px 0 0; padding: 4px 12px; border-left: 3px solid var(--evidence); color: var(--text-2); font-size: var(--fs-subhead); }
 @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } .units { position: static; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); } }
 </style>

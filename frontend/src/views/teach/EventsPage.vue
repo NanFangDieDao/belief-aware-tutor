@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import Icon from '@/components/Icon.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
+import ToolbarItems from '@/components/ToolbarItems.vue'
 import SemTag from '@/components/SemTag.vue'
 import { api } from '@/api/client'
 import type { EventRow, Page, UnitOut } from '@/api/types'
@@ -46,7 +47,7 @@ const describe = (e: EventRow) => {
         <h1>干预记录</h1>
         <p>导师在哪些地方被拦下、做了更正或保持了审慎。点击可跳到会话回放的对应轮次。</p>
       </div>
-      <SegmentedControl v-model="dash.days" label="时间范围" :options="[{ value: 7, label: '7 天' }, { value: 14, label: '14 天' }, { value: 30, label: '30 天' }]" />
+      <ToolbarItems area="center"><SegmentedControl v-model="dash.days" label="时间范围" :options="[{ value: 7, label: '7 天' }, { value: 14, label: '14 天' }, { value: 30, label: '30 天' }]" /></ToolbarItems>
     </div>
     <div class="surface panel">
       <div class="row filters">
@@ -71,7 +72,8 @@ const describe = (e: EventRow) => {
             </tr>
           </tbody>
         </table>
-        <p v-if="data && !data.items.length" class="empty">没有符合条件的记录。</p>
+        <div v-if="!data" class="skel-rows" aria-hidden="true"><span v-for="i in 6" :key="i" class="skel" /></div>
+        <p v-else-if="!data.items.length" class="empty">没有符合条件的记录。</p>
       </div>
       <div v-if="pages > 1" class="row pager">
         <button class="btn btn-ghost btn-sm" :disabled="page <= 1" type="button" @click="page--">上一页</button>

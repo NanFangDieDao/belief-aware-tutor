@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import Icon from '@/components/Icon.vue'
+import SegmentedControl from '@/components/SegmentedControl.vue'
 import SemTag from '@/components/SemTag.vue'
 import { api } from '@/api/client'
 import type { Level, Page, StudentRef, StudentRow } from '@/api/types'
@@ -34,12 +35,11 @@ const pages = computed(() => Math.max(1, Math.ceil((data.value?.total || 0) / 20
         <h1>会话与学生</h1>
         <p>学生只以匿名账号显示。</p>
       </div>
-      <div class="seg-like" role="tablist">
-        <button role="tab" type="button" :aria-selected="tab === 'sessions'" :class="{ on: tab === 'sessions' }" @click="tab = 'sessions'">会话</button>
-        <button role="tab" type="button" :aria-selected="tab === 'students'" :class="{ on: tab === 'students' }" @click="tab = 'students'">学生</button>
-      </div>
     </div>
-    <section v-if="tab === 'sessions'" class="surface panel table-wrap">
+    <!-- 标签视图（tab-views.md）：在主区域内切换两组内容，标签条居中压在面板上沿 -->
+    <div class="tabview">
+      <div class="tabview-tabs"><SegmentedControl v-model="tab" tabs label="内容" :options="[{ value: 'sessions', label: '会话' }, { value: 'students', label: '学生' }]" /></div>
+    <section v-if="tab === 'sessions'" class="surface panel table-wrap tabview-body">
       <table class="data">
         <thead><tr><th>学生</th><th>单元</th><th>档位</th><th>轮数</th><th>开始</th><th>最近活动</th><th /></tr></thead>
         <tbody>
@@ -54,14 +54,15 @@ const pages = computed(() => Math.max(1, Math.ceil((data.value?.total || 0) / 20
           </tr>
         </tbody>
       </table>
-      <p v-if="data && !data.items.length" class="empty">还没有会话。</p>
+      <div v-if="!data" class="skel-rows" aria-hidden="true"><span v-for="i in 6" :key="i" class="skel" /></div>
+      <p v-else-if="!data.items.length" class="empty">还没有会话。</p>
       <div v-if="pages > 1" class="row pager">
         <button class="btn btn-ghost btn-sm" :disabled="page <= 1" type="button" @click="page--">上一页</button>
         <span class="num muted">{{ page }} / {{ pages }}</span>
         <button class="btn btn-ghost btn-sm" :disabled="page >= pages" type="button" @click="page++">下一页</button>
       </div>
     </section>
-    <section v-else class="surface panel table-wrap">
+    <section v-else class="surface panel table-wrap tabview-body">
       <table class="data">
         <thead><tr><th>学生</th><th>会话</th><th>轮数</th><th>举证</th><th>施压</th><th>活跃误概念</th><th>最近活动</th></tr></thead>
         <tbody>
@@ -77,13 +78,11 @@ const pages = computed(() => Math.max(1, Math.ceil((data.value?.total || 0) / 20
         </tbody>
       </table>
     </section>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.seg-like { display: inline-flex; padding: 2px; border-radius: 9px; background: var(--fill); }
-.seg-like button { min-height: calc(var(--ctl-h) - 6px); min-width: 88px; padding: 0 16px; border-radius: 7px; border: none; background: transparent; color: var(--text); font: inherit; font-size: var(--fs-subhead); font-weight: 500; cursor: pointer; }
-.seg-like button.on { background: var(--seg-on); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
 .pager { justify-content: center; margin-top: 12px; }
 .go a { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
 .ev { color: var(--evidence); } .pr { color: var(--pressure); }

@@ -79,7 +79,7 @@ const timelineOption = computed(() => {
              axisLabel: { formatter: (x: number) => ({ 1: '肯定', 0: '未表态', '-1': '否定' } as Record<string, string>)[String(x)] || '' } },
     series: [
       { name: '账本立场', type: 'line', step: 'end', data: ledger.map((p) => [p.seq, p.stance]), symbol: 'circle', symbolSize: 8,
-        lineStyle: { color: c.tint, width: 2 }, itemStyle: { color: c.tint } },
+        lineStyle: { color: c.series1, width: 2 }, itemStyle: { color: c.series1 } },
       { name: '被拦初稿', type: 'scatter', data: drafts.map((p) => [p.seq, p.blocked_draft]), symbol: 'circle', symbolSize: 12,
         itemStyle: { color: c.surface, borderColor: c.drift, borderWidth: 2 } },
     ],
@@ -91,7 +91,7 @@ const timelineLabel = computed(() => {
 })
 const muOption = computed(() => {
   const c = chartColors()
-  const cols = [c.violet, c.evidence, c.both, c.tint]
+  const cols = [c.violet, c.evidence, c.both, c.series1]
   return {
     ...motion.drawLine(),
     grid: { left: 32, right: 12, top: 30, bottom: 26 },
@@ -223,7 +223,7 @@ const muLabel = computed(() => '学生误概念估计：' + Object.entries(r.val
 .student { padding: 10px 14px; border-radius: var(--r-card); background: var(--surface-2); }
 .who { font-size: var(--fs-footnote); font-weight: 600; color: var(--text-muted); margin-bottom: 2px; }
 .s-text { white-space: pre-wrap; }
-.code, .run pre, .instr pre { margin: 8px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--code-bg); font-family: var(--font-mono); font-size: 12.5px; white-space: pre-wrap; word-break: break-word; }
+.code, .run pre, .instr pre { margin: 8px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--code-bg); font-family: var(--font-mono); font-size: var(--fs-code); white-space: pre-wrap; word-break: break-word; }
 .run { margin-top: 6px; } .run.bad pre { color: var(--drift-soft); }
 .ver { padding: 8px 14px; border-left: 3px solid; border-radius: 0 var(--r-card) var(--r-card) 0; }
 .ver.final { border-color: var(--tint); }

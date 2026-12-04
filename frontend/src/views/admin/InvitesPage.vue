@@ -34,7 +34,7 @@ async function find() {
   try { batch.value = await api.get<InviteBatch>('/invites', { batch: lookup.value }) } catch (e) { toastError(e); batch.value = null }
 }
 async function revoke() {
-  if (!batch.value || !(await confirmAction(`作废批次 ${batch.value.batch} 的全部账号？已登录的会话会立即失效。`))) return
+  if (!batch.value || !(await confirmAction(`作废批次 ${batch.value.batch} 的全部账号？已登录的会话会立即失效。`, '作废整批账号？', '作废整批'))) return
   try {
     const r = await api.post<{ revoked: number }>(`/invites/${encodeURIComponent(batch.value.batch)}/revoke`)
     toastOk(`已作废 ${r.revoked} 个账号`)

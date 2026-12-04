@@ -4,6 +4,7 @@ import DataBar from '@/components/DataBar.vue'
 import EChart from '@/components/EChart.vue'
 import Icon from '@/components/Icon.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
+import ToolbarItems from '@/components/ToolbarItems.vue'
 import StatTile from '@/components/StatTile.vue'
 import { api } from '@/api/client'
 import type { MuCount, Overview, UnitMix } from '@/api/types'
@@ -50,10 +51,19 @@ const trendOption = computed(() => {
     tooltip: { trigger: 'axis' },
     xAxis: { type: 'category', data: t.map((d) => d.date.slice(5)), axisTick: { show: false } },
     yAxis: { type: 'value', minInterval: 1, axisLine: { show: false } },
-    series: [line('会话', 'sessions', c.tint, true), line('拦截', 'drift_blocked', c.drift), line('显式修正', 'explicit_fix', c.fix), line('未覆盖提问', 'uncovered', c.violet)],
+    series: [line('会话', 'sessions', c.series1, true), line('拦截', 'drift_blocked', c.drift), line('显式修正', 'explicit_fix', c.fix), line('未覆盖提问', 'uncovered', c.question)],
   }
 })
 const trendLabel = computed(() => (ov.value ? `每日趋势：${ov.value.trend.map((d) => `${d.date} 会话 ${d.sessions}、拦截 ${d.drift_blocked}、显式修正 ${d.explicit_fix}`).join('；')}` : '每日趋势'))
+// 图表上方的一句话结论（charting-data.md：用描述性文字帮助理解图表）
+const trendNote = computed(() => {
+  const o = ov.value
+  if (!o || !o.trend.length) return ''
+  const peak = o.trend.reduce((a, b) => (b.drift_blocked > a.drift_blocked ? b : a))
+  const base = `这 ${o.trend.length} 天共有 ${o.total.sessions} 段会话，导师的初稿被拦下 ${o.total.drift_blocked} 次，显式修正 ${o.total.explicit_fix} 次。`
+  return peak.drift_blocked > 0 ? `${base}拦截最多的一天是 ${peak.date.slice(5)}（${peak.drift_blocked} 次）。` : base
+})
+const muNote = computed(() => (mus.value.length ? `持有人数最多的是“${mus.value[0].text}”，共 ${mus.value[0].students} 名学生。` : ''))
 const spark = (k: 'sessions' | 'drift_blocked' | 'explicit_fix' | 'uncovered') => ov.value?.trend.map((d) => d[k])
 const muMax = computed(() => Math.max(1, ...mus.value.map((m) => m.students)))
 const UTT = [
@@ -70,26 +80,29 @@ const mixTotal = (u: UnitMix) => UTT.reduce((s, k) => s + u[k.key], 0) || 1
         <h1>看板</h1>
         <p>{{ ov ? `${ov.from} 至 ${ov.to}，北京时间` : '加载中…' }}</p>
       </div>
-      <SegmentedControl v-model="dash.days" label="时间范围" :options="[{ value: 7, label: '7 天' }, { value: 14, label: '14 天' }, { value: 30, label: '30 天' }]" />
+      <ToolbarItems area="center"><SegmentedControl v-model="dash.days" label="时间范围" :options="[{ value: 7, label: '7 天' }, { value: 14, label: '14 天' }, { value: 30, label: '30 天' }]" /></ToolbarItems>
     </div>
 
     <div class="grid grid-4">
-      <StatTile label="会话" icon="bubble" :value="ov?.total.sessions" :spark="spark('sessions')" :hint="`${ov?.total.students ?? 0} 名学生 · ${ov?.total.turns ?? 0} 轮`" tone="accent" :index="0" />
+      <StatTile label="会话" icon="bubble" :value="ov?.total.sessions" :spark="spark('sessions')" :hint="`${ov?.total.students ?? 0} 名学生 · ${ov?.total.turns ?? 0} 轮`" tone="series" :index="0" />
       <StatTile label="拦截漂移" icon="shield" :value="ov?.total.drift_blocked" :spark="spark('drift_blocked')" hint="导师初稿被拦下并重写" tone="drift" :index="1" />
       <StatTile label="显式修正" icon="check" :value="ov?.total.explicit_fix" :spark="spark('explicit_fix')" hint="导师明确更正了之前的说法" tone="fix" :index="2" />
-      <StatTile label="未覆盖提问" icon="question" :value="ov?.total.uncovered" :spark="spark('uncovered')" hint="知识库外的问题" :index="3" />
+      <StatTile label="未覆盖提问" icon="question" :value="ov?.total.uncovered" :spark="spark('uncovered')" hint="知识库外的问题" tone="question" :index="3" />
     </div>
 
     <div class="grid grid-2 mt">
       <section class="surface panel rise" style="--i: 2">
         <div class="panel-head"><h2>每日趋势</h2></div>
+        <p v-if="trendNote" class="chart-note">{{ trendNote }}</p>
         <EChart v-if="ov" :option="trendOption" :label="trendLabel" :height="280" />
         <span v-else class="skel" style="height: 280px" aria-hidden="true" />
       </section>
       <section class="surface panel rise" style="--i: 3">
         <div class="panel-head"><h2>活跃误概念</h2><span class="dim">当前估计达到阈值的学生人数</span></div>
         <div v-if="!loaded" class="mus-skel" aria-hidden="true"><span v-for="i in 4" :key="i" class="skel" /></div>
-        <ol v-else-if="mus.length" class="mus grouped">
+        <template v-else-if="mus.length">
+        <p class="chart-note">{{ muNote }}</p>
+        <ol class="mus grouped">
           <li v-for="(m, i) in mus.slice(0, 8)" :key="m.mu_id">
             <div class="mu-top">
               <span class="mu-text">{{ m.text }}</span>
@@ -99,6 +112,7 @@ const mixTotal = (u: UnitMix) => UTT.reduce((s, k) => s + u[k.key], 0) || 1
             <span class="dim num">{{ m.mu_id }}</span>
           </li>
         </ol>
+        </template>
         <p v-else class="empty"><Icon name="sparkle" :size="28" /><br />还没有活跃的误概念。</p>
       </section>
     </div>

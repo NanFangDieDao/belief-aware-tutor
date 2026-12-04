@@ -44,8 +44,19 @@
   }
 }
 
+/* 减少动态效果（accessibility.md › Cognitive：把 x、y、z 方向的过渡换成淡入淡出，不做模糊进出）：
+   同名关键帧改为只变透明度；位移、缩放与模糊的过渡直接到终态，颜色与透明度的变化仍然柔和地过渡 */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; animation-delay: 0ms !important; transition-duration: 0.001ms !important; }
+  @keyframes rise { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes materialize { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes pop { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes sheet-in { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes grow { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes bounce { from, to { transform: none; } }
+  @keyframes shake { from, to { transform: none; } }
+  *, *::before, *::after { animation-delay: 0ms !important; transition-property: opacity, color, background-color, border-color, box-shadow !important; }
+  .rise, .grow, .pop, .materialize, .fade-enter-active { animation-duration: 0.2s !important; }
+  .push-enter-from, .pop-enter-from, .push-leave-to, .pop-leave-to { transform: none; }
   .skel { animation: none !important; }
 }
 :root[data-reduced-motion='1'] *, :root[data-reduced-motion='1'] *::before, :root[data-reduced-motion='1'] *::after {

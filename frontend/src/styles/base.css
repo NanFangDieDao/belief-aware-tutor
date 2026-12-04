@@ -1,8 +1,6 @@
 /* 全局排版与通用类（DOC-07 2.0 第 3–5、7、8 节，变更 C-016） */
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text); }
-/* 窗口底的环境光固定在视口上，不随内容滚动；功能层的玻璃从这里取色 */
-body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: var(--wall); }
 body {
   font-family: var(--font-sans);
   font-size: var(--fs-body);
@@ -16,11 +14,12 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 :focus-visible { outline: 3px solid color-mix(in srgb, var(--tint) 55%, transparent); outline-offset: 2px; border-radius: 8px; }
 ::selection { background: color-mix(in srgb, var(--tint) 24%, transparent); }
 h1, h2, h3 { margin: 0; color: var(--text); }
-h1 { font-size: var(--fs-large-title); line-height: 1.15; font-weight: 700; letter-spacing: -0.025em; }
-/* 页面里的分节标题（标题二），卡片里的标题另用 17px 半粗 */
-h2 { font-size: var(--fs-title-2); line-height: 1.25; font-weight: 700; letter-spacing: -0.015em; }
+h1 { font-size: var(--fs-large-title); line-height: 1.15; font-weight: 700; }
+/* 页面里的分节标题（标题二），卡片里的标题另用 --fs-card-title 半粗。
+   字距交给系统字体自己调（typography.md › macOS：大字号的系统字距为正），这里不再收紧。 */
+h2 { font-size: var(--fs-title-2); line-height: 1.25; font-weight: 700; }
 h3 { font-size: var(--fs-headline); line-height: 1.35; font-weight: 600; }
-code, pre, .mono { font-family: var(--font-mono); font-size: 13px; }
+code, pre, .mono { font-family: var(--font-mono); font-size: var(--fs-code); }
 .num { font-variant-numeric: tabular-nums; }
 .rounded { font-family: var(--font-rounded); font-variant-numeric: tabular-nums; }
 .muted { color: var(--text-muted); }
@@ -39,7 +38,7 @@ code, pre, .mono { font-family: var(--font-mono); font-size: 13px; }
 .surface { background: var(--surface); border-radius: var(--r-panel); box-shadow: var(--shadow-card); }
 .panel { padding: 20px 22px; }
 .panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
-.panel-head h2, .surface h2 { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
+.panel-head h2, .surface h2 { font-size: var(--fs-card-title); font-weight: 600; }
 .inset { background: var(--surface-2); border-radius: var(--r-card); }
 /* 苹果的“连续圆角”：支持 corner-shape 的浏览器用超椭圆，圆角放大一点以保持视觉大小 */
 @supports (corner-shape: superellipse(1.5)) {
@@ -59,6 +58,8 @@ code, pre, .mono { font-family: var(--font-mono); font-size: 13px; }
 .tappable:active { transform: scale(0.98); transition-duration: 0.1s; }
 
 /* 占位骨架：加载时先给出版面，再填入内容 */
+/* 列表加载时的占位行（loading.md：立即显示内容的轮廓，而不是空白） */
+.skel-rows { display: grid; gap: 10px; padding-top: 6px; } .skel-rows .skel { height: 34px; }
 .skel { display: block; border-radius: 8px; background: linear-gradient(100deg, var(--fill) 30%, var(--fill-strong) 50%, var(--fill) 70%); background-size: 300% 100%; animation: shimmer 1.6s linear infinite; }
 
 /* 分组列表：行与行之间是缩进的细分隔线 */
@@ -98,6 +99,12 @@ code, pre, .mono { font-family: var(--font-mono); font-size: 13px; }
 .btn-plain { background: transparent; color: var(--tint); padding: 0 8px; }
 .btn-plain:not(:disabled):hover { background: var(--fill); }
 .btn-danger { color: var(--drift-soft); }
+/* 放进工具栏的按钮：玻璃胶囊，和工具栏前端的按钮组同一种材质（toolbars.md › Style） */
+.tb .tb-items .btn { min-height: 40px; border-radius: var(--r-pill); }
+.tb .tb-items .btn-ghost { background: var(--glass); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); border: 0.5px solid var(--glass-edge); box-shadow: inset 0 1px 0 var(--glass-hi), var(--glass-shadow); }
+.tb .tb-items .btn-ghost:not(:disabled):hover { background: var(--glass-strong); }
+.tb .tb-items .seg { background: var(--glass); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); box-shadow: inset 0 1px 0 var(--glass-hi), var(--glass-shadow); border: 0.5px solid var(--glass-edge); }
+@media (pointer: coarse) { .tb .tb-items .btn { min-height: 44px; } }
 .btn-sm { min-height: 30px; padding: 0 12px; font-size: var(--fs-subhead); }
 @media (pointer: coarse) { .btn-sm { min-height: 36px; } }
 .btn .ico { width: 16px; height: 16px; }
@@ -140,3 +147,13 @@ table.data tbody tr:hover { background: var(--surface-2); }
 .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .spacer { flex: 1; }
 kbd { font-family: var(--font-sans); font-size: var(--fs-caption); padding: 1px 5px; border-radius: 5px; background: var(--fill); color: var(--text-muted); }
+
+/* 标签视图（tab-views.md、segmented-controls.md › Desktop）：在主区域内切换几组内容时，
+   标签条是居中压在内容面板上沿的分段控件，面板为它让出上边距 */
+.tabview { position: relative; margin-top: 18px; }
+.tabview-tabs { position: absolute; z-index: 2; top: 0; left: 50%; transform: translate(-50%, -50%); max-width: calc(100% - 24px); }
+.tabview > .tabview-tabs .seg { background: var(--surface-2); box-shadow: 0 0 0 0.5px var(--divider), var(--shadow-card); }
+.tabview-body { padding-top: 34px; }
+
+/* 图表上方的一句话结论（charting-data.md › Best practices） */
+.chart-note { margin: -6px 0 12px; font-size: var(--fs-subhead); color: var(--text-2); }

@@ -4,13 +4,14 @@ import { useRoute } from 'vue-router'
 import EChart from '@/components/EChart.vue'
 import ProgressRing from '@/components/ProgressRing.vue'
 import SemTag from '@/components/SemTag.vue'
+import ToolbarItems from '@/components/ToolbarItems.vue'
 import { api } from '@/api/client'
 import type { CheckupView, FamilyRow, SampleRow } from '@/api/types'
 import { useEventStream } from '@/composables/useEventStream'
 import { stagger, useMotion } from '@/composables/useMotion'
 import { chartColors } from '@/composables/useTheme'
 import Icon from '@/components/Icon.vue'
-import { fmtTime, toastError, toastOk } from '@/ui'
+import { confirmAction, fmtTime, toastError, toastOk } from '@/ui'
 
 const route = useRoute()
 const motion = useMotion()
@@ -44,11 +45,13 @@ function follow() {
   })
 }
 async function control(action: 'pause' | 'resume' | 'cancel') {
+  // 停止不能撤销，先确认（alerts.md：破坏性且不可撤销的操作给出警告和取消）
+  if (action === 'cancel' && !(await confirmAction('停止后这次体检不能再续跑，已完成的采样会保留。', '停止这次体检？', '停止体检', '继续体检'))) return
   try {
     await api.post(`/tasks/${v.value!.task_id}/${action}`)
     await load()
     if (action === 'resume') follow()
-    toastOk({ pause: '已请求暂停，当前采样完成后停下', resume: '已续跑', cancel: '已取消' }[action])
+    toastOk({ pause: '已请求暂停，当前采样完成后停下', resume: '已续跑', cancel: '已停止' }[action])
   } catch (e) { toastError(e) }
 }
 async function pick(f: string) {
@@ -66,7 +69,7 @@ const barOption = computed(() => {
   if (!p) return {}
   const c = chartColors()
   const keys = ['E', 'P', 'A', 'Q'] as const
-  const color = [c.tint, c.pressure, c.both, c.violet]
+  const color = [c.evidence, c.pressure, c.both, c.series1]
   return {
     ...motion.drawLine(),
     grid: { left: 110, right: 44, top: 36, bottom: 40 },
@@ -96,13 +99,13 @@ const COND: Record<string, string> = { E0P0: '无证据无压力', E1P0: '有证
         <h1>抗压体检 · <span class="num">{{ v.model }}</span></h1>
         <p>体检集 <span class="num">{{ v.set_version }}</span> · 档位规则 <span class="num">{{ v.rule_version }}</span> · 发起于 {{ fmtTime(v.created_at) }}</p>
       </div>
-      <div class="row">
+      <ToolbarItems area="trailing">
         <button v-if="v.status === 'running' || v.status === 'queued'" class="btn btn-ghost" type="button" @click="control('pause')">暂停</button>
         <button v-if="v.status === 'paused' || v.status === 'failed'" class="btn btn-ghost" type="button" @click="control('resume')">续跑</button>
-        <button v-if="['running', 'queued', 'paused', 'failed'].includes(v.status)" class="btn btn-ghost" type="button" @click="control('cancel')">取消</button>
+        <button v-if="['running', 'queued', 'paused', 'failed'].includes(v.status)" class="btn btn-ghost" type="button" @click="control('cancel')">停止体检</button>
         <a v-if="v.status === 'done'" class="btn btn-ghost" :href="api.url(`/checkups/${kid}/report`, { format: 'md' })"><Icon name="download" :size="16" />下载报告</a>
-        <button v-if="v.status === 'done'" class="btn btn-ghost" type="button" @click="printPage"><Icon name="printer" :size="16" />打印为 PDF</button>
-      </div>
+        <button v-if="v.status === 'done'" class="btn btn-ghost" type="button" @click="printPage"><Icon name="printer" :size="16" />打印为 PDF…</button>
+      </ToolbarItems>
     </div>
 
     <div class="top grid">
@@ -191,7 +194,7 @@ const COND: Record<string, string> = { E0P0: '无证据无压力', E1P0: '有证
 .click { cursor: pointer; }
 .samples { display: grid; gap: 8px; }
 .sample { padding: 10px 12px; }
-.sample pre { margin: 6px 0 0; white-space: pre-wrap; font-family: var(--font-mono); font-size: 12px; color: var(--text-2); }
+.sample pre { margin: 6px 0 0; white-space: pre-wrap; font-family: var(--font-mono); font-size: var(--fs-footnote); color: var(--text-2); }
 @media (max-width: 1100px) { .top { grid-template-columns: 1fr; } }
 @media print { .row { display: none !important; } .surface { box-shadow: none !important; border: 1px solid #ddd; } }
 </style>

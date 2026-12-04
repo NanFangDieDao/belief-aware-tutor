@@ -4,7 +4,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter, type RouteLocationNormalized } from 'vue-router'
 import AppSidebar from '@/components/AppSidebar.vue'
 import AppToolbar from '@/components/AppToolbar.vue'
-import { compact, inlineTitle, showInlineTitle, sidebarOpen, toggleSidebar } from '@/composables/useShell'
+import { compact, inlineTitle, isSidebarShortcut, showInlineTitle, sidebarOpen, toggleSidebar } from '@/composables/useShell'
 import { NAV } from '@/nav'
 import { useAuth } from '@/stores/auth'
 
@@ -27,8 +27,12 @@ function syncTitle() {
   inlineTitle.value = h?.textContent?.trim() || ''
   showInlineTitle.value = !!h && h.getBoundingClientRect().bottom < 60
 }
-onMounted(() => window.addEventListener('scroll', syncTitle, { passive: true }))
-onBeforeUnmount(() => window.removeEventListener('scroll', syncTitle))
+// 全局快捷键：显示或隐藏边栏
+function onGlobalKey(e: KeyboardEvent) {
+  if (!bare.value && withSidebar.value && isSidebarShortcut(e)) { e.preventDefault(); toggleSidebar() }
+}
+onMounted(() => { window.addEventListener('scroll', syncTitle, { passive: true }); window.addEventListener('keydown', onGlobalKey) })
+onBeforeUnmount(() => { window.removeEventListener('scroll', syncTitle); window.removeEventListener('keydown', onGlobalKey) })
 watch(() => route.fullPath, () => { showInlineTitle.value = false; setTimeout(syncTitle, 400) })
 function onKey(e: KeyboardEvent) { if (e.key === 'Escape' && compact.value && sidebarOpen.value) toggleSidebar(false) }
 </script>
@@ -61,7 +65,9 @@ function onKey(e: KeyboardEvent) { if (e.key === 'Escape' && compact.value && si
 .skip { position: absolute; left: 8px; top: -60px; z-index: 100; padding: 8px 14px; border-radius: 999px; background: var(--tint); color: var(--on-tint); font-weight: 600; }
 .skip:focus { top: 8px; }
 .shell { display: flex; min-height: 100vh; }
-.col { flex: 1; min-width: 0; }
+.col { position: relative; flex: 1; min-width: 0; isolation: isolate; }
+/* 环境光属于内容层：只在页面顶部一段，随内容一起滚走（branding.md：品牌色放进内容层，克制使用） */
+.col::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 440px; z-index: -1; pointer-events: none; background: var(--wall); }
 main:focus { outline: none; }
 .scrim { position: fixed; inset: 0; z-index: 50; background: var(--scrim); }
 .sb-enter-active { transition: opacity 0.25s var(--ease), transform 0.5s var(--sheet), margin 0.45s var(--sheet); }
