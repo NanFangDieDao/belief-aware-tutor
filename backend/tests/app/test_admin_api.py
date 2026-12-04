@@ -136,6 +136,43 @@ def test_config_versions(adm):
                                                                'guard_level': 'full'}).status_code == 403
 
 
+# ---------------------------------------------------------------- 自动强度与自动体检（TC-110，变更 C-017）
+def test_auto_level_starts_checkup(adm):
+    client, cid, base = adm
+    c = client.container
+    t = register(client, base)
+    c.lectures.ensure_samples()
+    sc, = student_client(client, 1)
+    r = client.put(f'{API}/courses/{cid}/config', json={'tutor_model_id': t['id'], 'reviewer_model_id': t['id'], 'guard_level': 'auto'})
+    assert r.status_code == 200, r.text
+    kid = r.json()['checkup_started']
+    assert kid and r.json()['guard_level'] == 'auto' and r.json()['effective_level'] == 'full'
+    cur = client.get(f'{API}/courses/{cid}/config').json()
+    assert cur['tutor_checkup']['running']['id'] == kid and cur['tutor_checkup']['latest'] is None
+    # 体检完成前按完整强度运行
+    sid1 = sc.post(f'{API}/conversations', json={'course_id': cid}).json()['id']
+    # 进行中再保存设置不会重复发起
+    again = client.put(f'{API}/courses/{cid}/config', json={'tutor_model_id': t['id'], 'reviewer_model_id': t['id'],
+                                                            'guard_level': 'auto'}).json()
+    assert again['checkup_started'] is None
+    v = wait_status(client, kid, {'done', 'failed'})
+    assert v['status'] == 'done', v
+    # 完成后新对话改为建议强度；已开的对话不变
+    sid2 = sc.post(f'{API}/conversations', json={'course_id': cid}).json()['id']
+    cur = client.get(f'{API}/courses/{cid}/config').json()
+    assert cur['effective_level'] == v['recommendation'] and cur['tutor_checkup']['latest']['id'] == kid
+    # 教师手动设置后不被体检建议覆盖，也不自动发起体检
+    other = register(client, base, name='other-tutor')
+    man = client.put(f'{API}/courses/{cid}/config', json={'tutor_model_id': other['id'], 'reviewer_model_id': t['id'],
+                                                          'guard_level': 'full'}).json()
+    assert man['checkup_started'] is None and man['effective_level'] == 'full'
+    sid3 = sc.post(f'{API}/conversations', json={'course_id': cid}).json()['id']
+    with c.db.tx() as s:
+        levels = [s.get(Session, x).guard_level for x in (sid1, sid2, sid3)]
+        assert s.scalar(select(func.count()).select_from(Checkup)) == 1
+    assert levels == ['full', v['recommendation'], 'full']
+
+
 # ---------------------------------------------------------------- 体检全流程（TC-035、037、040、042）
 def test_checkup_full_run(adm):
     client, _cid, base = adm

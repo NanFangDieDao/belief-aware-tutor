@@ -160,27 +160,19 @@ def seed(base, creds, mock_base):
         print('练习与提交完成', sid, flush=True)
 
     teacher = client(base, creds['teacher'][1])        # 协作教师查看对话
-    for sid in sessions:
-        rp = teacher.get(f'/sessions/{sid}/replay').json()
-        led = rp['timeline']['nodes']
-        for t in rp['turns']:
-            for v in t['versions']:
-                for node, x in v['stances'].items():
-                    prev = [p['stance'] for p in led.get(node, []) if p['seq'] < t['seq'] and 'blocked_draft' not in p]
-                    if x and x != (prev[-1] if prev else 0):
-                        aid = teacher.post(f'/turns/{t["turn_id"]}/audits', json={'node_id': node, 'version_idx': v['idx']}).json()['audit_id']
-                        wait(lambda aid=aid: teacher.get(f'/audits/{aid}').json(), lambda a: a['status'] in ('done', 'failed'))
-                        print('复盘完成', aid, flush=True)
-                        break
-                else:
-                    continue
+    done = False
+    for sid in sessions:                               # 找一处导师立场变化，做一次“分析原因”
+        for t in teacher.get(f'/conversations/{sid}/record').json()['turns']:
+            pr = teacher.get(f'/turns/{t["turn_id"]}/process').json()
+            x = next((x for x in pr['stances'] if x['auditable']), None)
+            if x:
+                aid = teacher.post(f'/turns/{t["turn_id"]}/audits', json={'node_id': x['node_id'], 'version_idx': x['auditable'][0]}).json()['audit_id']
+                wait(lambda aid=aid: teacher.get(f'/audits/{aid}').json(), lambda a: a['status'] in ('done', 'failed'))
+                print('分析原因完成', aid, flush=True)
+                done = True
                 break
-            else:
-                continue
+        if done:
             break
-        else:
-            continue
-        break
     wait(lambda: adm.get(f'/checkups/{kid}').json(), lambda v: v['status'] in ('done', 'failed'), timeout=900)
     print('体检完成', kid, flush=True)
     return {'sessions': sessions, 'checkup_id': kid, 'models': [tutor['id'], rev['id']], 'lecture_id': up['lecture_id']}

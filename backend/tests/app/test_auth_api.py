@@ -168,7 +168,7 @@ def test_course_create_and_isolation(lead):
     assert [c['id'] for c in t2.get(f'{API}/me').json()['courses']] == [new]
     for method, path in (('get', f'/courses/{cid}/teachers'), ('get', f'/courses/{cid}/config'),
                          ('get', f'/courses/{cid}/config/history'), ('get', f'/courses/{cid}/logs'),
-                         ('get', f'/courses/{cid}/students'), ('get', f'/courses/{cid}/overview'),
+                         ('get', f'/courses/{cid}/students'), ('get', f'/courses/{cid}/insights/overview'),
                          ('post', f'/courses/{cid}/invites/x/revoke')):
         r = getattr(t2, method)(f'{API}{path}')
         assert r.status_code == 403, (path, r.text)

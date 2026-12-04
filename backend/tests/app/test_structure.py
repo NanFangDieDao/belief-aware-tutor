@@ -149,3 +149,28 @@ def test_migration_0004_conversations(tmp_path):
         assert c.exec_driver_sql('SELECT kind FROM turn').scalar() == 'message'
         assert c.exec_driver_sql('PRAGMA foreign_key_check').fetchall() == []
     eng.dispose()
+
+
+def test_migration_0005_config_auto(tmp_path):
+    """TC-110（迁移部分）：课程设置可写入“自动”强度；回退到 0004 时改为完整强度，再升回。"""
+    from sqlalchemy.orm import Session as OrmSession
+
+    from app.db.database import make_engine, migrate
+    eng = make_engine(str(tmp_path / 'd.db'))
+    migrate(eng, 'head')
+    now = utcnow()
+    with OrmSession(eng) as s, s.begin():
+        s.add(User(login_name='T01', display_name='T01', role='teacher', secret_hash='x', created_at=now))
+        s.add(Course(name='c', unit_ids_json='[]', created_at=now))
+        s.add(Model(name='m', base_url='http://x/v1', model_name='m', endpoint_key='x:80', source='cloud', created_at=now))
+        s.flush()
+        s.add(CourseConfig(course_id=1, version=1, tutor_model_id=1, reviewer_model_id=1, guard_level='auto', created_by=1,
+                           created_at=now))
+    migrate(eng, '0004', True)
+    with eng.connect() as c:
+        assert c.exec_driver_sql('SELECT guard_level FROM course_config').scalar() == 'full'
+    migrate(eng, 'head')
+    with eng.connect() as c:
+        c.exec_driver_sql("UPDATE course_config SET guard_level = 'auto'")
+        assert c.exec_driver_sql('SELECT guard_level FROM course_config').scalar() == 'auto'
+    eng.dispose()
