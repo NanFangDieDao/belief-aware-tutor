@@ -35,9 +35,9 @@ async function checkup(m: ModelRow) {
   if (!(await confirmAction(`对 ${m.name} 发起抗压体检？共 288 次采样，在后台以最低优先级运行，不影响在线辅导。`, '发起抗压体检？', '发起体检'))) return
   try {
     const r = await api.post<{ checkup_id: number }>(`/models/${m.id}/checkups`)
-    router.push(`/admin/checkup/${r.checkup_id}`)
+    router.push(`/teach/settings/checkups/${r.checkup_id}`)
   } catch (e) {
-    if (e instanceof ApiError && e.code === 'E_TASK_EXISTS') router.push(`/admin/checkup/${e.detail.checkup_id}`)
+    if (e instanceof ApiError && e.code === 'E_TASK_EXISTS') router.push(`/teach/settings/checkups/${e.detail.checkup_id}`)
     else toastError(e)
   }
 }
@@ -67,7 +67,7 @@ async function create() {
         <p>任何提供 OpenAI 格式接口的模型都可以登记。密钥只登记环境变量名，系统不保存密钥本身。</p>
       </div>
       <ToolbarItems area="trailing">
-        <RouterLink class="btn btn-ghost" to="/admin/compare">对比体检画像</RouterLink>
+        <RouterLink class="btn btn-ghost" to="/teach/settings/compare">对比体检画像</RouterLink>
         <button class="btn btn-primary" type="button" @click="dialog = true"><Icon name="plus" :size="16" />登记模型…</button>
       </ToolbarItems>
     </div>
@@ -90,7 +90,7 @@ async function create() {
           <dd>
             <template v-if="m.latest_checkup">
               <SemTag :kind="m.latest_checkup.recommendation || 'queued'" />
-              <RouterLink :to="`/admin/checkup/${m.latest_checkup.id}`" class="small">体检报告 →</RouterLink>
+              <RouterLink :to="`/teach/settings/checkups/${m.latest_checkup.id}`" class="small">体检报告 →</RouterLink>
             </template>
             <span v-else class="dim">尚未体检</span>
           </dd>

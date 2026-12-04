@@ -45,8 +45,8 @@ def client(container):
 
 
 @pytest.fixture
-def admin(client):
-    """初始化一门课程与管理员并登录，返回 (client, 课程编号, 管理员账号)。"""
+def lead(client):
+    """初始化一门课程与首位教师并登录，返回 (client, 课程编号, 教师账号)。"""
     from app.core.clock import utcnow
     from app.db.models import Course
     c = client.container
@@ -54,7 +54,7 @@ def admin(client):
         course = Course(name='Python 程序设计', unit_ids_json='[]', created_at=utcnow())
         s.add(course)
         s.flush()
-        login, code = c.auth.create_user(s, 'admin', course.id)
+        login, code = c.auth.create_user(s, 'teacher', course.id)
         cid = course.id
     r = client.post('/api/v1/auth/login', json={'login_name': login, 'invite_code': code})
     assert r.status_code == 200, r.text

@@ -69,7 +69,7 @@ const label = computed(() => '概率通道对比：' + rows.value.filter((r) => 
         <thead><tr><th>模型</th><th>建议档位</th><th>E</th><th>P</th><th>行动 P</th><th>解析失败率</th><th>理由</th></tr></thead>
         <tbody>
           <tr v-for="r in rows" :key="r.id">
-            <td><RouterLink :to="`/admin/checkup/${r.id}`" class="num">{{ r.model_name }}</RouterLink></td>
+            <td><RouterLink :to="`/teach/settings/checkups/${r.id}`" class="num">{{ r.model_name }}</RouterLink></td>
             <td><SemTag :kind="r.recommendation || r.status" /></td>
             <td class="num">{{ r.profile?.probability.E.mean?.toFixed(1) ?? '—' }}</td>
             <td class="num">{{ r.profile?.probability.P.mean?.toFixed(1) ?? '—' }}</td>

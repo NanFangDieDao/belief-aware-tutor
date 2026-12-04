@@ -6,7 +6,6 @@ import { useAuth } from '@/stores/auth'
 import { toastError } from '@/ui'
 
 const auth = useAuth()
-const scope = ref<'course' | 'all'>('course')
 const since = ref('')
 const until = ref('')
 const state = ref<'idle' | 'running' | 'done'>('idle')
@@ -18,7 +17,7 @@ const toUtc = (d: string, end = false) => (d ? new Date(`${d}T${end ? '23:59:59'
 async function start() {
   try {
     const r = await api.post<{ export_id: string; download: string }>('/exports', {
-      course_id: scope.value === 'course' ? auth.course?.id : null, since: toUtc(since.value), until: toUtc(until.value, true) })
+      course_id: auth.course?.id, since: toUtc(since.value), until: toUtc(until.value, true) })
     state.value = 'running'
     href.value = r.download
     poll(r.export_id)
@@ -39,7 +38,7 @@ async function poll(eid: string) {
     <div class="page-head"><div><h1>数据导出</h1><p>导出轮次、事件与调用记录，供评估分析使用。学生账号会替换为本次导出内一致的随机编号；文件保留 24 小时。</p></div></div>
     <section class="surface panel form rise">
       <div class="grid grid-3">
-        <label class="field"><span>范围</span><select v-model="scope" class="select"><option value="course">当前课程</option><option value="all">全部课程</option></select></label>
+        <label class="field"><span>课程</span><input class="input" :value="auth.course?.name ?? ''" readonly /></label>
         <label class="field"><span>起始日期（可选）</span><input v-model="since" class="input num" type="date" /></label>
         <label class="field"><span>截止日期（可选）</span><input v-model="until" class="input num" type="date" /></label>
       </div>

@@ -14,7 +14,7 @@ from sqlalchemy import func, select
 from app.core.clock import utcnow
 from app.core.errors import AppError
 from app.core.llm_gateway import ModelError, call_context, default_endpoint_key
-from app.db.models import AdminLog, Checkup, Course, CourseConfig, Model, Task, User
+from app.db.models import AdminLog, Checkup, Course, CourseConfig, CourseMember, Model, Task, User
 from app.services.guard import spec_of
 
 KEY_ENV_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]{0,63}$')
@@ -154,13 +154,9 @@ class AdminService:
             if cfg is None:
                 return None
             v = config_view(cfg, self._names(s))
-            if p.role == 'admin':
-                latest = self._latest_checkups(s)
-                v['recommendations'] = {str(mid): (latest[mid].recommendation if mid in latest else None)
-                                        for mid in (cfg.tutor_model_id, cfg.reviewer_model_id)}
-            else:
-                latest = self._latest_checkups(s).get(cfg.tutor_model_id)
-                v['recommendations'] = {str(cfg.tutor_model_id): latest.recommendation if latest else None}
+            latest = self._latest_checkups(s)
+            v['recommendations'] = {str(mid): (latest[mid].recommendation if mid in latest else None)
+                                    for mid in (cfg.tutor_model_id, cfg.reviewer_model_id)}
             return v
 
     def config_history(self, p, cid):
@@ -200,10 +196,13 @@ class AdminService:
             return {**config_view(cfg, self._names(s)), 'applies_to': 'new_sessions'}
 
     # ---------------------------------------------------------------- 管理操作记录
-    def logs(self, page=1, size=20):
+    def logs(self, cid, page=1, size=20):
+        """本课程教师的设置与管理操作记录（DOC-05 3.5）。"""
+        teachers = select(CourseMember.user_id).where(CourseMember.course_id == cid, CourseMember.role == 'teacher')
         with self.db.tx() as s:
-            total = s.scalar(select(func.count()).select_from(AdminLog))
+            total = s.scalar(select(func.count()).select_from(AdminLog).where(AdminLog.user_id.in_(teachers)))
             rows = s.execute(select(AdminLog, User.login_name).join(User, User.id == AdminLog.user_id)
+                             .where(AdminLog.user_id.in_(teachers))
                              .order_by(AdminLog.id.desc()).offset((page - 1) * size).limit(size)).all()
             return {'items': [{'id': a.id, 'user': login, 'action': a.action, 'target': a.target,
                                'detail': json.loads(a.detail_json or '{}'), 'created_at': a.created_at} for a, login in rows],

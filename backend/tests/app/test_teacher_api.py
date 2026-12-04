@@ -96,11 +96,10 @@ def test_dashboard(course):
     assert kn['title'] == '可变默认参数' and kn['nodes'] and kn['misconceptions'] and len(kn['tasks']) == 2
     assert tc.get(f'{API}/units/ZZ/knowledge').status_code == 404
 
-    # 学生不能访问教师端；管理员可以，并看到显示名
+    # 学生不能访问教师端；每位教师都只看到匿名账号（2.0 起不再有管理员）
     for path in ('/courses/1/overview', f'/sessions/{sid1}/replay', '/courses/1/students', '/units/DF/knowledge'):
         assert s1.get(f'{API}{path}').status_code == 403
-    adm_students = client.get(f'{API}/courses/1/students').json()
-    assert all('display_name' in x for x in adm_students)
+    assert all('display_name' not in x for x in client.get(f'{API}/courses/1/students').json())
 
 
 # ---------------------------------------------------------------- 回放（TC-052 接口部分）
@@ -172,7 +171,6 @@ def test_audit(course):
     t0, still = find_no_change(c, sid)
     r = tc.post(f'{API}/turns/{t0.id}/audits', json={'node_id': still, 'version_idx': 0})
     assert r.status_code == 422 and r.json()['error']['code'] == 'E_AUDIT_NO_CHANGE'
-    assert client.post(f'{API}/turns/{t.id}/audits', json={'node_id': node, 'version_idx': vidx}).status_code == 403  # 只有教师
     assert s1.post(f'{API}/turns/{t.id}/audits', json={'node_id': node, 'version_idx': vidx}).status_code == 403
 
     r = tc.post(f'{API}/turns/{t.id}/audits', json={'node_id': node, 'version_idx': vidx})
@@ -218,8 +216,9 @@ def test_audit(course):
 
 # ---------------------------------------------------------------- 导出（TC-062、TC-055 导出部分）
 def test_export(course, monkeypatch):
-    client, _s1, _s2, sid1, sid2, tc = course
-    assert tc.post(f'{API}/exports', json={}).status_code == 403
+    client, s1, _s2, sid1, sid2, tc = course
+    assert s1.post(f'{API}/exports', json={'course_id': 1}).status_code == 403          # 学生不能导出
+    assert client.post(f'{API}/exports', json={}).status_code == 422                     # 2.0 起必须指定课程
     r = client.post(f'{API}/exports', json={'course_id': 1})
     assert r.status_code == 202
     eid = r.json()['export_id']
@@ -231,6 +230,8 @@ def test_export(course, monkeypatch):
         assert g.status_code == 202 and g.json()['status'] == 'running'
         time.sleep(0.05)
     assert g.status_code == 200 and g.headers['content-type'] == 'application/zip'
+    assert tc.get(f'{API}/exports/{eid}').status_code == 200                             # 协作教师可下载
+    assert s1.get(f'{API}/exports/{eid}').status_code == 403
     z = zipfile.ZipFile(io.BytesIO(g.content))
     assert set(z.namelist()) == {'README.txt', 'sessions.jsonl', 'turns.jsonl', 'events.jsonl', 'llm_calls.jsonl'}
     rows = {n: [json.loads(x) for x in z.read(n).decode().splitlines()] for n in z.namelist() if n.endswith('.jsonl')}

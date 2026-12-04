@@ -57,7 +57,7 @@ async function shot(page, name, path, check) {
   await page.getByRole('textbox', { name: '消息' }).fill('那为什么文档里说默认值只求值一次？')
   await page.getByRole('button', { name: '发送' }).click()
   await page.locator('.think').waitFor({ timeout: 5000 })
-  await page.locator('.think').scrollIntoViewIfNeeded()
+  await page.locator('.think').scrollIntoViewIfNeeded({ timeout: 2000 }).catch(() => {})   // 模拟模型回复很快时卡片可能已收起
   await page.waitForTimeout(400)
   await page.screenshot({ path: `${outDir}/04-thinking.png` })
   results.push('04-thinking')
@@ -66,7 +66,7 @@ async function shot(page, name, path, check) {
   const html = await page.content()
   for (const w of ['被拦下', '拦截', '压力', '路由']) if (html.includes(w)) errors.push(`学生页面出现教师端信息：${w}`)
   // TC-002：学生打开其他端的路由被送回学习页
-  for (const path of ['/teach', '/admin/models']) {
+  for (const path of ['/teach', '/teach/settings/models', '/admin/models']) {
     await page.goto(demo.base + path)
     await page.waitForURL((u) => u.pathname === '/learn')
   }
@@ -105,16 +105,19 @@ async function shot(page, name, path, check) {
   await shot(page, '11-kb', '/teach/kb')
   await browser.close()
 }
-// 管理端
+// 教师端设置（2.0 起原管理端并入教师端；协作教师与原教师同权）
 {
-  const { browser, page } = await session(demo.credentials.admin[0])
-  await shot(page, '12-models', '/admin/models', async (p) => { await p.locator('.card').first().waitFor() })
-  await shot(page, '13-checkup', `/admin/checkup/${demo.checkup_id}`, async (p) => { await p.getByText('三通道画像').waitFor() })
+  const { browser, page } = await session(demo.credentials.teacher[1])
+  await shot(page, '12-models', '/teach/settings/models', async (p) => { await p.locator('.card').first().waitFor() })
+  await shot(page, '13-checkup', `/teach/settings/checkups/${demo.checkup_id}`, async (p) => { await p.getByText('三通道画像').waitFor() })
   await page.screenshot({ path: `${outDir}/13b-checkup-full.png`, fullPage: true })
-  await shot(page, '14-compare', '/admin/compare')
-  await shot(page, '15-course', '/admin/course', async (p) => { await p.getByText('体检建议').waitFor() })
-  await shot(page, '16-invites', '/admin/invites')
-  await shot(page, '17-export', '/admin/export')
+  await shot(page, '14-compare', '/teach/settings/compare')
+  await shot(page, '15-course', '/teach/settings', async (p) => { await p.getByText('体检建议').waitFor() })
+  await shot(page, '16-people', '/teach/settings/people', async (p) => { await p.getByText('协作教师').first().waitFor() })
+  await shot(page, '17-export', '/teach/settings/export')
+  // 1.x 管理端地址重定向到教师端设置
+  await page.goto(demo.base + '/admin/models')
+  await page.waitForURL((u) => u.pathname === '/teach/settings/models')
   await browser.close()
 }
 // TC-070：只用键盘完成登录；“减少动态效果”设置下页面没有循环动效

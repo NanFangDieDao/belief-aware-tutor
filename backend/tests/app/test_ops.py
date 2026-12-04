@@ -28,8 +28,8 @@ def test_check_command(settings, monkeypatch, tmp_path, capsys):
     assert capsys.readouterr().out.strip().endswith('全部通过')
 
 
-def test_eval_accounts(admin, settings, tmp_path):
-    client, cid, _ = admin
+def test_eval_accounts(lead, settings, tmp_path):
+    client, cid, _ = lead
     add_models(client.container, 'http://127.0.0.1:9/v1')
     out = tmp_path / 'eval5.json'
     args = argparse.Namespace(name='eval5-pre', eval_no=5, count=2, course=cid, note='预测试', out=str(out))

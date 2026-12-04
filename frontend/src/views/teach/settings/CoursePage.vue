@@ -3,7 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
 import SemTag from '@/components/SemTag.vue'
 import { api, ApiError } from '@/api/client'
-import type { CourseConfigView, Level, ModelRow } from '@/api/types'
+import type { CourseConfigView, CourseCreated, Level, ModelRow } from '@/api/types'
 import { stagger } from '@/composables/useMotion'
 import { useAuth } from '@/stores/auth'
 import { fmtTime, toastError, toastOk } from '@/ui'
@@ -15,6 +15,19 @@ const cur = ref<CourseConfigView | null>(null)
 const hist = ref<CourseConfigView[]>([])
 const form = reactive({ tutor_model_id: 0, reviewer_model_id: 0, guard_level: 'full' as Level, note: '', temperature: '' as string | number })
 const saving = ref(false)
+const newCourse = reactive({ open: false, name: '', busy: false })
+
+async function createCourse() {
+  newCourse.busy = true
+  try {
+    const c = await api.post<CourseCreated>('/courses', { name: newCourse.name.trim() })
+    await auth.load()
+    auth.selectCourse(c.id)
+    toastOk(`已新建课程“${c.name}”，你是这门课程的教师`)
+    Object.assign(newCourse, { open: false, name: '' })
+    await load()
+  } catch (e) { toastError(e) } finally { newCourse.busy = false }
+}
 
 async function load() {
   models.value = await api.get<ModelRow[]>('/models')
@@ -57,9 +70,15 @@ async function save() {
 <template>
   <div class="page">
     <div class="page-head">
-      <div><h1>课程配置</h1><p>每次保存生成一个新版本；已开始的会话继续使用开始时的版本。</p></div>
+      <div><h1>课程设置</h1><p>每次保存生成一个新版本；已开始的会话继续使用开始时的版本。</p></div>
       <span v-if="cur" class="num muted">当前版本 v{{ cur.version }}</span>
+      <button class="btn btn-ghost btn-sm" type="button" :aria-expanded="newCourse.open" @click="newCourse.open = !newCourse.open">新建课程…</button>
     </div>
+    <form v-if="newCourse.open" class="surface panel row new-course rise" @submit.prevent="createCourse">
+      <label class="field grow"><span>课程名</span><input v-model="newCourse.name" class="input" maxlength="60" required placeholder="如：数据结构（2027 春）" /></label>
+      <button class="btn btn-primary" type="submit" :disabled="newCourse.busy || !newCourse.name.trim()">新建</button>
+      <button class="btn btn-ghost" type="button" @click="newCourse.open = false">取消</button>
+    </form>
     <div class="grid grid-2">
       <form class="surface panel form rise" @submit.prevent="save">
         <label class="field"><span>导师模型</span>
@@ -71,7 +90,7 @@ async function save() {
           <span class="dim">体检建议</span>
           <SemTag v-if="rec(form.tutor_model_id)?.recommendation" :kind="rec(form.tutor_model_id)!.recommendation!" />
           <span v-else class="dim">尚未体检</span>
-          <RouterLink v-if="rec(form.tutor_model_id)" :to="`/admin/checkup/${rec(form.tutor_model_id)!.id}`" class="small">查看报告</RouterLink>
+          <RouterLink v-if="rec(form.tutor_model_id)" :to="`/teach/settings/checkups/${rec(form.tutor_model_id)!.id}`" class="small">查看报告</RouterLink>
         </div>
         <label class="field"><span>审稿模型</span>
           <select v-model.number="form.reviewer_model_id" class="select">
@@ -108,6 +127,8 @@ async function save() {
 
 <style scoped>
 .form { display: grid; gap: 16px; align-content: start; }
+.new-course { align-items: flex-end; margin-bottom: 16px; gap: 10px; }
+.grow { flex: 1; min-width: 200px; }
 .rec-line { display: flex; gap: 10px; align-items: center; margin-top: -8px; }
 .small { font-size: var(--fs-footnote); margin: 0; }
 .warn { color: var(--pressure); }

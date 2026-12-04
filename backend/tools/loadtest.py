@@ -4,12 +4,12 @@
   deploy/cli.sh -m app.cli eval-accounts --name eval5-full-1 --count 10
 再运行（可在另一台机器上运行，只需能访问系统地址）：
   python tools/loadtest.py --base http://服务器:端口 --accounts eval5-full-1.json --levels 1,5,10 --sessions 3 \\
-      --admin A01:邀请码 --db /root/bat-data/app.db --out loadtest-full-1
+      --teacher T01:邀请码 --db /root/bat-data/app.db --out loadtest-full-1
 
   --levels     并发档位；每档每个虚拟学生完成 --sessions 段会话。并发数不能超过脚本账号数。
   --think      两轮之间的等待秒数范围（默认 5,15）
   --scripts    会话脚本（研究点二格式的 YAML，默认 tests/fixtures/sessions 的 6 段开发会话）
-  --admin      管理员账号:邀请码；给出时从会话回放取每轮的路由（轻量 / 完整）
+  --teacher    教师账号:邀请码（旧名 --admin 仍可用）；给出时从会话回放取每轮的路由（轻量 / 完整）
   --db         数据库路径（只读）；给出时从调用记录取每轮的模型耗时与网关等待时间（需在服务器上运行）
   --from       不压测，读取以前输出的逐轮记录重新汇总（在服务器上配合 --db 补算模型耗时）
 输出：<out>.jsonl（逐轮记录）与 <out>.md（汇总与判定）。
@@ -195,7 +195,7 @@ def main(argv=None):
     ap.add_argument('--sessions', type=int, default=3)
     ap.add_argument('--think', default='5,15')
     ap.add_argument('--scripts', default=DEFAULT_SCRIPTS)
-    ap.add_argument('--admin', default=None)
+    ap.add_argument('--teacher', '--admin', dest='admin', default=None)
     ap.add_argument('--db', default=None)
     ap.add_argument('--out', default='loadtest')
     args = ap.parse_args(argv)

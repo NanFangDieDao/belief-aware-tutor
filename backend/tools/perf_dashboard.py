@@ -66,7 +66,7 @@ def generate(data, n_turns, seed=7):
             u = M.User(login_name=f'S{i + 1:03d}', display_name=f'S{i + 1:03d}', role='student', secret_hash='-', created_at=iso(t_start))
             s.add(u)
             s.flush()
-            s.add(M.Enrollment(user_id=u.id, course_id=cid, created_at=iso(t_start)))
+            s.add(M.CourseMember(course_id=cid, user_id=u.id, role='student', created_at=iso(t_start)))
             s.add(M.Invite(user_id=u.id, course_id=cid, batch='perf', created_by=u.id, created_at=iso(t_start)))
             students.append(u.id)
     sess_rows, turn_rows, ev_rows, mu_rows, st_rows = [], [], [], [], []

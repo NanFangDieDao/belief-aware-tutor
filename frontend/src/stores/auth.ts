@@ -2,7 +2,9 @@ import { defineStore } from 'pinia'
 import { api } from '@/api/client'
 import type { Me } from '@/api/types'
 
-export const HOME: Record<string, string> = { student: '/learn', teacher: '/teach', admin: '/admin/models' }
+export const HOME: Record<string, string> = { student: '/learn', teacher: '/teach' }
+const KEY = 'bat.course'
+const remembered = () => { try { return Number(localStorage.getItem(KEY)) || null } catch { return null } }
 
 export const useAuth = defineStore('auth', {
   state: () => ({ me: null as Me | null, loaded: false, courseId: null as number | null }),
@@ -18,13 +20,23 @@ export const useAuth = defineStore('auth', {
         this.me = null
       }
       this.loaded = true
-      this.courseId = this.me?.courses[0]?.id ?? null
+      this.pickCourse()
       return this.me
+    },
+    /** 教师可能在多门课程中（ADR-017）：优先恢复上次选择的课程。 */
+    pickCourse() {
+      const ids = this.me?.courses.map((c) => c.id) ?? []
+      const r = remembered()
+      this.courseId = r && ids.includes(r) ? r : ids[0] ?? null
+    },
+    selectCourse(id: number) {
+      this.courseId = id
+      try { localStorage.setItem(KEY, String(id)) } catch { /* 存储不可用时只在本页生效 */ }
     },
     async login(login_name: string, invite_code: string) {
       this.me = await api.post<Me>('/auth/login', { login_name, invite_code })
       this.loaded = true
-      this.courseId = this.me.courses[0]?.id ?? null
+      this.pickCourse()
       return this.me
     },
     async logout() {

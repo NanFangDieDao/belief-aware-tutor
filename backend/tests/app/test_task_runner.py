@@ -58,7 +58,7 @@ class CountHandler:
 def db(tmp_path):
     d = Database(str(tmp_path / 'a.db'))
     with d.tx() as s:
-        s.add(User(login_name='A01', display_name='A01', role='admin', secret_hash='x', created_at=utcnow()))
+        s.add(User(login_name='T01', display_name='T01', role='teacher', secret_hash='x', created_at=utcnow()))
     return d
 
 

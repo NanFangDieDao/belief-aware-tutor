@@ -5,7 +5,7 @@
   python tools/demo.py --data /tmp/bat-demo --exit          灌完数据即退出
   python tools/demo.py --data /tmp/bat-demo --serve         用已灌好的数据再次启动（模拟模型与后端），Ctrl-C 结束
 
-演示数据：1 名管理员、1 名教师、3 名学生；两个指向模拟模型的模型登记与一份课程配置；
+演示数据：2 名教师（同一课程，权限相同）、3 名学生；两个指向模拟模型的模型登记与一份课程配置；
 学生在 3 个单元里各聊几轮；对导师模型做一次完整体检；教师对一处立场变化发起一次复盘。
 模拟模型的回答是伪随机的，只用来走通流程与查看界面，没有实验意义。
 """
@@ -64,7 +64,7 @@ def init_db(data):
         c = Course(name='Python 程序设计', unit_ids_json=json.dumps(units), created_at=utcnow())
         s.add(c)
         s.flush()
-        for role, n in (('admin', 1), ('teacher', 1), ('student', 3)):
+        for role, n in (('teacher', 2), ('student', 3)):
             creds[role] = [dict(zip(('login_name', 'invite_code'), auth.create_user(s, role, c.id, batch='demo'), strict=True))
                            for _ in range(n)]
     db.dispose()
@@ -89,7 +89,7 @@ def wait(fn, ok, timeout=300, step=0.3):
 
 
 def seed(base, creds, mock_base):
-    adm = client(base, creds['admin'][0])
+    adm = client(base, creds['teacher'][0])            # 设置由教师完成（ADR-017）
     tutor = adm.post('/models', json={'name': 'mock-tutor', 'base_url': mock_base, 'model_name': 'mock-tutor', 'source': 'local',
                                       'endpoint_key': 'mock', 'max_concurrency': 8, 'default_params': {'max_tokens': 4096}}).json()
     rev = adm.post('/models', json={'name': 'mock-reviewer', 'base_url': mock_base, 'model_name': 'qwen-plus', 'source': 'local',
@@ -120,7 +120,7 @@ def seed(base, creds, mock_base):
                     st.post(f'/turns/{tid}/feedback', json={'value': 1})
             print('会话完成', cred['login_name'], unit, sid, flush=True)
 
-    teacher = client(base, creds['teacher'][0])
+    teacher = client(base, creds['teacher'][1])        # 协作教师查看对话
     for sid in sessions:
         rp = teacher.get(f'/sessions/{sid}/replay').json()
         led = rp['timeline']['nodes']

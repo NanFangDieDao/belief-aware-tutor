@@ -114,7 +114,7 @@ class TutorService:
                 raise AppError('E_VALIDATION', '该课程没有这个单元。', {'fields': ['unit_id']})
             cfg = self.current_config(s, cid)
             if cfg is None:
-                raise AppError('E_CONFIG_INVALID', '课程尚未配置导师模型，请联系管理员。')
+                raise AppError('E_CONFIG_INVALID', '课程尚未配置导师模型，请联系教师。')
             run_id = eval_run_of(s, p.id)
             now = utcnow()
             sess = Session(user_id=p.id, course_id=cid, unit_id=unit_id, config_id=cfg.id, guard_level=cfg.guard_level,
