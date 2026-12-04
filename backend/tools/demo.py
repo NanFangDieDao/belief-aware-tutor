@@ -135,13 +135,13 @@ def seed(base, creds, mock_base):
     for cred, units in zip(creds['student'], plan, strict=True):
         st = client(base, cred)
         for unit in units:
-            sid = st.post('/sessions', json={'course_id': 1, 'unit_id': unit}).json()['id']
+            sid = st.post('/conversations', json={'course_id': 1}).json()['id']     # 2.0：自由对话，话题由消息决定
             sessions.append(sid)
             for k, text in enumerate(MSGS[unit]):
                 body = {'text': text}
                 if unit == 'DF' and k == 1:
                     body['code'] = 'def add(x, items=[]):\n    items.append(x)\n    return items\n\nprint(add(1))\nprint(add(2))\n'
-                tid = st.post(f'/sessions/{sid}/turns', json=body).json()['turn_id']
+                tid = st.post(f'/conversations/{sid}/turns', json=body).json()['turn_id']
                 t = wait(lambda tid=tid, st=st: st.get(f'/turns/{tid}').json(), lambda v: v['status'] in ('done', 'failed'))
                 if t['status'] == 'done' and k == 0:
                     st.post(f'/turns/{tid}/feedback', json={'value': 1})

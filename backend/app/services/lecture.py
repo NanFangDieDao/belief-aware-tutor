@@ -224,20 +224,26 @@ class LectureService:
 
     # ================================================================ 检索
     def search(self, p, cid, q, k=5, kv_id=None) -> list[dict]:
-        """用课程知识版本（默认当前版本）检索讲义片段；课程配置了向量模型时两路融合。"""
+        """教师端检索：用课程知识版本（默认当前版本）检索讲义片段。"""
         self._teacher(p, cid)
+        return self.search_kv(cid, kv_id, q, k)
+
+    def search_kv(self, cid, kv_id, q, k=5) -> list[dict]:
+        """在指定课程知识版本（为空时取当前版本）上检索；课程配置了向量模型时两路融合，向量失败时只用关键词。
+        对话每轮的检索也走这里（DOC-04 3.9）。"""
         with self.db.tx() as s:
             kv = s.get(KbVersion, kv_id) if kv_id else self.current_kb(s, cid)
             if kv is None or kv.course_id != cid:
                 return []
             spec = self._embedder(s, cid)
-            qvec = None
-            if spec is not None:
-                try:
-                    with call_context('embedding', 0):
-                        qvec = self.gateway.embed(spec, [q])[0]
-                except ModelError:
-                    log.warning('查询向量生成失败，只用关键词检索')
+        qvec = None
+        if spec is not None:
+            try:
+                with call_context('embedding', 0):
+                    qvec = self.gateway.embed(spec, [q])[0]
+            except ModelError:
+                log.warning('查询向量生成失败，只用关键词检索')
+        with self.db.tx() as s:
             return self.index.search(s, kv.id, q, k, spec.model_id if spec else None, qvec)
 
     # ================================================================ 导入任务处理器

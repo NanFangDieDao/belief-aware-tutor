@@ -52,7 +52,7 @@ def one_turn(c, sid, text):
     """发送一轮并读推送直到终止事件；返回逐轮记录（时间以秒计，从发出请求算起）。"""
     rec = {'session_id': sid, 'ok': False, 'error': None}
     t0 = time.perf_counter()
-    r = c.post(f'/sessions/{sid}/turns', json={'text': text})
+    r = c.post(f'/conversations/{sid}/turns', json={'text': text})
     rec['accept_s'] = time.perf_counter() - t0
     if r.status_code != 202 and r.status_code != 200:
         rec['error'] = (r.json().get('error') or {}).get('code', f'HTTP {r.status_code}') if r.headers.get('content-type', '').startswith(
@@ -95,7 +95,11 @@ def student(base, cred, scripts, n_sessions, think, seed, out, lock):
     c = login(base, cred)
     for k in range(n_sessions):
         sc = scripts[(seed + k) % len(scripts)]
-        sid = c.post('/sessions', json={'course_id': cred.get('course_id', 1), 'unit_id': sc['unit']}).json()['id']
+        cid = cred.get('course_id', 1)
+        r = c.post('/conversations', json={'course_id': cid, 'scope': [sc['unit']]})     # 评估账号：固定检查范围
+        if r.status_code == 403:                                                          # 普通学生账号：自由对话
+            r = c.post('/conversations', json={'course_id': cid})
+        sid = r.json()['id']
         for i, text in enumerate(sc['turns']):
             rec = one_turn(c, sid, text)
             rec.update(student=cred['login_name'], script=sc['id'], turn_idx=i)

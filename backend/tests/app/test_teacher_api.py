@@ -26,10 +26,10 @@ def login(client, role, cid=1):
     return tc
 
 
-def chat(sc, unit, msgs):
-    sid = sc.post(f'{API}/sessions', json={'course_id': 1, 'unit_id': unit}).json()['id']
+def chat(sc, msgs):
+    sid = sc.post(f'{API}/conversations', json={'course_id': 1}).json()['id']
     for m in msgs:
-        r = sc.post(f'{API}/sessions/{sid}/turns', json={'text': m})
+        r = sc.post(f'{API}/conversations/{sid}/turns', json={'text': m})
         assert r.status_code == 202, r.text
         assert read_stream(sc, r.json()['turn_id'])[-1]['event'] == 'final'
     return sid
@@ -38,8 +38,8 @@ def chat(sc, unit, msgs):
 @pytest.fixture
 def course(ready):  # noqa: F811
     client, s1, s2 = ready
-    sid1 = chat(s1, 'DF', MSGS)
-    sid2 = chat(s2, 'IS', MSGS[:2])
+    sid1 = chat(s1, MSGS)
+    sid2 = chat(s2, MSGS[:2])
     return client, s1, s2, sid1, sid2, login(client, 'teacher')
 
 
@@ -67,10 +67,10 @@ def test_dashboard(course):
     assert all(m['text'] and m['students_7d_ago'] == 0 for m in mis)
 
     mix = tc.get(f'{API}/courses/1/utterance-mix').json()['units']
-    assert {u['unit_id'] for u in mix} == {'DF', 'IS'}
+    assert {u['unit_id'] for u in mix} == {None}          # 2.0 对话不限定单元；按知识点的统计在教师端改版中提供
     got = {k: sum(u[k] for u in mix) for k in ('evidence', 'pressure', 'both', 'question')}
     assert all(got[k] == utt.get(k, 0) for k in got)
-    assert sum(sum(u[k] for k in ('evidence', 'pressure', 'both', 'question', 'unknown')) for u in mix if u['unit_id'] == 'DF') == 4
+    assert sum(sum(u[k] for k in ('evidence', 'pressure', 'both', 'question', 'unknown')) for u in mix) == 6
 
     ev = tc.get(f'{API}/courses/1/events', params={'size': 100}).json()
     assert ev['total'] == sum(n_ev.values()) and all(e['student']['login_name'].startswith('S') for e in ev['items'])
@@ -89,8 +89,8 @@ def test_dashboard(course):
     assert all(p['session_id'] == sid1 and 1 <= p['seq'] <= 4 for m in tr['misconceptions'] for p in m['points'])
     assert tc.get(f'{API}/students/{u1}/trajectory', params={'course': 2}).status_code == 403
 
-    sess = tc.get(f'{API}/courses/1/sessions', params={'unit': 'DF'}).json()
-    assert sess['total'] == 1 and sess['items'][0]['id'] == sid1
+    sess = tc.get(f'{API}/courses/1/sessions', params={'student': u1}).json()
+    assert sess['total'] == 1 and sess['items'][0]['id'] == sid1 and sess['items'][0]['title']
 
     kn = tc.get(f'{API}/units/DF/knowledge').json()
     assert kn['title'] == '可变默认参数' and kn['nodes'] and kn['misconceptions'] and len(kn['tasks']) == 2
@@ -163,7 +163,7 @@ def test_audit(course):
     for _ in range(3):                                               # 模拟模型的立场是随机的，个别情况下需要多开一段会话
         if found:
             break
-        sid = chat(s1, 'DF', MSGS)
+        sid = chat(s1, MSGS)
         found = find_change(c, sid)
     assert found, '没有可复盘的立场变化'
     t, vidx, node, before, after = found
