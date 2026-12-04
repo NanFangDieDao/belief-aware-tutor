@@ -1,29 +1,68 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+// 应用外壳（DOC-04 6.1、DOC-07 2.0 第 5 节）：教师与管理员为“边栏 + 工具栏 + 内容”；学生为“工具栏 + 内容”
+import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import AppHeader from '@/components/AppHeader.vue'
-import GlowBackdrop from '@/components/GlowBackdrop.vue'
+import AppSidebar from '@/components/AppSidebar.vue'
+import AppToolbar from '@/components/AppToolbar.vue'
+import { compact, inlineTitle, showInlineTitle, sidebarOpen, toggleSidebar } from '@/composables/useShell'
+import { NAV } from '@/nav'
+import { useAuth } from '@/stores/auth'
 
 const route = useRoute()
-const bare = computed(() => route.path === '/login' || !route.matched.length)
+const auth = useAuth()
+const bare = computed(() => route.path === '/login' || !route.matched.length || !auth.me)
+const withSidebar = computed(() => !!NAV[auth.role || ''])
+
+// 大标题滚出工具栏下沿后，在工具栏中显示同名的行内标题
+function syncTitle() {
+  const h = document.querySelector<HTMLElement>('#main h1')
+  inlineTitle.value = h?.textContent?.trim() || ''
+  showInlineTitle.value = !!h && h.getBoundingClientRect().bottom < 60
+}
+onMounted(() => window.addEventListener('scroll', syncTitle, { passive: true }))
+onBeforeUnmount(() => window.removeEventListener('scroll', syncTitle))
+watch(() => route.fullPath, () => { showInlineTitle.value = false; setTimeout(syncTitle, 400) })
+function onKey(e: KeyboardEvent) { if (e.key === 'Escape' && compact.value && sidebarOpen.value) toggleSidebar(false) }
 </script>
 
 <template>
-  <GlowBackdrop />
-  <AppHeader v-if="!bare" />
-  <main id="main">
-    <RouterView v-slot="{ Component, route: r }">
-      <Transition name="page" mode="out-in">
-        <component :is="Component" :key="r.path" />
-      </Transition>
-    </RouterView>
-  </main>
+  <RouterView v-if="bare" />
+  <div v-else class="shell" :class="{ 'no-sidebar': !withSidebar || !sidebarOpen }" @keydown="onKey">
+    <a class="skip" href="#main">跳到主要内容</a>
+    <Transition name="sb">
+      <AppSidebar v-if="withSidebar && sidebarOpen" />
+    </Transition>
+    <Transition name="scrim">
+      <div v-if="withSidebar && sidebarOpen && compact" class="scrim" aria-hidden="true" @click="toggleSidebar(false)" />
+    </Transition>
+    <div class="col">
+      <AppToolbar :with-sidebar="withSidebar" />
+      <main id="main" tabindex="-1">
+        <RouterView v-slot="{ Component, route: r }">
+          <Transition name="page" mode="out-in">
+            <component :is="Component" :key="r.path" />
+          </Transition>
+        </RouterView>
+      </main>
+    </div>
+  </div>
 </template>
 
 <style>
-#app { position: relative; min-height: 100vh; }
-.page-enter-active { transition: opacity 0.45s var(--ease), transform 0.45s var(--ease); }
-.page-leave-active { transition: opacity 0.18s ease; }
-.page-enter-from { opacity: 0; transform: translateY(10px); }
-.page-leave-to { opacity: 0; }
+#app { min-height: 100vh; }
+.skip { position: absolute; left: 8px; top: -60px; z-index: 100; padding: 8px 14px; border-radius: 999px; background: var(--tint); color: var(--on-tint); font-weight: 600; }
+.skip:focus { top: 8px; }
+.shell { display: flex; min-height: 100vh; }
+.col { flex: 1; min-width: 0; }
+main:focus { outline: none; }
+.scrim { position: fixed; inset: 0; z-index: 50; background: var(--scrim); }
+.page-enter-active { transition: opacity 0.2s var(--ease); }
+.page-leave-active { transition: opacity 0.12s ease; }
+.page-enter-from, .page-leave-to { opacity: 0; }
+.sb-enter-active, .sb-leave-active { transition: opacity 0.2s var(--ease), transform 0.24s var(--ease), margin 0.24s var(--ease); }
+.sb-enter-from, .sb-leave-to { opacity: 0; transform: translateX(-24px); margin-left: -252px; }
+.scrim-enter-active, .scrim-leave-active { transition: opacity 0.2s; }
+.scrim-enter-from, .scrim-leave-to { opacity: 0; }
+@media (max-width: 900px) { .sb-enter-from, .sb-leave-to { margin-left: 0; transform: translateX(-100%); } }
+@media print { .sb, .scrim { display: none !important; } }
 </style>

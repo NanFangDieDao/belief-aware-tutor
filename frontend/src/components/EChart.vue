@@ -1,10 +1,12 @@
 <script setup lang="ts">
-// ECharts 封装（DOC-04 6.3）：主题色取自 DOC-07 语义色；按需引入；每个图表提供文字说明（aria-label）
+// ECharts 封装（DOC-04 6.3、DOC-07 2.0 第 5 节）：坐标轴、网格、图例与提示框的颜色取自设计令牌，
+// 随系统外观切换重绘；按需引入；每个图表提供文字说明（aria-label）
 import { BarChart, LineChart, RadarChart, ScatterChart } from 'echarts/charts'
 import { GridComponent, LegendComponent, MarkAreaComponent, MarkLineComponent, TooltipComponent } from 'echarts/components'
 import * as echarts from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
 import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { chartColors, scheme } from '@/composables/useTheme'
 
 echarts.use([LineChart, BarChart, ScatterChart, RadarChart, GridComponent, TooltipComponent, LegendComponent, MarkLineComponent, MarkAreaComponent, CanvasRenderer])
 
@@ -13,19 +15,43 @@ const el = ref<HTMLDivElement>()
 const chart = shallowRef<echarts.ECharts>()
 let ro: ResizeObserver | null = null
 
-const BASE = {
-  backgroundColor: 'transparent',
-  textStyle: { fontFamily: "'Noto Sans SC', system-ui, sans-serif", color: '#9AA4BA' },
-  tooltip: { backgroundColor: '#111729', borderColor: 'rgba(255,255,255,0.12)', textStyle: { color: '#E8EBF4', fontSize: 13 }, extraCssText: 'border-radius:12px;box-shadow:0 18px 40px -16px rgba(0,0,0,.7);' },
+type Opt = Record<string, unknown>
+// 苹果“图表”的观感：细网格、无发光、坐标轴文字用说明色；页面传入的样式优先
+function themed(o: echarts.EChartsCoreOption) {
+  const c = chartColors()
+  const axis = (a: unknown): unknown => {
+    if (Array.isArray(a)) return a.map(axis)
+    if (!a || typeof a !== 'object') return a
+    const x = a as Opt
+    return {
+      ...x,
+      axisLabel: { color: c.muted, fontSize: 11, ...(x.axisLabel as Opt) },
+      axisLine: { ...(x.axisLine as Opt), lineStyle: { color: c.axis, ...((x.axisLine as Opt)?.lineStyle as Opt) } },
+      splitLine: { ...(x.splitLine as Opt), lineStyle: { color: c.grid, ...((x.splitLine as Opt)?.lineStyle as Opt) } },
+      nameTextStyle: { color: c.muted, fontSize: 11, ...(x.nameTextStyle as Opt) },
+    }
+  }
+  const src = o as Opt
+  return {
+    backgroundColor: 'transparent',
+    textStyle: { fontFamily: getComputedStyle(document.body).fontFamily, color: c.muted },
+    ...src,
+    xAxis: axis(src.xAxis), yAxis: axis(src.yAxis),
+    legend: src.legend ? { itemGap: 14, ...(src.legend as Opt), textStyle: { color: c.text2, fontSize: 12, ...((src.legend as Opt).textStyle as Opt) } } : undefined,
+    tooltip: src.tooltip ? {
+      backgroundColor: c.surface, borderColor: c.axis, borderWidth: 0.5, textStyle: { color: c.text, fontSize: 13 },
+      extraCssText: 'border-radius:10px;box-shadow:0 10px 30px -10px rgba(0,0,0,.35);', ...(src.tooltip as Opt),
+    } : undefined,
+  } as echarts.EChartsCoreOption
 }
 
 onMounted(() => {
   chart.value = echarts.init(el.value!, undefined, { renderer: 'canvas' })
-  chart.value.setOption({ ...BASE, ...props.option } as echarts.EChartsCoreOption)
+  chart.value.setOption(themed(props.option))
   ro = new ResizeObserver(() => chart.value?.resize())
   ro.observe(el.value!)
 })
-watch(() => props.option, (o) => chart.value?.setOption({ ...BASE, ...o } as echarts.EChartsCoreOption, true), { deep: true })
+watch([() => props.option, scheme], () => chart.value?.setOption(themed(props.option), true), { deep: true })
 onBeforeUnmount(() => { ro?.disconnect(); chart.value?.dispose() })
 defineExpose({ chart })
 </script>

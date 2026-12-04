@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import SegmentedControl from '@/components/SegmentedControl.vue'
 import { api } from '@/api/client'
 import type { Knowledge, UnitOut } from '@/api/types'
 import { stagger } from '@/composables/useMotion'
@@ -27,21 +28,17 @@ const KIND: Record<string, string> = { exec: '可运行验证', doc: '文档', r
 
 <template>
   <div class="page">
-    <div class="page-head"><div><div class="label">KNOWLEDGE</div><h1>知识库</h1><p>每个单元的命题、常见误概念、文档摘录与练习任务。导师的核对以此为依据。</p></div></div>
+    <div class="page-head"><div><h1>知识库</h1><p>每个单元的命题、常见误概念、文档摘录与练习任务。导师的核对以此为依据。</p></div></div>
     <div class="layout">
-      <nav class="units glass" aria-label="单元">
+      <nav class="units surface" aria-label="单元">
         <button v-for="(u, i) in units" :key="u.id" type="button" class="u rise" :style="stagger(i)" :class="{ on: u.id === cur }" :aria-current="u.id === cur" @click="pick(u.id)">
           <span class="label">{{ u.id }}</span><span>{{ u.title }}</span>
         </button>
       </nav>
-      <section v-if="kb" class="glass panel">
+      <section v-if="kb" class="surface panel">
         <div class="panel-head">
           <h2>{{ kb.title }}</h2>
-          <div class="tabs" role="tablist">
-            <button v-for="t in (['nodes', 'mus', 'docs', 'tasks'] as const)" :key="t" role="tab" type="button" :aria-selected="tab === t" :class="{ on: tab === t }" @click="tab = t">
-              {{ { nodes: '命题', mus: '误概念', docs: '文档', tasks: '练习任务' }[t] }} <span class="num dim">{{ counts?.[t] }}</span>
-            </button>
-          </div>
+          <SegmentedControl v-model="tab" label="内容" :options="(['nodes', 'mus', 'docs', 'tasks'] as const).map((t) => ({ value: t, label: `${{ nodes: '命题', mus: '误概念', docs: '文档', tasks: '练习任务' }[t]} ${counts?.[t] ?? ''}` }))" />
         </div>
         <ol v-if="tab === 'nodes'" class="items">
           <li v-for="(n, i) in kb.nodes" :key="n.id" class="item rise" :style="stagger(i % 10)">
@@ -75,20 +72,18 @@ const KIND: Record<string, string> = { exec: '可运行验证', doc: '文档', r
 
 <style scoped>
 .layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 16px; align-items: start; }
-.units { padding: 8px; display: grid; gap: 2px; position: sticky; top: 84px; }
-.u { display: flex; gap: 10px; align-items: center; min-height: 44px; padding: 0 12px; border-radius: 12px; border: none; background: transparent; color: var(--text-2); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
-.u:hover { background: rgba(255, 255, 255, 0.04); }
-.u.on { background: rgba(94, 234, 212, 0.1); color: var(--text); box-shadow: inset 2px 0 0 var(--accent-a); }
-.tabs { display: flex; gap: 4px; flex-wrap: wrap; }
-.tabs button { min-height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid transparent; background: transparent; color: var(--text-muted); font: inherit; font-size: 13px; cursor: pointer; }
-.tabs button.on { border-color: var(--border-strong); color: var(--text); background: rgba(255, 255, 255, 0.04); }
+.units { padding: 6px; display: grid; gap: 2px; position: sticky; top: 64px; }
+.u { display: flex; gap: 10px; align-items: center; min-height: 36px; padding: 6px 10px; border-radius: 8px; border: none; background: transparent; color: var(--text); font: inherit; font-size: var(--fs-callout); text-align: left; cursor: pointer; }
+.u:hover { background: var(--fill); }
+.u.on { background: var(--tint); color: var(--on-tint); font-weight: 600; }
+.u.on .label { color: inherit; opacity: 0.85; }
 .items { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
-.item { padding: 12px 14px; border-radius: 12px; background: var(--inset); border: 1px solid var(--divider); }
-.id { color: var(--accent-a); font-weight: 700; } .id.mu { color: var(--accent-b); }
+.item { padding: 12px 14px; border-radius: var(--r-card); background: var(--surface-2); }
+.id { color: var(--tint); font-weight: 700; } .id.mu { color: var(--violet); }
 .txt { margin: 4px 0; color: var(--text); }
-.neg { margin: 0; color: var(--text-muted); font-size: 13px; }
-.small { font-size: 13px; margin: 4px 0 0; }
-pre { margin: 8px 0 0; padding: 8px 10px; border-radius: 10px; background: #060a16; font-family: var(--font-mono); font-size: 12.5px; white-space: pre-wrap; }
-blockquote { margin: 8px 0 0; padding: 6px 12px; border-left: 2px solid var(--evidence); color: var(--text-2); font-size: 13px; }
+.neg { margin: 0; color: var(--text-muted); font-size: var(--fs-subhead); }
+.small { font-size: var(--fs-subhead); margin: 4px 0 0; }
+pre { margin: 8px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--code-bg); font-family: var(--font-mono); font-size: 12.5px; white-space: pre-wrap; }
+blockquote { margin: 8px 0 0; padding: 4px 12px; border-left: 3px solid var(--evidence); color: var(--text-2); font-size: var(--fs-subhead); }
 @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } .units { position: static; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); } }
 </style>

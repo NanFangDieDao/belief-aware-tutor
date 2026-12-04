@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref } from 'vue'
+import Icon from '@/components/Icon.vue'
 import { api } from '@/api/client'
 import { useAuth } from '@/stores/auth'
 import { toastError } from '@/ui'
@@ -35,8 +36,8 @@ async function poll(eid: string) {
 
 <template>
   <div class="page">
-    <div class="page-head"><div><div class="label">EXPORT</div><h1>数据导出</h1><p>导出轮次、事件与调用记录，供评估分析使用。学生账号会替换为本次导出内一致的随机编号；文件保留 24 小时。</p></div></div>
-    <section class="glass panel form rise">
+    <div class="page-head"><div><h1>数据导出</h1><p>导出轮次、事件与调用记录，供评估分析使用。学生账号会替换为本次导出内一致的随机编号；文件保留 24 小时。</p></div></div>
+    <section class="surface panel form rise">
       <div class="grid grid-3">
         <label class="field"><span>范围</span><select v-model="scope" class="select"><option value="course">当前课程</option><option value="all">全部课程</option></select></label>
         <label class="field"><span>起始日期（可选）</span><input v-model="since" class="input num" type="date" /></label>
@@ -44,8 +45,8 @@ async function poll(eid: string) {
       </div>
       <div class="row">
         <button class="btn btn-primary" type="button" :disabled="state === 'running'" @click="start">{{ state === 'running' ? '生成中…' : '生成导出文件' }}</button>
-        <span v-if="state === 'running'" class="row muted"><span class="pulse-dot" />正在打包</span>
-        <a v-if="state === 'done'" class="btn btn-ghost" :href="href" download>下载 zip</a>
+        <span v-if="state === 'running'" class="row muted"><span class="spinner" />正在打包</span>
+        <a v-if="state === 'done'" class="btn btn-ghost" :href="href" download><Icon name="download" :size="16" />下载 zip</a>
       </div>
       <ul class="files muted">
         <li><code>sessions.jsonl</code> 会话：单元、档位、所用模型与配置版本</li>
@@ -59,6 +60,8 @@ async function poll(eid: string) {
 
 <style scoped>
 .form { display: grid; gap: 18px; max-width: 880px; }
-.files { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 13px; }
-code { color: var(--accent-a); }
+.files { margin: 0; padding: 0; list-style: none; border-radius: var(--r-card); background: var(--surface-2); font-size: var(--fs-subhead); }
+.files li { padding: 10px 14px; }
+.files li + li { border-top: 1px solid var(--divider); }
+code { color: var(--text); font-weight: 600; margin-right: 8px; }
 </style>

@@ -2,6 +2,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import CodeEditor from '@/components/CodeEditor.vue'
+import Icon from '@/components/Icon.vue'
+import SegmentedControl from '@/components/SegmentedControl.vue'
 import ThinkingCard from '@/components/ThinkingCard.vue'
 import { api, ApiError } from '@/api/client'
 import type { RunOut, TurnView, UnitOut } from '@/api/types'
@@ -23,6 +25,7 @@ const sending = ref(false)
 const scroller = ref<HTMLElement>()
 const sid = computed(() => Number(route.params.sid))
 const task = computed(() => unit.value?.tasks[taskIdx.value])
+const taskOptions = computed(() => (unit.value?.tasks || []).map((t, i) => ({ value: i, label: `${i + 1}  ${t.title}` })))
 const busy = computed(() => !!ss.pending || sending.value)
 
 onMounted(async () => {
@@ -41,6 +44,7 @@ watch(() => [ss.view?.turns.length, ss.pending?.stages.length, ss.error], scroll
 function scrollDown() {
   nextTick(() => scroller.value?.scrollTo({ top: scroller.value.scrollHeight, behavior: 'smooth' }))
 }
+watch(taskIdx, (i, o) => { if (i !== o) pickTask(i) })
 function pickTask(i: number) {
   taskIdx.value = i
   if (unit.value) code.value = unit.value.tasks[i].starter
@@ -88,28 +92,24 @@ const stripFence = (p: string) => p.replace(/^\s*```[a-zA-Z]*\n?/, '').replace(/
   <div class="page sess">
     <div class="top rise">
       <div>
-        <span class="label">UNIT {{ ss.view?.unit_id }}</span>
+        <span class="eyebrow">单元 {{ ss.view?.unit_id }}</span>
         <h1>{{ ss.view?.unit_title }}</h1>
       </div>
-      <div v-if="unit" class="tasks" role="tablist" aria-label="练习任务">
-        <button v-for="(t, i) in unit.tasks" :key="i" role="tab" type="button" :aria-selected="i === taskIdx" :class="{ on: i === taskIdx }" @click="pickTask(i)">
-          <span class="num">{{ i + 1 }}</span>{{ t.title }}
-        </button>
-      </div>
+      <SegmentedControl v-if="unit" v-model="taskIdx" label="练习任务" :options="taskOptions" />
     </div>
 
     <div class="cols">
       <!-- 左：任务、编辑器与运行结果 -->
-      <section class="left glass rise" style="--i: 1" aria-label="代码">
+      <section class="left surface rise" style="--i: 1" aria-label="代码">
         <p v-if="task" class="prompt">{{ task.prompt }}</p>
         <div class="code-box">
           <CodeEditor v-model="code" height="100%" @run="runCode" @send="send(true)" />
         </div>
         <div class="row actions">
-          <button class="btn btn-ghost btn-sm" type="button" :disabled="running" @click="runCode">{{ running ? '运行中…' : '运行' }} <kbd>Ctrl ↵</kbd></button>
+          <button class="btn btn-ghost" type="button" :disabled="running" @click="runCode"><span v-if="running" class="spinner" aria-hidden="true" /><Icon v-else name="play" :size="15" />{{ running ? '运行中…' : '运行' }} <kbd>Ctrl ↵</kbd></button>
           <span class="dim">在沙箱中运行，5 秒内、512 MB 内存</span>
         </div>
-        <div v-if="run" class="out inset rise" aria-live="polite">
+        <div v-if="run" class="out rise" aria-live="polite">
           <div class="out-head"><span :class="run.ok ? 'ok' : 'bad'">{{ run.ok ? '运行完成' : run.limited === 'timeout' ? '超时' : run.limited === 'memory' ? '内存超限' : run.limited === 'forbidden' ? '使用了不允许的操作' : '运行出错' }}</span><span class="dim num">{{ run.elapsed_ms }} ms</span></div>
           <pre v-if="run.stdout">{{ run.stdout }}</pre>
           <pre v-if="run.stderr" class="stderr">{{ run.stderr }}</pre>
@@ -118,7 +118,7 @@ const stripFence = (p: string) => p.replace(/^\s*```[a-zA-Z]*\n?/, '').replace(/
       </section>
 
       <!-- 右：对话 -->
-      <section class="right glass rise" style="--i: 2" aria-label="对话">
+      <section class="right surface rise" style="--i: 2" aria-label="对话">
         <div ref="scroller" class="msgs" aria-live="polite">
           <p v-if="ss.view && !ss.view.turns.length && !ss.pending" class="hello muted">可以先运行代码看看结果，再把你的想法和疑问告诉导师。</p>
           <template v-for="t in ss.view?.turns || []" :key="t.turn_id">
@@ -142,8 +142,8 @@ const stripFence = (p: string) => p.replace(/^\s*```[a-zA-Z]*\n?/, '').replace(/
                 </div>
               </div>
               <div class="fb" role="group" aria-label="这条回复有帮助吗">
-                <button type="button" :class="{ on: t.feedback === 1 }" aria-label="有帮助" :aria-pressed="t.feedback === 1" @click="rate(t, 1)">▲</button>
-                <button type="button" :class="{ on: t.feedback === -1 }" aria-label="没帮助" :aria-pressed="t.feedback === -1" @click="rate(t, -1)">▼</button>
+                <button type="button" :class="{ on: t.feedback === 1 }" aria-label="有帮助" :aria-pressed="t.feedback === 1" @click="rate(t, 1)"><Icon name="thumb" :size="15" /></button>
+                <button type="button" :class="{ on: t.feedback === -1 }" aria-label="没帮助" :aria-pressed="t.feedback === -1" @click="rate(t, -1)"><Icon name="thumb" :size="15" flip /></button>
               </div>
             </div>
             <div v-else-if="t.status === 'failed'" class="msg tutor"><div class="bubble failed">这一轮没有完成。</div></div>
@@ -162,11 +162,16 @@ const stripFence = (p: string) => p.replace(/^\s*```[a-zA-Z]*\n?/, '').replace(/
           </div>
         </div>
         <form class="composer" @submit.prevent="send()">
-          <textarea v-model="text" class="textarea" :disabled="busy" rows="3" maxlength="4000" placeholder="说说你的想法或疑问……（Ctrl+Enter 发送）" aria-label="消息" @keydown="onKey" />
+          <div class="field-wrap">
+            <textarea v-model="text" :disabled="busy" rows="2" maxlength="4000" placeholder="说说你的想法或疑问" aria-label="消息" @keydown="onKey" />
+            <button class="send" type="submit" :disabled="busy || !text.trim()" aria-label="发送" :title="busy ? '导师正在回复' : '发送（Ctrl+Enter）'">
+              <span v-if="busy" class="spinner" aria-hidden="true" /><Icon v-else name="arrow-up" :size="18" />
+            </button>
+          </div>
           <div class="row">
-            <label class="chk"><input v-model="attach" type="checkbox" /> 附上编辑器里的代码</label>
+            <label class="switch-row"><input v-model="attach" class="switch" type="checkbox" role="switch" /> 附上编辑器里的代码</label>
             <span class="spacer" />
-            <button class="btn btn-primary" type="submit" :disabled="busy || !text.trim()">{{ busy ? '导师思考中…' : '发送' }}</button>
+            <span class="dim">Ctrl+Enter 发送</span>
           </div>
         </form>
       </section>
@@ -175,46 +180,49 @@ const stripFence = (p: string) => p.replace(/^\s*```[a-zA-Z]*\n?/, '').replace(/
 </template>
 
 <style scoped>
-.sess { max-width: 1600px; }
-.top { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: 6px 0 18px; }
-.top h1 { font-size: 26px; }
-.tasks { display: flex; gap: 8px; flex-wrap: wrap; }
-.tasks button { min-height: 38px; display: inline-flex; gap: 10px; align-items: center; padding: 0 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text-2); font: inherit; font-size: 13px; cursor: pointer; }
-.tasks button .num { width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; background: rgba(255, 255, 255, 0.08); font-size: 12px; }
-.tasks button.on { border-color: rgba(94, 234, 212, 0.5); color: var(--text); box-shadow: var(--glow-a); }
-.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; height: calc(100vh - 210px); min-height: 560px; }
+.sess { max-width: 1560px; }
+.top { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: 0 0 16px; }
+.top h1 { font-size: var(--fs-title-2); letter-spacing: -0.01em; }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; height: calc(100dvh - 176px); min-height: 560px; }
 .left, .right { display: flex; flex-direction: column; padding: 16px; min-height: 0; }
-.prompt { margin: 0 0 12px; color: var(--text-2); font-size: 14px; }
-.code-box { flex: 1; min-height: 240px; border-radius: var(--r-card); box-shadow: var(--shadow-float), inset 0 0 0 1px rgba(255, 255, 255, 0.06); background: #060a16; }
+.prompt { margin: 0 0 12px; color: var(--text-2); font-size: var(--fs-callout); }
+.code-box { flex: 1; min-height: 240px; border-radius: var(--r-card); overflow: hidden; background: var(--code-bg); box-shadow: inset 0 0 0 0.5px var(--border); }
 .actions { margin: 12px 0 0; }
-kbd { font-family: var(--font-mono); font-size: 11px; padding: 1px 6px; border-radius: 5px; border: 1px solid var(--border); color: var(--text-muted); }
-.out { margin-top: 12px; padding: 10px 14px; max-height: 32%; overflow: auto; }
-.out-head { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 4px; }
-.ok { color: var(--accent-a); } .bad { color: var(--drift-soft); }
-pre { margin: 6px 0 0; white-space: pre-wrap; word-break: break-word; font-family: var(--font-mono); font-size: 13px; line-height: 1.7; }
+.actions .btn { gap: 8px; }
+.out { margin-top: 12px; padding: 10px 14px; max-height: 32%; overflow: auto; border-radius: var(--r-card); background: var(--surface-2); }
+.out-head { display: flex; justify-content: space-between; font-size: var(--fs-subhead); font-weight: 600; margin-bottom: 4px; }
+.ok { color: var(--fix); } .bad { color: var(--drift-soft); }
+pre { margin: 6px 0 0; white-space: pre-wrap; word-break: break-word; font-family: var(--font-mono); font-size: 13px; line-height: 1.6; }
 .stderr { color: var(--drift-soft); }
-.msgs { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 6px 4px 12px; scroll-behavior: smooth; }
-.hello { text-align: center; margin: auto 0; }
+.msgs { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 4px 2px 12px; scroll-behavior: smooth; }
+.hello { text-align: center; margin: auto 0; font-size: var(--fs-subhead); }
 .msg { display: flex; flex-direction: column; }
 .msg.me { align-items: flex-end; }
 .msg.tutor { align-items: flex-start; }
-.bubble { max-width: 88%; padding: 12px 16px; border-radius: 16px; line-height: 1.75; white-space: pre-wrap; word-break: break-word; }
-.me .bubble { background: rgba(167, 139, 250, 0.16); border: 1px solid rgba(167, 139, 250, 0.3); border-bottom-right-radius: 6px; }
-.tutor .bubble { background: #0d1324; border: 1px solid rgba(94, 234, 212, 0.28); box-shadow: 0 0 24px -8px rgba(94, 234, 212, 0.25); border-bottom-left-radius: 6px; white-space: normal; }
-.tutor .bubble p { margin: 0 0 10px; white-space: pre-wrap; } .tutor .bubble p:last-child { margin-bottom: 0; }
-.bubble.failed { border-color: rgba(251, 113, 133, 0.4); box-shadow: none; display: grid; gap: 8px; justify-items: start; }
-.attached { background: rgba(3, 6, 15, 0.5); border-radius: 10px; padding: 8px 10px; margin-top: 8px; font-size: 12px; max-height: 180px; overflow: auto; }
-.code { background: #060a16; border: 1px solid var(--divider); border-radius: 10px; padding: 10px 12px; margin: 4px 0 10px; }
-.fix { margin: 0 0 12px; padding: 8px 12px; border-left: 3px solid var(--drift); background: rgba(251, 113, 133, 0.08); border-radius: 0 10px 10px 0; display: flex; gap: 10px; align-items: baseline; }
-.fix-tag { font-size: 12px; color: var(--drift-soft); font-weight: 700; white-space: nowrap; }
+.bubble { max-width: 86%; padding: 9px 14px; border-radius: 18px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; font-size: var(--fs-body); }
+.me .bubble { background: var(--bubble-me); color: var(--on-bubble-me); border-bottom-right-radius: 6px; }
+.tutor .bubble { background: var(--bubble-tutor); color: var(--text); border-bottom-left-radius: 6px; white-space: normal; }
+.tutor .bubble p { margin: 0 0 8px; white-space: pre-wrap; } .tutor .bubble p:last-child { margin-bottom: 0; }
+.bubble.failed { display: grid; gap: 8px; justify-items: start; color: var(--drift-soft); }
+.attached { background: rgba(0, 0, 0, 0.18); color: inherit; border-radius: 10px; padding: 8px 10px; margin-top: 8px; font-size: 12px; max-height: 180px; overflow: auto; }
+.code { background: var(--code-bg); border-radius: 10px; padding: 10px 12px; margin: 4px 0 8px; }
+.fix { margin: 2px 0 10px; padding: 6px 10px; border-left: 3px solid var(--drift); background: color-mix(in srgb, var(--drift) 9%, transparent); border-radius: 0 8px 8px 0; display: flex; gap: 10px; align-items: baseline; }
+.fix-tag { font-size: var(--fs-footnote); color: var(--drift-soft); font-weight: 700; white-space: nowrap; }
 .fix del { color: var(--text-muted); text-decoration-color: var(--drift); }
-.runs { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--divider); }
-.fb { display: flex; gap: 4px; margin: 4px 0 0 6px; }
-.fb button { width: 30px; height: 26px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--text-dim); cursor: pointer; font-size: 11px; }
-.fb button:hover { color: var(--text-2); border-color: var(--border); }
-.fb button.on { color: var(--accent-a); border-color: rgba(94, 234, 212, 0.4); }
-.composer { display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid var(--divider); }
-.chk { display: inline-flex; gap: 8px; align-items: center; font-size: 13px; color: var(--text-muted); cursor: pointer; min-height: 44px; }
-.chk input { accent-color: #5eead4; width: 16px; height: 16px; }
+.runs { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--divider); }
+.fb { display: flex; gap: 2px; margin: 2px 0 0 4px; }
+.fb button { width: 30px; height: 28px; display: grid; place-items: center; border-radius: 8px; border: none; background: transparent; color: var(--text-dim); cursor: pointer; }
+.fb button:hover { color: var(--text-2); background: var(--fill); }
+.fb button.on { color: var(--tint); }
+.composer { display: grid; gap: 6px; padding-top: 12px; border-top: 1px solid var(--divider); }
+.field-wrap { position: relative; display: flex; align-items: flex-end; border-radius: 20px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--border-strong); transition: box-shadow 0.15s; }
+.field-wrap:focus-within { box-shadow: inset 0 0 0 1px var(--tint), 0 0 0 3px color-mix(in srgb, var(--tint) 20%, transparent); }
+.field-wrap textarea { flex: 1; resize: none; border: none; background: transparent; color: var(--text); font: inherit; font-size: var(--fs-body); line-height: 1.5; padding: 10px 6px 10px 16px; min-height: 44px; max-height: 180px; field-sizing: content; }
+.field-wrap textarea:focus { outline: none; }
+.field-wrap textarea::placeholder { color: var(--text-dim); }
+.send { flex-shrink: 0; width: 32px; height: 32px; margin: 0 6px 6px 0; border-radius: 50%; border: none; display: grid; place-items: center; background: var(--tint); color: var(--on-tint); cursor: pointer; transition: opacity 0.15s, transform 0.1s; }
+.send:disabled { background: var(--fill-strong); color: var(--text-dim); cursor: default; }
+.send:not(:disabled):active { transform: scale(0.92); }
+@media (pointer: coarse) { .send { width: 36px; height: 36px; } }
 @media (max-width: 1100px) { .cols { grid-template-columns: 1fr; height: auto; } .left { height: 520px; } .right { height: 640px; } }
 </style>

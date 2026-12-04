@@ -1,23 +1,15 @@
-/* 动效类（DOC-07 第 6 节）。“减少动态效果”时全部停止循环并直接给出终态。 */
-@keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+/* 动效类（DOC-07 2.0 第 6 节）：短、可打断、只表达状态变化。“减少动态效果”时全部停止循环并直接给出终态。 */
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @keyframes spin { to { transform: rotate(360deg); } }
-@keyframes sweep { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
-@keyframes pulse { 0% { box-shadow: 0 0 0 0 currentColor; } 70% { box-shadow: 0 0 0 8px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
-@keyframes pop { 0% { opacity: 0; transform: scale(0.4); } 70% { opacity: 1; transform: scale(1.12); } 100% { transform: scale(1); } }
-@keyframes drift-a { 0%, 100% { transform: translate(0, 0) scale(1); } 50% { transform: translate(6vw, 4vh) scale(1.08); } }
-@keyframes drift-b { 0%, 100% { transform: translate(0, 0) scale(1.05); } 50% { transform: translate(-5vw, -6vh) scale(0.95); } }
+@keyframes pop { 0% { opacity: 0; transform: scale(0.6); } 100% { opacity: 1; transform: scale(1); } }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 
-.rise { animation: rise 0.7s var(--ease) both; animation-delay: calc(var(--i, 0) * 90ms); }
-.grow { transform-origin: left center; animation: grow 1.05s var(--ease) both; animation-delay: calc(var(--i, 0) * 120ms); }
-.pop { animation: pop 0.26s var(--ease) both; }
-.sweep-text {
-  background: linear-gradient(90deg, var(--text-muted) 0%, var(--text-muted) 40%, var(--accent-a) 50%, var(--text-muted) 60%, var(--text-muted) 100%);
-  background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
-  animation: sweep 2.2s linear infinite;
-}
-.pulse-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent-a); color: rgba(94, 234, 212, 0.55); animation: pulse 1.6s infinite; display: inline-block; }
+.rise { animation: rise 0.32s var(--ease) both; animation-delay: calc(var(--i, 0) * 30ms); }
+.grow { transform-origin: left center; animation: grow 0.5s var(--ease) both; animation-delay: calc(var(--i, 0) * 40ms); }
+.pop { animation: pop 0.22s var(--spring) both; }
+/* 活动指示器（苹果式菊花），只在等待时出现 */
+.spinner { display: inline-block; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--fill-strong); border-top-color: var(--text-muted); animation: spin 0.8s linear infinite; flex-shrink: 0; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; animation-delay: 0ms !important; transition-duration: 0.001ms !important; }

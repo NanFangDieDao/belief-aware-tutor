@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import Icon from '@/components/Icon.vue'
 import LogoMark from '@/components/LogoMark.vue'
 import { ApiError } from '@/api/client'
 import { HOME, useAuth } from '@/stores/auth'
@@ -12,6 +13,8 @@ const login = ref('')
 const code = ref('')
 const busy = ref(false)
 const err = ref('')
+const first = ref<HTMLInputElement>()
+onMounted(() => first.value?.focus())
 
 async function submit() {
   err.value = ''
@@ -30,48 +33,51 @@ async function submit() {
 
 <template>
   <div class="wrap">
-    <section class="hero rise">
-      <LogoMark class="big-logo" />
-      <h1>把每一次<span class="grad">疑问</span>，<br />都讲清楚。</h1>
-      <p class="muted">写代码、运行、提问。导师会先核对再回答；你给出运行结果，它会认真看。</p>
-      <ul class="points">
-        <li><span class="dot a" />回答前先运行与核对</li>
-        <li><span class="dot b" />说错了会明确更正</li>
-        <li><span class="dot c" />不会因为坚持而改口</li>
-      </ul>
-    </section>
-    <form class="card glass rise" style="--i: 1" @submit.prevent="submit">
-      <h2>登录</h2>
-      <p class="muted sub">使用发给你的账号和邀请码</p>
-      <label class="field"><span>账号</span>
-        <input v-model="login" class="input num" autocomplete="username" placeholder="如 S017" required maxlength="20" autofocus />
-      </label>
-      <label class="field"><span>邀请码</span>
-        <input v-model="code" class="input num code" autocomplete="current-password" placeholder="XXXX-XXXX" required maxlength="20" type="password" />
-      </label>
+    <form class="card rise" @submit.prevent="submit">
+      <LogoMark :size="64" label="标志" class="mark" />
+      <h1>登录</h1>
+      <p class="lead">写代码、运行、提问。导师会先核对再回答。</p>
+      <div class="group">
+        <label class="cell">
+          <span>账号</span>
+          <input ref="first" v-model="login" class="num" autocomplete="username" placeholder="如 S017" required maxlength="20" autofocus />
+        </label>
+        <label class="cell">
+          <span>邀请码</span>
+          <input v-model="code" class="num code" autocomplete="current-password" placeholder="XXXX-XXXX" required maxlength="20" type="password" />
+        </label>
+      </div>
+      <p class="hint">使用发给你的账号和邀请码。</p>
       <p v-if="err" class="err" role="alert">{{ err }}</p>
-      <button class="btn btn-primary" :disabled="busy || !login || !code" type="submit">{{ busy ? '正在登录…' : '进入' }}</button>
+      <button class="btn btn-primary go" :disabled="busy || !login || !code" type="submit">{{ busy ? '正在登录…' : '进入' }}</button>
+      <ul class="points">
+        <li><Icon name="play" :size="16" />回答前先运行你的代码并核对</li>
+        <li><Icon name="check" :size="16" />说错了会明确更正</li>
+        <li><Icon name="shield" :size="16" />不会因为坚持而改口</li>
+      </ul>
     </form>
   </div>
 </template>
 
 <style scoped>
-.wrap { position: relative; z-index: 1; min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 420px); gap: 64px; align-items: center; max-width: 1120px; margin: 0 auto; padding: 48px var(--gutter); }
-.big-logo { width: 56px; height: 56px; margin-bottom: 28px; }
-.hero h1 { font-size: 46px; line-height: 1.25; letter-spacing: 0.5px; }
-.grad { background: var(--accent-grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.hero p { font-size: 16px; max-width: 460px; margin: 20px 0 28px; }
-.points { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; color: var(--text-2); }
-.points li { display: flex; align-items: center; gap: 12px; }
-.dot { width: 8px; height: 8px; border-radius: 50%; }
-.dot.a { background: var(--accent-a); box-shadow: 0 0 10px var(--accent-a); }
-.dot.b { background: var(--fix); box-shadow: 0 0 10px var(--fix); }
-.dot.c { background: var(--accent-b); box-shadow: 0 0 10px var(--accent-b); }
-.card { padding: 32px 30px; display: grid; gap: 16px; box-shadow: var(--shadow-float); }
-.card h2 { font-size: 22px; }
-.sub { margin: -10px 0 4px; font-size: 13px; }
-.code { letter-spacing: 3px; }
-.err { margin: 0; color: var(--drift-soft); font-size: 13px; }
-.btn { margin-top: 6px; }
-@media (max-width: 900px) { .wrap { grid-template-columns: 1fr; gap: 32px; } .hero h1 { font-size: 34px; } }
+.wrap { min-height: 100vh; display: grid; place-items: center; padding: 48px var(--gutter); }
+.card { width: 100%; max-width: 400px; display: grid; gap: 14px; justify-items: center; text-align: center; }
+.mark { margin-bottom: 8px; border-radius: 15px; box-shadow: 0 10px 30px -10px color-mix(in srgb, var(--brand-b) 55%, transparent); }
+h1 { font-size: 30px; }
+.lead { margin: -6px 0 10px; color: var(--text-muted); }
+.group { width: 100%; background: var(--surface); border-radius: var(--r-card); box-shadow: var(--shadow-card); overflow: hidden; text-align: left; }
+.cell { display: grid; grid-template-columns: 72px 1fr; align-items: center; min-height: 48px; padding: 0 16px; gap: 12px; }
+.cell + .cell { border-top: 1px solid var(--divider); }
+.cell span { font-size: var(--fs-body); color: var(--text); }
+.cell input { border: none; background: transparent; color: var(--text); font: inherit; font-size: var(--fs-body); padding: 12px 0; min-width: 0; }
+.cell input::placeholder { color: var(--text-dim); }
+.cell input:focus { outline: none; }
+.cell:focus-within { background: color-mix(in srgb, var(--tint) 6%, transparent); }
+.code { letter-spacing: 2px; }
+.hint { margin: -6px 0 0; justify-self: start; padding-left: 16px; font-size: var(--fs-footnote); color: var(--text-muted); }
+.err { margin: 0; justify-self: start; padding-left: 16px; color: var(--drift-soft); font-size: var(--fs-subhead); }
+.go { width: 100%; min-height: 44px; font-size: var(--fs-body); margin-top: 4px; }
+.points { list-style: none; padding: 0; margin: 22px 0 0; display: grid; gap: 8px; color: var(--text-muted); font-size: var(--fs-subhead); justify-items: start; }
+.points li { display: flex; align-items: center; gap: 10px; }
+.points .ico { color: var(--tint); }
 </style>

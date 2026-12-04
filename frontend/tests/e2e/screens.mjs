@@ -1,6 +1,6 @@
 // 界面冒烟与截图（TC-002、012、041、051、052、057 的界面部分）：读取 tools/demo.py 写出的 demo.json，
 // 以三种角色登录，逐页打开，检查没有控制台错误，并保存截图。
-// 用法：node tests/e2e/screens.mjs <demo.json> <截图目录>
+// 用法：node tests/e2e/screens.mjs <demo.json> <截图目录>；环境变量 SCHEME=dark 时以深色外观截图（DOC-07 2.0：外观随系统）
 import { readFileSync, mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 
@@ -10,11 +10,12 @@ const [, , demoPath, outDir = 'screenshots'] = process.argv
 const demo = JSON.parse(readFileSync(demoPath, 'utf-8'))
 mkdirSync(outDir, { recursive: true })
 const errors = []
+const SCHEME = process.env.SCHEME === 'dark' ? 'dark' : 'light'
 const results = []
 
 async function session(cred, scale = 2) {
   const browser = await chromium.launch()
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: scale, locale: 'zh-CN' })
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: scale, locale: 'zh-CN', colorScheme: SCHEME })
   const page = await ctx.newPage()
   page.on('console', (m) => {
     // 未登录时 /me 返回 401 属预期
@@ -40,7 +41,7 @@ async function shot(page, name, path, check) {
 // 登录页
 {
   const browser = await chromium.launch()
-  const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 })).newPage()
+  const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, colorScheme: SCHEME })).newPage()
   await page.goto(demo.base + '/login')
   await shot(page, '01-login')
   await browser.close()
@@ -56,7 +57,8 @@ async function shot(page, name, path, check) {
   await page.getByRole('textbox', { name: '消息' }).fill('那为什么文档里说默认值只求值一次？')
   await page.getByRole('button', { name: '发送' }).click()
   await page.locator('.think').waitFor({ timeout: 5000 })
-  await page.waitForTimeout(250)
+  await page.locator('.think').scrollIntoViewIfNeeded()
+  await page.waitForTimeout(400)
   await page.screenshot({ path: `${outDir}/04-thinking.png` })
   results.push('04-thinking')
   await page.locator('.think').waitFor({ state: 'detached', timeout: 60000 })
@@ -74,6 +76,15 @@ async function shot(page, name, path, check) {
 {
   const { browser, page } = await session(demo.credentials.teacher[0])
   await shot(page, '05-dashboard', '/teach', async (p) => { await p.locator('.tile').first().waitFor() })
+  // 外观随系统：页面底色与当前外观一致（深色外观下为深色）
+  const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor)
+  const dark = bg.match(/\d+/g).slice(0, 3).reduce((a, b) => a + Number(b), 0) < 120
+  if (dark !== (SCHEME === 'dark')) errors.push(`页面底色 ${bg} 与外观 ${SCHEME} 不一致`)
+  // 导航：边栏可以收起再展开
+  await page.getByRole('button', { name: '隐藏边栏' }).click()
+  await page.locator('nav.sb').waitFor({ state: 'detached', timeout: 3000 }).catch(() => errors.push('隐藏边栏后边栏仍在'))
+  await page.getByRole('button', { name: '显示边栏' }).click()
+  await page.locator('nav.sb').waitFor()
   await shot(page, '06-events', '/teach/events')
   await shot(page, '07-replay', `/teach/session/${demo.sessions[0]}`, async (p) => { await p.locator('.turn').first().waitFor() })
   await page.screenshot({ path: `${outDir}/07b-replay-full.png`, fullPage: true })
@@ -112,6 +123,8 @@ async function shot(page, name, path, check) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
   const page = await ctx.newPage()
   await page.goto(demo.base + '/login')
+  await page.getByPlaceholder('如 S017').waitFor()
+  await page.evaluate(() => document.activeElement?.blur())
   const cred = demo.credentials.teacher[0]
   let found = false
   for (let i = 0; i < 12 && !found; i++) {

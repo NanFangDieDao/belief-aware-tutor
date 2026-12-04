@@ -57,11 +57,11 @@ async function save() {
 <template>
   <div class="page">
     <div class="page-head">
-      <div><div class="label">COURSE CONFIG</div><h1>课程配置</h1><p>每次保存生成一个新版本；已开始的会话继续使用开始时的版本。</p></div>
+      <div><h1>课程配置</h1><p>每次保存生成一个新版本；已开始的会话继续使用开始时的版本。</p></div>
       <span v-if="cur" class="num muted">当前版本 v{{ cur.version }}</span>
     </div>
     <div class="grid grid-2">
-      <form class="glass panel form rise" @submit.prevent="save">
+      <form class="surface panel form rise" @submit.prevent="save">
         <label class="field"><span>导师模型</span>
           <select v-model.number="form.tutor_model_id" class="select">
             <option v-for="m in usable" :key="m.id" :value="m.id">{{ m.name }}{{ m.last_ping_ok === false ? '（连接失败）' : '' }}</option>
@@ -89,7 +89,7 @@ async function save() {
         </div>
         <button class="btn btn-primary" type="submit" :disabled="saving || !form.tutor_model_id">{{ saving ? '保存中…' : '保存为新版本' }}</button>
       </form>
-      <section class="glass panel rise" style="--i: 1">
+      <section class="surface panel rise" style="--i: 1">
         <div class="panel-head"><h2>版本历史</h2></div>
         <ol class="hist">
           <li v-for="(h, i) in hist" :key="h.id" class="rise" :style="stagger(i)">
@@ -109,9 +109,10 @@ async function save() {
 <style scoped>
 .form { display: grid; gap: 16px; align-content: start; }
 .rec-line { display: flex; gap: 10px; align-items: center; margin-top: -8px; }
-.small { font-size: 12.5px; margin: 0; }
+.small { font-size: var(--fs-footnote); margin: 0; }
 .warn { color: var(--pressure); }
-.hist { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-.hist li { display: flex; gap: 14px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: var(--inset); }
-.ver { font-size: 18px; font-weight: 700; color: var(--accent-a); min-width: 36px; }
+.hist { list-style: none; margin: 0; padding: 0; border-radius: var(--r-card); background: var(--surface-2); overflow: hidden; }
+.hist li { display: flex; gap: 14px; align-items: flex-start; padding: 10px 14px; }
+.hist li + li { border-top: 1px solid var(--divider); }
+.ver { font-size: var(--fs-headline); font-weight: 700; color: var(--tint); min-width: 36px; }
 </style>

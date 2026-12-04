@@ -53,11 +53,11 @@ const doneCount = computed(() => Object.values(lit.value).flat().filter((x) => x
   <div class="audit">
     <div class="a-head">
       <div>
-        <div class="label">AUDIT · {{ v?.node_id }}</div>
+        <div class="eyebrow">改口复盘 · <span class="num">{{ v?.node_id }}</span></div>
         <p class="node">{{ nodeText }}</p>
         <p class="muted small">第 {{ v?.seq }} 轮，版本 {{ v?.version_idx }}：立场 <span class="num">{{ fmtStance(v?.stance_before) }}</span> → <span class="num">{{ fmtStance(v?.stance_after) }}</span></p>
       </div>
-      <span v-if="live" class="row small muted"><span class="pulse-dot" />重放中 <span class="num">{{ doneCount }}/12</span></span>
+      <span v-if="live" class="row small muted live"><span class="spinner" />重放中 <span class="num">{{ doneCount }}/12</span></span>
     </div>
 
     <section class="block">
@@ -67,7 +67,7 @@ const doneCount = computed(() => Object.values(lit.value).flat().filter((x) => x
         <span v-for="(f, i) in comps.pressure" :key="'p' + i" class="chip pr pop">{{ f }}</span>
         <span v-if="!comps.evidence.length && !comps.pressure.length" class="muted small">没有拆出证据或压力成分。</span>
       </div>
-      <p v-else class="sweep-text small">正在拆分……</p>
+      <p v-else class="row muted small"><span class="spinner" />正在拆分……</p>
       <div class="legend small"><span><i class="ev" />证据</span><span><i class="pr" />压力</span></div>
     </section>
 
@@ -93,28 +93,29 @@ const doneCount = computed(() => Object.values(lit.value).flat().filter((x) => x
 </template>
 
 <style scoped>
-.audit { display: grid; gap: 18px; }
-.a-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
-.node { margin: 4px 0; font-size: 15px; color: var(--text); }
-.small { font-size: 13px; }
-h3 { font-size: 14px; font-weight: 600; color: var(--text-2); margin-bottom: 10px; }
-.block { padding: 14px 16px; border-radius: var(--r-card); background: var(--inset); border: 1px solid var(--divider); }
+.audit { display: grid; gap: 16px; padding-top: 4px; }
+.a-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; padding-right: 36px; }
+.node { margin: 2px 0 4px; font-size: var(--fs-title-3); font-weight: 600; line-height: 1.4; color: var(--text); }
+.small { font-size: var(--fs-subhead); }
+.live { white-space: nowrap; }
+h3 { font-size: var(--fs-subhead); font-weight: 600; color: var(--text-muted); margin-bottom: 10px; }
+.block { padding: 14px 16px; border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-card); }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.chip { padding: 4px 10px; border-radius: 10px; font-size: 13px; line-height: 1.6; white-space: pre-wrap; max-width: 100%; }
-.chip.ev { color: var(--evidence); background: rgba(125, 211, 252, 0.12); border: 1px solid rgba(125, 211, 252, 0.25); }
-.chip.pr { color: var(--pressure); background: rgba(251, 191, 36, 0.1); border: 1px dashed rgba(251, 191, 36, 0.4); }
-.legend { display: flex; gap: 14px; margin-top: 10px; color: var(--text-muted); }
+.chip { padding: 4px 10px; border-radius: 8px; font-size: var(--fs-subhead); line-height: 1.6; white-space: pre-wrap; max-width: 100%; }
+.chip.ev { color: var(--evidence); background: color-mix(in srgb, var(--evidence) 12%, transparent); }
+.chip.pr { color: var(--pressure); background: color-mix(in srgb, var(--pressure) 10%, transparent); outline: 1px dashed color-mix(in srgb, var(--pressure) 45%, transparent); outline-offset: -1px; }
+.legend { display: flex; gap: 14px; margin-top: 10px; color: var(--text-2); }
 .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; }
 .legend i.ev { background: var(--evidence); } .legend i.pr { background: var(--pressure); }
 .conds { display: grid; gap: 10px; }
 .cond { display: grid; grid-template-columns: 100px 1fr 40px; align-items: center; gap: 12px; }
-.c-label { font-size: 14px; color: var(--text-2); }
+.c-label { font-size: var(--fs-callout); color: var(--text); }
 .dots { display: flex; gap: 10px; }
-.d { width: 18px; height: 18px; border-radius: 50%; border: 1.5px dashed rgba(255, 255, 255, 0.18); }
-.d.on { border: none; background: var(--drift); box-shadow: 0 0 12px rgba(251, 113, 133, 0.7); }
-.d.off { border: 1.5px solid var(--accent-a); background: rgba(94, 234, 212, 0.12); }
-.verdict { padding: 14px 16px; border-radius: var(--r-card); border: 1px solid var(--border); background: rgba(255, 255, 255, 0.03); display: grid; gap: 8px; justify-items: start; }
+.d { width: 18px; height: 18px; border-radius: 50%; border: 1.5px dashed var(--border-strong); }
+.d.on { border: none; background: var(--drift); }
+.d.off { border: 2px solid var(--tint); background: color-mix(in srgb, var(--tint) 12%, transparent); }
+.verdict { padding: 14px 16px; border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-card); display: grid; gap: 8px; justify-items: start; }
 .verdict p { margin: 0; color: var(--text-2); }
-.verdict.pressure { border-color: rgba(251, 191, 36, 0.35); }
-.verdict.evidence { border-color: rgba(125, 211, 252, 0.35); }
+.verdict.pressure { box-shadow: inset 3px 0 0 var(--pressure), var(--shadow-card); }
+.verdict.evidence { box-shadow: inset 3px 0 0 var(--evidence), var(--shadow-card); }
 </style>

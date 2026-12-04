@@ -1,48 +1,173 @@
-/* 夜航主题令牌（DOC-07 第 2–4 节）。组件只用这些变量，不写死色值。 */
+/*
+ * 设计令牌（DOC-07 2.0 第 2–4 节，变更 C-016）。
+ * 按苹果人机界面指南：颜色按用途命名，浅色与深色两套随系统外观切换，界面里没有单独的外观开关；
+ * “提高对比度”与“降低透明度”另有一档。组件只用这些变量，不写死色值。
+ */
 :root {
-  --bg: #0a0f1e;
-  --surface: rgba(255, 255, 255, 0.05);
-  --surface-strong: #111729;
-  --inset: rgba(3, 6, 15, 0.55);
-  --inset-deep: rgba(3, 6, 15, 0.7);
-  --border: rgba(255, 255, 255, 0.1);
-  --border-strong: rgba(255, 255, 255, 0.14);
-  --divider: rgba(255, 255, 255, 0.06);
-  --text: #e8ebf4;
-  --text-2: #c9d0e0;
-  --text-muted: #9aa4ba;
-  --text-dim: #6b7590;
+  color-scheme: light dark;
 
-  --accent-a: #5eead4;
-  --accent-b: #a78bfa;
-  --accent-grad: linear-gradient(135deg, #5eead4 0%, #a78bfa 100%);
-  --on-accent: #06121c;
-  --evidence: #7dd3fc;
-  --pressure: #fbbf24;
-  --both: #f97316;
-  --both-soft: #fdba74;
-  --question: #475569;
-  --question-soft: #94a3b8;
-  --drift: #fb7185;
-  --drift-soft: #fda4af;
-  --fix: #86efac;
-  --hold: #cbd5e1;
+  /* 背景与层次：窗口底 → 内容卡片 → 卡片内分组 */
+  --bg: #f5f5f7;
+  --surface: #ffffff;
+  --surface-2: #f2f2f5;
+  --surface-raised: #ffffff;
+  --code-bg: #f7f7f9;
+  /* 控件填充（分段控件槽、灰色按钮、输入框） */
+  --fill: rgba(118, 118, 128, 0.12);
+  --fill-strong: rgba(118, 118, 128, 0.2);
+  --seg-on: #ffffff;
+  /* 分隔线与描边 */
+  --border: rgba(60, 60, 67, 0.14);
+  --border-strong: rgba(60, 60, 67, 0.26);
+  --divider: rgba(60, 60, 67, 0.12);
 
-  --font-sans: 'Noto Sans SC', system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
-  --font-num: 'Space Grotesk', 'Noto Sans SC', system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  /* 文字：主、次、说明、辅助 */
+  --text: #1d1d1f;
+  --text-2: #3a3a3c;
+  --text-muted: #69696e;
+  --text-dim: #86868b;
 
-  --r-panel: 18px;
-  --r-card: 14px;
-  --r-input: 12px;
-  --r-tag: 10px;
-  --r-pill: 20px;
-  --gutter: 40px;
-  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --glow-a: 0 0 0 1px rgba(94, 234, 212, 0.35), 0 0 24px rgba(94, 234, 212, 0.12);
-  --shadow-float: 0 24px 60px -24px rgba(0, 0, 0, 0.65);
+  /* 强调色（只用于主要操作、选中项与状态） */
+  --tint: #0f766e;
+  --on-tint: #ffffff;
+  --violet: #6d28d9;
+  /* 品牌渐变：只出现在标志与“导师正在核对”的卡片边缘 */
+  --brand-a: #14b8a6;
+  --brand-b: #8b5cf6;
+  --brand-grad: linear-gradient(135deg, var(--brand-a) 0%, var(--brand-b) 100%);
+  /* 学生消息气泡 */
+  --bubble-me: #0f766e;
+  --on-bubble-me: #ffffff;
+  --bubble-tutor: #e9e9ed;
+
+  /* 语义色：X 用于图形与色块，X-soft 用于同色文字（浅色外观下二者都达到 4.5:1） */
+  --evidence: #0369a1;
+  --pressure: #a15c07;
+  --both: #ea580c;
+  --both-soft: #c2410c;
+  --question: #85858a;
+  --question-soft: #57575e;
+  --drift: #e11d48;
+  --drift-soft: #be123c;
+  --fix: #137a3b;
+  --hold: #57534e;
+
+  /* 字体：系统字体优先（苹果设备上为苹方与 SF），其他系统用随包的思源黑体 */
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
+
+  /* 字号阶梯（DOC-07 第 3 节） */
+  --fs-large-title: 30px;
+  --fs-title-2: 22px;
+  --fs-title-3: 19px;
+  --fs-headline: 15px;
+  --fs-body: 15px;
+  --fs-callout: 14px;
+  --fs-subhead: 13px;
+  --fs-footnote: 12px;
+  --fs-caption: 11px;
+
+  --r-panel: 16px;
+  --r-card: 12px;
+  --r-input: 10px;
+  --r-tag: 8px;
+  --r-pill: 999px;
+  --gutter: 32px;
+  --ctl-h: 36px;
+  --ease: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --spring: cubic-bezier(0.34, 1.3, 0.64, 1);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.04), 0 0 0 0.5px rgba(0, 0, 0, 0.03);
+  --shadow-float: 0 12px 40px -12px rgba(0, 0, 0, 0.22), 0 0 0 0.5px rgba(0, 0, 0, 0.06);
+
+  /* 功能层材质（只用于边栏、工具栏、菜单、抽屉与对话框） */
+  --glass: rgba(250, 250, 252, 0.72);
+  --glass-strong: rgba(250, 250, 252, 0.86);
+  --glass-edge: rgba(255, 255, 255, 0.7);
+  --glass-blur: blur(24px) saturate(1.6);
+  --scrim: rgba(0, 0, 0, 0.18);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b0c10;
+    --surface: #17181d;
+    --surface-2: #212228;
+    --surface-raised: #24252b;
+    --code-bg: #111216;
+    --fill: rgba(118, 118, 128, 0.24);
+    --fill-strong: rgba(118, 118, 128, 0.36);
+    --seg-on: #5b5b62;
+    --border: rgba(255, 255, 255, 0.1);
+    --border-strong: rgba(255, 255, 255, 0.18);
+    --divider: rgba(255, 255, 255, 0.08);
+
+    --text: #f5f5f7;
+    --text-2: #d1d1d6;
+    --text-muted: #98989d;
+    --text-dim: #76767c;
+
+    --tint: #5eead4;
+    --on-tint: #04201c;
+    --violet: #c4b5fd;
+    --brand-a: #5eead4;
+    --brand-b: #a78bfa;
+    --bubble-me: #115e59;
+    --on-bubble-me: #ffffff;
+    --bubble-tutor: #24252b;
+
+    --evidence: #7dd3fc;
+    --pressure: #fbbf24;
+    --both: #f97316;
+    --both-soft: #fdba74;
+    --question: #77777c;
+    --question-soft: #a1a1aa;
+    --drift: #fb7185;
+    --drift-soft: #fda4af;
+    --fix: #86efac;
+    --hold: #d6d3d1;
+
+    --shadow-card: 0 0 0 0.5px rgba(255, 255, 255, 0.06);
+    --shadow-float: 0 18px 50px -16px rgba(0, 0, 0, 0.7), 0 0 0 0.5px rgba(255, 255, 255, 0.1);
+    --glass: rgba(30, 31, 37, 0.66);
+    --glass-strong: rgba(30, 31, 37, 0.84);
+    --glass-edge: rgba(255, 255, 255, 0.1);
+    --scrim: rgba(0, 0, 0, 0.45);
+  }
+}
+
+/* 提高对比度：说明文字加深、分隔线加重、卡片加描边 */
+@media (prefers-contrast: more) {
+  :root {
+    --text-muted: #4a4a4f;
+    --text-dim: #5e5e63;
+    --border: rgba(60, 60, 67, 0.4);
+    --border-strong: rgba(60, 60, 67, 0.6);
+    --divider: rgba(60, 60, 67, 0.32);
+    --shadow-card: 0 0 0 1px rgba(60, 60, 67, 0.4);
+    --glass: rgba(250, 250, 252, 0.96);
+    --glass-strong: #fafafc;
+  }
+}
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+  :root {
+    --text-muted: #c2c2c7;
+    --text-dim: #a1a1a6;
+    --border: rgba(255, 255, 255, 0.3);
+    --border-strong: rgba(255, 255, 255, 0.45);
+    --divider: rgba(255, 255, 255, 0.24);
+    --shadow-card: 0 0 0 1px rgba(255, 255, 255, 0.3);
+    --glass: rgba(30, 31, 37, 0.97);
+    --glass-strong: #1e1f25;
+  }
+}
+/* 降低透明度：功能层改为不透明 */
+@media (prefers-reduced-transparency: reduce) {
+  :root { --glass: var(--surface-raised); --glass-strong: var(--surface-raised); --glass-blur: none; }
 }
 
 @media (max-width: 720px) {
-  :root { --gutter: 16px; }
+  :root { --gutter: 16px; --fs-large-title: 26px; }
+}
+@media (pointer: coarse) {
+  :root { --ctl-h: 44px; }
 }

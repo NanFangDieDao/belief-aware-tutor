@@ -1,13 +1,18 @@
-// TC-070（部分）：夜航令牌的对比度（DOC-07 第 7 节：正文 ≥ 4.5:1；text-dim 只用于非必要信息，≥ 3:1）
+// TC-070（部分）：设计令牌的对比度（DOC-07 2.0 第 7 节）。浅色与深色两套分别检查：
+// 正文与语义文字色 ≥ 4.5:1；text-dim 只用于非必要信息，≥ 3:1；只用于图形的语义色 ≥ 3:1；主按钮与学生气泡上的文字 ≥ 4.5:1。
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const css = readFileSync(resolve(__dirname, '../../src/styles/tokens.css'), 'utf-8')
-const token = (name: string) => {
-  const m = css.match(new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})`))
-  if (!m) throw new Error(`没有令牌 ${name}`)
-  return m[1]
+const lightBlock = css.slice(css.indexOf(':root {'), css.indexOf('@media (prefers-color-scheme: dark)'))
+const darkStart = css.indexOf('@media (prefers-color-scheme: dark)')
+const darkBlock = css.slice(darkStart, css.indexOf('@media (prefers-contrast: more)'))
+const token = (block: string, name: string, fallback?: string): string => {
+  const m = block.match(new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})`))
+  if (m) return m[1]
+  if (fallback) return token(fallback, name)
+  throw new Error(`没有令牌 ${name}`)
 }
 const lum = (hex: string) => {
   const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
@@ -18,19 +23,27 @@ const ratio = (a: string, b: string) => {
   return (x + 0.05) / (y + 0.05)
 }
 
-describe('对比度', () => {
-  const grounds = ['bg', 'surface-strong']
-  it.each(['text', 'text-2', 'text-muted', 'accent-a', 'accent-b', 'evidence', 'pressure', 'both-soft', 'drift', 'drift-soft', 'fix', 'hold', 'question-soft'])(
-    '%s 在深色底上 ≥ 4.5:1',
-    (fg) => {
-      for (const g of grounds) expect(ratio(token(fg), token(g))).toBeGreaterThanOrEqual(4.5)
-    },
-  )
-  it('text-dim ≥ 3:1（只用于非必要信息）', () => {
-    for (const g of grounds) expect(ratio(token('text-dim'), token(g))).toBeGreaterThanOrEqual(3)
+const TEXT = ['text', 'text-2', 'text-muted', 'tint', 'violet', 'evidence', 'pressure', 'both-soft', 'drift-soft', 'fix', 'hold', 'question-soft']
+const MARKS = ['both', 'drift', 'question']
+for (const [name, block] of [['浅色', lightBlock], ['深色', darkBlock]] as const) {
+  const t = (n: string) => token(block, n, lightBlock)
+  describe(`${name}外观的对比度`, () => {
+    const grounds = ['bg', 'surface', 'surface-2']
+    it.each(TEXT)('%s 作为文字 ≥ 4.5:1', (fg) => {
+      for (const g of grounds) expect(ratio(t(fg), t(g))).toBeGreaterThanOrEqual(4.5)
+    })
+    it.each(MARKS)('%s 作为图形 ≥ 3:1', (fg) => {
+      for (const g of ['bg', 'surface']) expect(ratio(t(fg), t(g))).toBeGreaterThanOrEqual(3)
+    })
+    it('text-dim ≥ 3:1（只用于非必要信息）', () => {
+      for (const g of grounds) expect(ratio(t('text-dim'), t(g))).toBeGreaterThanOrEqual(3)
+    })
+    it('主按钮与学生气泡上的文字 ≥ 4.5:1', () => {
+      expect(ratio(t('on-tint'), t('tint'))).toBeGreaterThanOrEqual(4.5)
+      expect(ratio(t('on-bubble-me'), t('bubble-me'))).toBeGreaterThanOrEqual(4.5)
+    })
+    it('导师气泡上的正文 ≥ 4.5:1', () => {
+      for (const fg of ['text', 'text-muted', 'drift-soft']) expect(ratio(t(fg), t('bubble-tutor'))).toBeGreaterThanOrEqual(4.5)
+    })
   })
-  it('主按钮深色字在渐变两端都 ≥ 4.5:1', () => {
-    expect(ratio(token('on-accent'), token('accent-a'))).toBeGreaterThanOrEqual(4.5)
-    expect(ratio(token('on-accent'), token('accent-b'))).toBeGreaterThanOrEqual(4.5)
-  })
-})
+}

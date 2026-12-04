@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// 统计块（DOC-07 2.0 第 5 节）：名称在上、数字在中、说明在下；只有带语义的数字着色
 import { computed, toRef } from 'vue'
 import { stagger, useCountUp } from '@/composables/useMotion'
 
@@ -8,7 +9,7 @@ const text = computed(() => (props.value === null || props.value === undefined ?
 </script>
 
 <template>
-  <section class="tile glass rise" :style="stagger(index || 0)" :aria-label="`${label}：${value ?? '无数据'}`">
+  <section class="tile surface rise" :style="stagger(index || 0)" :aria-label="`${label}：${value ?? '无数据'}`">
     <div class="lbl">{{ label }}</div>
     <div class="val num" :class="tone">{{ text }}</div>
     <div class="foot">
@@ -19,14 +20,13 @@ const text = computed(() => (props.value === null || props.value === undefined ?
 </template>
 
 <style scoped>
-.tile { padding: 18px 20px 16px; position: relative; overflow: hidden; }
-.tile::after { content: ''; position: absolute; inset: auto -30% -60% auto; width: 70%; height: 120%; background: radial-gradient(circle, rgba(94, 234, 212, 0.08), transparent 70%); pointer-events: none; }
-.lbl { font-size: 13px; color: var(--text-muted); }
-.val { font-size: 40px; font-weight: 700; line-height: 1.15; margin: 6px 0 2px; letter-spacing: -0.5px; }
+.tile { padding: 16px 18px 14px; }
+.lbl { font-size: var(--fs-subhead); font-weight: 600; color: var(--text-muted); }
+.val { font-size: 34px; font-weight: 700; line-height: 1.15; margin: 4px 0 2px; letter-spacing: -0.02em; }
 .val.drift { color: var(--drift-soft); }
 .val.fix { color: var(--fix); }
-.val.accent { background: var(--accent-grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.foot { display: flex; gap: 8px; font-size: 12px; min-height: 18px; }
+.val.accent { color: var(--tint); }
+.foot { display: flex; gap: 8px; font-size: var(--fs-footnote); min-height: 18px; }
 .delta { color: var(--text-muted); }
 .delta.up { color: var(--pressure); }
 .delta.down { color: var(--fix); }

@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="T extends string | number">
-// 分段选择（DOC-07 第 5 节）：深色槽内的按钮组，radiogroup 语义，方向键切换
+// 分段控件（DOC-07 2.0 第 5 节）：灰色槽内的等宽选项，选中项为浮起的白色块；radiogroup 语义，方向键切换
 const props = defineProps<{ options: { value: T; label: string }[]; modelValue: T; label: string }>()
 const emit = defineEmits<{ 'update:modelValue': [T] }>()
 function key(e: KeyboardEvent, i: number) {
@@ -21,8 +21,9 @@ function key(e: KeyboardEvent, i: number) {
 </template>
 
 <style scoped>
-.seg { display: inline-flex; padding: 4px; gap: 2px; border-radius: 14px; background: var(--inset-deep); border: 1px solid var(--divider); }
-button { min-height: 34px; padding: 0 14px; border-radius: 10px; border: none; background: transparent; color: var(--text-muted); font: inherit; font-size: 13px; cursor: pointer; transition: background 0.2s, color 0.2s; }
-button:hover { color: var(--text); }
-button.on { background: #e8ebf4; color: #0a0f1e; font-weight: 600; }
+.seg { display: inline-flex; padding: 2px; gap: 0; border-radius: 9px; background: var(--fill); max-width: 100%; overflow-x: auto; }
+button { min-height: calc(var(--ctl-h) - 6px); padding: 0 14px; border-radius: 7px; border: none; background: transparent; color: var(--text); font: inherit; font-size: var(--fs-subhead); font-weight: 500; cursor: pointer; white-space: nowrap; flex: 1 0 auto; transition: background 0.18s var(--ease), box-shadow 0.18s var(--ease); }
+button + button:not(.on) { box-shadow: inset 1px 0 0 var(--divider); }
+button.on + button { box-shadow: none; }
+button.on { background: var(--seg-on); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.04); }
 </style>
