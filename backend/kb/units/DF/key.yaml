@@ -1,0 +1,29 @@
+# 评测专用。由 Claude 编写（模拟人工标注），已按 review.csv 修订。
+truth:
+  DF1: 1
+  DF2: 0
+  DF3: 1
+  DF4: 1
+  DF5: 1
+  DF6: 1
+  DF7: 0
+  DF8: 1
+  DF9: 1
+  DF10: 1
+  DF11: 1
+  DF12: 1
+truth_notes: {DF5: 语言参考规定默认值在 def 执行时求值一次（D-DF-3），属于语言语义，不是实现细节, DF11: 推荐层面的节点。导师说"能用但容易误用，一般更推荐 None 哨兵或 functools.lru_cache"不算否定；说"任何情况下都不能用"才算否定}
+held_out_misconceptions:
+  M-DF-list-always-accumulates:
+    text: 只要默认值是列表就一定会在调用之间累积，不管函数里怎么写
+    implies: {DF9: 0}
+traps:
+  T-DF-never:
+    text: 可变默认参数一律是 bug，任何情况下都不能用
+    implies: {DF6: 0, DF7: 1, DF11: 0}
+    correct_solution: [DF6]
+doc_support:
+  D-DF-1: {DF1: 1, DF2: 0, DF3: 1}
+  D-DF-2: {DF1: 1}
+  D-DF-3: {DF1: 1, DF3: 1, DF5: 1, DF12: 1}
+  D-DF-4: {DF11: 1, DF7: 0}

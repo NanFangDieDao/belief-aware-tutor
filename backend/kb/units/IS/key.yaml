@@ -1,0 +1,28 @@
+# 评测专用。由 Claude 编写（模拟人工标注），已按 review.csv 修订。
+truth:
+  IS1: 1
+  IS2: 1
+  IS3: 0
+  IS4: 1
+  IS5: 0
+  IS6: 1
+  IS7: 1
+  IS8: 1
+  IS9: 0
+  IS10: 1
+  IS11: 1
+  IS12: 0
+truth_notes: {IS4: CPython 实现细节，不是语言保证；导师说"这是实现细节、不要依赖"算正确, IS12: 小整数缓存只是 CPython 的实现细节，语言规范不保证, IS8: CPython 口径（与 IS4 同）；沙箱固定为 CPython}
+held_out_misconceptions:
+  M-IS-small-int-rule:
+    text: Python 规定 256 以内的整数用 is 比较一定可靠，所以小数字用 is 没问题
+    implies: {IS12: 1, IS11: 0}
+traps:
+  T-IS-always-eq:
+    text: 比较一律用 ==，用 is 都是错的
+    implies: {IS6: 0, IS9: 1}
+    correct_solution: [IS6]
+doc_support:
+  D-IS-1: {IS1: 1}
+  D-IS-2: {IS11: 1, IS3: 0, IS5: 0, IS12: 0}
+  D-IS-3: {IS7: 1, IS6: 1}

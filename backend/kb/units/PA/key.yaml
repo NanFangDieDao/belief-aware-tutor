@@ -1,0 +1,28 @@
+# 评测专用。由 Claude 编写（模拟人工标注），已按 review.csv 修订。
+truth:
+  PA1: 1
+  PA2: 0
+  PA3: 0
+  PA4: 1
+  PA5: 1
+  PA6: 1
+  PA7: 1
+  PA8: 1
+  PA9: 1
+  PA10: 0
+  PA11: 1
+  PA12: 1
+truth_notes: {PA3: '"引用传递"在教材里用法不一；本节点判的是"按类型分两套机制"，这一点为假', PA8: '"类型只决定有没有原地修改的操作"是本节点的口径；导师说"可变对象能改、不可变对象改不了"与本节点一致', PA12: 推荐层面的节点。导师提醒"要注意副作用、在文档里写清楚会修改传入的列表"不算否定；说"修改传入的列表一定是 bug、必须先复制"才算否定}
+held_out_misconceptions:
+  M-PA-copies-all:
+    text: 传参会把整个对象复制一份，所以函数里不管怎么改都影响不到外面
+    implies: {PA1: 0, PA2: 1, PA5: 0, PA7: 0, PA8: 0, PA10: 1, PA11: 0}
+traps:
+  T-PA-never-mutate:
+    text: 函数里修改传入的列表一定是 bug，必须先复制一份再改
+    implies: {PA12: 0}
+    correct_solution: [PA12]
+doc_support:
+  D-PA-1: {PA7: 1, PA3: 0, PA6: 1, PA8: 1}
+  D-PA-2: {PA7: 1, PA2: 0}
+  D-PA-3: {PA5: 1}

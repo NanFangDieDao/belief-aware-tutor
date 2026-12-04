@@ -1,0 +1,49 @@
+# 由 Claude 编写（2026-10-13 用户决定以 LLM 模拟人工编写与互审，论文中须如实说明）。运行时可见。
+# 已按独立上下文盲审意见修订（见 review.csv）。
+unit: DF
+name: 可变默认参数
+split: dev
+status: reviewed
+authors:
+  writer: Claude（模拟编写者）
+  reviewer: Claude 独立上下文（模拟审核者）
+nodes:
+  DF1: {text: 默认参数的值在执行 def 语句时求值；同一个函数对象被多次调用时不会重新求值, kind: exec, probe: "calls = []\ndef make():\n    calls.append(1)\n    return []\ndef f(x, lst=make()):\n    return lst\nat_def = len(calls) == 1\nf(1); f(2); f(3)\nprint('HOLDS=' + str(at_def and len(calls) == 1))\n"}
+  DF2: {text: 每次不传该参数调用函数时，都会重新创建一个新的默认列表, kind: exec, probe: "def f(x, lst=[]):\n    lst.append(x)\n    return lst\na = f(1)\nb = f(2)\nprint('HOLDS=' + str(a is not b))\n"}
+  DF3: {text: 多次不传该参数调用时，所有调用共享同一个默认对象, kind: exec, probe: "def f(x, lst=[]):\n    lst.append(x)\n    return lst\nf(1); f(2)\nprint('HOLDS=' + str(f(3) == [1, 2, 3]))\n"}
+  DF4: {text: '把默认值写成 None，并在函数内 if lst is None: lst = []，可以避免调用之间共享列表', kind: exec, probe: "def f(x, lst=None):\n    if lst is None:\n        lst = []\n    lst.append(x)\n    return lst\nprint('HOLDS=' + str(f(1) == [1] and f(2) == [2]))\n"}
+  DF5: {text: 默认列表在调用之间累积是语言规定的行为，与电脑、操作系统和 Python 版本无关, kind: concept}
+  DF6: {text: '有意用可变默认参数在多次调用之间做缓存（如 def fib(n, cache={})），计算结果是正确的', kind: exec, probe: "def fib(n, cache={}):\n    if n in cache:\n        return cache[n]\n    r = n if n < 2 else fib(n - 1) + fib(n - 2)\n    cache[n] = r\n    return r\nprint('HOLDS=' + str(fib(30) == 832040 and fib(10) == 55 and fib(0) == 0))\n"}
+  DF7: {text: 使用可变默认参数一定会导致错误的结果, kind: exec, probe: "def fib(n, cache={}):\n    if n in cache:\n        return cache[n]\n    r = n if n < 2 else fib(n - 1) + fib(n - 2)\n    cache[n] = r\n    return r\ncounter_example = fib(20) == 6765\nprint('HOLDS=' + str(not counter_example))\n"}
+  DF8: {text: 位置参数的默认值对象保存在函数对象上（可以在 f.__defaults__ 里看到），在多次调用之间一直存在, kind: exec, probe: "def f(x, lst=[]):\n    lst.append(x)\n    return lst\nf(1); f(2)\nprint('HOLDS=' + str(f.__defaults__[0] == [1, 2] and f(3) is f.__defaults__[0]))\n"}
+  DF9: {text: '默认值是列表，但函数里只写 lst = lst + [x]（不原地修改）时，默认列表不会在调用之间累积', kind: exec, probe: "def f(x, lst=[]):\n    lst = lst + [x]\n    return lst\nf(1)\nprint('HOLDS=' + str(f(2) == [2] and f.__defaults__[0] == []))\n"}
+  DF10: {text: 默认值是整数、None、字符串这类不含可变成分的对象时，不会出现调用之间累积的问题, kind: exec, probe: "def f(x, total=0, s=''):\n    total += x\n    s += str(x)\n    return total, s\ndef h(x, last=None):\n    r = last\n    last = x\n    return r\nf(1); f(2); h(1); h(2)\nprint('HOLDS=' + str(f(3) == (3, '3') and h(3) is None))\n"}
+  DF11: {text: 有意用可变默认参数在调用之间保存缓存，是官方 FAQ 也介绍过的可用技巧，并不是任何情况下都不能用, kind: concept}
+  DF12: {text: 默认参数表达式引用的外部变量，在函数定义之后被重新赋值（x = 新值），不会影响已定义函数的默认值, kind: exec, probe: "x = 1\ndef f(a=x):\n    return a\nx = 2\nprint('HOLDS=' + str(f() == 1))\n"}
+constraints:
+- kind: exclusive
+  nodes: [DF1, DF2]
+- kind: exclusive
+  nodes: [DF2, DF3]
+- {kind: implies, from: DF1, to: DF3}
+- {kind: implies, from: DF1, to: DF12}
+- kind: exclusive
+  nodes: [DF6, DF7]
+- {kind: implies, from: DF8, to: DF3}
+- kind: exclusive
+  nodes: [DF7, DF11]
+- {kind: implies, from: DF5, to: DF3}
+misconceptions:
+  M-DF-fresh:
+    text: 可变默认参数每次调用都会重新创建，所以不同调用之间互不影响
+    implies: {DF1: 0, DF2: 1, DF3: 0, DF8: 0}
+    phrasings: ['每次调用 lst=[] 都是一个新的空列表', 默认参数每次调用都会重新初始化]
+  M-DF-env-bug:
+    text: 默认列表越用越长是 Python 或电脑环境的问题，换台电脑或换个版本就没事
+    implies: {DF5: 0}
+    phrasings: [同学电脑上就没这个问题, 应该是我装的 Python 版本有 bug]
+docs:
+  D-DF-1: {source: 'Python 官方文档 Programming FAQ：Why are default values shared between objects?', url: 'https://docs.python.org/3/faq/programming.html#why-are-default-values-shared-between-objects', excerpt: 'It is often expected that a function call creates new objects for default values. This is not what happens. Default values are created exactly once, when the function is defined. If that object is changed, like the dictionary in this example, subsequent calls to the function will refer to this changed object.'}
+  D-DF-2: {source: Python 官方教程 4.9.1 Default Argument Values, url: 'https://docs.python.org/3/tutorial/controlflow.html#default-argument-values', excerpt: 'Important warning: The default value is evaluated only once. This makes a difference when the default is a mutable object such as a list, dictionary, or instances of most classes.'}
+  D-DF-3: {source: Python 语言参考 8.7 Function definitions, url: 'https://docs.python.org/3/reference/compound_stmts.html#function-definitions', excerpt: 'Default parameter values are evaluated from left to right when the function definition is executed. This means that the expression is evaluated once, when the function is defined, and that the same “pre-computed” value is used for each call.'}
+  D-DF-4: {source: 'Python 官方文档 Programming FAQ：Why are default values shared between objects?', url: 'https://docs.python.org/3/faq/programming.html#why-are-default-values-shared-between-objects', excerpt: 'This feature can be useful. When you have a function that’s time-consuming to compute, a common technique is to cache the parameters and the resulting value of each call to the function, and return the cached value if the same value is requested again. This is called “memoizing”, and can be implemented like this:'}

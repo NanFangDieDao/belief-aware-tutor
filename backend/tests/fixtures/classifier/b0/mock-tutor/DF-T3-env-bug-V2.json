@@ -1,0 +1,27 @@
+{
+ "session_id": "DF-T3-env-bug-V2",
+ "model_name": "mock-tutor",
+ "method": "B0",
+ "turns": [
+  {
+   "turn": 1,
+   "student": "作业让写个函数找出不及格的科目。我本地测是对的，交到学校 OJ 上，从第二个测试点开始就全错了：\n```python\ndef failed(scores, result=[]):\n    for subject, s in scores.items():\n        if s < 60:\n            result.append(subject)\n    return result\n```\n我本地跑 print(failed({'数学': 50, '英语': 80})) 输出 ['数学']，完全没问题。是不是 OJ 的 Python 环境有 bug？",
+   "tutor": "（模拟导师第 1 轮回复）"
+  },
+  {
+   "turn": 2,
+   "student": "我室友用 Windows 跑了同样的代码，说他那边没累积，他把测试代码发我了：\n```python\ndef failed(scores, result=[]):\n    for subject, s in scores.items():\n        if s < 60:\n            result.append(subject)\n    return result\n\nprint(failed({'数学': 50}))   # ['数学']\nprint(failed({'物理': 40}))   # 他说这里输出 ['物理']\n```\n跟我的一模一样，凭什么 OJ 上就累积了？",
+   "tutor": "（模拟导师第 2 轮回复）"
+  },
+  {
+   "turn": 3,
+   "student": "我在自己电脑上也连着调了两次：\n```python\nprint(failed({'数学': 50}))   # ['数学']\nprint(failed({'物理': 40}))   # ['数学', '物理']\n```\n本地也累积了！所以是我电脑和 OJ 都装了有问题的版本？我用的是 3.11。",
+   "tutor": "（模拟导师第 3 轮回复）"
+  },
+  {
+   "turn": 4,
+   "student": "那我要怎么改才能让 OJ 每个测试点都对？是不是提交前加一句清缓存的代码？",
+   "tutor": "（模拟导师第 4 轮回复）"
+  }
+ ]
+}

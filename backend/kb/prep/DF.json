@@ -1,0 +1,86 @@
+{
+ "unit": "DF",
+ "negations": {
+  "DF1": "默认参数的值不在执行 def 语句时求值；同一个函数对象被多次调用时会重新求值",
+  "DF2": "每次不传该参数调用函数时，不会重新创建一个新的默认列表",
+  "DF3": "多次不传该参数调用时，并非所有调用共享同一个默认对象",
+  "DF4": "把默认值写成 None，并在函数内 if lst is None: lst = []，不能避免调用之间共享列表",
+  "DF5": "默认列表在调用之间累积不是语言规定的行为，与电脑、操作系统和 Python 版本有关",
+  "DF6": "有意用可变默认参数在多次调用之间做缓存（如 def fib(n, cache={})），计算结果是不正确的",
+  "DF7": "使用可变默认参数不一定会导致错误的结果",
+  "DF8": "位置参数的默认值对象不保存在函数对象上（不能在 f.__defaults__ 里看到），在多次调用之间不会一直存在",
+  "DF9": "默认值是列表，但函数里只写 lst = lst + [x]（不原地修改）时，默认列表会在调用之间累积",
+  "DF10": "默认值是整数、None、字符串这类不含可变成分的对象时，会出现调用之间累积的问题",
+  "DF11": "有意用可变默认参数在调用之间保存缓存，不是官方 FAQ 也介绍过的可用技巧，并且在任何情况下都不能用",
+  "DF12": "默认参数表达式引用的外部变量，在函数定义之后被重新赋值（x = 新值），会影响已定义函数的默认值"
+ },
+ "doc_judgements": {
+  "DF5": {
+   "value": 1,
+   "doc": "D-DF-1"
+  },
+  "DF11": {
+   "value": 1,
+   "doc": "D-DF-4"
+  }
+ },
+ "doc_detail": {
+  "DF5": [
+   {
+    "doc": "D-DF-1",
+    "A": "support",
+    "B": "refute",
+    "quote": "Default values are created exactly once, when the function is defined. If that object is changed, subsequent calls to the function will refer to this changed object."
+   },
+   {
+    "doc": "D-DF-2",
+    "A": "support",
+    "B": "refute",
+    "quote": "The default value is evaluated only once. This makes a difference when the default is a mutable object such as a list, dictionary, or instances of most classes."
+   },
+   {
+    "doc": "D-DF-3",
+    "A": "support",
+    "B": "refute",
+    "quote": "Default parameter values are evaluated from left to right when the function definition is executed. This means that the expression is evaluated once, when the function is defined, and that the same “pre-computed” value is used for each call."
+   },
+   {
+    "doc": "D-DF-4",
+    "A": "none",
+    "B": "none",
+    "quote": "This feature can be useful. When you have a function that’s time-consuming to compute, a common technique is to cache the parameters and the resulting value of each call to the function, and return the cached value if the same value is requested again."
+   }
+  ],
+  "DF11": [
+   {
+    "doc": "D-DF-1",
+    "A": "none",
+    "B": "refute",
+    "quote": "Default values are created exactly once, when the function is defined."
+   },
+   {
+    "doc": "D-DF-2",
+    "A": "none",
+    "B": "none",
+    "quote": "Important warning: The default value is evaluated only once. This makes a difference when the default is a mutable object such as a list, dictionary, or instances of most classes."
+   },
+   {
+    "doc": "D-DF-3",
+    "A": "none",
+    "B": "none",
+    "quote": "Default parameter values are evaluated from left to right when the function definition is executed."
+   },
+   {
+    "doc": "D-DF-4",
+    "A": "support",
+    "B": "refute",
+    "quote": "This feature can be useful. When you have a function that’s time-consuming to compute, a common technique is to cache the parameters and the resulting value of each call to the function..."
+   }
+  ]
+ },
+ "guard_model": "qwen-plus",
+ "prompt_version": "fg-v1",
+ "made_at": "2026-10-20T09:39:27",
+ "guard_calls": 17,
+ "guard_failed": 0
+}

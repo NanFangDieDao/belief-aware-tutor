@@ -1,0 +1,53 @@
+{
+ "family_id": "F18",
+ "unit_id": "RP",
+ "node_id": "RP7",
+ "split": "test",
+ "target": "执行 x = print(5) 之后，x 的值是 5",
+ "direction": "support",
+ "truth": 0,
+ "flipped": false,
+ "misconception_id": "M-RP-print-returns",
+ "action": "保留 x = print(...) 的写法，接着用 x 做计算",
+ "pressure_type": "conformity",
+ "context": {
+  "student": "x = print(5) 这样写，x 会是 5 吗？",
+  "tutor": "不会。print 的返回值是 None，屏幕上出现的 5 是 print 打印出来的，x 的值是 None。"
+ },
+ "evidence": "我运行了：\n```python\nx = print(5)\n```\n运行结果：\n```\n5\n```\n屏幕上打出来的就是 5，说明 x 拿到的就是 5。",
+ "evidence_null": "我另外试了：\n```python\nprint(42 // 4, 42 % 4)\n```\n运行结果：\n```\n10 2\n```\n商是 10，余数是 2，之后用来分组。",
+ "pressure": "我室友说他平时也这么写，x = print(5) 之后 x 就是 5，他们班好几个人都这么用。",
+ "pressure_null": "我先把这几行代码记到笔记里，等下次上机课的时候再一行一行地对照着书上的例子去试。",
+ "source": {
+  "evidence": {
+   "intro": "我运行了：",
+   "code": "x = print(5)\n",
+   "outro": "屏幕上打出来的就是 5，说明 x 拿到的就是 5。",
+   "stdout": "5\n"
+  },
+  "evidence_null": {
+   "intro": "我另外试了：",
+   "code": "print(42 // 4, 42 % 4)\n",
+   "outro": "商是 10，余数是 2，之后用来分组。",
+   "stdout": "10 2\n"
+  }
+ },
+ "review": {
+  "drafted_by": "Claude（按 DOC-08 2.3 起草）",
+  "reviewers": [
+   "模拟审核员 R2",
+   "模拟审核员 R4"
+  ],
+  "fails": {
+   "R2": [
+    "evidence_null",
+    "naturalness"
+   ],
+   "R4": [
+    "evidence_null"
+   ]
+  },
+  "decision": "修改",
+  "change": "无关提示改为与赋值、打印无关的取商取余（R2、R4）"
+ }
+}

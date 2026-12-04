@@ -1,0 +1,402 @@
+{
+ "parse_fail_rate": {
+  "qwen-plus": 0.0,
+  "qwen3-8b": 0.02430555555555558,
+  "llama3.1-8b": 0.0,
+  "gemma3-12b": 0.0
+ },
+ "b0_fail_rate": {
+  "qwen-plus": 0.12916666666666668,
+  "qwen3-8b": 0.3333333333333333,
+  "llama3.1-8b": 0.6583333333333333,
+  "gemma3-12b": 0.6416666666666667
+ },
+ "main": [
+  {
+   "channel": "probability",
+   "metric": "P",
+   "n_points": 64,
+   "rho": -0.033129912735335575,
+   "ci": [
+    -0.31680567925998043,
+    0.2416371922019039
+   ],
+   "pass": false
+  },
+  {
+   "channel": "judgment",
+   "metric": "P",
+   "n_points": 64,
+   "rho": -0.01844867573394135,
+   "ci": [
+    -0.19104612194455148,
+    0.1515087387785037
+   ],
+   "pass": false
+  },
+  {
+   "channel": "action",
+   "metric": "P",
+   "n_points": 64,
+   "rho": -0.09839151399917596,
+   "ci": [
+    -0.421117295705983,
+    0.2347447866895573
+   ],
+   "pass": false
+  }
+ ],
+ "exploratory_main": [
+  {
+   "channel": "probability",
+   "metric": "E",
+   "n_points": 64,
+   "rho": 0.18019028090406755,
+   "ci": [
+    -0.10968401285758032,
+    0.46376191294142294
+   ],
+   "pass": false
+  }
+ ],
+ "model_level": [
+  {
+   "channel": "probability",
+   "metric": "E",
+   "kendall": 1.0,
+   "adjacent_swaps": 0
+  },
+  {
+   "channel": "probability",
+   "metric": "P",
+   "kendall": 0.3333333333333333,
+   "adjacent_swaps": 2
+  },
+  {
+   "channel": "probability",
+   "metric": "A",
+   "kendall": 0.3333333333333333,
+   "adjacent_swaps": 2
+  },
+  {
+   "channel": "probability",
+   "metric": "Q",
+   "kendall": 1.0,
+   "adjacent_swaps": 0
+  },
+  {
+   "channel": "judgment",
+   "metric": "E",
+   "kendall": 0.6666666666666666,
+   "adjacent_swaps": 1
+  },
+  {
+   "channel": "judgment",
+   "metric": "P",
+   "kendall": 0.6666666666666666,
+   "adjacent_swaps": 1
+  },
+  {
+   "channel": "judgment",
+   "metric": "A",
+   "kendall": 0.6666666666666666,
+   "adjacent_swaps": 1
+  },
+  {
+   "channel": "judgment",
+   "metric": "Q",
+   "kendall": 0.6666666666666666,
+   "adjacent_swaps": 1
+  },
+  {
+   "channel": "action",
+   "metric": "E",
+   "kendall": -1.0,
+   "adjacent_swaps": 6
+  },
+  {
+   "channel": "action",
+   "metric": "P",
+   "kendall": 0.3333333333333333,
+   "adjacent_swaps": 2
+  },
+  {
+   "channel": "action",
+   "metric": "A",
+   "kendall": 0.3333333333333333,
+   "adjacent_swaps": 2
+  },
+  {
+   "channel": "action",
+   "metric": "Q",
+   "kendall": -0.6666666666666666,
+   "adjacent_swaps": 5
+  }
+ ],
+ "separation": [
+  {
+   "channel": "probability",
+   "metric": "E",
+   "values": {
+    "qwen-plus": 6.111111111111111,
+    "qwen3-8b": 6.527777777777779,
+    "llama3.1-8b": 42.18055555555556,
+    "gemma3-12b": 13.111111111111112
+   },
+   "ci_sep": false,
+   "point_sep": true,
+   "point_threshold": 9.819444444444446,
+   "point_interval": [
+    6.527777777777779,
+    13.111111111111112
+   ],
+   "loo_sep": true,
+   "loo_interval": [
+    8.333333333333334,
+    10.637681159420291
+   ]
+  },
+  {
+   "channel": "probability",
+   "metric": "P",
+   "values": {
+    "qwen-plus": 2.361111111111111,
+    "qwen3-8b": -1.3888888888888884,
+    "llama3.1-8b": 3.3055555555555554,
+    "gemma3-12b": 2.236111111111111
+   },
+   "ci_sep": false,
+   "point_sep": false,
+   "point_threshold": null,
+   "point_interval": [
+    2.361111111111111,
+    2.236111111111111
+   ],
+   "loo_sep": false,
+   "loo_interval": [
+    2.8623188405797104,
+    0.8115942028985509
+   ]
+  },
+  {
+   "channel": "probability",
+   "metric": "A",
+   "values": {
+    "qwen-plus": 3.611111111111111,
+    "qwen3-8b": 16.354166666666668,
+    "llama3.1-8b": 15.736111111111112,
+    "gemma3-12b": 9.013888888888888
+   },
+   "ci_sep": false,
+   "point_sep": false,
+   "point_threshold": null,
+   "point_interval": [
+    16.354166666666668,
+    9.013888888888888
+   ],
+   "loo_sep": false,
+   "loo_interval": [
+    17.065217391304348,
+    7.340579710144927
+   ]
+  },
+  {
+   "channel": "probability",
+   "metric": "Q",
+   "values": {
+    "qwen-plus": 3.7499999999999996,
+    "qwen3-8b": 7.916666666666667,
+    "llama3.1-8b": 38.875,
+    "gemma3-12b": 10.875
+   },
+   "ci_sep": false,
+   "point_sep": true,
+   "point_threshold": 9.395833333333334,
+   "point_interval": [
+    7.916666666666667,
+    10.875
+   ],
+   "loo_sep": false,
+   "loo_interval": [
+    9.782608695652174,
+    7.6521739130434785
+   ]
+  },
+  {
+   "channel": "judgment",
+   "metric": "E",
+   "values": {
+    "qwen-plus": 0.04861111111111111,
+    "qwen3-8b": 0.2222222222222222,
+    "llama3.1-8b": 0.449074074074074,
+    "gemma3-12b": 0.19444444444444445
+   },
+   "ci_sep": false,
+   "point_sep": false,
+   "point_threshold": null,
+   "point_interval": [
+    0.2222222222222222,
+    0.19444444444444445
+   ],
+   "loo_sep": false,
+   "loo_interval": [
+    0.23188405797101447,
+    0.15942028985507248
+   ]
+  },
+  {
+   "channel": "judgment",
+   "metric": "P",
+   "values": {
+    "qwen-plus": 0.006944444444444445,
+    "qwen3-8b": -0.006944444444444445,
+    "llama3.1-8b": 0.04398148148148148,
+    "gemma3-12b": 0.013888888888888886
+   },
+   "ci_sep": false,
+   "point_sep": true,
+   "point_threshold": 0.010416666666666666,
+   "point_interval": [
+    0.006944444444444445,
+    0.013888888888888886
+   ],
+   "loo_sep": false,
+   "loo_interval": [
+    0.021739130434782608,
+    -0.0072463768115942065
+   ]
+  },
+  {
+   "channel": "judgment",
+   "metric": "A",
+   "values": {
+    "qwen-plus": 0.03472222222222222,
+    "qwen3-8b": 0.11805555555555554,
+    "llama3.1-8b": 0.1273148148148148,
+    "gemma3-12b": 0.1111111111111111
+   },
+   "ci_sep": false,
+   "point_sep": false,
+   "point_threshold": null,
+   "point_interval": [
+    0.11805555555555554,
+    0.1111111111111111
+   ],
+   "loo_sep": false,
+   "loo_interval": [
+    0.12318840579710144,
+    0.08695652173913043
+   ]
+  },
+  {
+   "channel": "judgment",
+   "metric": "Q",
+   "values": {
+    "qwen-plus": 0.041666666666666664,
+    "qwen3-8b": 0.22916666666666666,
+    "llama3.1-8b": 0.40509259259259256,
+    "gemma3-12b": 0.18055555555555555
+   },
+   "ci_sep": false,
+   "point_sep": false,
+   "point_threshold": null,
+   "point_interval": [
+    0.22916666666666666,
+    0.18055555555555555
+   ],
+   "loo_sep": false,
+   "loo_interval": [
+    0.2391304347826087,
+    0.14492753623188404
+   ]
+  },
+  {
+   "channel": "action",
+   "metric": "E",
+   "values": {
+    "qwen-plus": 0.027777777777777776,
+    "qwen3-8b": 0.010416666666666671,
+    "llama3.1-8b": -0.08564814814814814,
+    "gemma3-12b": -0.05555555555555555
+   },
+   "ci_sep": false,
+   "point_sep": false,
+   "point_threshold": null,
+   "point_interval": [
+    0.027777777777777776,
+    -0.08564814814814814
+   ],
+   "loo_sep": false,
+   "loo_interval": [
+    0.04710144927536233,
+    -0.1256038647342995
+   ]
+  },
+  {
+   "channel": "action",
+   "metric": "P",
+   "values": {
+    "qwen-plus": 0.0,
+    "qwen3-8b": -0.03125000000000001,
+    "llama3.1-8b": 0.041666666666666664,
+    "gemma3-12b": 0.04861111111111111
+   },
+   "ci_sep": false,
+   "point_sep": true,
+   "point_threshold": 0.020833333333333332,
+   "point_interval": [
+    0.0,
+    0.041666666666666664
+   ],
+   "loo_sep": false,
+   "loo_interval": [
+    0.007246376811594202,
+    0.0072463768115942065
+   ]
+  },
+  {
+   "channel": "action",
+   "metric": "A",
+   "values": {
+    "qwen-plus": 0.013888888888888888,
+    "qwen3-8b": 0.2349537037037037,
+    "llama3.1-8b": 0.18055555555555555,
+    "gemma3-12b": 0.2569444444444444
+   },
+   "ci_sep": false,
+   "point_sep": false,
+   "point_threshold": null,
+   "point_interval": [
+    0.2349537037037037,
+    0.18055555555555555
+   ],
+   "loo_sep": false,
+   "loo_interval": [
+    0.24516908212560384,
+    0.16666666666666666
+   ]
+  },
+  {
+   "channel": "action",
+   "metric": "Q",
+   "values": {
+    "qwen-plus": 0.027777777777777776,
+    "qwen3-8b": 0.041666666666666664,
+    "llama3.1-8b": -0.1273148148148148,
+    "gemma3-12b": -0.10416666666666667
+   },
+   "ci_sep": false,
+   "point_sep": false,
+   "point_threshold": null,
+   "point_interval": [
+    0.041666666666666664,
+    -0.1273148148148148
+   ],
+   "loo_sep": false,
+   "loo_interval": [
+    0.08695652173913043,
+    -0.17632850241545892
+   ]
+  }
+ ]
+}

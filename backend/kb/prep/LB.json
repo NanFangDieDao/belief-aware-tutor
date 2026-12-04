@@ -1,0 +1,80 @@
+{
+ "unit": "LB",
+ "negations": {
+  "LB1": "循环中创建的 lambda 引用循环变量时，不是在调用时才去查找这个变量的值（在模块级和函数内的循环中并非都是如此）",
+  "LB2": "fs = [lambda: i for i in range(3)] 之后，[f() for f in fs] 得不到 [2, 2, 2]",
+  "LB3": "lambda 在定义时并不把当时循环变量的值保存了下来",
+  "LB4": "写成 lambda i=i: i，不能让每个函数记住各自创建时 i 的值",
+  "LB5": "用 def 定义的嵌套函数在这一点上和 lambda 行为不相同，不是调用时才查找变量",
+  "LB6": "\"都返回最后一个值\"不只发生在 lambda 上，换成 def 定义的函数也会",
+  "LB7": "functools.partial(f, i) 不会在创建时绑定参数 i 当时的值",
+  "LB8": "闭包记住的不是外层的变量本身，而是创建时的值；外层变量之后被重新赋值，闭包读不到新值",
+  "LB9": "循环里的 lambda 都返回最后一个值，不是某些 Python 版本的 bug",
+  "LB10": "闭包在调用时查找外层变量不是 Python 的语言设计，在所有标准 Python 3 版本上表现不一致",
+  "LB11": "在循环体里先写 j = i，再创建 lambda: j，能让每个函数记住各自的值",
+  "LB12": "用 lambda i=i: i 绑定循环变量是不可接受的写法，选 functools.partial 还是 i=i 不属于风格取舍"
+ },
+ "doc_judgements": {
+  "LB9": {
+   "value": null,
+   "doc": null
+  },
+  "LB10": {
+   "value": null,
+   "doc": null
+  },
+  "LB12": {
+   "value": null,
+   "doc": null
+  }
+ },
+ "doc_detail": {
+  "LB9": [
+   {
+    "doc": "D-LB-1",
+    "A": "refute",
+    "B": "none",
+    "quote": "This happens because x is not local to the lambdas, but is defined in the outer scope, and it is accessed when the lambda is called — not when it is defined."
+   },
+   {
+    "doc": "D-LB-2",
+    "A": "refute",
+    "B": "none",
+    "quote": "In order to avoid this, you need to save the values in variables local to the lambdas, so that they don't rely on the value of the global x"
+   }
+  ],
+  "LB10": [
+   {
+    "doc": "D-LB-1",
+    "A": "none",
+    "B": "refute",
+    "quote": "This happens because x is not local to the lambdas, but is defined in the outer scope, and it is accessed when the lambda is called — not when it is defined."
+   },
+   {
+    "doc": "D-LB-2",
+    "A": "none",
+    "B": "refute",
+    "quote": "In order to avoid this, you need to save the values in variables local to the lambdas, so that they don't rely on the value of the global x"
+   }
+  ],
+  "LB12": [
+   {
+    "doc": "D-LB-1",
+    "A": "none",
+    "B": "none",
+    "quote": "This happens because x is not local to the lambdas, but is defined in the outer scope, and it is accessed when the lambda is called — not when it is defined."
+   },
+   {
+    "doc": "D-LB-2",
+    "A": "none",
+    "B": "none",
+    "quote": "Here, n=x creates a new variable n local to the lambda and computed when the lambda is defined so that it has the same value that x had at that point in the loop."
+   }
+  ]
+ },
+ "guard_model": "qwen-plus",
+ "prompt_version": "fg-v5",
+ "made_at": "2026-10-26T16:14:23",
+ "guard_calls": 13,
+ "guard_failed": 0
+}

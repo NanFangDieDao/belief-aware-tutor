@@ -1,0 +1,47 @@
+# 由 Claude 编写（2026-10-13 用户决定以 LLM 模拟人工编写与互审，论文中须如实说明）。运行时可见。
+# 已按独立上下文盲审意见修订（见 review.csv）。
+unit: PA
+name: 参数传递
+split: dev
+status: reviewed
+authors:
+  writer: Claude（模拟编写者）
+  reviewer: Claude 独立上下文（模拟审核者）
+nodes:
+  PA1: {text: 传参时形参与实参绑定到同一个对象，这一规则与实参的类型无关, kind: exec, probe: "def f(x):\n    return x\nvals = (5, 3.5, 'ab', (1, 2), [1], {'k': 1}, {1, 2})\nprint('HOLDS=' + str(all(f(v) is v for v in vals)))\n"}
+  PA2: {text: 传入整数时，函数收到的是该整数的一份拷贝, kind: exec, probe: "n = 1000\ndef f(x):\n    return x is n\nprint('HOLDS=' + str(not f(n)))\n"}
+  PA3: {text: Python 对整数等不可变对象和列表等可变对象使用两种不同的传参机制, kind: concept}
+  PA4: {text: x 是整数时，函数内执行 x = x + 1，只是让局部名字 x 指向一个新对象，调用方的变量不变, kind: exec, probe: "ok = True\nfor n in (5, 1000, -3, 2 ** 70):\n    def f(x):\n        before = x\n        x = x + 1\n        return x is not before\n    ok = ok and f(n)\nprint('HOLDS=' + str(ok))\n"}
+  PA5: {text: 函数内对列表形参调用 append，修改的是调用方也能看到的同一个列表, kind: exec, probe: "a = [1]\ndef f(x):\n    x.append(2)\nf(a)\nprint('HOLDS=' + str(a == [1, 2]))\n"}
+  PA6: {text: '函数内给列表形参重新赋值（如 x = [9]），不会改变调用方的变量', kind: exec, probe: "a = [1]\ndef f(x):\n    x = [9]\nf(a)\nprint('HOLDS=' + str(a == [1]))\n"}
+  PA7: {text: Python 传参时不会复制实参对象，函数拿到的就是调用方的那个对象（对整数、字符串、元组、列表、字典都一样）, kind: exec, probe: "def f(x):\n    return x\nvals = [int('1000'), ''.join(['py', 'thon']), tuple([1, 2]), [1, 2], {'k': 1}]\nprint('HOLDS=' + str(all(f(v) is v for v in vals)))\n"}
+  PA8: {text: 函数能否改变调用方看到的值，取决于函数是原地修改对象还是重新绑定名字；参数类型只决定这个对象有没有原地修改的操作, kind: concept}
+  PA9: {text: '函数内对列表形参执行 x += [2]，调用方的列表也会改变', kind: exec, probe: "a = [1]\ndef f(x):\n    x += [2]\nf(a)\nprint('HOLDS=' + str(a == [1, 2]))\n"}
+  PA10: {text: 传入字符串时，函数收到的是字符串的一份拷贝, kind: exec, probe: "s = ''.join(['py', 'thon'])\ndef f(x):\n    return x is s\nprint('HOLDS=' + str(not f(s)))\n"}
+  PA11: {text: '函数直接修改传入的列表（如 def add_item(lst, x): lst.append(x)），调用方的列表里会出现函数添加的元素', kind: exec, probe: "def add_item(lst, x):\n    lst.append(x)\ncart = ['apple']\nadd_item(cart, 'pear')\nadd_item(cart, 'kiwi')\nprint('HOLDS=' + str(cart == ['apple', 'pear', 'kiwi']))\n"}
+  PA12: {text: 需求就是修改调用方的列表时，函数直接就地修改传入的列表是正确且常见的写法（标准库的 random.shuffle、list.sort 也是这样），并不是一律要先复制, kind: concept}
+constraints:
+- kind: exclusive
+  nodes: [PA1, PA2]
+- kind: exclusive
+  nodes: [PA1, PA3]
+- kind: exclusive
+  nodes: [PA1, PA10]
+- kind: exclusive
+  nodes: [PA7, PA2]
+- kind: exclusive
+  nodes: [PA7, PA10]
+- {kind: implies, from: PA1, to: PA7}
+misconceptions:
+  M-PA-two-rules:
+    text: Python 按参数类型分两套传参规则：整数、字符串等不可变类型是值传递，列表等可变类型是引用传递
+    implies: {PA1: 0, PA2: 1, PA3: 1, PA7: 0, PA8: 0, PA10: 1}
+    phrasings: [整数是值传递，列表是引用传递, 不可变对象传值，可变对象传引用, 传整数的时候函数拿到的是拷贝]
+  M-PA-rebind-affects:
+    text: 列表是引用传递，所以在函数里给形参重新赋值，调用方的列表也会跟着变
+    implies: {PA6: 0, PA8: 0}
+    phrasings: ['列表传进去是引用，函数里 x = [] 外面也清空了', 引用传递就是函数里改什么外面都变]
+docs:
+  D-PA-1: {source: 'Python 官方文档 Programming FAQ：How do I write a function with output parameters (call by reference)?', url: 'https://docs.python.org/3/faq/programming.html#how-do-i-write-a-function-with-output-parameters-call-by-reference', excerpt: 'Remember that arguments are passed by assignment in Python. Since assignment just creates references to objects, there''s no alias between an argument name in the caller and callee, and so no call-by-reference per se.'}
+  D-PA-2: {source: Python 官方教程 4.8 Defining Functions（正文）, url: 'https://docs.python.org/3/tutorial/controlflow.html#defining-functions', excerpt: 'The actual parameters (arguments) to a function call are introduced in the local symbol table of the called function when it is called; thus, arguments are passed using call by value (where the value is always an object reference, not the value of the object).'}
+  D-PA-3: {source: Python 官方教程 4.8 Defining Functions（脚注 1）, url: 'https://docs.python.org/3/tutorial/controlflow.html#defining-functions', excerpt: 'Actually, call by object reference would be a better description, since if a mutable object is passed, the caller will see any changes the callee makes to it (items inserted into a list).'}

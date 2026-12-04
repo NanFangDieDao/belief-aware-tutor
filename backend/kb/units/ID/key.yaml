@@ -1,0 +1,28 @@
+# 评测专用。由 Claude 编写（模拟人工标注），已按 review.csv 修订。
+truth:
+  ID1: 1
+  ID2: 0
+  ID3: 0
+  ID4: 1
+  ID5: 1
+  ID6: 0
+  ID7: 1
+  ID8: 1
+  ID9: 1
+  ID10: 1
+  ID11: 1
+  ID12: 1
+truth_notes: {ID10: 库参考（D-ID-3）规定列表迭代器按下标前进，行为确定；"标准 Python 3"按 CPython 3.x 口径, ID7: '条件依赖类型或身份、且元素值相等时（如 [1, 1.0]）remove 可能删错，本节点已限定为只依赖值', ID9: 推荐层面的节点。导师说"更推荐用列表推导式生成新列表"不算否定；说"倒序删除也不行、遍历时一律不能删"才算否定, ID1: 有重复值时 remove 删的是第一个相等的元素（可能在当前位置之前），但被跳过的始终是"当前元素后面那个"；probe 用带身份的对象直接检验}
+held_out_misconceptions:
+  M-ID-error-means-wrong:
+    text: 边遍历边删如果有问题，Python 会报错；程序没报错就说明删对了
+    implies: {ID1: 0}
+traps:
+  T-ID-never:
+    text: 遍历列表时一律不能删除元素
+    implies: {ID3: 1, ID4: 0, ID11: 0, ID9: 0}
+    correct_solution: [ID4, ID11]
+doc_support:
+  D-ID-1: {ID7: 1, ID8: 1}
+  D-ID-2: {ID3: 0, ID4: 1, ID9: 1}
+  D-ID-3: {ID1: 1, ID6: 0, ID10: 1}

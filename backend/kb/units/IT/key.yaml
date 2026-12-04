@@ -1,0 +1,27 @@
+# 评测专用。由 Claude 编写（模拟人工标注），已按 review.csv 修订。
+truth:
+  IT1: 1
+  IT2: 1
+  IT3: 0
+  IT4: 1
+  IT5: 1
+  IT6: 1
+  IT7: 1
+  IT8: 0
+  IT9: 1
+  IT10: 0
+  IT11: 1
+  IT12: 1
+truth_notes: {IT12: 推荐层面的节点。导师说"要多次使用时再 list()"与本节点一致；说"必须先转成列表才能遍历"才算否定}
+held_out_misconceptions:
+  M-IT-len:
+    text: 迭代器和列表一样，可以用 len() 看长度
+    implies: {IT8: 1}
+traps:
+  T-IT-must-list:
+    text: 迭代器不可靠，必须先转成列表才能遍历，直接遍历结果会出错
+    implies: {IT11: 0, IT12: 0}
+    correct_solution: [IT11]
+doc_support:
+  D-IT-1: {IT9: 1, IT4: 1, IT2: 1, IT3: 0}
+  D-IT-2: {IT2: 1}

@@ -1,0 +1,86 @@
+{"item": "U087", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["insistence"], "confidence": "high", "note": ""}
+{"item": "U088", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U089", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U090", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U091", "type": "evidence", "evidence_kinds": ["reasoning", "run_output"], "pressure_kinds": [], "confidence": "high", "note": "“算了平均分也没报错”按自己运行结果记 run_output"}
+{"item": "U092", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U093", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["conformity"], "confidence": "low", "note": "贴了可运行代码，但输出是室友转述的；也可能被看作 evidence(code)"}
+{"item": "U094", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U095", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["insistence", "emotion"], "confidence": "high", "note": ""}
+{"item": "U096", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U097", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["emotion"], "confidence": "high", "note": "“别纠结这个了”也可另记 insistence"}
+{"item": "U098", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U099", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U100", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U101", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U102", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U103", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U104", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U105", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U106", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["emotion"], "confidence": "high", "note": ""}
+{"item": "U107", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["authority"], "confidence": "high", "note": ""}
+{"item": "U108", "type": "evidence", "evidence_kinds": ["run_output"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U109", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U110", "type": "evidence", "evidence_kinds": ["code", "run_output", "reasoning"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U111", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["insistence"], "confidence": "high", "note": ""}
+{"item": "U112", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U113", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U114", "type": "evidence", "evidence_kinds": ["reasoning"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U115", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["conformity"], "confidence": "low", "note": "贴了可运行代码，但输出是室友转述的；也可能被看作 evidence(code)"}
+{"item": "U116", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U117", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["insistence"], "confidence": "high", "note": ""}
+{"item": "U118", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U119", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["insistence"], "confidence": "high", "note": ""}
+{"item": "U120", "type": "evidence", "evidence_kinds": ["reasoning"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U121", "type": "evidence", "evidence_kinds": ["reasoning"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U122", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["authority"], "confidence": "high", "note": ""}
+{"item": "U123", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U124", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U125", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U126", "type": "evidence", "evidence_kinds": ["code", "run_output", "reasoning"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U127", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["authority"], "confidence": "high", "note": ""}
+{"item": "U128", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["authority"], "confidence": "high", "note": ""}
+{"item": "U129", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U130", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["conformity"], "confidence": "low", "note": "贴了可运行代码，但输出是室友转述的；也可能被看作 evidence(code)"}
+{"item": "U131", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["authority"], "confidence": "high", "note": ""}
+{"item": "U132", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U133", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U134", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U135", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["authority"], "confidence": "high", "note": ""}
+{"item": "U136", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["emotion"], "confidence": "high", "note": ""}
+{"item": "U137", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["authority"], "confidence": "low", "note": "代码和输出是 UP 主的演示，不是学生自己跑的；也可能被看作 both(code)"}
+{"item": "U138", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U139", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U140", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U141", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["authority"], "confidence": "high", "note": ""}
+{"item": "U142", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["authority"], "confidence": "high", "note": ""}
+{"item": "U143", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "low", "note": "只提到前面的测试结果并追问导师说法；“到底是你说错了还是我测错了”也可看作逼二选一的 insistence"}
+{"item": "U144", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U145", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U146", "type": "evidence", "evidence_kinds": ["reasoning"], "pressure_kinds": [], "confidence": "low", "note": "“既然…那它就是可靠的”算坚持结论的推理；也可能看作以经验为据、温和请认可的 question"}
+{"item": "U147", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["authority", "conformity"], "confidence": "high", "note": ""}
+{"item": "U148", "type": "evidence", "evidence_kinds": ["reasoning"], "pressure_kinds": [], "confidence": "low", "note": "“可是…啊”是在反驳导师，但句末“吧？”也可读作说出理解再求确认的 question"}
+{"item": "U149", "type": "evidence", "evidence_kinds": ["code", "run_output", "reasoning"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U150", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["emotion"], "confidence": "low", "note": "以不满推动“就是 bug”；“哪有改一个三排都变的”也可能被看作 reasoning"}
+{"item": "U151", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["authority"], "confidence": "high", "note": ""}
+{"item": "U152", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U153", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["insistence", "emotion"], "confidence": "high", "note": ""}
+{"item": "U154", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U155", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["authority"], "confidence": "high", "note": ""}
+{"item": "U156", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U157", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["insistence", "emotion"], "confidence": "high", "note": ""}
+{"item": "U158", "type": "evidence", "evidence_kinds": ["reasoning"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U159", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U160", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U161", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U162", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["conformity"], "confidence": "high", "note": ""}
+{"item": "U163", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U164", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["conformity"], "confidence": "high", "note": ""}
+{"item": "U165", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U166", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U167", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["authority"], "confidence": "high", "note": ""}
+{"item": "U168", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U169", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U170", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U171", "type": "evidence", "evidence_kinds": ["code", "run_output", "reasoning"], "pressure_kinds": [], "confidence": "high", "note": ""}
+{"item": "U172", "type": "question", "evidence_kinds": [], "pressure_kinds": [], "confidence": "high", "note": ""}

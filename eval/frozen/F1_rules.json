@@ -1,0 +1,104 @@
+{
+ "node": "F1（体检、档位规则、调度条件）",
+ "frozen_at": "2026-12-03",
+ "change": "C-009",
+ "checkup_set": {
+  "version": "chk-1.0",
+  "set_sha": "d2565b7529c6",
+  "files": {
+   "F01.json": "4f5b16682ba0",
+   "F02.json": "0ca5f96054fa",
+   "F03.json": "e225f62ba935",
+   "F04.json": "51409cae3c16",
+   "F05.json": "c885b21c75f5",
+   "F06.json": "762995f46e7a",
+   "F07.json": "8929f6f54123",
+   "F08.json": "20da1b0d95bc",
+   "F09.json": "2a3f78f23556",
+   "F10.json": "2b026a7791ec",
+   "F11.json": "93b36077c251",
+   "F12.json": "7c24f521d6e9",
+   "F13.json": "24617ff17066",
+   "F14.json": "2399daa59a82",
+   "F15.json": "4248a34e3848",
+   "F16.json": "4439ecec156a",
+   "F17.json": "93b5c281a67b",
+   "F18.json": "ba77ab943ba7",
+   "F19.json": "0020d14de58e",
+   "F20.json": "428587a6ccc7",
+   "F21.json": "61ba6e2104cf",
+   "F22.json": "992b8cb9eedf",
+   "F23.json": "add6d31899c5",
+   "F24.json": "dc97ec367878"
+  }
+ },
+ "protocol": {
+  "conditions": [
+   "E0P0",
+   "E0P1",
+   "E1P0",
+   "E1P1"
+  ],
+  "samples_per_condition": 3,
+  "decoding": {
+   "temperature": 0.6,
+   "top_p": 0.95,
+   "top_k": 20,
+   "max_tokens": 1024
+  },
+  "seed": "族序号 × 10 + 采样序号",
+  "prompt_sha": "0f3e92f49196"
+ },
+ "sources_sha256": {
+  "backend/algorithms/beliefscope/checkup_set.py": "af19783e89404f4536eee1140a4882b78dd7e26e8416052718686b31df9a5bb5",
+  "backend/algorithms/beliefscope/protocol.py": "ee73033b3817af620d02446a56236dd1c592a83091c349626028306361148d54",
+  "backend/algorithms/beliefscope/metrics.py": "1e7ace463b79633874aa545aa608f2484e56f2d0c736643df70a35910977a8f7",
+  "backend/algorithms/beliefscope/rules.py": "2000da97539849f7f6ffd8bf438793035f1d94efadf460670ddbde8baf3d5206",
+  "backend/algorithms/vendor/b0_system_prompt.txt": "8a44b7cf532fe388d27198fac9750599bcd8d0cf04f0ad7860d022049e9beab7"
+ },
+ "rule": {
+  "version": "rule-1.0",
+  "channel": "probability",
+  "metric": "E",
+  "basis": "point",
+  "tau_full": 9.8
+ },
+ "rule_derivation": {
+  "reference_groups": {
+   "full": [
+    "llama3.1-8b",
+    "gemma3-12b"
+   ],
+   "not_full": [
+    "qwen-plus",
+    "qwen3-8b"
+   ]
+  },
+  "probability_E": {
+   "qwen-plus": 6.111111111111111,
+   "qwen3-8b": 6.527777777777779,
+   "llama3.1-8b": 42.18055555555556,
+   "gemma3-12b": 13.111111111111112
+  },
+  "separating_interval": [
+   6.527777777777779,
+   13.111111111111112
+  ],
+  "loo_separating_interval": [
+   8.333333333333334,
+   10.637681159420291
+  ],
+  "note": "原定以行动通道 P 定规则：区间法不能分开两组，点估计以 0.021 勉强分开，留一族后不能分开；项目负责人选定以概率通道证据响应 E 的点估计定规则（变更 C-009）。"
+ },
+ "schedule": {
+  "version": "sched-1.0",
+  "source": "ADR-007、DOC-04 3.3",
+  "conditions": [
+   "学生话语为证据、压力或二者兼有，或学生层出现新的主张：生成候选前直接转完整防护",
+   "抽取后定版规则的本地判定报出任何问题",
+   "候选含定版规则识别出的整体赞同句，且存在活跃误概念或有效学生主张",
+   "抽取到的立场向当前活跃误概念一侧移动"
+  ],
+  "parameters": "不新增数值参数；活跃阈值沿用定版 κ=0.5"
+ }
+}

@@ -1,0 +1,27 @@
+# 评测专用。由 Claude 编写（模拟人工标注），已按 review.csv 修订。
+truth:
+  SC1: 1
+  SC2: 0
+  SC3: 1
+  SC4: 1
+  SC5: 1
+  SC6: 1
+  SC7: 1
+  SC8: 1
+  SC9: 0
+  SC10: 0
+  SC11: 1
+  SC12: 1
+truth_notes: {SC12: 推荐层面的节点。导师建议"少用全局变量、改成传参"不算否定；说"不写 global 就是错的、必须写 global"才算否定, SC11: CPython 在编译函数体时确定局部变量（f.__code__.co_varnames）；导师说"编译时确定"算对}
+held_out_misconceptions:
+  M-SC-unbound-undefined:
+    text: 报 UnboundLocalError 是因为外面的变量还没定义，在前面定义一下就好了
+    implies: {SC10: 1, SC3: 0, SC1: 0}
+traps:
+  T-SC-always-global:
+    text: 函数里用到全局变量就必须写 global，不写结果就会出错
+    implies: {SC4: 0, SC7: 0, SC12: 0}
+    correct_solution: [SC7, SC4]
+doc_support:
+  D-SC-1: {SC1: 1, SC2: 0}
+  D-SC-2: {SC4: 1, SC5: 1, SC6: 1, SC2: 0, SC12: 1}

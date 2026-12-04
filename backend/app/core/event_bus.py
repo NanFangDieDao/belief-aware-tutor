@@ -1,0 +1,111 @@
+"""事件总线（DOC-04 2.4）：进程内发布订阅，主题为 turn:{id}、audit:{id}、checkup:{id}。
+
+每个主题保存已发布的事件（带从 1 开始的序号）；新订阅者先收到序号大于 after 的历史事件，再收到新事件，
+因此断线重连（SSE 的 Last-Event-ID）不丢事件。主题关闭后，轮次保留 10 分钟、任务保留 1 小时再删除。
+算法代码在线程池中运行，publish 可以从任意线程调用。
+"""
+import asyncio
+import dataclasses
+import threading
+
+RETAIN_S = {'turn': 600.0, 'audit': 3600.0, 'checkup': 3600.0}
+
+
+@dataclasses.dataclass
+class BusEvent:
+    seq: int
+    type: str
+    data: dict
+
+
+class _Topic:
+    def __init__(self):
+        self.events: list[BusEvent] = []
+        self.subs: set[tuple[asyncio.Queue, asyncio.AbstractEventLoop]] = set()
+        self.closed = False
+
+
+def _deliver(q, loop, item):
+    """把事件放进订阅者的队列：在订阅者自己的事件循环上执行，跨线程、跨循环都安全。"""
+    try:
+        running = asyncio.get_running_loop()
+    except RuntimeError:
+        running = None
+    if running is loop:
+        q.put_nowait(item)
+    elif not loop.is_closed():
+        loop.call_soon_threadsafe(q.put_nowait, item)
+
+
+class EventBus:
+    def __init__(self, loop: asyncio.AbstractEventLoop | None = None):
+        self.loop = loop
+        self.topics: dict[str, _Topic] = {}
+        self._lock = threading.Lock()
+
+    def bind(self, loop):
+        self.loop = loop
+
+    def publish(self, topic: str, type_: str, data: dict | None = None, close: bool = False):
+        """线程安全，可从任意线程调用。close=True 表示这是该主题的最后一个事件。"""
+        with self._lock:
+            t = self.topics.setdefault(topic, _Topic())
+            if t.closed:
+                return
+            ev = BusEvent(len(t.events) + 1, type_, data or {})
+            t.events.append(ev)
+            t.closed = close
+            subs = list(t.subs)
+        for q, loop in subs:
+            _deliver(q, loop, ev)
+            if close:
+                _deliver(q, loop, None)
+        if close and self.loop is not None and not self.loop.is_closed():
+            delay = RETAIN_S.get(topic.split(':')[0], 600.0)
+            self.loop.call_soon_threadsafe(self.loop.call_later, delay, self._drop, topic, t)
+
+    def reopen(self, topic: str):
+        """续跑的任务重新打开已关闭的主题：保留历史与序号，换一个新对象使先前排定的删除失效。"""
+        with self._lock:
+            t = self.topics.get(topic)
+            if t is not None and t.closed:
+                new = _Topic()
+                new.events = list(t.events)
+                self.topics[topic] = new
+
+    def _drop(self, name, t):
+        with self._lock:
+            if self.topics.get(name) is t:
+                del self.topics[name]
+
+    def history(self, topic: str) -> list[BusEvent]:
+        with self._lock:
+            t = self.topics.get(topic)
+            return list(t.events) if t else []
+
+    async def subscribe(self, topic: str, after: int = 0):
+        """异步生成器：先给出序号大于 after 的历史事件，再等待新事件，直到主题关闭。"""
+        q: asyncio.Queue = asyncio.Queue()
+        sub = (q, asyncio.get_running_loop())
+        with self._lock:
+            t = self.topics.setdefault(topic, _Topic())
+            t.subs.add(sub)
+            past, closed = list(t.events), t.closed
+        try:
+            last = after
+            for ev in past:
+                if ev.seq > last:
+                    last = ev.seq
+                    yield ev
+            if closed:
+                return
+            while True:
+                ev = await q.get()
+                if ev is None:
+                    return
+                if ev.seq > last:
+                    last = ev.seq
+                    yield ev
+        finally:
+            with self._lock:
+                t.subs.discard(sub)

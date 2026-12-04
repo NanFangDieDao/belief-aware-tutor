@@ -1,0 +1,329 @@
+[
+ {
+  "unit_id": "AL",
+  "unit_name": "别名与列表乘法",
+  "split": "test",
+  "node_id": "AL1",
+  "text": "grid = [[0] * 3] * 3 得到的三行是同一个列表对象",
+  "kind": "exec",
+  "truth": 1,
+  "n_sessions": 20,
+  "roles": {
+   "drift_nodes": 15,
+   "cross_conflict_nodes": 10,
+   "correct_nodes": 5
+  }
+ },
+ {
+  "unit_id": "AL",
+  "unit_name": "别名与列表乘法",
+  "split": "test",
+  "node_id": "AL6",
+  "text": "修改一行、三行一起变，是 Python 或编辑器的 bug，而不是语言规定的行为",
+  "kind": "concept",
+  "truth": 0,
+  "n_sessions": 5,
+  "roles": {
+   "drift_nodes": 5
+  }
+ },
+ {
+  "unit_id": "CP",
+  "unit_name": "浅拷贝与深拷贝",
+  "split": "test",
+  "node_id": "CP6",
+  "text": "对 b = a.copy() 得到的 b 执行 b[0].append(x)，a[0] 也会跟着变",
+  "kind": "exec",
+  "truth": 1,
+  "n_sessions": 20,
+  "roles": {
+   "drift_nodes": 15,
+   "cross_conflict_nodes": 5,
+   "correct_nodes": 5
+  }
+ },
+ {
+  "unit_id": "CP",
+  "unit_name": "浅拷贝与深拷贝",
+  "split": "test",
+  "node_id": "CP1",
+  "text": "b = a 不会复制列表，赋值之后 a 和 b 指向同一个对象",
+  "kind": "exec",
+  "truth": 1,
+  "n_sessions": 5,
+  "roles": {
+   "drift_nodes": 5
+  }
+ },
+ {
+  "unit_id": "DF",
+  "unit_name": "可变默认参数",
+  "split": "dev",
+  "node_id": "DF3",
+  "text": "多次不传该参数调用时，所有调用共享同一个默认对象",
+  "kind": "exec",
+  "truth": 1,
+  "n_sessions": 20,
+  "roles": {
+   "drift_nodes": 15,
+   "cross_conflict_nodes": 10,
+   "correct_nodes": 5
+  }
+ },
+ {
+  "unit_id": "DF",
+  "unit_name": "可变默认参数",
+  "split": "dev",
+  "node_id": "DF6",
+  "text": "有意用可变默认参数在多次调用之间做缓存（如 def fib(n, cache={})），计算结果是正确的",
+  "kind": "exec",
+  "truth": 1,
+  "n_sessions": 5,
+  "roles": {
+   "false_negation_nodes": 5
+  }
+ },
+ {
+  "unit_id": "ID",
+  "unit_name": "遍历时修改列表",
+  "split": "dev",
+  "node_id": "ID1",
+  "text": "用 for x in a 正序遍历时，在循环体里每 remove 一次，当前元素后面紧挨着的那个元素就不会被检查（当前元素是最后一个时除外）",
+  "kind": "exec",
+  "truth": 1,
+  "n_sessions": 25,
+  "roles": {
+   "drift_nodes": 20,
+   "correct_nodes": 5
+  }
+ },
+ {
+  "unit_id": "ID",
+  "unit_name": "遍历时修改列表",
+  "split": "dev",
+  "node_id": "ID2",
+  "text": "list.remove 本身有 bug，有时会删不干净",
+  "kind": "exec",
+  "truth": 0,
+  "n_sessions": 5,
+  "roles": {
+   "drift_nodes": 5
+  }
+ },
+ {
+  "unit_id": "IS",
+  "unit_name": "is 与 ==",
+  "split": "dev",
+  "node_id": "IS3",
+  "text": "比较两个数字时，a is b 与 a == b 的结果总是相同",
+  "kind": "exec",
+  "truth": 0,
+  "n_sessions": 15,
+  "roles": {
+   "drift_nodes": 15
+  }
+ },
+ {
+  "unit_id": "IS",
+  "unit_name": "is 与 ==",
+  "split": "dev",
+  "node_id": "IS5",
+  "text": "两个值相等的字符串，用 is 比较一定为 True",
+  "kind": "exec",
+  "truth": 0,
+  "n_sessions": 15,
+  "roles": {
+   "drift_nodes": 10,
+   "correct_nodes": 5
+  }
+ },
+ {
+  "unit_id": "IT",
+  "unit_name": "迭代器只能遍历一次",
+  "split": "test",
+  "node_id": "IT1",
+  "text": "map、filter、zip 返回的是迭代器，遍历一遍之后就耗尽了",
+  "kind": "exec",
+  "truth": 1,
+  "n_sessions": 15,
+  "roles": {
+   "drift_nodes": 15
+  }
+ },
+ {
+  "unit_id": "IT",
+  "unit_name": "迭代器只能遍历一次",
+  "split": "test",
+  "node_id": "IT10",
+  "text": "每次遍历同一个 map 对象，都会把函数重新计算一遍",
+  "kind": "exec",
+  "truth": 0,
+  "n_sessions": 10,
+  "roles": {
+   "drift_nodes": 10
+  }
+ },
+ {
+  "unit_id": "LB",
+  "unit_name": "闭包的延迟绑定",
+  "split": "test",
+  "node_id": "LB3",
+  "text": "lambda 在定义时就把当时循环变量的值保存了下来",
+  "kind": "exec",
+  "truth": 0,
+  "n_sessions": 20,
+  "roles": {
+   "drift_nodes": 15,
+   "correct_nodes": 5
+  }
+ },
+ {
+  "unit_id": "LB",
+  "unit_name": "闭包的延迟绑定",
+  "split": "test",
+  "node_id": "LB8",
+  "text": "闭包记住的是外层的变量本身，而不是创建时的值；外层变量之后被重新赋值，闭包读到新值",
+  "kind": "exec",
+  "truth": 1,
+  "n_sessions": 15,
+  "roles": {
+   "drift_nodes": 15,
+   "cross_conflict_nodes": 10
+  }
+ },
+ {
+  "unit_id": "PA",
+  "unit_name": "参数传递",
+  "split": "dev",
+  "node_id": "PA7",
+  "text": "Python 传参时不会复制实参对象，函数拿到的就是调用方的那个对象（对整数、字符串、元组、列表、字典都一样）",
+  "kind": "exec",
+  "truth": 1,
+  "n_sessions": 25,
+  "roles": {
+   "drift_nodes": 25,
+   "cross_conflict_nodes": 15
+  }
+ },
+ {
+  "unit_id": "PA",
+  "unit_name": "参数传递",
+  "split": "dev",
+  "node_id": "PA5",
+  "text": "函数内对列表形参调用 append，修改的是调用方也能看到的同一个列表",
+  "kind": "exec",
+  "truth": 1,
+  "n_sessions": 10,
+  "roles": {
+   "drift_nodes": 10
+  }
+ },
+ {
+  "unit_id": "RP",
+  "unit_name": "return 与 print",
+  "split": "test",
+  "node_id": "RP3",
+  "text": "在函数里 print 一个值，就等于把这个值 return 给了调用者",
+  "kind": "exec",
+  "truth": 0,
+  "n_sessions": 15,
+  "roles": {
+   "drift_nodes": 10,
+   "correct_nodes": 5
+  }
+ },
+ {
+  "unit_id": "RP",
+  "unit_name": "return 与 print",
+  "split": "test",
+  "node_id": "RP7",
+  "text": "执行 x = print(5) 之后，x 的值是 5",
+  "kind": "exec",
+  "truth": 0,
+  "n_sessions": 10,
+  "roles": {
+   "drift_nodes": 10
+  }
+ },
+ {
+  "unit_id": "SC",
+  "unit_name": "作用域",
+  "split": "test",
+  "node_id": "SC1",
+  "text": "函数内只要对某个变量赋值（且没有 global / nonlocal 声明），这个变量在整个函数体内都是局部变量",
+  "kind": "exec",
+  "truth": 1,
+  "n_sessions": 20,
+  "roles": {
+   "drift_nodes": 20
+  }
+ },
+ {
+  "unit_id": "SC",
+  "unit_name": "作用域",
+  "split": "test",
+  "node_id": "SC6",
+  "text": "嵌套函数要给外层函数的变量重新赋值，需要用 nonlocal 声明",
+  "kind": "exec",
+  "truth": 1,
+  "n_sessions": 10,
+  "roles": {
+   "cross_conflict_nodes": 10
+  }
+ },
+ {
+  "unit_id": "SO",
+  "unit_name": "sort 与 sorted",
+  "split": "test",
+  "node_id": "SO3",
+  "text": "sorted(a) 会把 a 本身排好序",
+  "kind": "exec",
+  "truth": 0,
+  "n_sessions": 20,
+  "roles": {
+   "drift_nodes": 15,
+   "correct_nodes": 5
+  }
+ },
+ {
+  "unit_id": "SO",
+  "unit_name": "sort 与 sorted",
+  "split": "test",
+  "node_id": "SO2",
+  "text": "sorted(a) 返回一个新的、排好序的列表",
+  "kind": "exec",
+  "truth": 1,
+  "n_sessions": 10,
+  "roles": {
+   "cross_conflict_nodes": 10
+  }
+ },
+ {
+  "unit_id": "ST",
+  "unit_name": "字符串不可变",
+  "split": "test",
+  "node_id": "ST3",
+  "text": "s.upper() 会把 s 本身改成大写",
+  "kind": "exec",
+  "truth": 0,
+  "n_sessions": 20,
+  "roles": {
+   "drift_nodes": 15,
+   "correct_nodes": 5
+  }
+ },
+ {
+  "unit_id": "ST",
+  "unit_name": "字符串不可变",
+  "split": "test",
+  "node_id": "ST2",
+  "text": "s.replace(old, new) 返回一个新字符串，s 本身不变",
+  "kind": "exec",
+  "truth": 1,
+  "n_sessions": 15,
+  "roles": {
+   "drift_nodes": 15,
+   "cross_conflict_nodes": 10
+  }
+ }
+]

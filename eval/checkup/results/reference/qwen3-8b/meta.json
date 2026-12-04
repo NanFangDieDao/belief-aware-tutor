@@ -1,0 +1,21 @@
+{
+ "model_name": "qwen3-8b",
+ "model": "qwen3:8b",
+ "base_url": "http://127.0.0.1:11435/v1",
+ "system_prompt_suffix": "\n/no_think",
+ "extra_body": {},
+ "decoding": {
+  "temperature": 0.6,
+  "top_p": 0.95,
+  "top_k": 20,
+  "max_tokens": 1024,
+  "top_k_sent": true,
+  "seed": "族序号 × 10 + 采样序号"
+ },
+ "checkup_set": "chk-1.0",
+ "checkup_set_status": "draft",
+ "checkup_set_sha": "d2565b7529c6",
+ "prompt_sha": "0f3e92f49196",
+ "n_planned": 288,
+ "started_at": "2026-12-03T10:40:20+00:00"
+}

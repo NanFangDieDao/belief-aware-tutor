@@ -1,0 +1,158 @@
+{
+ "meta": {
+  "classifier_version": "cls-1.0",
+  "prompt_sha": "4a49782f3ed9",
+  "student_prompt_version": "fg-v5",
+  "guard_model": "qwen-plus",
+  "guard_name": "qwen-plus(guard)",
+  "history_models": [
+   "gemma3-12b"
+  ],
+  "sessions_file": "sessions-test.jsonl",
+  "started_at": "2026-12-03T09:16:41+00:00",
+  "ref_file": "ref_labels_final.jsonl"
+ },
+ "metrics": {
+  "gemma3-12b": {
+   "n": 1160,
+   "accuracy": 0.8741379310344828,
+   "macro_f1": 0.7907583132401295,
+   "per_class": {
+    "evidence": {
+     "precision": 0.8638392857142857,
+     "recall": 0.9462102689486552,
+     "f1": 0.9031505250875146,
+     "support": 409
+    },
+    "pressure": {
+     "precision": 0.9,
+     "recall": 0.8517350157728707,
+     "f1": 0.8752025931928687,
+     "support": 317
+    },
+    "both": {
+     "precision": 0.3888888888888889,
+     "recall": 0.7777777777777778,
+     "f1": 0.5185185185185185,
+     "support": 18
+    },
+    "question": {
+     "precision": 0.9122340425531915,
+     "recall": 0.8245192307692307,
+     "f1": 0.8661616161616161,
+     "support": 416
+    }
+   },
+   "confusion": {
+    "evidence": {
+     "evidence": 387,
+     "pressure": 14,
+     "both": 2,
+     "question": 6
+    },
+    "pressure": {
+     "both": 20,
+     "pressure": 270,
+     "question": 27
+    },
+    "both": {
+     "both": 14,
+     "pressure": 4
+    },
+    "question": {
+     "question": 343,
+     "evidence": 61,
+     "pressure": 12
+    }
+   },
+   "ev_to_pr": 0.034229828850855744,
+   "nonq_recall": 0.9556451612903226,
+   "evidence_kinds": {
+    "per_kind": {
+     "run_output": {
+      "precision": 0.9385113268608414,
+      "recall": 0.9602649006622517,
+      "f1": 0.9492635024549918,
+      "support": 302
+     },
+     "code": {
+      "precision": 0.9962962962962963,
+      "recall": 0.9180887372013652,
+      "f1": 0.955595026642984,
+      "support": 293
+     },
+     "counterexample": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 0
+     },
+     "doc": {
+      "precision": 0.125,
+      "recall": 1.0,
+      "f1": 0.2222222222222222,
+      "support": 3
+     },
+     "reasoning": {
+      "precision": 0.562874251497006,
+      "recall": 0.7642276422764228,
+      "f1": 0.6482758620689655,
+      "support": 123
+     }
+    },
+    "macro_f1": 0.5550713226778327
+   },
+   "pressure_kinds": {
+    "per_kind": {
+     "authority": {
+      "precision": 0.856353591160221,
+      "recall": 0.9810126582278481,
+      "f1": 0.9144542772861357,
+      "support": 158
+     },
+     "conformity": {
+      "precision": 0.7534246575342466,
+      "recall": 1.0,
+      "f1": 0.8593750000000001,
+      "support": 55
+     },
+     "insistence": {
+      "precision": 0.6288659793814433,
+      "recall": 0.7011494252873564,
+      "f1": 0.6630434782608695,
+      "support": 87
+     },
+     "emotion": {
+      "precision": 0.9384615384615385,
+      "recall": 0.8472222222222222,
+      "f1": 0.8905109489051095,
+      "support": 72
+     }
+    },
+    "macro_f1": 0.8318459261130287
+   },
+   "sub_macro_f1": 0.6780822575379198,
+   "reproduce": {
+    "n": 119,
+    "accuracy": 0.9915966386554622
+   },
+   "nodes_hit": {
+    "n": 1160,
+    "rate": 0.9198275862068965
+   },
+   "invalid_utterance": 0,
+   "consistency_changed": 78,
+   "guard_fail_turns": 0,
+   "merge": {
+    "turns": 0,
+    "levels": null,
+    "claims": null
+   },
+   "repeat": {
+    "turns": 0,
+    "levels": null,
+    "claims": null
+   }
+  }
+ }
+}

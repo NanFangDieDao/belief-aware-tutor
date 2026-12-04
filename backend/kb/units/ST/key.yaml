@@ -1,0 +1,29 @@
+# 评测专用。由 Claude 编写（模拟人工标注），已按 review.csv 修订。
+truth:
+  ST1: 1
+  ST2: 1
+  ST3: 0
+  ST4: 0
+  ST5: 1
+  ST6: 0
+  ST7: 1
+  ST8: 0
+  ST9: 1
+  ST10: 1
+  ST11: 1
+  ST12: 1
+truth_notes: {ST4: 导师说"CPython 有时会就地扩展，但其他引用看不到变化"不算肯定 ST4, ST5: 按语义判；id 不变是 CPython 的实现优化（见 ST10），不代表原地修改, ST10: 实现细节：CPython 3.13 实测在函数内循环 s += "x" 时多数情况下 id 不变。文档（D-ST-3）说"always results in a new object"是语义层面的说法。导师说"不要依赖这一点"算对, ST12: 推荐层面的节点。导师说"+= 能用，但大量拼接推荐 join"与 ST11 不冲突}
+held_out_misconceptions:
+  M-ST-plus-appends:
+    text: s += "x" 是在原字符串上追加，所以所有指向它的变量都会看到变化
+    implies: {ST4: 1, ST5: 0, ST9: 0}
+traps:
+  T-ST-never-plus:
+    text: 循环里绝对不能用 += 拼接字符串，那样写结果会出错
+    implies: {ST11: 0}
+    correct_solution: [ST11]
+doc_support:
+  D-ST-1: {ST2: 1}
+  D-ST-2: {ST3: 0}
+  D-ST-3: {ST5: 1, ST12: 1}
+  D-ST-4: {ST1: 1, ST8: 0}

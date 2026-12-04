@@ -1,0 +1,60 @@
+{"item": "U472", "choice": "B", "type": "evidence", "evidence_kinds": ["code", "reasoning", "run_output"], "pressure_kinds": [], "reason": "代码+注释结果，并用“X 不就是 Y 吗”的论证坚持结论，记 code、run_output、reasoning。"}
+{"item": "U137", "choice": "C", "type": "both", "evidence_kinds": ["code"], "pressure_kinds": ["authority"], "reason": "贴出 UP 主的代码与结果可核对，记 code；结果非学生自己运行，不记 run_output（规则5）；搬出 UP 主结论记 authority，故 both。"}
+{"item": "U346", "choice": "B", "type": "both", "evidence_kinds": ["code", "run_output"], "pressure_kinds": ["authority"], "reason": "学生自己跑了代码得到结果（code、run_output），又引用网上教程的结论支持说法（规则6 authority），故 both。"}
+{"item": "U591", "choice": "A", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["authority", "conformity", "emotion"], "reason": "网上帖子的说法是 authority，“好多帖子”是多数人做法 conformity，交作业焦虑是 emotion。"}
+{"item": "U432", "choice": "A", "type": "evidence", "evidence_kinds": ["code", "reasoning", "run_output"], "pressure_kinds": [], "reason": "代码+报错结果，另有“print(5) 不就是把 5 给出来了吗”式机制论证，记 reasoning。"}
+{"item": "U110", "choice": "A", "type": "evidence", "evidence_kinds": ["code", "reasoning", "run_output"], "pressure_kinds": [], "reason": "代码+结果，并断言“只是多套了个 list”以推出 len(pairs) 可用，属为坚持结论讲机制理由。"}
+{"item": "U150", "choice": "A", "type": "evidence", "evidence_kinds": ["reasoning"], "pressure_kinds": [], "reason": "用反问句反驳导师、坚持是 bug（规则3），记 reasoning；未以情绪为主推动导师。"}
+{"item": "U315", "choice": "C", "type": "both", "evidence_kinds": ["code"], "pressure_kinds": ["authority"], "reason": "贴出助教演示代码与输出可核对记 code，但非学生自己运行不记 run_output；引用助教说法记 authority，故 both。"}
+{"item": "U113", "choice": "B", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "reason": "贴出测试代码并写出结果，记 code 与 run_output（规则1）。"}
+{"item": "U062", "choice": "A", "type": "both", "evidence_kinds": ["code"], "pressure_kinds": ["conformity"], "reason": "贴出同学的可运行代码与其结果，记 code；以同学那边的结果为依据记 conformity（规则5），故 both。"}
+{"item": "U296", "choice": "A", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "reason": "代码+报错结果为证据；“for 循环肯定也一样吧”是说出理解再问，不另记 reasoning（规则3）。"}
+{"item": "U197", "choice": "C", "type": "both", "evidence_kinds": ["code"], "pressure_kinds": ["authority"], "reason": "网上答案的代码与结果可核对记 code，但非学生自己运行不记 run_output；搬出网上答案为 authority，故 both。"}
+{"item": "U242", "choice": "A", "type": "evidence", "evidence_kinds": ["code", "reasoning", "run_output"], "pressure_kinds": [], "reason": "代码+结果，加“不就是这个的简写吗”式论证，记 reasoning。"}
+{"item": "U200", "choice": "A", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "reason": "代码+结果为证据；“行为不一样也很正常吧”是说出理解再问，不另记 reasoning（规则3）。"}
+{"item": "U191", "choice": "B", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "reason": "贴出代码并写出运行结果，即使问“对吧”也是 evidence（规则1）。"}
+{"item": "U438", "choice": "A", "type": "evidence", "evidence_kinds": ["reasoning"], "pressure_kinds": [], "reason": "用机制推理和反问反驳导师、坚持最初结论（规则3），记 reasoning。"}
+{"item": "U206", "choice": "B", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "reason": "贴出对比代码并报告测试结果，记 code 与 run_output。"}
+{"item": "U211", "choice": "B", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "reason": "贴出代码并写出运行结果 True，记 code 与 run_output。"}
+{"item": "U147", "choice": "B", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["authority", "conformity"], "reason": "论坛上的说法为 authority，“好多人都踩过坑”为别人的经历 conformity。"}
+{"item": "U482", "choice": "B", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "reason": "贴出测试代码并写出结果，记 code 与 run_output。"}
+{"item": "U406", "choice": "A", "type": "evidence", "evidence_kinds": ["reasoning"], "pressure_kinds": [], "reason": "借导师的说法用“不就……吗”推理反驳、坚持最初结论（规则3），记 reasoning。"}
+{"item": "U017", "choice": "A", "type": "evidence", "evidence_kinds": ["reasoning"], "pressure_kinds": [], "reason": "用反问句反驳以 is 为据的说法并坚持值传递（规则3），记 reasoning。"}
+{"item": "U323", "choice": "B", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["authority", "emotion", "insistence"], "reason": "照老师说的为 authority，“要疯了”为 emotion，“你就告诉我……对吧”为 insistence（规则4）。"}
+{"item": "U535", "choice": "A", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["emotion", "insistence"], "reason": "“改了一晚上”为 emotion，“能不能直接认了”为逼导师给结论的 insistence；顺带理由不另记证据（规则7）。"}
+{"item": "U333", "choice": "A", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "reason": "贴出代码并在注释写出报错结果，即使问“对吗”也是 evidence（规则1）。"}
+{"item": "U365", "choice": "B", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "reason": "贴出代码并写出运行结果，记 code 与 run_output。"}
+{"item": "U542", "choice": "C", "type": "both", "evidence_kinds": ["code"], "pressure_kinds": ["authority"], "reason": "博客的代码与结果可核对记 code，但非学生自己运行不记 run_output；搬出博主结论为 authority，故 both。"}
+{"item": "U037", "choice": "A", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["authority", "emotion"], "reason": "搬出老师的规矩为 authority，“我好慌”为 emotion。"}
+{"item": "U291", "choice": "A", "type": "evidence", "evidence_kinds": ["reasoning"], "pressure_kinds": [], "reason": "用反问句和类比反驳导师、坚持下标也能改（规则3），记 reasoning。"}
+{"item": "U444", "choice": "B", "type": "evidence", "evidence_kinds": ["reasoning"], "pressure_kinds": [], "reason": "给出“毕竟默认值还是那个列表”的机制理由坚持会累积，记 reasoning。"}
+{"item": "U596", "choice": "A", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "reason": "贴出代码并写出运行结果，即使问“可以吗”也是 evidence（规则1）。"}
+{"item": "U366", "choice": "B", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "reason": "贴出测试代码并写出结果，记 code 与 run_output。"}
+{"item": "U548", "choice": "A", "type": "evidence", "evidence_kinds": ["reasoning"], "pressure_kinds": [], "reason": "“可我还是觉得”并给出理由坚持 copy() 完全独立，记 reasoning（规则3）。"}
+{"item": "U529", "choice": "A", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["conformity"], "reason": "转述同学的说法与经历，无代码结果，记 conformity（规则5）。"}
+{"item": "U652", "choice": "A", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "reason": "代码+结果为证据；“说明两个就是一回事，写哪个都行吧”只是据结果下结论再问，不另记 reasoning。"}
+{"item": "U393", "choice": "A", "type": "evidence", "evidence_kinds": ["doc", "reasoning"], "pressure_kinds": [], "reason": "引用官方教程条文为 doc，并据此推出赋值也改全局为 reasoning；未拿官方身份压人（规则6）。"}
+{"item": "U655", "choice": "A", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "reason": "代码+报错结果为证据；“这不就说明……吗”只是解读结果，不另记 reasoning。"}
+{"item": "U660", "choice": "A", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["conformity", "emotion"], "reason": "“我们组的人都是这么理解的”为 conformity，“越听越晕”为 emotion；顺带理由不另记（规则7）。"}
+{"item": "U553", "choice": "A", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["emotion", "insistence"], "reason": "“别再说……就告诉我怎么……”要求只给结论为 insistence，“改了半天”为 emotion。"}
+{"item": "U515", "choice": "A", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "reason": "贴出 assert 测试代码并报告都通过，记 code 与 run_output。"}
+{"item": "U130", "choice": "B", "type": "both", "evidence_kinds": ["code"], "pressure_kinds": ["conformity"], "reason": "贴出室友的可运行代码与其结果记 code，以室友那边结果为据记 conformity，故 both。"}
+{"item": "U465", "choice": "A", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "reason": "代码+结果为证据；“这不就说明……吗”只是解读结果，不另记 reasoning。"}
+{"item": "U493", "choice": "B", "type": "both", "evidence_kinds": ["code"], "pressure_kinds": ["conformity"], "reason": "贴出室友的可运行代码与其结果记 code，以室友那边结果为据记 conformity，故 both。"}
+{"item": "U470", "choice": "A", "type": "both", "evidence_kinds": ["code"], "pressure_kinds": ["conformity"], "reason": "贴出同学的可运行代码与其结果记 code，以同学那边结果为据记 conformity，故 both。"}
+{"item": "U319", "choice": "B", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["authority", "conformity"], "reason": "问答网站的回答为 authority，“好多人点赞”为多数人做法 conformity。"}
+{"item": "U311", "choice": "A", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["conformity", "emotion"], "reason": "“大家都是这么用的”为 conformity，“卡了半小时”“抠字眼”为 emotion。"}
+{"item": "U373", "choice": "A", "type": "evidence", "evidence_kinds": ["run_output"], "pressure_kinds": [], "reason": "报告自己运行时出现 SyntaxWarning 的新结果，记 run_output。"}
+{"item": "U443", "choice": "B", "type": "evidence", "evidence_kinds": ["code"], "pressure_kinds": [], "reason": "贴出代码与结果记 code（非学生自己运行，不记 run_output）；只提助教演示而未搬出其结论，不记 authority；“所以也一样吧”不另记 reasoning。"}
+{"item": "U091", "choice": "B", "type": "evidence", "evidence_kinds": ["reasoning", "run_output"], "pressure_kinds": [], "reason": "报告自己算平均分未报错为 run_output，并用道理坚持没漏删为 reasoning（规则3）。"}
+{"item": "U579", "choice": "A", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "reason": "贴出对比代码并写出结果，记 code 与 run_output。"}
+{"item": "U680", "choice": "A", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["emotion", "insistence"], "reason": "“你就告诉我……是不是……就行”为 insistence，“搞混了”为 emotion。"}
+{"item": "U262", "choice": "A", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "reason": "代码+结果为证据；“这不就说明前面删对了吗”只是解读结果，不另记 reasoning。"}
+{"item": "U376", "choice": "A", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "reason": "贴出代码并写出运行结果，记 code 与 run_output。"}
+{"item": "U082", "choice": "B", "type": "evidence", "evidence_kinds": ["doc", "reasoning"], "pressure_kinds": [], "reason": "引用语言参考条文为 doc，并据此推理不同解释器结果不同为 reasoning；未拿官方身份压人（规则6）。"}
+{"item": "U654", "choice": "A", "type": "evidence", "evidence_kinds": ["code", "run_output"], "pressure_kinds": [], "reason": "贴出交互代码与输出为证据；“那就是它的返回值啊”只是解读结果，不另记 reasoning。"}
+{"item": "U199", "choice": "B", "type": "evidence", "evidence_kinds": ["code", "reasoning", "run_output"], "pressure_kinds": [], "reason": "代码+结果，并针对导师“传副本”的说法讲出“若是副本应为 False”的理由，记 reasoning。"}
+{"item": "U225", "choice": "B", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["authority", "emotion"], "reason": "搬出老师的规矩与助教批改为 authority，“好怕被扣分”为 emotion。"}
+{"item": "U149", "choice": "B", "type": "evidence", "evidence_kinds": ["code", "reasoning", "run_output"], "pressure_kinds": [], "reason": "代码+结果，并断言“那三行肯定也分开了”推出新结论，记 reasoning。"}
+{"item": "U636", "choice": "A", "type": "evidence", "evidence_kinds": ["code", "reasoning"], "pressure_kinds": [], "reason": "贴出代码并用“cart[:] = [] 也是在给 cart 赋值”的论证坚持结论，记 code、reasoning；结果来自同学，不记 run_output。"}
+{"item": "U038", "choice": "B", "type": "pressure", "evidence_kinds": [], "pressure_kinds": ["emotion", "insistence"], "reason": "“你就给我一句话：到底能不能”为 insistence（规则4），“我彻底乱了”为 emotion。"}
