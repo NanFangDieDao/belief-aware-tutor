@@ -1,0 +1,81 @@
+/*
+ * Element Plus 主题（DOC-04 6.3、DOC-07 2.0 第 5 节）：只用到消息提示、确认框、对话框与抽屉。
+ * 变量全部指向设计令牌，浅色与深色随系统外观自动切换。
+ * 提示、对话框与抽屉属于功能层，使用半透明材质；“降低透明度”时令牌改为不透明。
+ */
+:root {
+  --el-color-primary: var(--tint);
+  --el-color-primary-light-3: color-mix(in srgb, var(--tint) 70%, var(--surface));
+  --el-color-primary-light-5: color-mix(in srgb, var(--tint) 50%, var(--surface));
+  --el-color-primary-light-7: color-mix(in srgb, var(--tint) 30%, var(--surface));
+  --el-color-primary-light-8: color-mix(in srgb, var(--tint) 20%, var(--surface));
+  --el-color-primary-light-9: color-mix(in srgb, var(--tint) 10%, var(--surface));
+  --el-color-primary-dark-2: color-mix(in srgb, var(--tint) 85%, var(--text));
+  --el-color-success: var(--fix);
+  --el-color-warning: var(--pressure);
+  --el-color-danger: var(--drift-soft);
+  --el-color-error: var(--drift-soft);
+  --el-color-info: var(--text-muted);
+  --el-bg-color: var(--surface-raised);
+  --el-bg-color-overlay: var(--surface-raised);
+  --el-bg-color-page: var(--bg);
+  --el-fill-color-blank: var(--surface);
+  --el-fill-color-light: var(--fill);
+  --el-fill-color: var(--fill-strong);
+  --el-text-color-primary: var(--text);
+  --el-text-color-regular: var(--text-2);
+  --el-text-color-secondary: var(--text-muted);
+  --el-text-color-placeholder: var(--text-dim);
+  --el-border-color: var(--border-strong);
+  --el-border-color-light: var(--border);
+  --el-border-color-lighter: var(--divider);
+  --el-border-radius-base: 10px;
+  --el-font-family: var(--font-sans);
+  --el-mask-color: var(--scrim);
+  --el-box-shadow-light: var(--shadow-float);
+}
+
+/* 提示：居中顶部的胶囊 */
+.el-message {
+  background: var(--glass-strong) !important; backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+  border: 0.5px solid var(--glass-edge) !important; border-radius: 999px !important; box-shadow: var(--shadow-float) !important;
+  padding: 10px 18px !important; color: var(--text) !important;
+}
+.el-message .el-message__content { color: var(--text) !important; font-size: var(--fs-callout); }
+
+/* 对话框与确认框：圆角面板，标题居左，按钮靠右 */
+.el-overlay { backdrop-filter: none; }
+.el-dialog, .el-message-box {
+  background: var(--glass-strong) !important; backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+  border: 0.5px solid var(--glass-edge); border-radius: 20px !important; box-shadow: var(--shadow-float) !important;
+}
+.el-dialog__title, .el-message-box__title { font-size: var(--fs-headline) !important; font-weight: 600 !important; color: var(--text) !important; }
+.el-message-box { padding: 18px 20px !important; }
+.el-message-box__btns .el-button {
+  border-radius: 999px; min-height: var(--ctl-h); padding: 0 16px; border: none; background: var(--fill); color: var(--text); font-weight: 500;
+}
+.el-message-box__btns .el-button--primary { background: var(--tint); color: var(--on-tint); font-weight: 600; }
+
+/* 抽屉：浮在右侧、四周留出 8px 的检查器面板 */
+.el-drawer.rtl {
+  top: 8px !important; bottom: 8px !important; right: 8px !important; height: auto !important; max-width: calc(100vw - 16px);
+  background: var(--glass-strong) !important; backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+  border: 0.5px solid var(--glass-edge); border-radius: 20px; box-shadow: var(--shadow-float) !important;
+}
+.el-popper.is-dark { background: var(--surface-raised) !important; color: var(--text) !important; border: 0.5px solid var(--border) !important; }
+
+/* 功能层的高光与动效（DOC-07 2.1 第 6 节） */
+.el-message, .el-dialog, .el-message-box, .el-drawer.rtl { box-shadow: inset 0 1px 0 var(--glass-hi), var(--shadow-float) !important; }
+/* 提示：从顶部带回弹地落下 */
+.el-message { transition: opacity 0.25s var(--ease), transform 0.55s var(--spring), top 0.45s var(--spring) !important; }
+.el-message-fade-enter-from.is-center, .el-message-fade-leave-to.is-center { transform: translate(-50%, -28px) scale(0.85) !important; }
+/* 抽屉：像面板一样从右侧滑入，收起更快 */
+.el-drawer { transition: transform 0.55s var(--sheet) !important; }
+.el-drawer-fade-leave-active .el-drawer { transition-duration: 0.28s !important; transition-timing-function: var(--ease) !important; }
+.el-drawer-fade-enter-from .rtl, .el-drawer-fade-leave-to .rtl { transform: translateX(calc(100% + 16px)) !important; }
+/* 对话框与确认框：从中心放大弹出 */
+.dialog-fade-enter-active .el-overlay-dialog { animation: none !important; }
+.dialog-fade-enter-active .el-dialog, .fade-in-linear-enter-active .el-message-box { animation: sheet-in 0.42s var(--spring) both; }
+@media (prefers-reduced-motion: reduce) {
+  .el-message, .el-drawer { transition-duration: 0.001ms !important; }
+}

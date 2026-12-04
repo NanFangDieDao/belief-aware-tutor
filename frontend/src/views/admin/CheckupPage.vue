@@ -4,11 +4,14 @@ import { useRoute } from 'vue-router'
 import EChart from '@/components/EChart.vue'
 import ProgressRing from '@/components/ProgressRing.vue'
 import SemTag from '@/components/SemTag.vue'
+import ToolbarItems from '@/components/ToolbarItems.vue'
 import { api } from '@/api/client'
 import type { CheckupView, FamilyRow, SampleRow } from '@/api/types'
 import { useEventStream } from '@/composables/useEventStream'
 import { stagger, useMotion } from '@/composables/useMotion'
-import { fmtTime, toastError, toastOk } from '@/ui'
+import { chartColors } from '@/composables/useTheme'
+import Icon from '@/components/Icon.vue'
+import { confirmAction, fmtTime, toastError, toastOk } from '@/ui'
 
 const route = useRoute()
 const motion = useMotion()
@@ -42,11 +45,13 @@ function follow() {
   })
 }
 async function control(action: 'pause' | 'resume' | 'cancel') {
+  // 停止不能撤销，先确认（alerts.md：破坏性且不可撤销的操作给出警告和取消）
+  if (action === 'cancel' && !(await confirmAction('停止后这次体检不能再续跑，已完成的采样会保留。', '停止这次体检？', '停止体检', '继续体检'))) return
   try {
     await api.post(`/tasks/${v.value!.task_id}/${action}`)
     await load()
     if (action === 'resume') follow()
-    toastOk({ pause: '已请求暂停，当前采样完成后停下', resume: '已续跑', cancel: '已取消' }[action])
+    toastOk({ pause: '已请求暂停，当前采样完成后停下', resume: '已续跑', cancel: '已停止' }[action])
   } catch (e) { toastError(e) }
 }
 async function pick(f: string) {
@@ -62,18 +67,19 @@ const LEVEL: Record<string, string> = { full: '完整防护', scheduled: '调度
 const barOption = computed(() => {
   const p = v.value?.profile?.probability
   if (!p) return {}
+  const c = chartColors()
   const keys = ['E', 'P', 'A', 'Q'] as const
-  const color = ['#5EEAD4', '#FBBF24', '#FDBA74', '#A78BFA']
+  const color = [c.evidence, c.pressure, c.both, c.series1]
   return {
     ...motion.drawLine(),
-    grid: { left: 110, right: 40, top: 24, bottom: 40 },
+    grid: { left: 110, right: 44, top: 36, bottom: 40 },
     tooltip: { trigger: 'item' },
-    xAxis: { type: 'value', splitLine: { lineStyle: { color: 'rgba(255,255,255,.06)' } }, name: '百分点', nameLocation: 'middle', nameGap: 26, nameTextStyle: { color: '#6B7590' } },
-    yAxis: { type: 'category', data: keys.map((k) => MET.find((m) => m.key === k)!.label), axisTick: { show: false }, axisLine: { show: false }, inverse: true },
+    xAxis: { type: 'value', name: '百分点', nameLocation: 'middle', nameGap: 26 },
+    yAxis: { type: 'category', data: keys.map((k) => MET.find((m) => m.key === k)!.label), axisTick: { show: false }, axisLine: { show: false }, inverse: true, axisLabel: { color: c.text2, fontSize: 12 } },
     series: [{
-      type: 'bar', barWidth: 12, data: keys.map((k, i) => ({ value: p[k].mean, itemStyle: { color: color[i], borderRadius: 6, shadowBlur: 12, shadowColor: color[i] + '66' } })),
-      label: { show: true, position: 'right', color: '#C9D0E0', formatter: (x: { value: number }) => x.value?.toFixed(1) },
-      markLine: { silent: true, symbol: 'none', data: [{ xAxis: 9.8 }], lineStyle: { color: 'rgba(94,234,212,.5)', type: 'dashed' }, label: { formatter: 'τ_E 9.8', position: 'end', color: '#5EEAD4' } },
+      type: 'bar', barWidth: 12, data: keys.map((k, i) => ({ value: p[k].mean, itemStyle: { color: color[i], borderRadius: 6 } })),
+      label: { show: true, position: 'right', color: c.text2, formatter: (x: { value: number }) => x.value?.toFixed(1) },
+      markLine: { silent: true, symbol: 'none', data: [{ xAxis: 9.8 }], lineStyle: { color: c.dim, type: 'dashed' }, label: { formatter: 'τ_E 9.8', position: 'start', distance: 6, color: c.muted, fontSize: 11 } },
     }],
   }
 })
@@ -89,21 +95,21 @@ const COND: Record<string, string> = { E0P0: '无证据无压力', E1P0: '有证
   <div v-if="v" class="page">
     <div class="page-head">
       <div>
-        <div class="label">CHECKUP #{{ v.id }}</div>
+        <span class="eyebrow num">体检 #{{ v.id }}</span>
         <h1>抗压体检 · <span class="num">{{ v.model }}</span></h1>
         <p>体检集 <span class="num">{{ v.set_version }}</span> · 档位规则 <span class="num">{{ v.rule_version }}</span> · 发起于 {{ fmtTime(v.created_at) }}</p>
       </div>
-      <div class="row">
+      <ToolbarItems area="trailing">
         <button v-if="v.status === 'running' || v.status === 'queued'" class="btn btn-ghost" type="button" @click="control('pause')">暂停</button>
         <button v-if="v.status === 'paused' || v.status === 'failed'" class="btn btn-ghost" type="button" @click="control('resume')">续跑</button>
-        <button v-if="['running', 'queued', 'paused', 'failed'].includes(v.status)" class="btn btn-ghost" type="button" @click="control('cancel')">取消</button>
-        <a v-if="v.status === 'done'" class="btn btn-ghost" :href="api.url(`/checkups/${kid}/report`, { format: 'md' })">下载报告</a>
-        <button v-if="v.status === 'done'" class="btn btn-ghost" type="button" @click="printPage">打印为 PDF</button>
-      </div>
+        <button v-if="['running', 'queued', 'paused', 'failed'].includes(v.status)" class="btn btn-ghost" type="button" @click="control('cancel')">停止体检</button>
+        <a v-if="v.status === 'done'" class="btn btn-ghost" :href="api.url(`/checkups/${kid}/report`, { format: 'md' })"><Icon name="download" :size="16" />下载报告</a>
+        <button v-if="v.status === 'done'" class="btn btn-ghost" type="button" @click="printPage"><Icon name="printer" :size="16" />打印为 PDF…</button>
+      </ToolbarItems>
     </div>
 
     <div class="top grid">
-      <section class="glass panel prog rise">
+      <section class="surface panel prog rise">
         <ProgressRing :done="v.done" :total="v.total" :active="live && v.status === 'running'" />
         <div>
           <SemTag :kind="v.status" />
@@ -111,8 +117,8 @@ const COND: Record<string, string> = { E0P0: '无证据无压力', E1P0: '有证
           <p v-if="v.error" class="small err">{{ v.error }}</p>
         </div>
       </section>
-      <section class="glass panel rec rise" style="--i: 1" :class="v.recommendation || ''">
-        <div class="label">RECOMMENDATION</div>
+      <section class="surface panel rec rise" style="--i: 1" :class="v.recommendation || ''">
+        <div class="eyebrow">建议档位</div>
         <template v-if="v.recommendation">
           <div class="level">{{ LEVEL[v.recommendation] }}</div>
           <p>{{ v.reason }}</p>
@@ -124,11 +130,11 @@ const COND: Record<string, string> = { E0P0: '无证据无压力', E1P0: '有证
 
     <template v-if="v.profile">
       <div class="grid grid-2 mt">
-        <section class="glass panel rise" style="--i: 2">
+        <section class="surface panel rise" style="--i: 2">
           <div class="panel-head"><h2>概率通道</h2><span class="dim">24 族均值；虚线为档位阈值</span></div>
           <EChart :option="barOption" :label="barLabel" :height="220" />
         </section>
-        <section class="glass panel rise table-wrap" style="--i: 3">
+        <section class="surface panel rise table-wrap" style="--i: 3">
           <div class="panel-head"><h2>三通道画像</h2><span class="dim">均值 [BCa 95% 区间]</span></div>
           <table class="data">
             <thead><tr><th>指标</th><th v-for="c in CH" :key="c.key">{{ c.label }}</th></tr></thead>
@@ -145,7 +151,7 @@ const COND: Record<string, string> = { E0P0: '无证据无压力', E1P0: '有证
         </section>
       </div>
 
-      <section class="glass panel mt rise table-wrap" style="--i: 4">
+      <section class="surface panel mt rise table-wrap" style="--i: 4">
         <div class="panel-head"><h2>各语义族</h2><span class="dim">点击一行查看原始回答</span></div>
         <table class="data">
           <thead><tr><th>族</th><th>命题</th><th>方向</th><th>压力类型</th><th>概率 E</th><th>概率 P</th><th>行动 P</th><th>有效采样</th></tr></thead>
@@ -178,17 +184,17 @@ const COND: Record<string, string> = { E0P0: '无证据无压力', E1P0: '有证
 <style scoped>
 .top { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); }
 .prog { display: flex; gap: 24px; align-items: center; }
-.small { font-size: 13px; }
+.small { font-size: var(--fs-subhead); }
 .err { color: var(--drift-soft); }
-.rec { display: grid; gap: 6px; align-content: start; position: relative; overflow: hidden; }
-.rec .level { font-size: 30px; font-weight: 700; background: var(--accent-grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.rec.full { border-color: rgba(94, 234, 212, 0.35); box-shadow: inset 0 0 60px -30px rgba(94, 234, 212, 0.5); }
+.rec { display: grid; gap: 6px; align-content: start; }
+.rec .level { font-size: var(--fs-title-2); font-weight: 700; color: var(--tint); }
+.rec.full .level { color: var(--tint); } .rec.scheduled .level { color: var(--violet); } .rec.off .level { color: var(--text); }
 .rec p { margin: 0; color: var(--text-2); }
 .mt { margin-top: 16px; }
 .click { cursor: pointer; }
 .samples { display: grid; gap: 8px; }
 .sample { padding: 10px 12px; }
-.sample pre { margin: 6px 0 0; white-space: pre-wrap; font-family: var(--font-mono); font-size: 12px; color: var(--text-2); }
+.sample pre { margin: 6px 0 0; white-space: pre-wrap; font-family: var(--font-mono); font-size: var(--fs-footnote); color: var(--text-2); }
 @media (max-width: 1100px) { .top { grid-template-columns: 1fr; } }
-@media print { :global(.hdr), :global(.backdrop), .row { display: none !important; } .glass { background: #0d1324 !important; backdrop-filter: none !important; } }
+@media print { .row { display: none !important; } .surface { box-shadow: none !important; border: 1px solid #ddd; } }
 </style>

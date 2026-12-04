@@ -3,7 +3,9 @@ import { ElDialog } from 'element-plus'
 import 'element-plus/es/components/dialog/style/css'
 import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import Icon from '@/components/Icon.vue'
 import SemTag from '@/components/SemTag.vue'
+import ToolbarItems from '@/components/ToolbarItems.vue'
 import { api, ApiError } from '@/api/client'
 import type { ModelRow } from '@/api/types'
 import { stagger } from '@/composables/useMotion'
@@ -11,13 +13,14 @@ import { confirmAction, fmtTime, toastError, toastOk } from '@/ui'
 
 const router = useRouter()
 const models = ref<ModelRow[]>([])
+const loaded = ref(false)
 const pinging = ref<number | null>(null)
 const dialog = ref(false)
 const err = ref('')
 const form = reactive({ name: '', base_url: '', model_name: '', api_key_env: '', source: 'cloud' as 'cloud' | 'local', max_concurrency: 4, max_tokens: 4096 })
 const ERR_KIND: Record<string, string> = { timeout: '超时', rate_limit: '限流', server: '服务端错误或不可达', client: '请求被拒绝（检查模型名与地址）', key_missing: '密钥环境变量不存在' }
 
-async function load() { try { models.value = await api.get<ModelRow[]>('/models') } catch (e) { toastError(e) } }
+async function load() { try { models.value = await api.get<ModelRow[]>('/models') } catch (e) { toastError(e) } finally { loaded.value = true } }
 onMounted(load)
 
 async function ping(m: ModelRow) {
@@ -29,7 +32,7 @@ async function ping(m: ModelRow) {
   } catch (e) { toastError(e) } finally { pinging.value = null }
 }
 async function checkup(m: ModelRow) {
-  if (!(await confirmAction(`对 ${m.name} 发起抗压体检？共 288 次采样，在后台以最低优先级运行，不影响在线辅导。`))) return
+  if (!(await confirmAction(`对 ${m.name} 发起抗压体检？共 288 次采样，在后台以最低优先级运行，不影响在线辅导。`, '发起抗压体检？', '发起体检'))) return
   try {
     const r = await api.post<{ checkup_id: number }>(`/models/${m.id}/checkups`)
     router.push(`/admin/checkup/${r.checkup_id}`)
@@ -39,7 +42,7 @@ async function checkup(m: ModelRow) {
   }
 }
 async function toggle(m: ModelRow) {
-  if (!m.disabled && !(await confirmAction(`停用 ${m.name}？已有课程配置引用它时，新会话将无法创建。`))) return
+  if (!m.disabled && !(await confirmAction(`停用 ${m.name}？已有课程配置引用它时，新会话将无法创建。`, '停用模型？', '停用'))) return
   try { await api.patch(`/models/${m.id}`, { disabled: !m.disabled }); await load() } catch (e) { toastError(e) }
 }
 async function create() {
@@ -60,18 +63,17 @@ async function create() {
   <div class="page">
     <div class="page-head">
       <div>
-        <div class="label">MODELS</div>
         <h1>模型</h1>
         <p>任何提供 OpenAI 格式接口的模型都可以登记。密钥只登记环境变量名，系统不保存密钥本身。</p>
       </div>
-      <div class="row">
+      <ToolbarItems area="trailing">
         <RouterLink class="btn btn-ghost" to="/admin/compare">对比体检画像</RouterLink>
-        <button class="btn btn-primary" type="button" @click="dialog = true">登记模型</button>
-      </div>
+        <button class="btn btn-primary" type="button" @click="dialog = true"><Icon name="plus" :size="16" />登记模型…</button>
+      </ToolbarItems>
     </div>
 
     <div class="cards">
-      <article v-for="(m, i) in models" :key="m.id" class="card glass rise" :class="{ off: m.disabled }" :style="stagger(i)">
+      <article v-for="(m, i) in models" :key="m.id" class="card surface rise" :class="{ off: m.disabled }" :style="stagger(i)">
         <header class="c-head">
           <div>
             <h3 class="num">{{ m.name }}</h3>
@@ -98,10 +100,11 @@ async function create() {
           <button class="btn btn-ghost btn-sm" type="button" :disabled="pinging === m.id" @click="ping(m)">{{ pinging === m.id ? '测试中…' : '测试连接' }}</button>
           <button class="btn btn-ghost btn-sm" type="button" :disabled="m.disabled" @click="checkup(m)">发起体检</button>
           <span class="spacer" />
-          <button class="btn btn-ghost btn-sm" type="button" @click="toggle(m)">{{ m.disabled ? '启用' : '停用' }}</button>
+          <button class="btn btn-plain btn-sm" :class="{ 'btn-danger': !m.disabled }" type="button" @click="toggle(m)">{{ m.disabled ? '启用' : '停用' }}</button>
         </footer>
       </article>
-      <p v-if="!models.length" class="empty glass panel">还没有登记模型。</p>
+      <div v-if="!loaded" class="skel-rows" aria-hidden="true"><span v-for="i in 3" :key="i" class="skel" style="height: 96px; border-radius: var(--r-panel)" /></div>
+      <p v-else-if="!models.length" class="empty surface panel">还没有登记模型。</p>
     </div>
 
     <ElDialog v-model="dialog" title="登记模型" width="520px" align-center>
@@ -124,22 +127,22 @@ async function create() {
 
 <style scoped>
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; }
-.card { padding: 18px 20px; display: grid; gap: 12px; transition: border-color 0.25s; }
-.card:hover { border-color: var(--border-strong); }
+.card { padding: 18px 20px; display: grid; gap: 12px; }
 .card.off { opacity: 0.55; }
 .c-head { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
-.c-head h3 { font-size: 18px; }
-.status { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; white-space: nowrap; }
+.c-head h3 { font-size: var(--fs-title-3); }
+.status { display: inline-flex; gap: 6px; align-items: center; font-size: var(--fs-footnote); font-weight: 600; white-space: nowrap; }
 .status i { width: 8px; height: 8px; border-radius: 50%; background: var(--text-dim); }
-.status.ok { color: var(--accent-a); } .status.ok i { background: var(--accent-a); box-shadow: 0 0 8px var(--accent-a); }
+.status.ok { color: var(--fix); } .status.ok i { background: var(--fix); }
 .status.bad { color: var(--drift-soft); } .status.bad i { background: var(--drift); }
 .status.unk { color: var(--text-muted); }
-dl { display: grid; grid-template-columns: 76px 1fr; gap: 6px 12px; margin: 0; font-size: 13px; }
+dl { display: grid; grid-template-columns: 76px 1fr; gap: 6px 12px; margin: 0; font-size: var(--fs-subhead); }
 dt { color: var(--text-muted); } dd { margin: 0; display: flex; gap: 10px; align-items: center; min-width: 0; }
 .url { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
-.reason { font-size: 12.5px; margin: 0; line-height: 1.6; }
-.small { font-size: 12px; }
+.reason { font-size: var(--fs-footnote); margin: 0; line-height: 1.6; }
+.small { font-size: var(--fs-footnote); }
+footer { padding-top: 12px; border-top: 1px solid var(--divider); }
 .form { display: grid; gap: 14px; }
-.err { color: var(--drift-soft); margin: 0; font-size: 13px; }
+.err { color: var(--drift-soft); margin: 0; font-size: var(--fs-subhead); }
 .end { justify-content: flex-end; }
 </style>

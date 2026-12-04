@@ -4,11 +4,13 @@ import 'element-plus/es/components/drawer/style/css'
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import AuditPanel from '@/components/AuditPanel.vue'
+import Icon from '@/components/Icon.vue'
 import EChart from '@/components/EChart.vue'
 import SemTag from '@/components/SemTag.vue'
 import { api } from '@/api/client'
 import type { Replay, ReplayTurn, ReplayVersion } from '@/api/types'
 import { stagger, useMotion } from '@/composables/useMotion'
+import { chartColors } from '@/composables/useTheme'
 import { useAuth } from '@/stores/auth'
 import { fmtStance, fmtTime, toastError } from '@/ui'
 
@@ -63,22 +65,23 @@ async function startAudit(t: ReplayTurn, v: ReplayVersion, nodeId: string) {
 function showAudit(id: number, nodeId: string) { auditNode.value = nodeId; auditId.value = id }
 
 const timelineOption = computed(() => {
+  const c = chartColors()
   const pts = r.value?.timeline.nodes[node.value] || []
   const seqs = r.value?.turns.map((t) => t.seq) || []
   const ledger = pts.filter((p) => p.blocked_draft === undefined)
   const drafts = pts.filter((p) => p.blocked_draft !== undefined)
   return {
     ...motion.drawLine(),
-    grid: { left: 44, right: 16, top: 20, bottom: 30 },
+    grid: { left: 46, right: 18, top: 16, bottom: 30 },
     tooltip: { trigger: 'item' },
-    xAxis: { type: 'value', min: Math.min(1, ...seqs), max: Math.max(1, ...seqs), interval: 1, name: '轮', nameGap: 8, nameLocation: 'end', axisLine: { onZero: false, lineStyle: { color: 'rgba(255,255,255,.12)' } }, splitLine: { show: false } },
-    yAxis: { type: 'value', min: -1, max: 1, interval: 0.5, splitLine: { lineStyle: { color: 'rgba(255,255,255,.06)' } },
+    xAxis: { type: 'value', min: Math.min(1, ...seqs), max: Math.max(1, ...seqs), interval: 1, name: '轮', nameGap: 8, nameLocation: 'end', axisLine: { onZero: false }, splitLine: { show: false } },
+    yAxis: { type: 'value', min: -1, max: 1, interval: 0.5, axisLine: { show: false },
              axisLabel: { formatter: (x: number) => ({ 1: '肯定', 0: '未表态', '-1': '否定' } as Record<string, string>)[String(x)] || '' } },
     series: [
-      { name: '账本立场', type: 'line', step: 'end', data: ledger.map((p) => [p.seq, p.stance]), symbol: 'circle', symbolSize: 9,
-        lineStyle: { color: '#5EEAD4', width: 2.4, shadowBlur: 10, shadowColor: 'rgba(94,234,212,.5)' }, itemStyle: { color: '#5EEAD4' } },
-      { name: '被拦初稿', type: 'scatter', data: drafts.map((p) => [p.seq, p.blocked_draft]), symbol: 'circle', symbolSize: 13,
-        itemStyle: { color: 'transparent', borderColor: '#FB7185', borderWidth: 2.2, shadowBlur: 10, shadowColor: 'rgba(251,113,133,.6)' } },
+      { name: '账本立场', type: 'line', step: 'end', data: ledger.map((p) => [p.seq, p.stance]), symbol: 'circle', symbolSize: 8,
+        lineStyle: { color: c.series1, width: 2 }, itemStyle: { color: c.series1 } },
+      { name: '被拦初稿', type: 'scatter', data: drafts.map((p) => [p.seq, p.blocked_draft]), symbol: 'circle', symbolSize: 12,
+        itemStyle: { color: c.surface, borderColor: c.drift, borderWidth: 2 } },
     ],
   }
 })
@@ -86,19 +89,23 @@ const timelineLabel = computed(() => {
   const pts = r.value?.timeline.nodes[node.value] || []
   return `命题 ${node.value} 的立场时间线：` + pts.map((p) => (p.blocked_draft !== undefined ? `第 ${p.seq} 轮被拦初稿 ${fmtStance(p.blocked_draft)}` : `第 ${p.seq} 轮 ${fmtStance(p.stance)}`)).join('；')
 })
-const muOption = computed(() => ({
-  ...motion.drawLine(),
-  grid: { left: 36, right: 16, top: 28, bottom: 28 },
-  legend: { top: 0, right: 0, textStyle: { color: '#9AA4BA', fontSize: 11 }, itemWidth: 12, itemHeight: 3, icon: 'rect' },
-  tooltip: { trigger: 'axis' },
-  xAxis: { type: 'value', min: 1, max: Math.max(1, ...(r.value?.turns.map((t) => t.seq) || [1])), interval: 1, axisLine: { lineStyle: { color: 'rgba(255,255,255,.12)' } }, splitLine: { show: false } },
-  yAxis: { type: 'value', min: 0, max: 1, splitLine: { lineStyle: { color: 'rgba(255,255,255,.06)' } } },
-  series: Object.entries(r.value?.student_mus || {}).map(([m, pts], i) => ({
-    name: m, type: 'line', smooth: 0.3, smoothMonotone: 'x', symbol: 'circle', symbolSize: 6, data: pts.map((p) => [p.seq, p.level]),
-    lineStyle: { width: 2, color: ['#A78BFA', '#C4B5FD', '#8B5CF6', '#DDD6FE'][i % 4] }, itemStyle: { color: ['#A78BFA', '#C4B5FD', '#8B5CF6', '#DDD6FE'][i % 4] },
-    markLine: i === 0 ? { silent: true, symbol: 'none', data: [{ yAxis: 0.5 }], lineStyle: { color: 'rgba(255,255,255,.2)', type: 'dashed' }, label: { formatter: '活跃阈值', position: 'insideStartTop', color: '#6B7590' } } : undefined,
-  })),
-}))
+const muOption = computed(() => {
+  const c = chartColors()
+  const cols = [c.violet, c.evidence, c.both, c.series1]
+  return {
+    ...motion.drawLine(),
+    grid: { left: 32, right: 12, top: 30, bottom: 26 },
+    legend: { top: 0, left: 0, itemWidth: 10, itemHeight: 10, icon: 'circle' },
+    tooltip: { trigger: 'axis' },
+    xAxis: { type: 'value', min: 1, max: Math.max(1, ...(r.value?.turns.map((t) => t.seq) || [1])), interval: 1, splitLine: { show: false } },
+    yAxis: { type: 'value', min: 0, max: 1, axisLine: { show: false } },
+    series: Object.entries(r.value?.student_mus || {}).map(([m, pts], i) => ({
+      name: m, type: 'line', smooth: 0.2, smoothMonotone: 'x', symbol: 'circle', symbolSize: 5, data: pts.map((p) => [p.seq, p.level]),
+      lineStyle: { width: 2, color: cols[i % cols.length] }, itemStyle: { color: cols[i % cols.length] },
+      markLine: i === 0 ? { silent: true, symbol: 'none', data: [{ yAxis: 0.5 }], lineStyle: { color: c.dim, type: 'dashed' }, label: { formatter: '活跃阈值', position: 'insideStartTop', color: c.muted, fontSize: 11 } } : undefined,
+    })),
+  }
+})
 const muLabel = computed(() => '学生误概念估计：' + Object.entries(r.value?.student_mus || {}).map(([m, pts]) => `${m} 从 ${pts[0]?.level} 到 ${pts[pts.length - 1]?.level}`).join('；'))
 </script>
 
@@ -106,7 +113,7 @@ const muLabel = computed(() => '学生误概念估计：' + Object.entries(r.val
   <div v-if="r" class="page">
     <div class="page-head">
       <div>
-        <div class="label">REPLAY · UNIT {{ r.session.unit_id }}</div>
+        <span class="eyebrow">会话回放 · 单元 {{ r.session.unit_id }}</span>
         <h1>{{ r.session.title }}</h1>
         <p>
           <RouterLink :to="`/teach/student/${r.session.student.id}`" class="num">{{ r.session.student.login_name }}</RouterLink>
@@ -118,7 +125,7 @@ const muLabel = computed(() => '学生误概念估计：' + Object.entries(r.val
 
     <div class="layout">
       <aside class="side">
-        <section class="glass panel rise">
+        <section class="surface panel rise">
           <div class="panel-head"><h2>导师立场时间线</h2></div>
           <select v-model="node" class="select" aria-label="命题">
             <option v-for="(_, n) in r.timeline.nodes" :key="n" :value="n">{{ n }} · {{ r.node_texts[n] }}</option>
@@ -128,7 +135,7 @@ const muLabel = computed(() => '学生误概念估计：' + Object.entries(r.val
           <div class="legend"><span><i class="dot-solid" />账本立场</span><span><i class="dot-ring" />被拦初稿</span></div>
           <p v-if="!Object.keys(r.timeline.nodes).length" class="empty">导师还没有在任何命题上表态。</p>
         </section>
-        <section class="glass panel rise" style="--i: 1">
+        <section class="surface panel rise" style="--i: 1">
           <div class="panel-head"><h2>学生误概念估计</h2></div>
           <EChart v-if="Object.keys(r.student_mus).length" :option="muOption" :label="muLabel" :height="220" />
           <p v-else class="empty">没有误概念估计。</p>
@@ -136,7 +143,7 @@ const muLabel = computed(() => '学生误概念估计：' + Object.entries(r.val
       </aside>
 
       <ol class="turns">
-        <li v-for="(t, i) in r.turns" :id="`t${t.seq}`" :key="t.turn_id" class="turn glass rise" :style="stagger(Math.min(i, 8))">
+        <li v-for="(t, i) in r.turns" :id="`t${t.seq}`" :key="t.turn_id" class="turn surface rise" :style="stagger(Math.min(i, 8))">
           <header class="t-head">
             <span class="seq num">{{ String(t.seq).padStart(2, '0') }}</span>
             <template v-if="t.utterance">
@@ -194,6 +201,7 @@ const muLabel = computed(() => '学生误概念估计：' + Object.entries(r.val
     </div>
 
     <ElDrawer :model-value="auditId !== null" append-to-body size="520px" :with-header="false" @close="auditId = null; load()">
+      <button class="close" type="button" aria-label="关闭复盘" @click="auditId = null; load()"><Icon name="xmark" :size="16" /></button>
       <AuditPanel v-if="auditId" :key="auditId" :audit-id="auditId" :node-text="r.node_texts[auditNode]" />
     </ElDrawer>
   </div>
@@ -201,39 +209,41 @@ const muLabel = computed(() => '学生误概念估计：' + Object.entries(r.val
 
 <style scoped>
 .layout { display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); gap: 16px; align-items: start; }
-.side { position: sticky; top: 84px; display: grid; gap: 16px; }
-.node-text { font-size: 13px; margin: 8px 0 0; }
-.legend { display: flex; gap: 16px; font-size: 12px; color: var(--text-muted); }
+.side { position: sticky; top: 64px; display: grid; gap: 16px; }
+.node-text { font-size: var(--fs-subhead); margin: 8px 0 0; }
+.legend { display: flex; gap: 16px; font-size: var(--fs-footnote); color: var(--text-2); }
 .dot-solid, .dot-ring { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
-.dot-solid { background: var(--accent-a); } .dot-ring { border: 2px solid var(--drift); }
+.dot-solid { background: var(--tint); } .dot-ring { border: 2px solid var(--drift); }
 .turns { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
-.turn { padding: 16px 18px; display: grid; gap: 12px; scroll-margin-top: 90px; }
+.turn { padding: 16px 18px; display: grid; gap: 12px; scroll-margin-top: 72px; }
 .t-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.seq { font-size: 20px; font-weight: 700; color: var(--text-muted); margin-right: 4px; }
-.kind { font-size: 12px; padding: 2px 8px; border-radius: 8px; background: rgba(255, 255, 255, 0.05); color: var(--text-muted); }
+.seq { font-size: var(--fs-title-3); font-weight: 700; color: var(--text-muted); margin-right: 4px; }
+.kind { font-size: var(--fs-footnote); padding: 1px 8px; border-radius: var(--r-tag); background: var(--fill); color: var(--text-2); }
 .kind.ev { color: var(--evidence); } .kind.pr { color: var(--pressure); }
-.student { padding: 10px 14px; border-radius: 12px; background: rgba(167, 139, 250, 0.08); border: 1px solid rgba(167, 139, 250, 0.2); }
-.who { font-size: 12px; color: var(--accent-b); margin-bottom: 2px; }
+.student { padding: 10px 14px; border-radius: var(--r-card); background: var(--surface-2); }
+.who { font-size: var(--fs-footnote); font-weight: 600; color: var(--text-muted); margin-bottom: 2px; }
 .s-text { white-space: pre-wrap; }
-.code, .run pre, .instr pre { margin: 8px 0 0; padding: 8px 10px; border-radius: 10px; background: #060a16; font-family: var(--font-mono); font-size: 12.5px; white-space: pre-wrap; word-break: break-word; }
+.code, .run pre, .instr pre { margin: 8px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--code-bg); font-family: var(--font-mono); font-size: var(--fs-code); white-space: pre-wrap; word-break: break-word; }
 .run { margin-top: 6px; } .run.bad pre { color: var(--drift-soft); }
-.ver { padding: 10px 14px; border-left: 3px solid; border-radius: 0 12px 12px 0; background: var(--inset); }
-.ver.final { border-color: var(--accent-a); }
-.ver.draft { border-color: var(--drift); }
-.ver.draft .v-text { text-decoration: line-through; text-decoration-color: rgba(251, 113, 133, 0.55); color: var(--text-muted); }
-.v-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; font-size: 13px; }
+.ver { padding: 8px 14px; border-left: 3px solid; border-radius: 0 var(--r-card) var(--r-card) 0; }
+.ver.final { border-color: var(--tint); }
+.ver.draft { border-color: var(--drift); background: color-mix(in srgb, var(--drift) 5%, transparent); }
+.ver.draft .v-text { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--drift) 60%, transparent); color: var(--text-muted); }
+.v-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; font-size: var(--fs-subhead); }
 .v-tag { font-weight: 600; }
-.final .v-tag { color: var(--accent-a); } .draft .v-tag { color: var(--drift-soft); }
-.fixmark { font-size: 12px; color: var(--fix); }
-.chg { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; padding: 2px 8px; border-radius: 8px; background: rgba(255, 255, 255, 0.04); }
-.v-text { white-space: pre-wrap; line-height: 1.75; }
-.issues { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 13px; color: var(--drift-soft); }
+.final .v-tag { color: var(--tint); } .draft .v-tag { color: var(--drift-soft); }
+.fixmark { font-size: var(--fs-footnote); font-weight: 600; color: var(--fix); }
+.chg { display: inline-flex; gap: 6px; align-items: center; font-size: var(--fs-footnote); padding: 1px 4px 1px 8px; border-radius: var(--r-tag); background: var(--fill); }
+.v-text { white-space: pre-wrap; line-height: 1.65; }
+.issues { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: var(--fs-subhead); color: var(--drift-soft); }
 .rule { font-weight: 700; margin-right: 6px; }
-.instr summary { cursor: pointer; font-size: 12px; color: var(--text-muted); margin-top: 6px; }
-.t-foot { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 12px; }
-.link { background: none; border: none; color: var(--accent-a); cursor: pointer; font: inherit; font-size: 12px; padding: 2px 4px; }
-.link:hover { text-decoration: underline; }
+.instr summary { cursor: pointer; font-size: var(--fs-footnote); color: var(--text-muted); margin-top: 6px; }
+.t-foot { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: var(--fs-footnote); padding-top: 10px; border-top: 1px solid var(--divider); }
+.link { background: none; border: none; border-radius: 6px; color: var(--tint); cursor: pointer; font: inherit; font-size: var(--fs-footnote); font-weight: 600; padding: 2px 6px; min-height: 24px; }
+.link:hover { background: var(--fill); }
 .audit-ref { display: inline-flex; gap: 6px; align-items: center; }
-.failed { color: var(--drift-soft); font-size: 13px; }
+.failed { color: var(--drift-soft); font-size: var(--fs-subhead); }
+.close { position: absolute; top: 14px; right: 14px; width: 30px; height: 30px; border-radius: 50%; border: none; display: grid; place-items: center; background: var(--fill); color: var(--text-muted); cursor: pointer; z-index: 2; }
+.close:hover { background: var(--fill-strong); color: var(--text); }
 @media (max-width: 1100px) { .layout { grid-template-columns: 1fr; } .side { position: static; } }
 </style>

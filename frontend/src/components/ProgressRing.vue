@@ -1,14 +1,18 @@
 <script setup lang="ts">
-// 进度环（DOC-07 第 5 节）：锥形渐变环 + 中心数字，外圈一道缓慢旋转的光
+// 进度环（DOC-07 2.0 第 5 节）：圆头实色环 + 中心数字；进度变化时平滑过渡，不另加循环动效
 const props = defineProps<{ done: number; total: number; active?: boolean; size?: number }>()
 const pct = () => (props.total ? Math.min(100, (props.done / props.total) * 100) : 0)
+const R = 42
+const C = 2 * Math.PI * R
 </script>
 
 <template>
-  <div class="pr" :style="{ width: (size || 168) + 'px', height: (size || 168) + 'px', '--p': pct() + '%' }"
+  <div class="pr" :style="{ width: (size || 148) + 'px', height: (size || 148) + 'px' }"
        role="progressbar" :aria-valuenow="done" aria-valuemin="0" :aria-valuemax="total" :aria-label="`进度 ${done}/${total}`">
-    <div v-if="active" class="orbit" aria-hidden="true" />
-    <div class="ring" aria-hidden="true" />
+    <svg viewBox="0 0 100 100" aria-hidden="true">
+      <circle cx="50" cy="50" :r="R" class="track" />
+      <circle v-if="pct() > 0" cx="50" cy="50" :r="R" class="bar" :stroke-dasharray="C" :stroke-dashoffset="C * (1 - pct() / 100)" />
+    </svg>
     <div class="center">
       <div class="big num">{{ Math.round(pct()) }}<small>%</small></div>
       <div class="muted num">{{ done }} / {{ total }}</div>
@@ -17,11 +21,13 @@ const pct = () => (props.total ? Math.min(100, (props.done / props.total) * 100)
 </template>
 
 <style scoped>
-.pr { position: relative; display: grid; place-items: center; }
-.ring { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(#5eead4 0, #a78bfa var(--p), rgba(255, 255, 255, 0.07) var(--p)); mask: radial-gradient(circle, transparent 62%, #000 63%); -webkit-mask: radial-gradient(circle, transparent 62%, #000 63%); transition: background 0.6s; }
-.orbit { position: absolute; inset: -8px; border-radius: 50%; background: conic-gradient(from 0deg, transparent 0 80%, rgba(94, 234, 212, 0.55) 92%, transparent 100%); mask: radial-gradient(circle, transparent 69%, #000 70%, #000 72%, transparent 73%); -webkit-mask: radial-gradient(circle, transparent 69%, #000 70%, #000 72%, transparent 73%); animation: spin 6s linear infinite; }
+.pr { position: relative; display: grid; place-items: center; flex-shrink: 0; }
+svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+circle { fill: none; stroke-width: 9; }
+.track { stroke: var(--fill); }
+.bar { stroke: var(--tint); stroke-linecap: round; transition: stroke-dashoffset 0.6s var(--ease); }
 .center { text-align: center; }
-.big { font-size: 38px; font-weight: 700; line-height: 1; }
-.big small { font-size: 16px; color: var(--text-muted); margin-left: 2px; }
-.center .muted { font-size: 12px; margin-top: 6px; }
+.big { font-size: 2rem; font-weight: 700; line-height: 1; }
+.big small { font-size: var(--fs-headline); color: var(--text-muted); margin-left: 1px; }
+.center .muted { font-size: var(--fs-footnote); margin-top: 4px; }
 </style>

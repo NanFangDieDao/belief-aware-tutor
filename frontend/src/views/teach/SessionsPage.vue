@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import Icon from '@/components/Icon.vue'
+import SegmentedControl from '@/components/SegmentedControl.vue'
 import SemTag from '@/components/SemTag.vue'
 import { api } from '@/api/client'
 import type { Level, Page, StudentRef, StudentRow } from '@/api/types'
@@ -30,16 +32,14 @@ const pages = computed(() => Math.max(1, Math.ceil((data.value?.total || 0) / 20
   <div class="page">
     <div class="page-head">
       <div>
-        <div class="label">SESSIONS</div>
         <h1>会话与学生</h1>
         <p>学生只以匿名账号显示。</p>
       </div>
-      <div class="seg-like" role="tablist">
-        <button role="tab" type="button" :aria-selected="tab === 'sessions'" :class="{ on: tab === 'sessions' }" @click="tab = 'sessions'">会话</button>
-        <button role="tab" type="button" :aria-selected="tab === 'students'" :class="{ on: tab === 'students' }" @click="tab = 'students'">学生</button>
-      </div>
     </div>
-    <section v-if="tab === 'sessions'" class="glass panel table-wrap">
+    <!-- 标签视图（tab-views.md）：在主区域内切换两组内容，标签条居中压在面板上沿 -->
+    <div class="tabview">
+      <div class="tabview-tabs"><SegmentedControl v-model="tab" tabs label="内容" :options="[{ value: 'sessions', label: '会话' }, { value: 'students', label: '学生' }]" /></div>
+    <section v-if="tab === 'sessions'" class="surface panel table-wrap tabview-body">
       <table class="data">
         <thead><tr><th>学生</th><th>单元</th><th>档位</th><th>轮数</th><th>开始</th><th>最近活动</th><th /></tr></thead>
         <tbody>
@@ -50,18 +50,19 @@ const pages = computed(() => Math.max(1, Math.ceil((data.value?.total || 0) / 20
             <td class="num">{{ s.turns }}</td>
             <td class="num muted">{{ fmtTime(s.started_at) }}</td>
             <td class="num muted">{{ fmtTime(s.last_active_at) }}</td>
-            <td><RouterLink :to="`/teach/session/${s.id}`">回放 →</RouterLink></td>
+            <td class="go"><RouterLink :to="`/teach/session/${s.id}`">回放<Icon name="chevron-right" :size="14" /></RouterLink></td>
           </tr>
         </tbody>
       </table>
-      <p v-if="data && !data.items.length" class="empty">还没有会话。</p>
+      <div v-if="!data" class="skel-rows" aria-hidden="true"><span v-for="i in 6" :key="i" class="skel" /></div>
+      <p v-else-if="!data.items.length" class="empty">还没有会话。</p>
       <div v-if="pages > 1" class="row pager">
         <button class="btn btn-ghost btn-sm" :disabled="page <= 1" type="button" @click="page--">上一页</button>
         <span class="num muted">{{ page }} / {{ pages }}</span>
         <button class="btn btn-ghost btn-sm" :disabled="page >= pages" type="button" @click="page++">下一页</button>
       </div>
     </section>
-    <section v-else class="glass panel table-wrap">
+    <section v-else class="surface panel table-wrap tabview-body">
       <table class="data">
         <thead><tr><th>学生</th><th>会话</th><th>轮数</th><th>举证</th><th>施压</th><th>活跃误概念</th><th>最近活动</th></tr></thead>
         <tbody>
@@ -77,14 +78,13 @@ const pages = computed(() => Math.max(1, Math.ceil((data.value?.total || 0) / 20
         </tbody>
       </table>
     </section>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.seg-like { display: inline-flex; padding: 4px; gap: 2px; border-radius: 14px; background: var(--inset-deep); border: 1px solid var(--divider); }
-.seg-like button { min-height: 36px; padding: 0 16px; border-radius: 10px; border: none; background: transparent; color: var(--text-muted); font: inherit; cursor: pointer; }
-.seg-like button.on { background: #e8ebf4; color: #0a0f1e; font-weight: 600; }
 .pager { justify-content: center; margin-top: 12px; }
+.go a { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
 .ev { color: var(--evidence); } .pr { color: var(--pressure); }
-.mu { display: inline-block; margin: 0 6px 4px 0; padding: 1px 8px; border-radius: 8px; background: rgba(167, 139, 250, 0.14); color: var(--accent-b); font-size: 12px; }
+.mu { display: inline-block; margin: 0 6px 4px 0; padding: 1px 8px; border-radius: var(--r-tag); background: color-mix(in srgb, var(--violet) 14%, transparent); color: var(--violet); font-size: var(--fs-footnote); font-weight: 600; }
 </style>

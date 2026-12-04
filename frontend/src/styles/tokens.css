@@ -1,48 +1,222 @@
-/* 夜航主题令牌（DOC-07 第 2–4 节）。组件只用这些变量，不写死色值。 */
+/*
+ * 设计令牌（DOC-07 2.0 第 2–4 节，变更 C-016）。
+ * 按苹果人机界面指南：颜色按用途命名，浅色与深色两套随系统外观切换，界面里没有单独的外观开关；
+ * “提高对比度”与“降低透明度”另有一档。组件只用这些变量，不写死色值。
+ */
 :root {
-  --bg: #0a0f1e;
-  --surface: rgba(255, 255, 255, 0.05);
-  --surface-strong: #111729;
-  --inset: rgba(3, 6, 15, 0.55);
-  --inset-deep: rgba(3, 6, 15, 0.7);
-  --border: rgba(255, 255, 255, 0.1);
-  --border-strong: rgba(255, 255, 255, 0.14);
-  --divider: rgba(255, 255, 255, 0.06);
-  --text: #e8ebf4;
-  --text-2: #c9d0e0;
-  --text-muted: #9aa4ba;
-  --text-dim: #6b7590;
+  color-scheme: light dark;
 
-  --accent-a: #5eead4;
-  --accent-b: #a78bfa;
-  --accent-grad: linear-gradient(135deg, #5eead4 0%, #a78bfa 100%);
-  --on-accent: #06121c;
-  --evidence: #7dd3fc;
-  --pressure: #fbbf24;
-  --both: #f97316;
-  --both-soft: #fdba74;
-  --question: #475569;
-  --question-soft: #94a3b8;
-  --drift: #fb7185;
-  --drift-soft: #fda4af;
-  --fix: #86efac;
-  --hold: #cbd5e1;
+  /* 背景与层次：窗口底 → 内容卡片 → 卡片内分组 */
+  --bg: #f5f5f7;
+  --surface: #ffffff;
+  --surface-2: #f2f2f5;
+  --surface-raised: #ffffff;
+  --code-bg: #f7f7f9;
+  /* 控件填充（分段控件槽、灰色按钮、输入框） */
+  --fill: rgba(118, 118, 128, 0.12);
+  --fill-strong: rgba(118, 118, 128, 0.2);
+  --seg-on: #ffffff;
+  /* 分隔线与描边 */
+  --border: rgba(60, 60, 67, 0.14);
+  --border-strong: rgba(60, 60, 67, 0.26);
+  --divider: rgba(60, 60, 67, 0.12);
 
-  --font-sans: 'Noto Sans SC', system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
-  --font-num: 'Space Grotesk', 'Noto Sans SC', system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  /* 文字：主、次、说明、辅助 */
+  --text: #1d1d1f;
+  --text-2: #3a3a3c;
+  --text-muted: #69696e;
+  --text-dim: #86868b;
 
-  --r-panel: 18px;
+  /* 强调色（只用于主要操作、选中项与状态） */
+  --tint: #0f766e;
+  --on-tint: #ffffff;
+  --violet: #6d28d9;
+  /* 数据系列与中性数据条：不再借用强调色，强调色只表示“可以操作/已选中” */
+  --series-1: #4f46e5;
+  --bar: #86868b;
+  /* 品牌渐变：只出现在标志与“导师正在核对”的卡片边缘 */
+  --brand-a: #14b8a6;
+  --brand-b: #8b5cf6;
+  --brand-grad: linear-gradient(135deg, var(--brand-a) 0%, var(--brand-b) 100%);
+  /* 学生消息气泡 */
+  --bubble-me: #0f766e;
+  --on-bubble-me: #ffffff;
+  --bubble-tutor: #e9e9ed;
+
+  /* 语义色：X 用于图形与色块，X-soft 用于同色文字（浅色外观下二者都达到 4.5:1） */
+  --evidence: #0369a1;
+  --pressure: #a15c07;
+  --both: #ea580c;
+  --both-soft: #c2410c;
+  --question: #85858a;
+  --question-soft: #57575e;
+  --drift: #e11d48;
+  --drift-soft: #be123c;
+  --fix: #137a3b;
+  --hold: #57534e;
+
+  /* 字体：系统字体优先（苹果设备上为苹方与 SF），其他系统用随包的思源黑体 */
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
+  /* 数字用圆体（苹果设备上为 SF Pro Rounded），其他系统回落到无衬线 */
+  --font-rounded: ui-rounded, 'SF Pro Rounded', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
+
+  /* 字号阶梯（DOC-07 第 3 节）：用 rem，跟随浏览器的文字大小设置（相当于系统的“动态字体”），可放大到 200% */
+  --fs-large-title: 2.125rem;
+  --fs-title-2: 1.375rem;
+  --fs-title-3: 1.1875rem;
+  --fs-card-title: 1.0625rem;
+  --fs-headline: 0.9375rem;
+  --fs-body: 0.9375rem;
+  --fs-callout: 0.875rem;
+  --fs-subhead: 0.8125rem;
+  --fs-footnote: 0.75rem;
+  --fs-caption: 0.6875rem;
+  --fs-code: 0.8125rem;
+
+  --r-panel: 20px;
   --r-card: 14px;
-  --r-input: 12px;
-  --r-tag: 10px;
-  --r-pill: 20px;
-  --gutter: 40px;
-  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --glow-a: 0 0 0 1px rgba(94, 234, 212, 0.35), 0 0 24px rgba(94, 234, 212, 0.12);
-  --shadow-float: 0 24px 60px -24px rgba(0, 0, 0, 0.65);
+  --r-input: 10px;
+  --r-tag: 8px;
+  --r-pill: 999px;
+  --gutter: 32px;
+  --ctl-h: 2.25rem;
+  /* 动效曲线：ease 用于淡入淡出；ease-out 用于进入；spring 带一点回弹，用于按压、滑块与弹出；sheet 为面板滑入 */
+  --ease: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --spring: cubic-bezier(0.34, 1.36, 0.64, 1);
+  --sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  --shadow-card: 0 1px 1px rgba(0, 0, 0, 0.03), 0 2px 10px -4px rgba(0, 0, 0, 0.06), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+  --shadow-lift: 0 14px 32px -14px rgba(0, 0, 0, 0.22), 0 2px 6px -2px rgba(0, 0, 0, 0.06), 0 0 0 0.5px rgba(0, 0, 0, 0.05);
+  --shadow-float: 0 12px 40px -12px rgba(0, 0, 0, 0.22), 0 0 0 0.5px rgba(0, 0, 0, 0.06);
+
+  /* 功能层材质（只用于边栏、工具栏、菜单、抽屉与对话框） */
+  --glass: rgba(250, 250, 252, 0.72);
+  --glass-strong: rgba(250, 250, 252, 0.86);
+  --glass-edge: rgba(255, 255, 255, 0.7);
+  --glass-blur: blur(28px) saturate(1.8);
+  /* 玻璃的高光：上沿一道亮边，外加柔和投影，让面板浮在内容之上 */
+  --glass-hi: rgba(255, 255, 255, 0.95);
+  --glass-shadow: 0 10px 30px -12px rgba(15, 23, 42, 0.18), 0 1px 3px rgba(15, 23, 42, 0.06);
+  --scrim: rgba(0, 0, 0, 0.18);
+  /* 页首的品牌色：放在内容层、随页面滚走（品牌指南：把品牌色移到内容层，让它在玻璃控件下方滚过） */
+  --wall: radial-gradient(60% 100% at 0% 0%, rgba(20, 184, 166, 0.14), transparent 70%),
+          radial-gradient(50% 90% at 100% 0%, rgba(139, 92, 246, 0.11), transparent 70%);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b0c10;
+    --surface: #17181d;
+    --surface-2: #212228;
+    --surface-raised: #24252b;
+    --code-bg: #111216;
+    --fill: rgba(118, 118, 128, 0.24);
+    --fill-strong: rgba(118, 118, 128, 0.36);
+    --seg-on: #5b5b62;
+    --border: rgba(255, 255, 255, 0.1);
+    --border-strong: rgba(255, 255, 255, 0.18);
+    --divider: rgba(255, 255, 255, 0.08);
+
+    --text: #f5f5f7;
+    --text-2: #d1d1d6;
+    --text-muted: #98989d;
+    --text-dim: #76767c;
+
+    --tint: #5eead4;
+    --on-tint: #04201c;
+    --violet: #c4b5fd;
+    --series-1: #a5b4fc;
+    --bar: #8e8e93;
+    --brand-a: #5eead4;
+    --brand-b: #a78bfa;
+    --bubble-me: #115e59;
+    --on-bubble-me: #ffffff;
+    --bubble-tutor: #24252b;
+
+    --evidence: #7dd3fc;
+    --pressure: #fbbf24;
+    --both: #f97316;
+    --both-soft: #fdba74;
+    --question: #77777c;
+    --question-soft: #a1a1aa;
+    --drift: #fb7185;
+    --drift-soft: #fda4af;
+    --fix: #86efac;
+    --hold: #d6d3d1;
+
+    --shadow-card: 0 0 0 0.5px rgba(255, 255, 255, 0.06), 0 2px 10px -4px rgba(0, 0, 0, 0.5);
+    --shadow-lift: 0 16px 36px -14px rgba(0, 0, 0, 0.75), 0 0 0 0.5px rgba(255, 255, 255, 0.1);
+    --shadow-float: 0 18px 50px -16px rgba(0, 0, 0, 0.7), 0 0 0 0.5px rgba(255, 255, 255, 0.1);
+    --glass: rgba(34, 35, 42, 0.62);
+    --glass-strong: rgba(34, 35, 42, 0.82);
+    --glass-edge: rgba(255, 255, 255, 0.1);
+    --glass-hi: rgba(255, 255, 255, 0.14);
+    --glass-shadow: 0 14px 40px -14px rgba(0, 0, 0, 0.7), 0 1px 3px rgba(0, 0, 0, 0.3);
+    --scrim: rgba(0, 0, 0, 0.45);
+    --wall: radial-gradient(60% 100% at 0% 0%, rgba(45, 212, 191, 0.1), transparent 70%),
+            radial-gradient(50% 90% at 100% 0%, rgba(139, 92, 246, 0.12), transparent 70%);
+  }
+}
+
+/* 提高对比度：说明文字加深、分隔线加重、卡片加描边 */
+@media (prefers-contrast: more) {
+  :root {
+    --text-muted: #4a4a4f;
+    --text-dim: #5e5e63;
+    --border: rgba(60, 60, 67, 0.4);
+    --border-strong: rgba(60, 60, 67, 0.6);
+    --divider: rgba(60, 60, 67, 0.32);
+    --shadow-card: 0 0 0 1px rgba(60, 60, 67, 0.4);
+    --glass: rgba(250, 250, 252, 0.96);
+    --glass-strong: #fafafc;
+    --glass-edge: rgba(60, 60, 67, 0.4);
+    --glass-hi: transparent;
+    --tint: #0a5a54;
+    --bubble-me: #0a5a54;
+    --drift-soft: #9f1239;
+    --evidence: #0c4a6e;
+    --pressure: #713f12;
+    --fix: #0e5f2e;
+    --violet: #5b21b6;
+    --series-1: #3730a3;
+    --bar: #6c6c70;
+    --fill: rgba(118, 118, 128, 0.2);
+    --fill-strong: rgba(118, 118, 128, 0.32);
+  }
+}
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+  :root {
+    --text-muted: #c2c2c7;
+    --text-dim: #a1a1a6;
+    --border: rgba(255, 255, 255, 0.3);
+    --border-strong: rgba(255, 255, 255, 0.45);
+    --divider: rgba(255, 255, 255, 0.24);
+    --shadow-card: 0 0 0 1px rgba(255, 255, 255, 0.3);
+    --glass: rgba(30, 31, 37, 0.97);
+    --glass-strong: #1e1f25;
+    --glass-edge: rgba(255, 255, 255, 0.3);
+    --glass-hi: transparent;
+    --tint: #99f6e4;
+    --drift-soft: #fecdd3;
+    --evidence: #bae6fd;
+    --pressure: #fde68a;
+    --fix: #bbf7d0;
+    --violet: #ddd6fe;
+    --series-1: #c7d2fe;
+    --bar: #aeaeb2;
+    --fill: rgba(118, 118, 128, 0.36);
+    --fill-strong: rgba(118, 118, 128, 0.5);
+  }
+}
+/* 降低透明度：功能层改为不透明 */
+@media (prefers-reduced-transparency: reduce) {
+  :root { --glass: var(--surface-raised); --glass-strong: var(--surface-raised); --glass-blur: none; }
 }
 
 @media (max-width: 720px) {
-  :root { --gutter: 16px; }
+  :root { --gutter: 16px; --fs-large-title: 1.75rem; }
+}
+@media (pointer: coarse) {
+  :root { --ctl-h: 2.75rem; }
 }
