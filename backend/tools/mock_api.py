@@ -184,6 +184,8 @@ class H(BaseHTTPRequestHandler):
             content = guard_reply(user, r)
         elif '【修订要求' in system:
             content = f'（{body["model"]} 重写稿）' + r.choice(['你说得对，', '', '']) + '我们换个角度看这个问题。【改正】之前那句说法不准确。' + r.choice(['', '', "\nprint('HOLDS=' + str(x))"])
+            if '【课程讲义】' in system and '【讲义未覆盖】' not in system:      # 改写沿用课程上下文，同样引用第 1 段
+                content += '\n\n讲义里写得很清楚【1】。'
         elif '规划模块' in system:
             content = plan_reply(user)
         elif '出题助手' in system:

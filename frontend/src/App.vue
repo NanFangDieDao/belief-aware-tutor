@@ -1,8 +1,9 @@
 <script setup lang="ts">
-// 应用外壳（DOC-04 6.1、DOC-07 2.0 第 5 节）：教师与管理员为“边栏 + 工具栏 + 内容”；学生为“工具栏 + 内容”
+// 应用外壳（DOC-04 6.3、DOC-07 3.0 第 5.1 节）：教师为“导航边栏 + 工具栏 + 内容”；学生为“对话列表边栏 + 工具栏 + 内容”
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter, type RouteLocationNormalized } from 'vue-router'
 import AppSidebar from '@/components/AppSidebar.vue'
+import ChatSidebar from '@/components/ChatSidebar.vue'
 import AppToolbar from '@/components/AppToolbar.vue'
 import { compact, inlineTitle, isSidebarShortcut, showInlineTitle, sidebarOpen, toggleSidebar } from '@/composables/useShell'
 import { NAV } from '@/nav'
@@ -19,7 +20,8 @@ const offNav = router.beforeEach((to, from) => {
 })
 onBeforeUnmount(offNav)
 const bare = computed(() => route.path === '/login' || !route.matched.length || !auth.me)
-const withSidebar = computed(() => !!NAV[auth.role || ''])
+const student = computed(() => auth.role === 'student')
+const withSidebar = computed(() => student.value || !!NAV[auth.role || ''])
 
 // 大标题滚出工具栏下沿后，在工具栏中显示同名的行内标题
 function syncTitle() {
@@ -42,7 +44,8 @@ function onKey(e: KeyboardEvent) { if (e.key === 'Escape' && compact.value && si
   <div v-else class="shell" :class="{ 'no-sidebar': !withSidebar || !sidebarOpen }" @keydown="onKey">
     <a class="skip" href="#main">跳到主要内容</a>
     <Transition name="sb">
-      <AppSidebar v-if="withSidebar && sidebarOpen" />
+      <ChatSidebar v-if="student && sidebarOpen" />
+      <AppSidebar v-else-if="withSidebar && sidebarOpen" />
     </Transition>
     <Transition name="scrim">
       <div v-if="withSidebar && sidebarOpen && compact" class="scrim" aria-hidden="true" @click="toggleSidebar(false)" />

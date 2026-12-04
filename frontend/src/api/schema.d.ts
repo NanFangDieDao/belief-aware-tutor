@@ -206,15 +206,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/courses/{cid}/units": {
+    "/api/v1/conversations": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Units */
-        get: operations["units_api_v1_courses__cid__units_get"];
+        /** My Conversations */
+        get: operations["my_conversations_api_v1_conversations_get"];
+        put?: never;
+        /** Create Conversation */
+        post: operations["create_conversation_api_v1_conversations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conversations/{cid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Conversation */
+        get: operations["get_conversation_api_v1_conversations__cid__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Patch Conversation */
+        patch: operations["patch_conversation_api_v1_conversations__cid__patch"];
+        trace?: never;
+    };
+    "/api/v1/conversations/{cid}/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Suggestions */
+        get: operations["suggestions_api_v1_conversations__cid__suggestions_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -223,42 +259,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/sessions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** My Sessions */
-        get: operations["my_sessions_api_v1_sessions_get"];
-        put?: never;
-        /** Create Session */
-        post: operations["create_session_api_v1_sessions_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/sessions/{sid}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Session */
-        get: operations["get_session_api_v1_sessions__sid__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/sessions/{sid}/run": {
+    "/api/v1/conversations/{cid}/run": {
         parameters: {
             query?: never;
             header?: never;
@@ -268,14 +269,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Run Code */
-        post: operations["run_code_api_v1_sessions__sid__run_post"];
+        post: operations["run_code_api_v1_conversations__cid__run_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/sessions/{sid}/turns": {
+    "/api/v1/conversations/{cid}/turns": {
         parameters: {
             query?: never;
             header?: never;
@@ -285,7 +286,75 @@ export interface paths {
         get?: never;
         put?: never;
         /** Send */
-        post: operations["send_api_v1_sessions__sid__turns_post"];
+        post: operations["send_api_v1_conversations__cid__turns_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conversations/{cid}/exercises": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Request Exercise */
+        post: operations["request_exercise_api_v1_conversations__cid__exercises_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/exercises/{eid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exercise */
+        get: operations["exercise_api_v1_exercises__eid__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/exercises/{eid}/submissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit */
+        post: operations["submit_api_v1_exercises__eid__submissions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Progress */
+        get: operations["progress_api_v1_progress_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -949,7 +1018,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Chunk */
+        /**
+         * Chunk
+         * @description 教师看本课程的任意片段；学生只看自己的对话中检索到或引用的片段（DOC-05 3.2、第 5 节）。
+         */
         get: operations["chunk_api_v1_chunks__chunk_id__get"];
         put?: never;
         post?: never;
@@ -1092,6 +1164,15 @@ export interface components {
             /** Version Idx */
             version_idx: number;
         };
+        /** Best */
+        Best: {
+            /** Passed */
+            passed: number;
+            /** Total */
+            total: number;
+            /** Submissions */
+            submissions: number;
+        };
         /** Body_upload_api_v1_courses__cid__lectures_post */
         Body_upload_api_v1_courses__cid__lectures_post: {
             /**
@@ -1142,6 +1223,19 @@ export interface components {
             loc?: string | null;
             /** Has Embedding */
             has_embedding: boolean;
+        };
+        /** Citation */
+        Citation: {
+            /** N */
+            n: number;
+            /** Chunk Id */
+            chunk_id: number;
+            /** Lecture */
+            lecture: string;
+            /** Section */
+            section: string;
+            /** Page */
+            page?: string | null;
         };
         /** ClaimOut */
         ClaimOut: {
@@ -1214,6 +1308,67 @@ export interface components {
             /** Note */
             note?: string | null;
         };
+        /** ConversationIn */
+        ConversationIn: {
+            /** Course Id */
+            course_id: number;
+            /** Scope */
+            scope?: string[] | null;
+        };
+        /** ConversationPage */
+        ConversationPage: {
+            /** Items */
+            items: components["schemas"]["ConversationRow"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Size */
+            size: number;
+        };
+        /** ConversationPatch */
+        ConversationPatch: {
+            /** Title */
+            title?: string | null;
+            /** Archived */
+            archived?: boolean | null;
+        };
+        /** ConversationRow */
+        ConversationRow: {
+            /** Id */
+            id: number;
+            /** Course Id */
+            course_id: number;
+            /** Title */
+            title: string | null;
+            /** N Turns */
+            n_turns: number;
+            /** Started At */
+            started_at: string;
+            /** Last Active At */
+            last_active_at: string;
+        };
+        /** ConversationView */
+        ConversationView: {
+            /** Id */
+            id: number;
+            /** Course Id */
+            course_id: number;
+            /** Title */
+            title: string | null;
+            /** Archived */
+            archived: boolean;
+            /** Started At */
+            started_at: string;
+            /** Last Active At */
+            last_active_at: string;
+            /** Busy */
+            busy: boolean;
+            /** Turns */
+            turns: components["schemas"]["TurnView"][];
+            /** Suggestions */
+            suggestions?: components["schemas"]["Suggestion"][] | null;
+        };
         /** Correction */
         Correction: {
             /** Present */
@@ -1267,6 +1422,33 @@ export interface components {
             /** Text */
             text?: string | null;
         };
+        /** ExerciseRequest */
+        ExerciseRequest: {
+            /** Section Id */
+            section_id?: number | null;
+            /**
+             * Difficulty
+             * @default 基础
+             * @enum {string}
+             */
+            difficulty: "基础" | "提高";
+        };
+        /** ExerciseView */
+        ExerciseView: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /** Statement */
+            statement: string;
+            /** Starter Code */
+            starter_code: string;
+            /** Difficulty */
+            difficulty: string;
+            /** Status */
+            status: string;
+            best?: components["schemas"]["Best"] | null;
+        };
         /** ExportIn */
         ExportIn: {
             /** Course Id */
@@ -1275,6 +1457,13 @@ export interface components {
             since?: string | null;
             /** Until */
             until?: string | null;
+        };
+        /** FailedTest */
+        FailedTest: {
+            /** Name */
+            name: string;
+            /** Hint */
+            hint: string;
         };
         /** FeedbackIn */
         FeedbackIn: {
@@ -1520,6 +1709,54 @@ export interface components {
             /** Disabled */
             disabled?: boolean | null;
         };
+        /** ProgressLecture */
+        ProgressLecture: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /** Sample */
+            sample: boolean;
+            /** Sections */
+            sections: components["schemas"]["ProgressSection"][];
+        };
+        /** ProgressOut */
+        ProgressOut: {
+            /** Lectures */
+            lectures: components["schemas"]["ProgressLecture"][];
+            summary: components["schemas"]["ProgressSummary"];
+        };
+        /** ProgressSection */
+        ProgressSection: {
+            /** Section Id */
+            section_id: number;
+            /** N */
+            n: number;
+            /** Title */
+            title: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "new" | "learned" | "practiced" | "review";
+            /** Last Seen At */
+            last_seen_at: string | null;
+            /** Submissions */
+            submissions: number;
+            /** Passed */
+            passed: boolean;
+        };
+        /** ProgressSummary */
+        ProgressSummary: {
+            /** Sections */
+            sections: number;
+            /** Learned */
+            learned: number;
+            /** Practiced */
+            practiced: number;
+            /** Review */
+            review: number;
+        };
         /** Ref */
         Ref: {
             /** Id */
@@ -1634,59 +1871,47 @@ export interface components {
             /** Pending */
             pending: number;
         };
-        /** SessionIn */
-        SessionIn: {
-            /** Course Id */
-            course_id: number;
-            /** Unit Id */
-            unit_id: string;
-        };
-        /** SessionPage */
-        SessionPage: {
-            /** Items */
-            items: components["schemas"]["SessionRow"][];
+        /** SubmissionAccepted */
+        SubmissionAccepted: {
+            /** Submission Id */
+            submission_id: number;
+            /** Passed */
+            passed: number;
             /** Total */
             total: number;
-            /** Page */
-            page: number;
-            /** Size */
-            size: number;
+            /** Failed */
+            failed: components["schemas"]["FailedTest"][];
+            /** Error */
+            error: string | null;
+            /** Turn Id */
+            turn_id: number;
+            /** Stream */
+            stream: string;
         };
-        /** SessionRow */
-        SessionRow: {
-            /** Id */
-            id: number;
-            /** Course Id */
-            course_id: number;
-            /** Unit Id */
-            unit_id: string;
-            /** Unit Title */
-            unit_title: string;
-            /** N Turns */
-            n_turns: number;
-            /** Started At */
-            started_at: string;
-            /** Last Active At */
-            last_active_at: string;
+        /** SubmissionIn */
+        SubmissionIn: {
+            /** Code */
+            code: string;
         };
-        /** SessionView */
-        SessionView: {
-            /** Id */
-            id: number;
-            /** Course Id */
-            course_id: number;
-            /** Unit Id */
-            unit_id: string;
-            /** Unit Title */
-            unit_title: string;
-            /** Started At */
-            started_at: string;
-            /** Last Active At */
-            last_active_at: string;
-            /** Busy */
-            busy: boolean;
-            /** Turns */
-            turns: components["schemas"]["TurnView"][];
+        /** SubmissionView */
+        SubmissionView: {
+            /** Exercise Id */
+            exercise_id: number;
+            /** Passed */
+            passed: number;
+            /** Total */
+            total: number;
+            /** Failed */
+            failed: components["schemas"]["FailedTest"][];
+            /** Error */
+            error: string | null;
+        };
+        /** Suggestion */
+        Suggestion: {
+            /** Label */
+            label: string;
+            /** Text */
+            text: string;
         };
         /** TaskBrief */
         TaskBrief: {
@@ -1698,6 +1923,27 @@ export interface components {
             done: number;
             /** Total */
             total: number;
+        };
+        /** TaskOut */
+        TaskOut: {
+            /** Id */
+            id: number;
+            /** Kind */
+            kind: string;
+            /** Status */
+            status: string;
+            /** Progress Done */
+            progress_done: number;
+            /** Progress Total */
+            progress_total: number;
+            /** Error */
+            error: string | null;
+            /** Created At */
+            created_at: string;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
         };
         /** TeacherRow */
         TeacherRow: {
@@ -1809,6 +2055,8 @@ export interface components {
             turn_id: number;
             /** Seq */
             seq: number;
+            /** Kind */
+            kind: string;
             /** Status */
             status: string;
             /** Student Text */
@@ -1824,19 +2072,16 @@ export interface components {
             correction: components["schemas"]["Correction"];
             /** Code Runs */
             code_runs: components["schemas"]["CodeRun"][];
+            /** Citations */
+            citations: components["schemas"]["Citation"][];
+            /** References */
+            references: components["schemas"]["Citation"][];
+            exercise: components["schemas"]["ExerciseView"] | null;
+            submission: components["schemas"]["SubmissionView"] | null;
             /** Created At */
             created_at: string;
             /** Finished At */
             finished_at: string | null;
-        };
-        /** UnitOut */
-        UnitOut: {
-            /** Id */
-            id: string;
-            /** Title */
-            title: string;
-            /** Tasks */
-            tasks: components["schemas"]["app__schemas__tutor__TaskOut"][];
         };
         /** UploadOut */
         UploadOut: {
@@ -1907,38 +2152,6 @@ export interface components {
             finished_at?: string | null;
             /** Stream */
             stream: string;
-        };
-        /** TaskOut */
-        app__schemas__tutor__TaskOut: {
-            /** Idx */
-            idx: number;
-            /** Title */
-            title: string;
-            /** Prompt */
-            prompt: string;
-            /** Starter */
-            starter: string;
-        };
-        /** TaskOut */
-        app__services__tasks__TaskOut: {
-            /** Id */
-            id: number;
-            /** Kind */
-            kind: string;
-            /** Status */
-            status: string;
-            /** Progress Done */
-            progress_done: number;
-            /** Progress Total */
-            progress_total: number;
-            /** Error */
-            error: string | null;
-            /** Created At */
-            created_at: string;
-            /** Started At */
-            started_at: string | null;
-            /** Finished At */
-            finished_at: string | null;
         };
     };
     responses: never;
@@ -2241,7 +2454,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["app__services__tasks__TaskOut"];
+                    "application/json": components["schemas"]["TaskOut"];
                 };
             };
             /** @description Validation Error */
@@ -2272,7 +2485,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["app__services__tasks__TaskOut"];
+                    "application/json": components["schemas"]["TaskOut"];
                 };
             };
             /** @description Validation Error */
@@ -2303,7 +2516,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["app__services__tasks__TaskOut"];
+                    "application/json": components["schemas"]["TaskOut"];
                 };
             };
             /** @description Validation Error */
@@ -2334,7 +2547,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["app__services__tasks__TaskOut"];
+                    "application/json": components["schemas"]["TaskOut"];
                 };
             };
             /** @description Validation Error */
@@ -2348,7 +2561,75 @@ export interface operations {
             };
         };
     };
-    units_api_v1_courses__cid__units_get: {
+    my_conversations_api_v1_conversations_get: {
+        parameters: {
+            query?: {
+                mine?: number;
+                course?: number | null;
+                archived?: boolean;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_conversation_api_v1_conversations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConversationIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_conversation_api_v1_conversations__cid__get: {
         parameters: {
             query?: never;
             header?: never;
@@ -2365,7 +2646,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UnitOut"][];
+                    "application/json": components["schemas"]["ConversationView"];
                 };
             };
             /** @description Validation Error */
@@ -2379,59 +2660,28 @@ export interface operations {
             };
         };
     };
-    my_sessions_api_v1_sessions_get: {
-        parameters: {
-            query?: {
-                mine?: number;
-                page?: number;
-                size?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SessionPage"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_session_api_v1_sessions_post: {
+    patch_conversation_api_v1_conversations__cid__patch: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                cid: number;
+            };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SessionIn"];
+                "application/json": components["schemas"]["ConversationPatch"];
             };
         };
         responses: {
             /** @description Successful Response */
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SessionView"];
+                    "application/json": components["schemas"]["ConversationView"];
                 };
             };
             /** @description Validation Error */
@@ -2445,12 +2695,12 @@ export interface operations {
             };
         };
     };
-    get_session_api_v1_sessions__sid__get: {
+    suggestions_api_v1_conversations__cid__suggestions_get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                sid: number;
+                cid: number;
             };
             cookie?: never;
         };
@@ -2462,7 +2712,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SessionView"];
+                    "application/json": components["schemas"]["Suggestion"][];
                 };
             };
             /** @description Validation Error */
@@ -2476,12 +2726,12 @@ export interface operations {
             };
         };
     };
-    run_code_api_v1_sessions__sid__run_post: {
+    run_code_api_v1_conversations__cid__run_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                sid: number;
+                cid: number;
             };
             cookie?: never;
         };
@@ -2511,12 +2761,12 @@ export interface operations {
             };
         };
     };
-    send_api_v1_sessions__sid__turns_post: {
+    send_api_v1_conversations__cid__turns_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                sid: number;
+                cid: number;
             };
             cookie?: never;
         };
@@ -2533,6 +2783,138 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TurnAccepted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    request_exercise_api_v1_conversations__cid__exercises_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExerciseRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TurnAccepted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    exercise_api_v1_exercises__eid__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExerciseView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_api_v1_exercises__eid__submissions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmissionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmissionAccepted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    progress_api_v1_progress_get: {
+        parameters: {
+            query: {
+                course: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgressOut"];
                 };
             };
             /** @description Validation Error */

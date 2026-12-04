@@ -5,8 +5,11 @@ import { HOME, useAuth } from '@/stores/auth'
 const routes: RouteRecordRaw[] = [
   { path: '/', redirect: '/login' },
   { path: '/login', component: () => import('@/views/LoginView.vue'), meta: { public: true } },
-  { path: '/learn', component: () => import('@/views/learn/LearnHome.vue'), meta: { roles: ['student'] } },
-  { path: '/learn/session/:sid', component: () => import('@/views/learn/SessionPage.vue'), meta: { roles: ['student'], wide: true, back: { to: '/learn', label: '学习' } } },
+  // 学生端（DOC-04 6.1，变更 C-017）：对话页与学习进度；1.x 的单元列表与会话页地址重定向到对话
+  { path: '/learn', component: () => import('@/views/learn/ChatPage.vue'), meta: { roles: ['student'] } },
+  { path: '/learn/c/:cid', component: () => import('@/views/learn/ChatPage.vue'), meta: { roles: ['student'] } },
+  { path: '/learn/progress', component: () => import('@/views/learn/ProgressPage.vue'), meta: { roles: ['student'] } },
+  { path: '/learn/session/:sid', redirect: (to) => `/learn/c/${to.params.sid}` },
   { path: '/teach', component: () => import('@/views/teach/DashboardPage.vue'), meta: { roles: ['teacher'] } },
   { path: '/teach/events', component: () => import('@/views/teach/EventsPage.vue'), meta: { roles: ['teacher'] } },
   { path: '/teach/sessions', component: () => import('@/views/teach/SessionsPage.vue'), meta: { roles: ['teacher'] } },

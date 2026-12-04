@@ -83,6 +83,8 @@ def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps:
         plan = fut.result() if fut else dict(PL.DEFAULT)
         if plan.get('fallback'):
             agent['failures'].append('规划：' + plan.get('error', '输出不合格式'))
+        if inp.kind == 'submission':                  # 练习提交轮：只点评，不另出新题（DOC-03B 7.1）
+            plan = {**plan, 'mode': 'review_code', 'exercise': None}
         if inp.force_exercise:                        # 学生要求出题：规划必出题，知识点优先用学生选的
             t = inp.force_exercise.get('topic') or (plan.get('exercise') or {}).get('topic') or \
                 next((h['topic'] for h in hits if h.get('topic')), None) or (state.units[-1] if state.units else None)

@@ -250,6 +250,16 @@ def test_exercise_flow(ready):
     prog = s1.get(f'{API}/progress', params={'course': 1}).json()
     assert prog['summary']['practiced'] >= 1 and any(x['passed'] for lec in prog['lectures'] for x in lec['sections'])
     no_teacher_fields(prog)
+    # 提交轮只点评，不另出新题（DOC-03B 7.1）
+    with c.db.tx() as s:
+        plan = json.loads(s.get(Turn, sub['turn_id']).plan_json)
+        assert plan['mode'] == 'review_code' and plan['exercise'] is None
+        assert s.scalar(select(Exercise).where(Exercise.turn_id == sub['turn_id'])) is None
+    # 已结束的练习不能再提交（TC-101）
+    with c.db.tx() as s:
+        s.get(Exercise, ex['id']).status = 'closed'
+    r = s1.post(f'{API}/exercises/{ex["id"]}/submissions', json={'code': good})
+    assert r.status_code == 409 and r.json()['error']['code'] == 'E_EXERCISE_CLOSED'
 
 
 def test_request_exercise_and_retry(ready):

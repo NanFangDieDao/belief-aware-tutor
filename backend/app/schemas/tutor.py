@@ -167,6 +167,7 @@ class SubmissionAccepted(Strict):
 
 
 class ProgressSection(Strict):
+    section_id: int
     n: int
     title: str
     state: Literal['new', 'learned', 'practiced', 'review']

@@ -1,0 +1,103 @@
+<script setup lang="ts">
+// 学习进度（DOC-07 3.0 第 5.4 节，FR-LRN-03）：按讲义章节的分组列表，每节末端为“已学 / 已练 / 建议巩固”；
+// “建议巩固”行有“去练习”：新建对话并请智能体就这一节出题。不显示误解标签（ADR-012）。
+import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import Icon from '@/components/Icon.vue'
+import { api } from '@/api/client'
+import type { ProgressOut, ProgressSection } from '@/api/types'
+import { useAuth } from '@/stores/auth'
+import { useConversation } from '@/stores/conversation'
+import { fmtTime, toastError } from '@/ui'
+
+const auth = useAuth()
+const cv = useConversation()
+const router = useRouter()
+const data = ref<ProgressOut | null>(null)
+const going = ref<number | null>(null)
+onMounted(async () => {
+  try { data.value = await api.get<ProgressOut>('/progress', { course: auth.course?.id }) } catch (e) { toastError(e) }
+})
+const STATE: Record<ProgressSection['state'], { label: string; cls: string }> = {
+  new: { label: '未开始', cls: 'new' }, learned: { label: '已学', cls: 'learned' },
+  practiced: { label: '已练', cls: 'practiced' }, review: { label: '建议巩固', cls: 'review' },
+}
+const tiles = computed(() => {
+  const s = data.value?.summary
+  if (!s) return []
+  return [
+    { k: '章节', v: s.sections, cls: 'all' }, { k: '已学', v: s.learned, cls: 'learned' },
+    { k: '已练', v: s.practiced, cls: 'practiced' }, { k: '建议巩固', v: s.review, cls: 'review' },
+  ]
+})
+async function practice(sec: ProgressSection) {
+  going.value = sec.section_id
+  try {
+    const id = await cv.ensureNew()
+    await cv.open(id)
+    await cv.requestExercise(sec.section_id)
+    router.push(`/learn/c/${id}`)
+  } catch (e) { toastError(e) } finally { going.value = null }
+}
+</script>
+
+<template>
+  <div class="page prog">
+    <div class="page-head">
+      <div>
+        <h1>学习进度</h1>
+        <p>按老师讲义的章节记录你学过、练过的内容。建议巩固的章节可以直接去练一道题。</p>
+      </div>
+    </div>
+
+    <div v-if="!data" class="grid grid-4" aria-hidden="true"><span v-for="i in 4" :key="i" class="skel tile-skel" /></div>
+    <div v-else class="grid grid-4 tiles">
+      <div v-for="(t, i) in tiles" :key="t.k" class="tile surface" :class="t.cls" :style="{ '--i': i }">
+        <span class="tk">{{ t.k }}</span>
+        <span class="tv rounded">{{ t.v }}</span>
+      </div>
+    </div>
+
+    <div v-if="!data" class="surface panel" style="margin-top: 16px"><div class="skel-rows"><span v-for="i in 6" :key="i" class="skel" /></div></div>
+    <div v-else-if="!data.lectures.length" class="surface panel empty" style="margin-top: 16px">
+      <Icon name="book" :size="28" /><p>老师还没有发布讲义。</p>
+    </div>
+    <section v-for="lec in data?.lectures || []" :key="lec.id" class="surface panel lec rise">
+      <div class="panel-head">
+        <h2>{{ lec.title }}</h2>
+        <span class="dim">{{ lec.sections.filter((x) => x.state !== 'new').length }}/{{ lec.sections.length }} 节学过</span>
+      </div>
+      <ul class="grouped">
+        <li v-for="sec in lec.sections" :key="sec.section_id" class="sec">
+          <span class="n num">{{ sec.n }}</span>
+          <div class="sec-main">
+            <div class="sec-t">{{ sec.title }}</div>
+            <div v-if="sec.last_seen_at" class="dim">最近 {{ fmtTime(sec.last_seen_at) }}<template v-if="sec.submissions"> · 提交 {{ sec.submissions }} 次{{ sec.passed ? '，已通过' : '' }}</template></div>
+          </div>
+          <button v-if="sec.state === 'review'" class="btn btn-tinted btn-sm" type="button" :disabled="going !== null" @click="practice(sec)">
+            <span v-if="going === sec.section_id" class="spinner" aria-hidden="true" />去练习
+          </button>
+          <span class="state" :class="STATE[sec.state].cls">{{ STATE[sec.state].label }}</span>
+        </li>
+      </ul>
+    </section>
+  </div>
+</template>
+
+<style scoped>
+.prog { max-width: 960px; }
+.tiles .tile { display: grid; gap: 2px; padding: 14px 16px; animation: rise 0.5s var(--ease-out) backwards; animation-delay: calc(var(--i) * 0.05s); }
+.tile-skel { height: 82px; border-radius: var(--r-panel); }
+.tk { font-size: var(--fs-subhead); font-weight: 600; color: var(--c, var(--text-muted)); }
+.tv { font-size: 2rem; font-weight: 700; line-height: 1.1; }
+.all { --c: var(--text-muted); } .learned { --c: var(--evidence); } .practiced { --c: var(--fix); } .review { --c: var(--pressure); }
+.lec { margin-top: 16px; }
+.sec { display: flex; align-items: center; gap: 12px; min-height: 44px; }
+.n { width: 26px; text-align: right; color: var(--text-muted); font-size: var(--fs-subhead); flex-shrink: 0; }
+.sec-main { flex: 1; min-width: 0; }
+.sec-t { font-size: var(--fs-callout); }
+.state { font-size: var(--fs-footnote); font-weight: 600; padding: 2px 8px; border-radius: var(--r-tag); white-space: nowrap; color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); }
+.state.new { --c: var(--question-soft); }
+.empty { display: grid; justify-items: center; gap: 6px; color: var(--text-muted); }
+.empty p { margin: 0; }
+</style>

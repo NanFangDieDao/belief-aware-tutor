@@ -321,7 +321,7 @@ class TutorService:
                     ('practiced' if pt and pt.n_submissions else ('learned' if pt else 'new'))
                 lec = lectures.setdefault(x['lecture_id'], {'id': x['lecture_id'], 'title': x['lecture'], 'sample': x['sample'],
                                                             'sections': []})
-                lec['sections'].append({'n': x['n'], 'title': x['title'], 'state': state,
+                lec['sections'].append({'section_id': x['section_id'], 'n': x['n'], 'title': x['title'], 'state': state,
                                         'last_seen_at': pt.last_seen_at if pt else None,
                                         'submissions': pt.n_submissions if pt else 0, 'passed': bool(pt and pt.passed)})
             secs = [x for lec in lectures.values() for x in lec['sections']]
