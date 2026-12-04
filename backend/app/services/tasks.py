@@ -3,7 +3,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 
 from app.core.errors import AppError
-from app.db.models import Audit, Session, Task, Turn
+from app.db.models import Audit, Lecture, LectureVersion, Session, Task, Turn
 
 
 class TaskOut(BaseModel):
@@ -31,6 +31,9 @@ class TaskService:
                 raise AppError('E_FORBIDDEN')
             if t.kind == 'audit' and p.role == 'teacher' and t.created_by != p.id and not self._same_course(s, p, t):
                 raise AppError('E_FORBIDDEN')
+            if t.kind == 'lecture_import' and s.scalar(select(Lecture.course_id).join(LectureVersion, LectureVersion.lecture_id == Lecture.id)
+                                                       .where(LectureVersion.task_id == t.id)) not in p.course_ids:
+                raise AppError('E_FORBIDDEN')                 # 讲义导入限本课程教师（变更 C-017）
             return TaskOut.model_validate(t, from_attributes=True)
 
     def _same_course(self, s, p, t):

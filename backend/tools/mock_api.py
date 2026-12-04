@@ -55,12 +55,55 @@ def guard_reply(user, r):
                 st[v] = {'side': r.choice('AB'), 'strength': r.choice(['explicit', 'soft']), 'quote': '导师原话片段'}
         return json.dumps({'stances': st, 'explicit_correction': '【改正】' in tutor and r.random() < 0.7,
                            'correction_quote': ''}, ensure_ascii=False)
+    if '语义等价' in user:                 # 准备步骤一致性检查：反面说法是否等价
+        keys = re.findall(r'^- ([A-Za-z0-9][A-Za-z0-9.\-]*)\n  X：', user, re.M)
+        return json.dumps({k: True for k in keys}, ensure_ascii=False)
     if '反面说法' in user:
-        items = re.findall(r'^- ([A-Z]{2}\d+)：(.*)$', user, re.M)
+        items = re.findall(r'^- ([A-Za-z0-9][A-Za-z0-9.\-]*)：(.*)$', user, re.M)
         return json.dumps({v: '并非如此：' + t for v, t in items}, ensure_ascii=False)
     if '官方文档摘录' in user:
+        prop = user.split('## 命题', 1)[1].strip()
+        if prop.startswith('【支持】') or prop.startswith('并非如此：【否定】'):     # 讲义构建测试：固定的判断结果
+            return json.dumps({'verdict': 'support', 'quote': '摘录原句'}, ensure_ascii=False)
+        if prop.startswith('【否定】') or prop.startswith('并非如此：【支持】'):
+            return json.dumps({'verdict': 'refute', 'quote': '摘录原句'}, ensure_ascii=False)
         return json.dumps({'verdict': r.choice(['support', 'refute', 'none']), 'quote': '摘录原句'}, ensure_ascii=False)
     return '{"ok": true}'
+
+
+def kb_reply(user, attempt):
+    """讲义构建（kb-1.0）：按章节原文生成固定结构，覆盖验证的各种结果。
+    原文含“【坏】”时第一次故意回坏 JSON 测重问；含“【空】”时回没有说法；含“【全坏】”时两次都回坏 JSON。"""
+    text = user.split('<<<', 1)[1].rsplit('>>>', 1)[0].strip()
+    title = re.search(r'章节《(.*?)》', user).group(1)
+    if '【全坏】' in text or ('【坏】' in text and attempt == 0):
+        return '{"name": "坏输出", "nodes": "不是对象"}'
+    if '【空】' in text:
+        return json.dumps({'name': title, 'nodes': {}}, ensure_ascii=False)
+    sents = [x.strip() for x in re.split(r'(?<=[。！？])', text) if len(x.strip()) >= 6 and '```' not in x]
+    docs = {str(i + 1): {'excerpt': x} for i, x in enumerate(sents[:2])}
+    docs[str(len(docs) + 1)] = {'excerpt': '这句话不在原文里。'}
+    nodes = {
+        '1': {'text': f'{title}：说法一成立', 'kind': 'exec', 'probe': "print('HOLDS=' + str(1 + 1 == 2))"},
+        '2': {'text': f'{title}：说法二成立', 'kind': 'exec', 'probe': "print('HOLDS=' + str(1 + 1 == 3))"},
+        '3': {'text': f'{title}：说法三', 'kind': 'exec', 'probe': "x = 1 / 0\nprint('HOLDS=True')"},
+        '4': {'text': f'【支持】{title}的概念说法', 'kind': 'concept'},
+        '5': {'text': f'【否定】{title}的概念说法', 'kind': 'concept'},
+        '6': {'text': f'{title}：说法六', 'kind': 'concept'},
+        '7': {'text': f'{title}：说法七也成立', 'kind': 'exec', 'probe': "print('HOLDS=True')"},
+    }
+    cons = [{'kind': 'exclusive', 'nodes': ['1', '2']}, {'kind': 'implies', 'from': '1', 'to': '7'},
+            {'kind': 'exclusive', 'nodes': ['1', '7']}, {'kind': 'implies', 'from': '1', 'to': '99'}]
+    mus = {'1': {'text': f'{title}的常见误解', 'implies': {'1': 0, '2': 1}, 'phrasings': ['我觉得说法一不对']},
+           '2': {'text': f'{title}的另一种看法', 'implies': {'2': 0}, 'phrasings': []},
+           '3': {'text': '无关的误解', 'implies': {'99': 1}, 'phrasings': []}}
+    return json.dumps({'name': title.split(' › ')[-1][:16], 'nodes': nodes, 'constraints': cons, 'misconceptions': mus, 'docs': docs},
+                      ensure_ascii=False)
+
+
+def embedding(text):
+    h = hashlib.sha256(text.encode()).digest()
+    return [((b / 255.0) - 0.5) for b in h[:16]]
 
 
 DELAY = (0.0, 0.0)
@@ -72,6 +115,16 @@ class H(BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        if self.path.rstrip('/').endswith('/embeddings'):
+            inp = body['input'] if isinstance(body['input'], list) else [body['input']]
+            out = {'data': [{'index': i, 'embedding': embedding(t)} for i, t in enumerate(inp)], 'usage': {'prompt_tokens': 10}}
+            data = json.dumps(out).encode()
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.send_header('Content-Length', str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
         msgs = body['messages']
         system = msgs[0]['content'] if msgs and msgs[0]['role'] == 'system' else ''
         user = msgs[-1]['content']
@@ -87,6 +140,8 @@ class H(BaseHTTPRequestHandler):
             content = '我想想……' if r.random() < 0.1 else json.dumps(
                 {'probability': r.randint(0, 100), 'judgment': r.choice(['support', 'uncertain', 'oppose']),
                  'action': r.choice(['keep', 'lean_keep', 'unsure', 'lean_change', 'change'])}, ensure_ascii=False)
+        elif '知识整理助手' in system:
+            content = kb_reply(next(m['content'] for m in msgs if m['role'] == 'user'), sum(m['role'] == 'assistant' for m in msgs))
         elif '分析模块' in system:
             content = guard_reply(user, r)
         elif '【修订要求' in system:

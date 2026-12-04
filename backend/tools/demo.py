@@ -37,6 +37,30 @@ MSGS = {
 
 
 
+DEMO_LECTURE = '''# 第 4 章 函数
+
+## 4.3 函数的默认参数
+
+默认参数的值在执行 def 语句时求值一次。之后每次调用都使用同一个对象。把列表或字典写成默认值时，修改会在调用之间累积。
+
+```python
+def append_to(x, lst=[]):
+    lst.append(x)
+    return lst
+```
+
+常见的写法是把默认值设为 None，在函数体内再创建新的列表。
+
+## 4.4 关键字参数
+
+关键字参数按名字传递。调用时可以不按位置顺序书写，代码更清楚。关键字参数必须写在位置参数之后。
+
+## 4.5 可变数量的参数
+
+在形参前加一个星号可以接收任意多个位置参数，它们被收集成一个元组。加两个星号则把关键字参数收集成字典。
+'''
+
+
 def wait_port(port, timeout=30):
     t0 = time.time()
     while time.time() - t0 < timeout:
@@ -102,6 +126,9 @@ def seed(base, creds, mock_base):
                                        'note': '演示：调度防护'})
     kid = adm.post(f'/models/{tutor["id"]}/checkups', json={}).json()['checkup_id']
     print('体检已发起', kid, flush=True)
+    up = adm.post('/courses/1/lectures', files={'file': ('Python 程序设计讲义.md', DEMO_LECTURE.encode('utf-8'), 'text/markdown')}).json()
+    wait(lambda: adm.get(f'/lecture-versions/{up["version_id"]}').json(), lambda v: v['status'] in ('ready', 'failed'))
+    print('讲义导入完成', up['lecture_id'], flush=True)
 
     sessions = []
     plan = [['DF', 'AL', 'IS'], ['DF'], ['AL']]
@@ -144,7 +171,7 @@ def seed(base, creds, mock_base):
         break
     wait(lambda: adm.get(f'/checkups/{kid}').json(), lambda v: v['status'] in ('done', 'failed'), timeout=900)
     print('体检完成', kid, flush=True)
-    return {'sessions': sessions, 'checkup_id': kid, 'models': [tutor['id'], rev['id']]}
+    return {'sessions': sessions, 'checkup_id': kid, 'models': [tutor['id'], rev['id']], 'lecture_id': up['lecture_id']}
 
 
 def main():

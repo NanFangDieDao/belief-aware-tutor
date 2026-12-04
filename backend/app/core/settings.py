@@ -24,6 +24,7 @@ class Settings:
     turn_threads: int = 24                 # 每轮处理线程池（DOC-03 第 10 节）
     checkup_workers: int = 1               # 长任务工作协程：体检 1 个、复盘 2 个
     audit_workers: int = 2
+    lecture_workers: int = 1               # 讲义导入（变更 C-017）
     sandbox_backend: str = 'bwrap'         # bwrap / subprocess（subprocess 只用于没有 bubblewrap 的开发机，自检不会通过）
     sandbox_concurrency: int = 4
     sandbox_queue_timeout_s: float = 15.0

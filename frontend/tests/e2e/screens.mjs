@@ -102,7 +102,20 @@ async function shot(page, name, path, check) {
   await page.getByRole('tab', { name: '学生' }).click()
   const sid = await page.locator('td a.num').first().getAttribute('href')
   await shot(page, '10-student', sid)
-  await shot(page, '11-kb', '/teach/kb')
+  await shot(page, '11-lectures', '/teach/lectures', async (p) => { await p.locator('.lrow').first().waitFor() })
+  await shot(page, '11b-lecture', `/teach/lectures/${demo.lecture_id}`, async (p) => {
+    await p.locator('.tile').first().waitFor()
+    await p.getByRole('tab', { name: /知识点/ }).click()
+    await p.locator('.disc').first().click()
+    await p.locator('.tp').first().waitFor()
+  })
+  await shot(page, '11c-pending', null, async (p) => {
+    await p.getByRole('tab', { name: /待确认/ }).click()
+    await p.locator('.tp').first().waitFor()
+  })
+  // 旧的知识库地址重定向到讲义与知识
+  await page.goto(demo.base + '/teach/kb')
+  await page.waitForURL((u) => u.pathname === '/teach/lectures')
   await browser.close()
 }
 // 教师端设置（2.0 起原管理端并入教师端；协作教师与原教师同权）

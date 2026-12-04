@@ -194,17 +194,47 @@ class LLMGateway:
             row['latency_ms'] = int((time.monotonic() - t0) * 1000)
             self.last_call_id.value = self.recorder(row)
 
+    def embed(self, spec: ModelSpec, texts: list[str]) -> list[list[float]]:
+        """OpenAI 兼容的 /embeddings 接口（变更 C-017，讲义片段与查询的向量）。调用同样经闸门并记录。"""
+        ctx = current_context()
+        if spec.endpoint_key not in self._gates:
+            self.register(spec)
+        row = {'purpose': ctx.purpose, 'step': ctx.step, 'model_id': spec.model_id, 'turn_id': ctx.turn_id,
+               'task_id': ctx.task_id, 'priority': ctx.priority, 'retries': 0, 'ok': 0, 'error_kind': None,
+               'prompt_tokens': None, 'completion_tokens': None, 'created_at': utcnow()}
+        gate = self._gates[spec.endpoint_key]
+        row['queued_ms'] = int(gate.acquire(ctx.priority) * 1000)
+        t0 = time.monotonic()
+        try:
+            data = self._post(spec, '/embeddings', {'model': spec.model, 'input': texts}, ctx.priority, row)
+            items = sorted(data.get('data') or [], key=lambda d: d.get('index', 0))
+            if len(items) != len(texts):
+                raise ModelError('server', spec.name)
+            row.update(ok=1, prompt_tokens=(data.get('usage') or {}).get('prompt_tokens'))
+            return [d['embedding'] for d in items]
+        except ModelError as e:
+            row['error_kind'] = 'client' if e.kind == 'key_missing' else e.kind
+            raise
+        finally:
+            gate.release()
+            row['latency_ms'] = int((time.monotonic() - t0) * 1000)
+            self.last_call_id.value = self.recorder(row)
+
     def _send(self, spec, messages, priority, row):
         p = spec.params
         body = {'model': spec.model, 'messages': messages, 'temperature': p.get('temperature', 0.7),
                 'max_tokens': p.get('max_tokens', 8192), **p.get('extra_body', {})}
+        return self._post(spec, '/chat/completions', body, priority, row)
+
+    def _post(self, spec, path, body, priority, row):
+        p = spec.params
         key = 'ollama'
         if spec.api_key_env:
             key = self.environ.get(spec.api_key_env, '')
             if not key:
                 raise ModelError('key_missing', spec.name)
         timeout = httpx.Timeout(p.get('timeout', READ_TIMEOUT.get(priority, 300.0)), connect=CONNECT_TIMEOUT)
-        url = spec.base_url.rstrip('/') + '/chat/completions'
+        url = spec.base_url.rstrip('/') + path
         for attempt in range(len(BACKOFF) + 1):
             kind, status = None, None
             try:

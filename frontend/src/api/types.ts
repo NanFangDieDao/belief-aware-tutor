@@ -91,3 +91,23 @@ export interface CourseConfigView {
   id: number; course_id: number; version: number; tutor_model_id: number; tutor_model: string; reviewer_model_id: number; reviewer_model: string
   guard_level: Level; tutor_params: Record<string, unknown>; note: string | null; created_at: string; recommendations?: Record<string, Level | null>
 }
+
+// 讲义与课程知识（DOC-05 3.4、4.15–4.17，变更 C-017）
+export type LectureOut = S['LectureOut']
+export type LectureDetail = S['LectureDetail']
+export type VersionOut = S['VersionOut']
+export type SectionRow = S['SectionRow']
+export type SectionOut = S['SectionOut']
+export type TopicRow = S['TopicRow']
+export type TopicOut = S['TopicOut']
+export type ClaimOut = S['ClaimOut']
+export type MisconceptionOut = S['MisconceptionOut']
+export type ExcerptOut = S['ExcerptOut']
+export type UploadOut = S['UploadOut']
+export type KbVersionRow = S['KbVersionRow']
+export type SearchHit = S['SearchHit']
+export interface LectureSummary {
+  sections: number; sections_failed: number; chunks: number; topics: number; claims: number; verified_exec: number; verified_source: number
+  confirmed?: number; pending: number; misconceptions: number; misconceptions_pending: number; dropped_constraints: number; dropped_excerpts: number
+  pending_reasons: Record<string, number>
+}
