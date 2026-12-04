@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 应用外壳（DOC-04 6.1、DOC-07 2.0 第 5 节）：教师与管理员为“边栏 + 工具栏 + 内容”；学生为“工具栏 + 内容”
-import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter, type RouteLocationNormalized } from 'vue-router'
 import AppSidebar from '@/components/AppSidebar.vue'
 import AppToolbar from '@/components/AppToolbar.vue'
 import { compact, inlineTitle, showInlineTitle, sidebarOpen, toggleSidebar } from '@/composables/useShell'
@@ -9,7 +9,15 @@ import { NAV } from '@/nav'
 import { useAuth } from '@/stores/auth'
 
 const route = useRoute()
+const router = useRouter()
 const auth = useAuth()
+// 页面切换的方向（DOC-07 2.1 第 6 节）：有返回按钮的页面算下一层，进入时推入、返回时退回，同级之间淡入
+const depth = (r: RouteLocationNormalized) => (r.meta.back ? 1 : 0)
+const pageTransition = ref('fade')
+const offNav = router.beforeEach((to, from) => {
+  pageTransition.value = depth(to) > depth(from) ? 'push' : depth(to) < depth(from) ? 'pop' : 'fade'
+})
+onBeforeUnmount(offNav)
 const bare = computed(() => route.path === '/login' || !route.matched.length || !auth.me)
 const withSidebar = computed(() => !!NAV[auth.role || ''])
 
@@ -39,7 +47,7 @@ function onKey(e: KeyboardEvent) { if (e.key === 'Escape' && compact.value && si
       <AppToolbar :with-sidebar="withSidebar" />
       <main id="main" tabindex="-1">
         <RouterView v-slot="{ Component, route: r }">
-          <Transition name="page" mode="out-in">
+          <Transition :name="pageTransition" mode="out-in">
             <component :is="Component" :key="r.path" />
           </Transition>
         </RouterView>
@@ -56,11 +64,9 @@ function onKey(e: KeyboardEvent) { if (e.key === 'Escape' && compact.value && si
 .col { flex: 1; min-width: 0; }
 main:focus { outline: none; }
 .scrim { position: fixed; inset: 0; z-index: 50; background: var(--scrim); }
-.page-enter-active { transition: opacity 0.2s var(--ease); }
-.page-leave-active { transition: opacity 0.12s ease; }
-.page-enter-from, .page-leave-to { opacity: 0; }
-.sb-enter-active, .sb-leave-active { transition: opacity 0.2s var(--ease), transform 0.24s var(--ease), margin 0.24s var(--ease); }
-.sb-enter-from, .sb-leave-to { opacity: 0; transform: translateX(-24px); margin-left: -252px; }
+.sb-enter-active { transition: opacity 0.25s var(--ease), transform 0.5s var(--sheet), margin 0.45s var(--sheet); }
+.sb-leave-active { transition: opacity 0.2s var(--ease), transform 0.3s var(--sheet), margin 0.32s var(--sheet); }
+.sb-enter-from, .sb-leave-to { opacity: 0; transform: translateX(-28px) scale(0.98); margin-left: -264px; }
 .scrim-enter-active, .scrim-leave-active { transition: opacity 0.2s; }
 .scrim-enter-from, .scrim-leave-to { opacity: 0; }
 @media (max-width: 900px) { .sb-enter-from, .sb-leave-to { margin-left: 0; transform: translateX(-100%); } }

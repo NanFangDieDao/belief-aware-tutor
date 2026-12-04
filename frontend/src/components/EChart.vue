@@ -39,8 +39,10 @@ function themed(o: echarts.EChartsCoreOption) {
     xAxis: axis(src.xAxis), yAxis: axis(src.yAxis),
     legend: src.legend ? { itemGap: 14, ...(src.legend as Opt), textStyle: { color: c.text2, fontSize: 12, ...((src.legend as Opt).textStyle as Opt) } } : undefined,
     tooltip: src.tooltip ? {
-      backgroundColor: c.surface, borderColor: c.axis, borderWidth: 0.5, textStyle: { color: c.text, fontSize: 13 },
-      extraCssText: 'border-radius:10px;box-shadow:0 10px 30px -10px rgba(0,0,0,.35);', ...(src.tooltip as Opt),
+      // 提示框属于功能层：玻璃材质、圆角 12，跟随指针时带缓动
+      backgroundColor: 'transparent', borderWidth: 0, padding: [8, 12], textStyle: { color: c.text, fontSize: 13 }, transitionDuration: 0.25,
+      extraCssText: 'border-radius:12px;background:var(--glass-strong);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:0.5px solid var(--glass-edge);box-shadow:inset 0 1px 0 var(--glass-hi),var(--shadow-float);',
+      axisPointer: { type: 'line', lineStyle: { color: c.axis, width: 1 } }, ...(src.tooltip as Opt),
     } : undefined,
   } as echarts.EChartsCoreOption
 }

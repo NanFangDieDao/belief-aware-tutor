@@ -27,10 +27,13 @@ const sid = computed(() => Number(route.params.sid))
 const task = computed(() => unit.value?.tasks[taskIdx.value])
 const taskOptions = computed(() => (unit.value?.tasks || []).map((t, i) => ({ value: i, label: `${i + 1}  ${t.title}` })))
 const busy = computed(() => !!ss.pending || sending.value)
+// 打开页面时已有的回复不再播放进入动效，只有新到的回复从模糊中显现
+const initialIds = ref<Set<number> | null>(null)
 
 onMounted(async () => {
   try {
     await ss.open(sid.value)
+    initialIds.value = new Set((ss.view?.turns || []).map((t) => t.turn_id))
     const units = await api.get<UnitOut[]>(`/courses/${auth.course?.id}/units`)
     unit.value = units.find((u) => u.id === ss.view?.unit_id) || null
     const lastCode = [...(ss.view?.turns || [])].reverse().find((t) => t.code)?.code
@@ -125,7 +128,7 @@ const stripFence = (p: string) => p.replace(/^\s*```[a-zA-Z]*\n?/, '').replace(/
             <div class="msg me">
               <div class="bubble">{{ t.student_text }}<pre v-if="t.code" class="attached">{{ t.code }}</pre></div>
             </div>
-            <div v-if="t.status === 'done'" class="msg tutor rise">
+            <div v-if="t.status === 'done'" class="msg tutor" :class="{ fresh: initialIds && !initialIds.has(t.turn_id) }">
               <div class="bubble">
                 <blockquote v-if="t.correction.present" class="fix">
                   <span class="fix-tag">更正</span>
@@ -149,10 +152,10 @@ const stripFence = (p: string) => p.replace(/^\s*```[a-zA-Z]*\n?/, '').replace(/
             <div v-else-if="t.status === 'failed'" class="msg tutor"><div class="bubble failed">这一轮没有完成。</div></div>
           </template>
           <template v-if="ss.pending">
-            <div v-if="!ss.view?.turns.some((t) => t.turn_id === ss.pending?.turn_id)" class="msg me rise">
+            <div v-if="!ss.view?.turns.some((t) => t.turn_id === ss.pending?.turn_id)" class="msg me sent">
               <div class="bubble">{{ ss.pending.text }}<pre v-if="ss.pending.code" class="attached">{{ ss.pending.code }}</pre></div>
             </div>
-            <div class="msg tutor"><ThinkingCard :stages="ss.pending.stages" :has-code="!!ss.pending.code" :attempt="ss.pending.attempt" /></div>
+            <div class="msg tutor thinking"><ThinkingCard :stages="ss.pending.stages" :has-code="!!ss.pending.code" :attempt="ss.pending.attempt" /></div>
           </template>
           <div v-if="ss.error" class="msg tutor rise">
             <div class="bubble failed" role="alert">
@@ -194,13 +197,18 @@ const stripFence = (p: string) => p.replace(/^\s*```[a-zA-Z]*\n?/, '').replace(/
 .ok { color: var(--fix); } .bad { color: var(--drift-soft); }
 pre { margin: 6px 0 0; white-space: pre-wrap; word-break: break-word; font-family: var(--font-mono); font-size: 13px; line-height: 1.6; }
 .stderr { color: var(--drift-soft); }
-.msgs { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 4px 2px 12px; scroll-behavior: smooth; }
+.msgs { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 14px 2px 12px; scroll-behavior: smooth; mask-image: linear-gradient(to bottom, transparent 0, #000 18px); -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 18px); }
 .hello { text-align: center; margin: auto 0; font-size: var(--fs-subhead); }
 .msg { display: flex; flex-direction: column; }
 .msg.me { align-items: flex-end; }
 .msg.tutor { align-items: flex-start; }
 .bubble { max-width: 86%; padding: 9px 14px; border-radius: 18px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; font-size: var(--fs-body); }
-.me .bubble { background: var(--bubble-me); color: var(--on-bubble-me); border-bottom-right-radius: 6px; }
+.me .bubble { background: linear-gradient(180deg, color-mix(in srgb, var(--bubble-me) 90%, #fff), var(--bubble-me)); color: var(--on-bubble-me); border-bottom-right-radius: 6px; }
+/* 发出的消息从输入框方向弹上来；新到的回复从模糊中显现；“正在准备”卡片稍晚一点淡入 */
+.msg.sent { transform-origin: bottom right; animation: send-in 0.5s var(--spring) backwards; }
+.msg.fresh { transform-origin: top left; animation: materialize 0.6s var(--ease-out) backwards; }
+.msg.thinking { animation: rise 0.45s var(--ease-out) 0.18s backwards; }
+@keyframes send-in { from { opacity: 0; transform: translateY(24px) scale(0.6); } 40% { opacity: 1; } to { opacity: 1; transform: none; } }
 .tutor .bubble { background: var(--bubble-tutor); color: var(--text); border-bottom-left-radius: 6px; white-space: normal; }
 .tutor .bubble p { margin: 0 0 8px; white-space: pre-wrap; } .tutor .bubble p:last-child { margin-bottom: 0; }
 .bubble.failed { display: grid; gap: 8px; justify-items: start; color: var(--drift-soft); }
@@ -214,15 +222,18 @@ pre { margin: 6px 0 0; white-space: pre-wrap; word-break: break-word; font-famil
 .fb button { width: 30px; height: 28px; display: grid; place-items: center; border-radius: 8px; border: none; background: transparent; color: var(--text-dim); cursor: pointer; }
 .fb button:hover { color: var(--text-2); background: var(--fill); }
 .fb button.on { color: var(--tint); }
+.fb button.on .ico { animation: bounce 0.45s var(--spring); }
+.fb button:active { transform: scale(0.9); }
 .composer { display: grid; gap: 6px; padding-top: 12px; border-top: 1px solid var(--divider); }
 .field-wrap { position: relative; display: flex; align-items: flex-end; border-radius: 20px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--border-strong); transition: box-shadow 0.15s; }
 .field-wrap:focus-within { box-shadow: inset 0 0 0 1px var(--tint), 0 0 0 3px color-mix(in srgb, var(--tint) 20%, transparent); }
 .field-wrap textarea { flex: 1; resize: none; border: none; background: transparent; color: var(--text); font: inherit; font-size: var(--fs-body); line-height: 1.5; padding: 10px 6px 10px 16px; min-height: 44px; max-height: 180px; field-sizing: content; }
 .field-wrap textarea:focus { outline: none; }
 .field-wrap textarea::placeholder { color: var(--text-dim); }
-.send { flex-shrink: 0; width: 32px; height: 32px; margin: 0 6px 6px 0; border-radius: 50%; border: none; display: grid; place-items: center; background: var(--tint); color: var(--on-tint); cursor: pointer; transition: opacity 0.15s, transform 0.1s; }
+.send { flex-shrink: 0; width: 32px; height: 32px; margin: 0 6px 6px 0; border-radius: 50%; border: none; display: grid; place-items: center; background: var(--tint); color: var(--on-tint); cursor: pointer; transition: background 0.2s, color 0.2s, transform 0.45s var(--spring); }
+.send:not(:disabled) { animation: pop 0.35s var(--spring); }
 .send:disabled { background: var(--fill-strong); color: var(--text-dim); cursor: default; }
-.send:not(:disabled):active { transform: scale(0.92); }
+.send:not(:disabled):active { transform: scale(0.86); transition-duration: 0.08s; }
 @media (pointer: coarse) { .send { width: 36px; height: 36px; } }
 @media (max-width: 1100px) { .cols { grid-template-columns: 1fr; height: auto; } .left { height: 520px; } .right { height: 640px; } }
 </style>

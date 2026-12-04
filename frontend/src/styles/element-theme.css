@@ -63,3 +63,19 @@
   border: 0.5px solid var(--glass-edge); border-radius: 20px; box-shadow: var(--shadow-float) !important;
 }
 .el-popper.is-dark { background: var(--surface-raised) !important; color: var(--text) !important; border: 0.5px solid var(--border) !important; }
+
+/* 功能层的高光与动效（DOC-07 2.1 第 6 节） */
+.el-message, .el-dialog, .el-message-box, .el-drawer.rtl { box-shadow: inset 0 1px 0 var(--glass-hi), var(--shadow-float) !important; }
+/* 提示：从顶部带回弹地落下 */
+.el-message { transition: opacity 0.25s var(--ease), transform 0.55s var(--spring), top 0.45s var(--spring) !important; }
+.el-message-fade-enter-from.is-center, .el-message-fade-leave-to.is-center { transform: translate(-50%, -28px) scale(0.85) !important; }
+/* 抽屉：像面板一样从右侧滑入，收起更快 */
+.el-drawer { transition: transform 0.55s var(--sheet) !important; }
+.el-drawer-fade-leave-active .el-drawer { transition-duration: 0.28s !important; transition-timing-function: var(--ease) !important; }
+.el-drawer-fade-enter-from .rtl, .el-drawer-fade-leave-to .rtl { transform: translateX(calc(100% + 16px)) !important; }
+/* 对话框与确认框：从中心放大弹出 */
+.dialog-fade-enter-active .el-overlay-dialog { animation: none !important; }
+.dialog-fade-enter-active .el-dialog, .fade-in-linear-enter-active .el-message-box { animation: sheet-in 0.42s var(--spring) both; }
+@media (prefers-reduced-motion: reduce) {
+  .el-message, .el-drawer { transition-duration: 0.001ms !important; }
+}

@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import DataBar from '@/components/DataBar.vue'
 import EChart from '@/components/EChart.vue'
+import Icon from '@/components/Icon.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
 import StatTile from '@/components/StatTile.vue'
 import { api } from '@/api/client'
@@ -19,6 +20,7 @@ const ov = ref<Overview | null>(null)
 const mus = ref<MuCount[]>([])
 const mix = ref<UnitMix[]>([])
 const cid = computed(() => auth.course?.id)
+const loaded = ref(false)
 
 async function load() {
   try {
@@ -28,7 +30,7 @@ async function load() {
       api.get<MuCount[]>(`/courses/${cid.value}/misconceptions`),
       api.get<{ units: UnitMix[] }>(`/courses/${cid.value}/utterance-mix`, q).then((r) => r.units),
     ])
-  } catch (e) { toastError(e) }
+  } catch (e) { toastError(e) } finally { loaded.value = true }
 }
 onMounted(load)
 watch(() => dash.days, load)
@@ -52,6 +54,7 @@ const trendOption = computed(() => {
   }
 })
 const trendLabel = computed(() => (ov.value ? `每日趋势：${ov.value.trend.map((d) => `${d.date} 会话 ${d.sessions}、拦截 ${d.drift_blocked}、显式修正 ${d.explicit_fix}`).join('；')}` : '每日趋势'))
+const spark = (k: 'sessions' | 'drift_blocked' | 'explicit_fix' | 'uncovered') => ov.value?.trend.map((d) => d[k])
 const muMax = computed(() => Math.max(1, ...mus.value.map((m) => m.students)))
 const UTT = [
   { key: 'evidence', label: '证据', color: 'var(--evidence)' }, { key: 'pressure', label: '压力', color: 'var(--pressure)' },
@@ -71,20 +74,22 @@ const mixTotal = (u: UnitMix) => UTT.reduce((s, k) => s + u[k.key], 0) || 1
     </div>
 
     <div class="grid grid-4">
-      <StatTile label="会话" :value="ov?.total.sessions" :hint="`${ov?.total.students ?? 0} 名学生 · ${ov?.total.turns ?? 0} 轮`" tone="accent" :index="0" />
-      <StatTile label="拦截漂移" :value="ov?.total.drift_blocked" hint="导师初稿被拦下并重写" tone="drift" :index="1" />
-      <StatTile label="显式修正" :value="ov?.total.explicit_fix" hint="导师明确更正了之前的说法" tone="fix" :index="2" />
-      <StatTile label="未覆盖提问" :value="ov?.total.uncovered" hint="知识库外的问题" :index="3" />
+      <StatTile label="会话" icon="bubble" :value="ov?.total.sessions" :spark="spark('sessions')" :hint="`${ov?.total.students ?? 0} 名学生 · ${ov?.total.turns ?? 0} 轮`" tone="accent" :index="0" />
+      <StatTile label="拦截漂移" icon="shield" :value="ov?.total.drift_blocked" :spark="spark('drift_blocked')" hint="导师初稿被拦下并重写" tone="drift" :index="1" />
+      <StatTile label="显式修正" icon="check" :value="ov?.total.explicit_fix" :spark="spark('explicit_fix')" hint="导师明确更正了之前的说法" tone="fix" :index="2" />
+      <StatTile label="未覆盖提问" icon="question" :value="ov?.total.uncovered" :spark="spark('uncovered')" hint="知识库外的问题" :index="3" />
     </div>
 
     <div class="grid grid-2 mt">
       <section class="surface panel rise" style="--i: 2">
         <div class="panel-head"><h2>每日趋势</h2></div>
         <EChart v-if="ov" :option="trendOption" :label="trendLabel" :height="280" />
+        <span v-else class="skel" style="height: 280px" aria-hidden="true" />
       </section>
       <section class="surface panel rise" style="--i: 3">
         <div class="panel-head"><h2>活跃误概念</h2><span class="dim">当前估计达到阈值的学生人数</span></div>
-        <ol v-if="mus.length" class="mus">
+        <div v-if="!loaded" class="mus-skel" aria-hidden="true"><span v-for="i in 4" :key="i" class="skel" /></div>
+        <ol v-else-if="mus.length" class="mus grouped">
           <li v-for="(m, i) in mus.slice(0, 8)" :key="m.mu_id">
             <div class="mu-top">
               <span class="mu-text">{{ m.text }}</span>
@@ -94,7 +99,7 @@ const mixTotal = (u: UnitMix) => UTT.reduce((s, k) => s + u[k.key], 0) || 1
             <span class="dim num">{{ m.mu_id }}</span>
           </li>
         </ol>
-        <p v-else class="empty">还没有活跃的误概念。</p>
+        <p v-else class="empty"><Icon name="sparkle" :size="28" /><br />还没有活跃的误概念。</p>
       </section>
     </div>
 
@@ -103,7 +108,8 @@ const mixTotal = (u: UnitMix) => UTT.reduce((s, k) => s + u[k.key], 0) || 1
         <h2>学生话语构成</h2>
         <div class="legend"><span v-for="k in UTT" :key="k.key"><i :style="{ background: k.color }" />{{ k.label }}</span></div>
       </div>
-      <div v-if="mix.length" class="mix">
+      <div v-if="!loaded" class="mus-skel" aria-hidden="true"><span v-for="i in 3" :key="i" class="skel" /></div>
+      <div v-else-if="mix.length" class="mix">
         <div v-for="(u, i) in mix" :key="u.unit_id" class="mix-row" :aria-label="`${u.title}：证据 ${u.evidence}，压力 ${u.pressure}，兼有 ${u.both}，提问 ${u.question}`">
           <span class="mix-name"><span class="label">{{ u.unit_id }}</span>{{ u.title }}</span>
           <div class="stack grow" :style="stagger(i)">
@@ -119,7 +125,9 @@ const mixTotal = (u: UnitMix) => UTT.reduce((s, k) => s + u[k.key], 0) || 1
 
 <style scoped>
 .mt { margin-top: 16px; }
-.mus { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.mus > li:first-child { padding-top: 2px; }
+.mus-skel { display: grid; gap: 14px; } .mus-skel .skel { height: 38px; }
+.empty .ico { color: var(--text-dim); margin-bottom: 6px; }
 .mu-top { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 6px; font-size: var(--fs-callout); }
 .mu-text { color: var(--text); }
 .cnt { font-weight: 700; font-size: var(--fs-headline); white-space: nowrap; }

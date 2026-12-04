@@ -1,19 +1,41 @@
 <script setup lang="ts" generic="T extends string | number">
-// 分段控件（DOC-07 2.0 第 5 节）：灰色槽内的等宽选项，选中项为浮起的白色块；radiogroup 语义，方向键切换
+// 分段控件（DOC-07 2.1 第 5 节）：灰色槽内的选项，选中项是一块浮起的滑块，切换时带回弹地滑过去；
+// 按住时滑块略微收缩。radiogroup 语义，方向键切换。
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+
 const props = defineProps<{ options: { value: T; label: string }[]; modelValue: T; label: string }>()
 const emit = defineEmits<{ 'update:modelValue': [T] }>()
+const root = ref<HTMLElement>()
+const thumb = ref<{ x: number; w: number } | null>(null)
+const ready = ref(false)
+const pressed = ref(false)
+
+function place() {
+  const el = root.value?.querySelector<HTMLElement>('button.on')
+  thumb.value = el ? { x: el.offsetLeft, w: el.offsetWidth } : null
+}
+watch(() => [props.modelValue, props.options.length], () => nextTick(place))
+let ro: ResizeObserver | undefined
+onMounted(() => {
+  place()
+  requestAnimationFrame(() => { ready.value = true })
+  if (root.value && 'ResizeObserver' in window) { ro = new ResizeObserver(place); ro.observe(root.value) }
+})
+onBeforeUnmount(() => ro?.disconnect())
+
 function key(e: KeyboardEvent, i: number) {
   const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
   if (!d) return
   e.preventDefault()
   const n = props.options[(i + d + props.options.length) % props.options.length]
   emit('update:modelValue', n.value)
-  ;((e.currentTarget as HTMLElement).parentElement?.children[(i + d + props.options.length) % props.options.length] as HTMLElement)?.focus()
+  ;((e.currentTarget as HTMLElement).parentElement?.querySelectorAll('button')[(i + d + props.options.length) % props.options.length] as HTMLElement)?.focus()
 }
 </script>
 
 <template>
-  <div class="seg" role="radiogroup" :aria-label="label">
+  <div ref="root" class="seg" role="radiogroup" :aria-label="label" @pointerdown="pressed = true" @pointerup="pressed = false" @pointerleave="pressed = false">
+    <span v-if="thumb" class="thumb" :class="{ ready, pressed }" :style="{ width: `${thumb.w}px`, transform: `translateX(${thumb.x}px)` }" aria-hidden="true" />
     <button v-for="(o, i) in options" :key="String(o.value)" type="button" role="radio" :aria-checked="o.value === modelValue"
             :tabindex="o.value === modelValue ? 0 : -1" :class="{ on: o.value === modelValue }"
             @click="emit('update:modelValue', o.value)" @keydown="key($event, i)">{{ o.label }}</button>
@@ -21,9 +43,19 @@ function key(e: KeyboardEvent, i: number) {
 </template>
 
 <style scoped>
-.seg { display: inline-flex; padding: 2px; gap: 0; border-radius: 9px; background: var(--fill); max-width: 100%; overflow-x: auto; }
-button { min-height: calc(var(--ctl-h) - 6px); padding: 0 14px; border-radius: 7px; border: none; background: transparent; color: var(--text); font: inherit; font-size: var(--fs-subhead); font-weight: 500; cursor: pointer; white-space: nowrap; flex: 1 0 auto; transition: background 0.18s var(--ease), box-shadow 0.18s var(--ease); }
-button + button:not(.on) { box-shadow: inset 1px 0 0 var(--divider); }
-button.on + button { box-shadow: none; }
-button.on { background: var(--seg-on); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.04); }
+.seg { position: relative; display: inline-flex; padding: 2px; border-radius: 10px; background: var(--fill); max-width: 100%; overflow-x: auto; isolation: isolate; }
+.thumb {
+  position: absolute; z-index: -1; top: 2px; bottom: 2px; left: 0; border-radius: 8px; background: var(--seg-on);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.12), 0 1px 1px rgba(0, 0, 0, 0.04), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+}
+.thumb.ready { transition: transform 0.5s var(--spring), width 0.4s var(--spring), scale 0.25s var(--ease); }
+.thumb.pressed { scale: 0.96; }
+button {
+  position: relative; min-height: calc(var(--ctl-h) - 4px); padding: 0 14px; border-radius: 8px; border: none; background: transparent; color: var(--text);
+  font: inherit; font-size: var(--fs-subhead); font-weight: 500; cursor: pointer; white-space: nowrap; flex: 1 0 auto; transition: color 0.2s, opacity 0.2s;
+}
+button + button::before { content: ''; position: absolute; left: 0; top: 25%; bottom: 25%; width: 1px; background: var(--divider); transition: opacity 0.2s; }
+button.on::before, button.on + button::before { opacity: 0; }
+button:not(.on):hover { opacity: 0.7; }
+button.on { font-weight: 600; }
 </style>

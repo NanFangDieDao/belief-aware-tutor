@@ -1,19 +1,54 @@
-/* 动效类（DOC-07 2.0 第 6 节）：短、可打断、只表达状态变化。“减少动态效果”时全部停止循环并直接给出终态。 */
-@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+/*
+ * 动效（DOC-07 2.1 第 6 节）：短、可打断、只表达状态变化。
+ * 进入用缓出，按压、滑块与弹出用带一点回弹的弹簧曲线，面板滑入用 sheet 曲线。
+ * “减少动态效果”时全部停止循环并直接给出终态，滚动驱动的效果也关闭。
+ */
+@keyframes rise { from { opacity: 0; transform: translateY(10px) scale(0.995); } to { opacity: 1; transform: none; } }
 @keyframes grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes pop { 0% { opacity: 0; transform: scale(0.6); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes bounce { 0% { transform: scale(1); } 40% { transform: scale(1.32); } 100% { transform: scale(1); } }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+/* 从模糊中显现：用于导师回复与页面切换 */
+@keyframes materialize { from { opacity: 0; filter: blur(8px); transform: translateY(6px) scale(0.985); } to { opacity: 1; filter: blur(0); transform: none; } }
+/* 面板与对话框弹出 */
+@keyframes sheet-in { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: none; } }
+/* 输错时左右摇晃，和系统登录窗口一样 */
+@keyframes shake { 0%, 100% { transform: none; } 15% { transform: translateX(-10px); } 30% { transform: translateX(9px); } 45% { transform: translateX(-7px); } 60% { transform: translateX(5px); } 75% { transform: translateX(-3px); } 90% { transform: translateX(1px); } }
+/* 大标题随滚动退场，工具栏里的行内标题接替它 */
+@keyframes title-recede { to { opacity: 0; transform: scale(0.94) translateY(-4px); filter: blur(3px); } }
 
-.rise { animation: rise 0.32s var(--ease) both; animation-delay: calc(var(--i, 0) * 30ms); }
-.grow { transform-origin: left center; animation: grow 0.5s var(--ease) both; animation-delay: calc(var(--i, 0) * 40ms); }
-.pop { animation: pop 0.22s var(--spring) both; }
+.rise { animation: rise 0.55s var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 45ms); }
+.grow { transform-origin: left center; animation: grow 0.7s var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 45ms + 120ms); }
+.pop { animation: pop 0.4s var(--spring) backwards; }
+.materialize { animation: materialize 0.55s var(--ease-out) backwards; }
+.shake { animation: shake 0.5s var(--ease) both; }
 /* 活动指示器（苹果式菊花），只在等待时出现 */
 .spinner { display: inline-block; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--fill-strong); border-top-color: var(--text-muted); animation: spin 0.8s linear infinite; flex-shrink: 0; }
 
+/* 页面切换：同级页面之间从模糊中淡入；进入下一层时从右侧推入，返回时从左侧回来 */
+.fade-enter-active { animation: materialize 0.42s var(--ease-out) both; }
+.fade-leave-active { transition: opacity 0.12s var(--ease); }
+.fade-leave-to { opacity: 0; }
+.push-enter-active, .pop-enter-active { transition: opacity 0.3s var(--ease), transform 0.5s var(--sheet); }
+.push-leave-active, .pop-leave-active { transition: opacity 0.12s var(--ease), transform 0.16s var(--ease); }
+.push-enter-from { opacity: 0; transform: translateX(36px); }
+.push-leave-to { opacity: 0; transform: translateX(-14px); }
+.pop-enter-from { opacity: 0; transform: translateX(-36px); }
+.pop-leave-to { opacity: 0; transform: translateX(14px); }
+
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    #main .page-head h1 { transform-origin: left bottom; animation: title-recede linear both; animation-timeline: scroll(root); animation-range: 0 110px; }
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; animation-delay: 0ms !important; transition-duration: 0.001ms !important; }
+  .skel { animation: none !important; }
 }
 :root[data-reduced-motion='1'] *, :root[data-reduced-motion='1'] *::before, :root[data-reduced-motion='1'] *::after {
   animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; animation-delay: 0ms !important; transition-duration: 0.001ms !important;
 }
+:root[data-reduced-motion='1'] #main .page-head h1 { animation: none !important; }
