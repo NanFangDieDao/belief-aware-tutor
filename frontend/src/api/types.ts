@@ -12,6 +12,8 @@ export type RunOut = S['RunOut']
 export type TurnAccepted = S['TurnAccepted']
 export type InviteCreated = S['InviteCreated']
 export type InviteBatch = S['InviteBatch']
+export type TeacherRow = S['TeacherRow']
+export type CourseCreated = S['CourseCreated']
 export type ModelIn = S['ModelIn']
 export type ConfigIn = S['ConfigIn']
 

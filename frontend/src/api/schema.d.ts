@@ -68,7 +68,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/invites": {
+    "/api/v1/courses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My Courses */
+        get: operations["my_courses_api_v1_courses_get"];
+        put?: never;
+        /** Create Course */
+        post: operations["create_course_api_v1_courses_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{cid}/teachers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Teachers */
+        get: operations["teachers_api_v1_courses__cid__teachers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{cid}/invites": {
         parameters: {
             query?: never;
             header?: never;
@@ -76,17 +111,17 @@ export interface paths {
             cookie?: never;
         };
         /** List Invites */
-        get: operations["list_invites_api_v1_invites_get"];
+        get: operations["list_invites_api_v1_courses__cid__invites_get"];
         put?: never;
         /** Create Invites */
-        post: operations["create_invites_api_v1_invites_post"];
+        post: operations["create_invites_api_v1_courses__cid__invites_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/invites/{batch}/revoke": {
+    "/api/v1/courses/{cid}/invites/{batch}/revoke": {
         parameters: {
             query?: never;
             header?: never;
@@ -96,7 +131,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Revoke */
-        post: operations["revoke_api_v1_invites__batch__revoke_post"];
+        post: operations["revoke_api_v1_courses__cid__invites__batch__revoke_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -752,7 +787,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/logs": {
+    "/api/v1/courses/{cid}/logs": {
         parameters: {
             query?: never;
             header?: never;
@@ -760,7 +795,7 @@ export interface paths {
             cookie?: never;
         };
         /** Logs */
-        get: operations["logs_api_v1_admin_logs_get"];
+        get: operations["logs_api_v1_courses__cid__logs_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -814,6 +849,20 @@ export interface components {
             /** Old Quote */
             old_quote: string | null;
         };
+        /** CourseCreated */
+        CourseCreated: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Created At */
+            created_at: string;
+        };
+        /** CourseIn */
+        CourseIn: {
+            /** Name */
+            name: string;
+        };
         /** CourseOut */
         CourseOut: {
             /** Id */
@@ -824,7 +873,7 @@ export interface components {
         /** ExportIn */
         ExportIn: {
             /** Course Id */
-            course_id?: number | null;
+            course_id: number;
             /** Since */
             since?: string | null;
             /** Until */
@@ -880,8 +929,6 @@ export interface components {
              * @enum {string}
              */
             role: "student" | "teacher";
-            /** Course Id */
-            course_id: number;
             /** Count */
             count: number;
             /** Batch */
@@ -1052,6 +1099,21 @@ export interface components {
             /** Turns */
             turns: components["schemas"]["TurnView"][];
         };
+        /** TeacherRow */
+        TeacherRow: {
+            /** Id */
+            id: number;
+            /** Login Name */
+            login_name: string;
+            /** Display Name */
+            display_name: string;
+            /** Joined At */
+            joined_at: string;
+            /** Disabled */
+            disabled: boolean;
+            /** Last Login At */
+            last_login_at: string | null;
+        };
         /** TurnAccepted */
         TurnAccepted: {
             /** Turn Id */
@@ -1115,7 +1177,7 @@ export interface components {
              * Role
              * @enum {string}
              */
-            role: "student" | "teacher" | "admin";
+            role: "student" | "teacher";
         };
         /** ValidationError */
         ValidationError: {
@@ -1262,13 +1324,99 @@ export interface operations {
             };
         };
     };
-    list_invites_api_v1_invites_get: {
+    my_courses_api_v1_courses_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourseOut"][];
+                };
+            };
+        };
+    };
+    create_course_api_v1_courses_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CourseIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourseCreated"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    teachers_api_v1_courses__cid__teachers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeacherRow"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_invites_api_v1_courses__cid__invites_get: {
         parameters: {
             query: {
                 batch: string;
             };
             header?: never;
-            path?: never;
+            path: {
+                cid: number;
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -1293,11 +1441,13 @@ export interface operations {
             };
         };
     };
-    create_invites_api_v1_invites_post: {
+    create_invites_api_v1_courses__cid__invites_post: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                cid: number;
+            };
             cookie?: never;
         };
         requestBody: {
@@ -1326,11 +1476,12 @@ export interface operations {
             };
         };
     };
-    revoke_api_v1_invites__batch__revoke_post: {
+    revoke_api_v1_courses__cid__invites__batch__revoke_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
+                cid: number;
                 batch: string;
             };
             cookie?: never;
@@ -2676,14 +2827,16 @@ export interface operations {
             };
         };
     };
-    logs_api_v1_admin_logs_get: {
+    logs_api_v1_courses__cid__logs_get: {
         parameters: {
             query?: {
                 page?: number;
                 size?: number;
             };
             header?: never;
-            path?: never;
+            path: {
+                cid: number;
+            };
             cookie?: never;
         };
         requestBody?: never;

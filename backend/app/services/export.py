@@ -53,8 +53,9 @@ class ExportService:
             if os.path.isfile(fp) and os.path.getmtime(fp) < cutoff:
                 os.remove(fp)
 
-    def start(self, p, course_id=None, frm=None, to=None):
-        if course_id is not None and course_id not in p.course_ids:
+    def start(self, p, course_id, frm=None, to=None):
+        """导出一门课程的数据（2.0 起由该课程的教师发起，FR-LOG-02）。"""
+        if p.role != 'teacher' or course_id not in p.course_ids:
             raise AppError('E_FORBIDDEN')
         os.makedirs(self.dir, exist_ok=True)
         self._sweep()
@@ -66,10 +67,16 @@ class ExportService:
         self.executor.submit(self._run, eid, course_id, frm, to)
         return {'export_id': eid, 'status': 'running', 'download': f'/api/v1/exports/{eid}'}
 
-    def get(self, eid):
-        """返回（状态, 文件路径或 None）。"""
+    def get(self, p, eid):
+        """返回（状态, 文件路径或 None）。只有导出所属课程的教师可以下载。"""
         if not EID_RE.match(eid):
             raise AppError('E_NOT_FOUND')
+        with self.db.tx() as s:
+            log = s.scalar(select(AdminLog).where(AdminLog.action == 'export.create', AdminLog.target == eid))
+        if log is None:
+            raise AppError('E_NOT_FOUND')
+        if json.loads(log.detail_json or '{}').get('course_id') not in p.course_ids:
+            raise AppError('E_FORBIDDEN')
         st = self.status.get(eid)
         if os.path.isfile(self._path(eid)):
             return 'done', self._path(eid)

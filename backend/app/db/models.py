@@ -23,14 +23,16 @@ def fk(target, nullable=True, **kw):
     return mapped_column(Integer, ForeignKey(target), nullable=nullable, **kw)
 
 
-ROLES = ('student', 'teacher', 'admin')
+ROLES = ('student', 'teacher')          # 2.0 起只有两种角色（ADR-017；迁移 0002 把 admin 改为 teacher）
+# user 表的检查约束保留 1.x 的取值：SQLite 修改约束须重建被多表引用的 user 表；迁移后已无 admin 行，应用只写 ROLES。
+USER_ROLES_DB = ROLES + ('admin',)
 LEVELS = ('full', 'scheduled', 'off')
 
 
 # ---------------------------------------------------------------- 3.1 账号与课程
 class User(Base):
     __tablename__ = 'user'
-    __table_args__ = (enum_check('role', ROLES),)
+    __table_args__ = (enum_check('role', USER_ROLES_DB),)
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     login_name: Mapped[str] = nn(unique=True)
     display_name: Mapped[str] = nn()
@@ -71,7 +73,18 @@ class Invite(Base):
     created_at: Mapped[str] = nn()
 
 
+class CourseMember(Base):
+    """课程成员（DOC-06 3.7，ADR-017）：教师与学生按课程归属；一门课程可有多位权限相同的教师。"""
+    __tablename__ = 'course_member'
+    __table_args__ = (PrimaryKeyConstraint('course_id', 'user_id'), enum_check('role', ROLES), Index(None, 'user_id', 'role'))
+    course_id: Mapped[int] = mapped_column(Integer, ForeignKey('course.id'))
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey('user.id'))
+    role: Mapped[str] = nn()
+    created_at: Mapped[str] = nn()
+
+
 class Enrollment(Base):
+    """1.x 选课表；2.0 起由 course_member 取代，只读保留。"""
     __tablename__ = 'enrollment'
     __table_args__ = (PrimaryKeyConstraint('user_id', 'course_id'),)
     user_id: Mapped[int] = mapped_column(Integer, ForeignKey('user.id'))

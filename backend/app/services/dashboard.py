@@ -1,7 +1,7 @@
 """教师端查询（DOC-04 5.4，DOC-05 3.3、4.6，FR-DSH-01~06、FR-KB-02）。
 
 - 只统计 `origin='live'` 的会话；按北京时间的自然日分组；历史自然日的统计结果缓存在内存中，当日实时计算。
-- 教师只看到学生的匿名账号（login_name），管理员另见显示名（DOC-05 第 5 节）。
+- 教师只看到学生的匿名账号（login_name）（DOC-05 第 5 节）。
 - 账本与误概念表的 seq 是账本轮次，展示时一律换成所属轮次的 turn.seq（见 tutor.ledger_no）。
 """
 import collections
@@ -15,7 +15,7 @@ from app.core.clock import parse
 from app.core.errors import AppError
 from app.db.models import (
     Course,
-    Enrollment,
+    CourseMember,
     Event,
     Invite,
     Model,
@@ -73,10 +73,7 @@ class DashboardService:
 
     @staticmethod
     def _student_name(p, u: User) -> dict:
-        d = {'id': u.id, 'login_name': u.login_name}
-        if p.role == 'admin':
-            d['display_name'] = u.display_name
-        return d
+        return {'id': u.id, 'login_name': u.login_name}          # 教师只看到学生的匿名账号（DOC-04 5.4）
 
     def _range(self, frm, to, days=7):
         today = self._today()
@@ -188,8 +185,8 @@ class DashboardService:
     def students(self, p, cid):
         self._member(p, cid)
         with self.db.tx() as s:
-            users = s.scalars(select(User).join(Enrollment, Enrollment.user_id == User.id)
-                              .where(Enrollment.course_id == cid, User.role == 'student',
+            users = s.scalars(select(User).join(CourseMember, CourseMember.user_id == User.id)
+                              .where(CourseMember.course_id == cid, CourseMember.role == 'student',
                                      ~User.id.in_(select(Invite.user_id).where(Invite.batch.startswith(EVAL_BATCH))))
                               .order_by(User.login_name)).all()
             sess = {uid: (n, turns, last) for uid, n, turns, last in s.execute(
@@ -217,7 +214,7 @@ class DashboardService:
         self._member(p, cid)
         with self.db.tx() as s:
             u = s.get(User, uid)
-            if u is None or u.role != 'student' or s.get(Enrollment, (uid, cid)) is None:
+            if u is None or u.role != 'student' or s.get(CourseMember, (cid, uid)) is None:
                 raise AppError('E_NOT_FOUND')
             rows = s.execute(select(StudentMu.mu_id, StudentMu.level, Session.id, Session.unit_id, Turn.seq, Turn.created_at)
                              .join(Turn, Turn.id == StudentMu.turn_id).join(Session, Session.id == StudentMu.session_id)
@@ -337,7 +334,7 @@ class DashboardService:
             raise AppError('E_NOT_FOUND')
         with self.db.tx() as s:
             allowed = [json.loads(c.unit_ids_json) or None for c in s.scalars(select(Course).where(Course.id.in_(p.course_ids)))]
-        if p.role != 'admin' and not any(a is None or unit_id in a for a in allowed):
+        if not any(a is None or unit_id in a for a in allowed):
             raise AppError('E_FORBIDDEN')
         rt = self.kb.rt
         nodes = rt['unit_nodes'][unit_id]

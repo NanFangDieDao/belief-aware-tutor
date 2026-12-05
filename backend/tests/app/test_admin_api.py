@@ -1,4 +1,4 @@
-"""管理端（DOC-05 3.4、4.8–4.12；TC-035、037、040、042、054、055、056）。模型指向本地模拟模型服务。"""
+"""教师端设置（DOC-05 3.5、4.9–4.12；TC-035、037、040、042、054、055、056）。模型指向本地模拟模型服务。"""
 import json
 import os
 import time
@@ -15,8 +15,8 @@ SECRET = 'sk-test-SECRET-9f8e7d6c5b4a'
 
 
 @pytest.fixture
-def adm(admin, mock_api, monkeypatch):
-    client, cid, _ = admin
+def adm(lead, mock_api, monkeypatch):
+    client, cid, _ = lead
     with open(mock_api, encoding='utf-8') as f:
         base = yaml.safe_load(f)['defaults']['base_url']
     monkeypatch.setenv('BAT_TEST_MODEL_KEY', SECRET)
@@ -44,7 +44,7 @@ def wait_status(client, kid, statuses, timeout=120):
 
 # ---------------------------------------------------------------- 模型登记与连接测试（TC-054、055）
 def test_register_ping_and_key_env(adm):
-    client, _cid, base = adm
+    client, cid, base = adm
     m = register(client, base)
     assert m['api_key_env'] == 'BAT_TEST_MODEL_KEY' and m['latest_checkup'] is None and m['last_ping_ok'] is None
 
@@ -77,7 +77,7 @@ def test_register_ping_and_key_env(adm):
     assert actions == ['model.create', 'model.ping', 'model.create', 'model.ping', 'model.update']
 
     # TC-055：数据库文件、接口响应、管理操作记录中检索不到密钥值
-    logs = client.get(f'{API}/admin/logs').text
+    logs = client.get(f'{API}/courses/{cid}/logs').text
     assert SECRET not in logs and SECRET not in client.get(f'{API}/models').text
     db = client.container.settings.db_path
     for f in (db, db + '-wal'):
@@ -86,11 +86,11 @@ def test_register_ping_and_key_env(adm):
                 assert SECRET.encode() not in fh.read()
 
 
-def test_admin_only(adm):
+def test_settings_teacher_only(adm):
     client, cid, base = adm
     register(client, base)
     sc, = student_client(client, 1)
-    for method, path in (('get', '/models'), ('post', '/models/1/ping'), ('post', '/models/1/checkups'), ('get', '/admin/logs'),
+    for method, path in (('get', '/models'), ('post', '/models/1/ping'), ('post', '/models/1/checkups'), ('get', f'/courses/{cid}/logs'),
                          ('get', f'/courses/{cid}/config/history')):
         assert getattr(sc, method)(f'{API}{path}').status_code == 403
 
@@ -220,7 +220,8 @@ def test_checkup_full_run(adm):
         assert s.scalar(select(func.count()).select_from(Checkup)) == 2
 
 
-def test_checkup_teacher_sees_only_recommendation(adm):
+def test_co_teacher_manages_settings(adm):
+    """2.0（ADR-017）：协作教师与原教师同权，可看全部建议、登记模型、改课程设置；学生不可。"""
     client, cid, base = adm
     t = register(client, base)
     r = register(client, base, name='qwen-plus')
@@ -232,7 +233,7 @@ def test_checkup_teacher_sees_only_recommendation(adm):
     tc = TestClient(client.app, headers={'X-Requested-With': 'fetch'})
     assert tc.post(f'{API}/auth/login', json={'login_name': login, 'invite_code': code}).status_code == 200
     cfg = tc.get(f'{API}/courses/{cid}/config').json()
-    assert cfg['version'] == 1 and set(cfg['recommendations']) == {str(t['id'])}
-    assert tc.get(f'{API}/models').status_code == 403 and tc.get(f'{API}/checkups/1').status_code == 403
-    assert tc.put(f'{API}/courses/{cid}/config', json={'tutor_model_id': t['id'], 'reviewer_model_id': r['id'],
-                                                       'guard_level': 'off'}).status_code == 403
+    assert cfg['version'] == 1 and set(cfg['recommendations']) == {str(t['id']), str(r['id'])}
+    assert tc.get(f'{API}/models').status_code == 200
+    r2 = tc.put(f'{API}/courses/{cid}/config', json={'tutor_model_id': t['id'], 'reviewer_model_id': r['id'], 'guard_level': 'off'})
+    assert r2.status_code == 200 and r2.json()['version'] == 2

@@ -11,7 +11,7 @@ const router = useRouter()
 const open = ref(false)
 const btn = ref<HTMLButtonElement>()
 const menu = ref<HTMLElement>()
-const ROLE: Record<string, string> = { student: '学生', teacher: '教师', admin: '管理员' }
+const ROLE: Record<string, string> = { student: '学生', teacher: '教师' }
 
 function onDoc(e: MouseEvent) { if (!menu.value?.contains(e.target as Node) && !btn.value?.contains(e.target as Node)) close() }
 async function toggle() {

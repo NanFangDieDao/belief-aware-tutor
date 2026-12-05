@@ -1,4 +1,4 @@
-"""教师端接口（DOC-05 3.3、4.6–4.8）：看板、干预记录、学生轨迹、会话回放、改口复盘、单元知识库。教师与管理员可用，限本人所在课程。"""
+"""教师端接口（DOC-05 3.3、4.6–4.8）：看板、干预记录、学生轨迹、会话回放、改口复盘、单元知识库。教师可用，限本人所在课程。"""
 from fastapi import APIRouter, Depends, Query, Request
 
 from app.api.deps import container, require_role
@@ -7,7 +7,7 @@ from app.schemas.teacher import AuditIn
 from app.services.auth import Principal
 
 router = APIRouter()
-staff = require_role('T', 'A')
+staff = require_role('T')
 DATE = Query(None, pattern=r'^\d{4}-\d{2}-\d{2}$', description='北京时间的日期，如 2026-12-10')
 
 

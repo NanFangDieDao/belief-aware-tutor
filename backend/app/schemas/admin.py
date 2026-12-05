@@ -41,6 +41,6 @@ class ConfigIn(Strict):
 
 
 class ExportIn(Strict):
-    course_id: int | None = None
+    course_id: int
     since: str | None = Field(default=None, pattern=r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$')
     until: str | None = Field(default=None, pattern=r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$')

@@ -40,8 +40,8 @@ def student_client(client, n=1):
 
 
 @pytest.fixture
-def ready(admin, mock_api):
-    client, _cid, _ = admin
+def ready(lead, mock_api):
+    client, _cid, _ = lead
     with open(mock_api, encoding='utf-8') as f:
         base = yaml.safe_load(f)['defaults']['base_url']
     add_models(client.container, base)
@@ -222,8 +222,8 @@ def test_model_failure_keeps_state(ready):
     assert read_stream(s1, r['turn_id'])[-1]['event'] == 'final'
 
 
-def test_scheduled_level_records_route(admin, mock_api):
-    client, _cid, _ = admin
+def test_scheduled_level_records_route(lead, mock_api):
+    client, _cid, _ = lead
     with open(mock_api, encoding='utf-8') as f:
         base = yaml.safe_load(f)['defaults']['base_url']
     add_models(client.container, base, level='scheduled')

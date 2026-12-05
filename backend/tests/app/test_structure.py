@@ -21,7 +21,7 @@ def test_migration_matches_models(container):
     with container.db.engine.connect() as conn:
         assert conn.exec_driver_sql('PRAGMA journal_mode').scalar() == 'wal'
         assert conn.exec_driver_sql('PRAGMA foreign_keys').scalar() == 1
-    assert len(inspect(container.db.engine).get_table_names()) == 25        # 24 张表 + alembic_version
+    assert len(inspect(container.db.engine).get_table_names()) == 26        # 25 张表 + alembic_version
 
 
 def _imports(path):
@@ -80,3 +80,39 @@ def test_refuses_to_start_when_frozen_code_changed(settings, monkeypatch):
     monkeypatch.setattr(C, 'require_frozen', lambda: (_ for _ in ()).throw(RuntimeError('研究点二定版文件与冻结清单不一致')))
     with pytest.raises(RuntimeError):
         C.Container(settings)
+
+
+def test_migration_0002_admin_to_teacher(tmp_path):
+    """TC-115：1.x 数据库升级后管理员转为教师、所在课程不变、学生成员保留；可回退。"""
+    from alembic import command
+    from alembic.config import Config
+
+    from app.db.database import MIGRATIONS, make_engine
+    eng = make_engine(str(tmp_path / 'old.db'))
+    cfg = Config()
+    cfg.set_main_option('script_location', MIGRATIONS)
+
+    def to(rev, down=False):
+        with eng.begin() as conn:
+            cfg.attributes['connection'] = conn
+            (command.downgrade if down else command.upgrade)(cfg, rev)
+
+    to('0001')
+    now = utcnow()
+    with eng.begin() as c:
+        c.exec_driver_sql("INSERT INTO course (id, name, unit_ids_json, created_at) VALUES (1, 'A', '[]', ?), (2, 'B', '[]', ?)", (now, now))
+        for uid, login, role in ((1, 'A01', 'admin'), (2, 'T01', 'teacher'), (3, 'S001', 'student')):
+            c.exec_driver_sql('INSERT INTO user (id, login_name, display_name, role, secret_hash, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+                              (uid, login, login, role, 'x', now))
+        c.exec_driver_sql('INSERT INTO enrollment (user_id, course_id, created_at) VALUES (1, 1, ?), (2, 1, ?), (3, 1, ?)', (now, now, now))
+    to('head')
+    with eng.connect() as c:
+        assert c.exec_driver_sql("SELECT role FROM user WHERE login_name = 'A01'").scalar() == 'teacher'
+        rows = c.exec_driver_sql('SELECT course_id, user_id, role FROM course_member ORDER BY course_id, user_id').fetchall()
+        assert [tuple(r) for r in rows] == [(1, 1, 'teacher'), (1, 2, 'teacher'), (1, 3, 'student'), (2, 1, 'teacher')]
+    to('0001', down=True)
+    with eng.connect() as c:
+        assert c.exec_driver_sql("SELECT role FROM user WHERE login_name = 'A01'").scalar() == 'admin'
+        assert 'course_member' not in inspect(eng).get_table_names()
+        assert c.exec_driver_sql("SELECT count(*) FROM admin_log").scalar() == 0
+    eng.dispose()

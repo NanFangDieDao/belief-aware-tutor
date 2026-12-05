@@ -12,10 +12,16 @@ import { HOME, useAuth } from '@/stores/auth'
 
 const auth = useAuth()
 const route = useRoute()
-const ROLE: Record<string, string> = { student: '学生', teacher: '教师', admin: '管理员' }
+const ROLE: Record<string, string> = { student: '学生', teacher: '教师' }
 const groups = computed(() => NAV[auth.role || ''] || [])
 const home = computed(() => HOME[auth.role || ''] || '/login')
 function go() { if (compact.value) toggleSidebar(false) }
+const courses = computed(() => auth.me?.courses ?? [])
+// 切换课程后重新进入当前页面，让各页按新课程重新取数
+function switchCourse(e: Event) {
+  auth.selectCourse(Number((e.target as HTMLSelectElement).value))
+  window.location.reload()
+}
 
 const panel = ref<HTMLElement>()
 const hl = ref<{ y: number; h: number } | null>(null)
@@ -44,6 +50,12 @@ onBeforeUnmount(() => ro?.disconnect())
           <span class="role">{{ ROLE[auth.role || ''] }}</span>
         </span>
       </RouterLink>
+      <label v-if="courses.length > 1" class="switch">
+        <span class="sr-only">切换课程</span>
+        <select class="select" :value="auth.course?.id" @change="switchCourse">
+          <option v-for="c in courses" :key="c.id" :value="c.id">{{ c.name }}</option>
+        </select>
+      </label>
       <div v-for="(g, gi) in groups" :key="gi" class="group">
         <div v-if="g.title" class="g-title">{{ g.title }}</div>
         <RouterLink v-for="n in g.items" :key="n.to" :to="n.to" class="item" :class="{ on: isActive(n, route.path) }"
@@ -65,6 +77,8 @@ onBeforeUnmount(() => ro?.disconnect())
 .ctx { display: grid; line-height: 1.3; min-width: 0; }
 .course { font-size: var(--fs-card-title); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .role { font-size: var(--fs-footnote); color: var(--text-muted); }
+.switch { display: block; position: relative; padding: 0 10px 14px; margin-top: -8px; }
+.switch .select { width: 100%; }
 .group + .group { margin-top: 16px; }
 .g-title { font-size: var(--fs-footnote); font-weight: 600; color: var(--text-muted); padding: 0 10px 4px; }
 .item {
