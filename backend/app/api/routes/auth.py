@@ -60,7 +60,9 @@ def my_courses(p: Principal = Depends(require_role('T')), c=Depends(container)):
 
 @router.post('/courses', response_model=CourseCreated, status_code=201)
 def create_course(body: CourseIn, p: Principal = Depends(require_role('T')), c=Depends(container)):
-    return c.auth.create_course(p, body.name, list(c.kb.unit_ids))
+    out = c.auth.create_course(p, body.name, list(c.kb.unit_ids))
+    c.lectures.import_sample(out['id'])                  # 新课程默认带示例讲义（变更 C-017）
+    return out
 
 
 @router.get('/courses/{cid}/teachers', response_model=list[TeacherRow])

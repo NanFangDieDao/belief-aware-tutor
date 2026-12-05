@@ -1,0 +1,889 @@
+"""讲义与课程知识（DOC-04 5.7，FR-LEC-01~09、FR-KB-01~04，变更 C-017）。
+
+- 上传：校验类型、文件头与大小，原件存入数据目录，建讲义版本与导入任务。
+- 导入任务处理器（DOC-04 2.3 的接口）：解析与切分在 plan 中完成；每个章节一个工作项（构建、验证、准备步骤），
+  课程配置了向量模型时每 32 个片段一个向量工作项；收尾生成质量摘要与课程知识新版本。
+- 条目操作：确认、停用、修改（修改产生新记录并重新验证）；每次操作生成课程知识新版本（同一教师 5 秒内的连续操作合并）。
+- 示例讲义：研究点二的 12 个单元，每门课程首次启动或新建时导入，编号保持原样。
+"""
+import dataclasses
+import datetime as dt
+import hashlib
+import json
+import logging
+import os
+import threading
+
+from sqlalchemy import delete, func, select
+
+import algorithms
+from algorithms.kb_builder import BUILDER_VERSION
+from algorithms.kb_builder import build as KB
+from algorithms.kb_builder import pipeline as PL
+from algorithms.kb_builder import prep as PR
+from algorithms.kb_builder import runtime as RT
+from algorithms.kb_builder import sample as SM
+from algorithms.kb_builder import split as SP
+from algorithms.kb_builder import verify as VF
+from app.core import doc_parser
+from app.core.clock import utcnow
+from app.core.errors import AppError
+from app.core.event_bus import BusEvent
+from app.core.llm_gateway import ModelError, call_context
+from app.core.retrieval_index import to_blob
+from app.db.models import (
+    EFFECTIVE_CLAIM,
+    EFFECTIVE_MU,
+    AdminLog,
+    Chunk,
+    Claim,
+    Course,
+    CourseConfig,
+    CourseMember,
+    Excerpt,
+    KbVersion,
+    KbVersionLecture,
+    Lecture,
+    LectureVersion,
+    Misconception,
+    Model,
+    Section,
+    Task,
+    Topic,
+    User,
+)
+from app.services.guard import review_cfg, spec_of
+
+log = logging.getLogger('app.lecture')
+
+MAX_BYTES = 30 << 20
+EXT = {'.pdf': 'pdf', '.docx': 'docx', '.pptx': 'pptx', '.md': 'md', '.markdown': 'md', '.txt': 'txt'}
+ACTIVE = ('queued', 'running', 'paused')
+EMBED_BATCH = 32
+MERGE_S = 5
+SAMPLE_TITLE = '示例讲义：Python 常见误区'
+TERMINAL = ('ready', 'failed', 'cancelled')
+
+
+@dataclasses.dataclass
+class Item:
+    key: tuple
+    kind: str
+    arg: object = None
+
+
+def _j(x):
+    return json.dumps(x, ensure_ascii=False)
+
+
+def _l(s, default=None):
+    return json.loads(s) if s else default
+
+
+def file_type_of(name: str, head: bytes) -> str:
+    """按扩展名与文件头判定类型；不符时抛 E_FILE_TYPE。"""
+    ext = os.path.splitext(name or '')[1].lower()
+    ft = EXT.get(ext)
+    if ft is None:
+        raise AppError('E_FILE_TYPE')
+    if ft == 'pdf' and not head.startswith(b'%PDF'):
+        raise AppError('E_FILE_TYPE', '文件内容不是 PDF。')
+    if ft in ('docx', 'pptx'):
+        import io
+        import zipfile
+        try:
+            names = zipfile.ZipFile(io.BytesIO(head)).namelist()
+        except zipfile.BadZipFile as e:
+            raise AppError('E_FILE_TYPE', f'文件内容不是 .{ft}。') from e
+        need = 'word/document.xml' if ft == 'docx' else 'ppt/presentation.xml'
+        if '[Content_Types].xml' not in names or need not in names:
+            raise AppError('E_FILE_TYPE', f'文件内容不是 .{ft}。')
+    if ft in ('md', 'txt') and b'\x00' in head[:8192]:
+        raise AppError('E_FILE_TYPE', '文件内容不是文本。')
+    return ft
+
+
+class LectureService:
+    kind = 'lecture_import'
+    parallelism = 2                    # 同一导入任务内同时构建的章节数
+    progress_every = 1
+
+    def __init__(self, db, bus, gateway, sandbox, kb, index, data_dir, runner=None):
+        self.db, self.bus, self.gateway, self.sandbox, self.kb, self.index = db, bus, gateway, sandbox, kb, index
+        self.data_dir, self.runner = data_dir, runner
+        self._kv_lock = threading.Lock()
+
+    # ================================================================ 权限与通用
+    @staticmethod
+    def _teacher(p, cid):
+        if p.role != 'teacher' or cid not in p.course_ids:
+            raise AppError('E_FORBIDDEN')
+
+    def _log(self, s, p, action, target, detail):
+        s.add(AdminLog(user_id=p.id, action=action, target=target, detail_json=_j(detail), created_at=utcnow()))
+
+    def _lecture(self, s, p, lid) -> Lecture:
+        lec = s.get(Lecture, lid)
+        if lec is None:
+            raise AppError('E_NOT_FOUND')
+        self._teacher(p, lec.course_id)
+        return lec
+
+    def _version(self, s, p, vid) -> tuple[LectureVersion, Lecture]:
+        v = s.get(LectureVersion, vid)
+        if v is None:
+            raise AppError('E_NOT_FOUND')
+        return v, self._lecture(s, p, v.lecture_id)
+
+    def _topic(self, s, p, tid) -> Topic:
+        t = s.get(Topic, tid)
+        if t is None:
+            raise AppError('E_NOT_FOUND')
+        self._teacher(p, t.course_id)
+        return t
+
+    def _config(self, s, cid) -> CourseConfig | None:
+        return s.scalar(select(CourseConfig).where(CourseConfig.course_id == cid).order_by(CourseConfig.version.desc()).limit(1))
+
+    def _reviewer(self, s, cid) -> dict:
+        cfg = self._config(s, cid)
+        m = s.get(Model, cfg.reviewer_model_id) if cfg else None
+        if m is None or m.disabled:
+            raise AppError('E_CONFIG_INVALID', '课程还没有设置可用的审稿模型。')
+        self.gateway.register(spec_of(m))
+        return review_cfg(m)
+
+    def _embedder(self, s, cid):
+        cfg = self._config(s, cid)
+        mid = cfg.embedding_model_id if cfg else None
+        m = s.get(Model, mid) if mid else None
+        if m is None or m.disabled:
+            return None
+        spec = spec_of(m)
+        self.gateway.register(spec)
+        return spec
+
+    def _run(self, code):
+        r = self.sandbox.run(code, VF.PROBE_TIMEOUT_S)
+        return r.stdout, r.stderr, r.timeout
+
+    # ================================================================ 上传
+    def upload(self, p, cid: int, file_name: str, data: bytes, title: str | None = None, note: str | None = None,
+               lecture_id: int | None = None) -> dict:
+        self._teacher(p, cid)
+        if len(data) > MAX_BYTES:
+            raise AppError('E_FILE_TOO_LARGE')
+        if not data:
+            raise AppError('E_VALIDATION', '文件是空的。', detail={'fields': ['file']})
+        ft = file_type_of(file_name, data)
+        sha = hashlib.sha256(data).hexdigest()
+        now = utcnow()
+        with self.db.tx() as s:
+            if s.get(Course, cid) is None:
+                raise AppError('E_NOT_FOUND')
+            if lecture_id is None:
+                lec = Lecture(course_id=cid, title=(title or os.path.splitext(os.path.basename(file_name))[0]).strip()[:80] or '讲义',
+                              created_by=p.id, created_at=now)
+                s.add(lec)
+                s.flush()
+            else:
+                lec = s.get(Lecture, lecture_id)
+                if lec is None or lec.course_id != cid:
+                    raise AppError('E_NOT_FOUND')
+                if lec.is_sample:
+                    raise AppError('E_VALIDATION', '示例讲义不能上传新版本。')
+                busy = s.scalar(select(LectureVersion.id).join(Task, Task.id == LectureVersion.task_id)
+                                .where(LectureVersion.lecture_id == lec.id, Task.status.in_(ACTIVE)).limit(1))
+                if busy:
+                    raise AppError('E_TASK_EXISTS', detail={'version_id': busy})
+            no = (s.scalar(select(func.max(LectureVersion.version_no)).where(LectureVersion.lecture_id == lec.id)) or 0) + 1
+            rel = os.path.join('lectures', str(lec.id), f'{no}.{ft}')
+            path = os.path.join(self.data_dir, rel)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, 'wb') as f:
+                f.write(data)
+            t = Task(kind=self.kind, status='queued', priority=1, progress_total=1, created_by=p.id, created_at=now, updated_at=now)
+            s.add(t)
+            s.flush()
+            v = LectureVersion(lecture_id=lec.id, version_no=no, file_name=os.path.basename(file_name)[:200], file_type=ft, file_path=rel,
+                               file_sha256=sha, size_bytes=len(data), note=(note or None), status='queued', task_id=t.id,
+                               builder_version=BUILDER_VERSION, created_by=p.id, created_at=now)
+            s.add(v)
+            s.flush()
+            self._log(s, p, 'lecture.upload', f'lecture:{lec.id}', {'version': no, 'file': v.file_name, 'size': len(data)})
+            out = {'lecture_id': lec.id, 'version_id': v.id, 'task_id': t.id, 'stream': f'/api/v1/lecture-versions/{v.id}/stream'}
+        if self.runner:
+            self.runner.notify(self.kind)
+        return out
+
+    def upload_version(self, p, lid, file_name, data, note=None) -> dict:
+        with self.db.tx() as s:
+            lec = self._lecture(s, p, lid)
+            cid, title = lec.course_id, lec.title
+        return self.upload(p, cid, file_name, data, title, note, lecture_id=lid)
+
+    # ================================================================ 检索
+    def search(self, p, cid, q, k=5, kv_id=None) -> list[dict]:
+        """用课程知识版本（默认当前版本）检索讲义片段；课程配置了向量模型时两路融合。"""
+        self._teacher(p, cid)
+        with self.db.tx() as s:
+            kv = s.get(KbVersion, kv_id) if kv_id else self.current_kb(s, cid)
+            if kv is None or kv.course_id != cid:
+                return []
+            spec = self._embedder(s, cid)
+            qvec = None
+            if spec is not None:
+                try:
+                    with call_context('embedding', 0):
+                        qvec = self.gateway.embed(spec, [q])[0]
+                except ModelError:
+                    log.warning('查询向量生成失败，只用关键词检索')
+            return self.index.search(s, kv.id, q, k, spec.model_id if spec else None, qvec)
+
+    # ================================================================ 导入任务处理器
+    def topic(self, task) -> str:
+        return f'lecture:{self._vid(task.id)}'
+
+    def _vid(self, task_id) -> int:
+        with self.db.tx() as s:
+            return s.scalar(select(LectureVersion.id).where(LectureVersion.task_id == task_id))
+
+    def _set_version(self, vid, **kw):
+        with self.db.tx() as s:
+            v = s.get(LectureVersion, vid)
+            for k, x in kw.items():
+                setattr(v, k, x)
+
+    def plan(self, task) -> list:
+        vid = self._vid(task.id)
+        with self.db.tx() as s:
+            v = s.get(LectureVersion, vid)
+            parsed = s.scalar(select(func.count()).select_from(Section).where(Section.version_id == vid))
+            lec = s.get(Lecture, v.lecture_id)
+            ft, rel, title, cid = v.file_type, v.file_path, lec.title, lec.course_id
+        if not parsed:
+            self._set_version(vid, status='parsing', error_code=None, error=None)
+            self.bus.publish(f'lecture:{vid}', 'progress', {'step': 'parse', 'done': 0, 'total': 0})
+            try:
+                blocks = doc_parser.parse(os.path.join(self.data_dir, rel), ft)
+            except doc_parser.ParseError as e:
+                err = AppError(e.code)
+                err.resumable = False
+                self._set_version(vid, status='failed', error_code=e.code, error=err.message, finished_at=utcnow())
+                raise err from e
+            self._store_sections(vid, SP.sections(blocks, title))
+        self._set_version(vid, status='building')
+        with self.db.tx() as s:
+            secs = s.execute(select(Section.n).where(Section.version_id == vid).order_by(Section.n)).scalars().all()
+            items = [Item(('section', n), 'section', n) for n in secs]
+            if self._embedder(s, cid) is not None:
+                ids = s.scalars(select(Chunk.id).where(Chunk.version_id == vid).order_by(Chunk.id)).all()
+                items += [Item(('embed', i // EMBED_BATCH), 'embed', ids[i:i + EMBED_BATCH]) for i in range(0, len(ids), EMBED_BATCH)]
+        return items
+
+    def _store_sections(self, vid, secs):
+        with self.db.tx() as s:
+            for sec in secs:
+                row = Section(version_id=vid, n=sec['n'], title=sec['title'][:200], text=sec['text'],
+                              loc_from=sec['loc_from'], loc_to=sec['loc_to'], status='pending')
+                s.add(row)
+                s.flush()
+                for c in SP.chunks(sec):
+                    s.add(Chunk(section_id=row.id, version_id=vid, n=c['n'], title=c['title'][:200], text=c['text'], loc=c['loc']))
+
+    def done_keys(self, task) -> set:
+        vid = self._vid(task.id)
+        with self.db.tx() as s:
+            keys = {('section', n) for n in s.scalars(select(Section.n).where(Section.version_id == vid, Section.status != 'pending'))}
+            ids = s.scalars(select(Chunk.id).where(Chunk.version_id == vid).order_by(Chunk.id)).all()
+            have = set(s.scalars(select(Chunk.id).where(Chunk.version_id == vid, Chunk.embedding.is_not(None))))
+            for i in range(0, len(ids), EMBED_BATCH):
+                if all(c in have for c in ids[i:i + EMBED_BATCH]):
+                    keys.add(('embed', i // EMBED_BATCH))
+        return keys
+
+    def run_item(self, task, item: Item):
+        vid = self._vid(task.id)
+        with call_context('lecture' if item.kind == 'section' else 'embedding', 2, task_id=task.id):
+            if item.kind == 'section':
+                self._build_section(vid, item.arg)
+            else:
+                self._embed(vid, item.arg)
+
+    def _embed(self, vid, ids):
+        with self.db.tx() as s:
+            cid = s.scalar(select(Lecture.course_id).join(LectureVersion, LectureVersion.lecture_id == Lecture.id)
+                           .where(LectureVersion.id == vid))
+            spec = self._embedder(s, cid)
+            rows = s.execute(select(Chunk.id, Chunk.title, Chunk.text).where(Chunk.id.in_(ids)).order_by(Chunk.id)).all()
+        if spec is None:
+            return
+        vecs = self.gateway.embed(spec, [f'{r.title}\n{r.text}' for r in rows])
+        with self.db.tx() as s:
+            for r, v in zip(rows, vecs, strict=True):
+                c = s.get(Chunk, r.id)
+                c.embedding, c.embedding_model_id = to_blob(v), spec.model_id
+
+    def _build_section(self, vid, n):
+        with self.db.tx() as s:
+            sec = s.scalar(select(Section).where(Section.version_id == vid, Section.n == n))
+            lec = s.scalar(select(Lecture).join(LectureVersion, LectureVersion.lecture_id == Lecture.id).where(LectureVersion.id == vid))
+            cfg = self._reviewer(s, lec.course_id)
+            sid, title, text, cid, ltitle, loc = sec.id, sec.title, sec.text, lec.course_id, lec.title, sec.loc_from
+            topic_id = sec.topic_id
+        source = f'讲义《{ltitle}》{title}'
+        try:
+            g, meta = KB.build_section(algorithms.llm_shim.chat, cfg, title, text)
+        except KB.BuildError as e:
+            self._section_failed(vid, sid, n, f'构建结果不合格式：{e}'[:300])
+            return
+        except ModelError:
+            raise
+        if not g['nodes']:
+            with self.db.tx() as s:
+                sec = s.get(Section, sid)
+                sec.status, sec.error = 'built', None
+            self.bus.publish(f'lecture:{vid}', 'section', {'n': n, 'status': 'built', 'topic_id': None, 'claims': 0, 'pending': 0,
+                                                           'reason': '没有可判定的内容'})
+            return
+        now = utcnow()
+        with self.db.tx() as s:
+            t = s.get(Topic, topic_id) if topic_id else None
+            if t is None:
+                t = Topic(course_id=cid, code=f'tmp-{sid}', name=g['name'], section_id=sid, created_at=now)
+                s.add(t)
+                s.flush()
+                t.code = f'T{t.id}'
+                s.get(Section, sid).topic_id = t.id
+            else:                                          # 续跑：清掉上次中断留下的条目
+                for M in (Claim, Misconception, Excerpt):
+                    s.execute(delete(M).where(M.topic_id == t.id))
+                t.name = g['name']
+            tid, code = t.id, t.code
+        res = PL.verify_topic(cfg, self._run, KB.renumber(g, code), text, source)
+        res['build_problems'] = meta['problems']
+        self._store_topic(tid, res, loc, now)
+        with self.db.tx() as s:
+            sec = s.get(Section, sid)
+            sec.status, sec.error = 'built', None
+        pending = sum(c['status'] == 'pending' for c in res['claims'].values())
+        self.bus.publish(f'lecture:{vid}', 'section', {'n': n, 'status': 'built', 'topic_id': tid, 'claims': len(res['claims']),
+                                                       'pending': pending, 'reason': None, 'title': title})
+
+    def _section_failed(self, vid, sid, n, reason):
+        with self.db.tx() as s:
+            sec = s.get(Section, sid)
+            sec.status, sec.error = 'failed', reason
+        self.bus.publish(f'lecture:{vid}', 'section', {'n': n, 'status': 'failed', 'topic_id': None, 'claims': 0, 'pending': 0,
+                                                       'reason': reason})
+
+    def _store_topic(self, tid, res, loc, now):
+        with self.db.tx() as s:
+            t = s.get(Topic, tid)
+            t.constraints_json = _j(res['constraints'])
+            t.prep_json = _j({**res['prep'], 'prompt_version': BUILDER_VERSION, 'dropped_constraints': res['dropped_constraints'],
+                              'dropped_excerpts': res['dropped_docs'], 'build_problems': res.get('build_problems', [])})
+            t.probe_cache_json = _j(res['probe_cache'])
+            for code, c in res['claims'].items():
+                s.add(Claim(topic_id=tid, code=code, text=c['text'], kind=c['kind'], probe=c.get('probe'), status=c['status'],
+                            value=c['value'], reason=c['reason'], created_at=now, updated_at=now))
+            for code, m in res['misconceptions'].items():
+                s.add(Misconception(topic_id=tid, code=code, text=m['text'], implies_json=_j(m['implies']),
+                                    phrasings_json=_j(m['phrasings']), status=m['status'], reason=m['reason'], created_at=now, updated_at=now))
+            for code, d in res['docs'].items():
+                s.add(Excerpt(topic_id=tid, code=code, text=d['excerpt'], source=d['source'], loc=loc, status='active'))
+
+    def finalize(self, task) -> dict:
+        vid = self._vid(task.id)
+        with self.db.tx() as s:
+            v = s.get(LectureVersion, vid)
+            lec = s.get(Lecture, v.lecture_id)
+            summary = self._summary(s, vid)
+            v.status, v.summary_json, v.finished_at = 'ready', _j(summary), utcnow()
+            prev = lec.current_version_id
+            lec.current_version_id = vid
+            reason = f'导入《{lec.title}》第 {v.version_no} 版' if prev != vid else f'重试《{lec.title}》第 {v.version_no} 版的章节'
+            kv = self._new_kb_version(s, lec.course_id, reason, v.created_by, merge=False)
+        return {'kb_version': kv, 'summary': summary}
+
+    def _summary(self, s, vid) -> dict:
+        secs = s.scalars(select(Section).where(Section.version_id == vid)).all()
+        res = []
+        for sec in secs:
+            if not sec.topic_id or sec.status != 'built':
+                continue
+            claims = s.scalars(select(Claim).where(Claim.topic_id == sec.topic_id, Claim.status != 'superseded')).all()
+            mus = s.scalars(select(Misconception).where(Misconception.topic_id == sec.topic_id, Misconception.status != 'superseded')).all()
+            prep = _l(s.get(Topic, sec.topic_id).prep_json, {})
+            res.append({'claims': {c.code: {'status': c.status, 'reason': c.reason} for c in claims},
+                        'misconceptions': {m.code: {'status': m.status} for m in mus},
+                        'dropped_constraints': prep.get('dropped_constraints', []), 'dropped_docs': prep.get('dropped_excerpts', [])})
+        out = PL.summarize(res)
+        out['sections'] = len(secs)
+        out['sections_failed'] = sum(x.status == 'failed' for x in secs)
+        out['chunks'] = s.scalar(select(func.count()).select_from(Chunk).where(Chunk.version_id == vid))
+        return out
+
+    # ================================================================ 课程知识版本
+    def _effective_topics(self, s, cid) -> tuple[list[dict], list[int]]:
+        vids = s.scalars(select(Lecture.current_version_id).where(Lecture.course_id == cid, Lecture.status == 'active',
+                                                                  Lecture.current_version_id.is_not(None)).order_by(Lecture.id)).all()
+        topics = []
+        for vid in vids:
+            rows = s.execute(select(Topic, Section).join(Section, Section.id == Topic.section_id)
+                             .where(Section.version_id == vid).order_by(Section.n)).all()
+            for t, sec in rows:
+                claims = s.scalars(select(Claim).where(Claim.topic_id == t.id, Claim.status.in_(EFFECTIVE_CLAIM)).order_by(Claim.id)).all()
+                if not claims:
+                    continue
+                mus = s.scalars(select(Misconception).where(Misconception.topic_id == t.id, Misconception.status.in_(EFFECTIVE_MU))
+                                .order_by(Misconception.id)).all()
+                exs = s.scalars(select(Excerpt).where(Excerpt.topic_id == t.id, Excerpt.status == 'active').order_by(Excerpt.id)).all()
+                prep = _l(t.prep_json, {})
+                topics.append({
+                    'id': t.id, 'code': t.code, 'name': t.name, 'section_id': sec.id, 'lecture_version_id': vid,
+                    'claims': [{'code': c.code, 'text': c.text, 'kind': c.kind, 'probe': c.probe} for c in claims],
+                    'constraints': _l(t.constraints_json, []),
+                    'misconceptions': {m.code: {'text': m.text, 'implies': _l(m.implies_json, {}), 'phrasings': _l(m.phrasings_json, [])}
+                                       for m in mus},
+                    'docs': {e.code: {'source': e.source, 'excerpt': e.text, **({'url': e.loc} if (e.loc or '').startswith('http') else {})}
+                             for e in exs},
+                    'prep': prep, 'probe_cache': _l(t.probe_cache_json, {})})
+        return topics, vids
+
+    def _new_kb_version(self, s, cid, reason, user_id, merge=True) -> int:
+        """生成课程知识新版本；merge 时同一教师 5 秒内的连续操作并入上一个版本。返回版本序号 n。"""
+        with self._kv_lock:
+            topics, vids = self._effective_topics(s, cid)
+            body, sha = RT.dumps(RT.snapshot(topics))
+            last = s.scalar(select(KbVersion).where(KbVersion.course_id == cid).order_by(KbVersion.n.desc()).limit(1))
+            now = utcnow()
+            if merge:
+                reason = f'条目操作：{reason}'
+            if merge and last is not None and last.created_by == user_id and last.reason.startswith('条目操作：') and \
+                    (dt.datetime.fromisoformat(now) - dt.datetime.fromisoformat(last.created_at)).total_seconds() <= MERGE_S:
+                last.runtime_json, last.sha256, last.created_at = body, sha, now
+                last.reason = (last.reason + '；' + reason.removeprefix('条目操作：'))[:300]
+                s.execute(delete(KbVersionLecture).where(KbVersionLecture.kb_version_id == last.id))
+                s.add_all(KbVersionLecture(kb_version_id=last.id, lecture_version_id=v) for v in vids)
+                self.index.invalidate(last.id)
+                return last.n
+            n = (last.n if last else 0) + 1
+            kv = KbVersion(course_id=cid, n=n, reason=reason, runtime_json=body, sha256=sha, created_by=user_id, created_at=now)
+            s.add(kv)
+            s.flush()
+            s.add_all(KbVersionLecture(kb_version_id=kv.id, lecture_version_id=v) for v in vids)
+            return n
+
+    def current_kb(self, s, cid) -> KbVersion | None:
+        return s.scalar(select(KbVersion).where(KbVersion.course_id == cid).order_by(KbVersion.n.desc()).limit(1))
+
+    def kb_versions(self, p, cid):
+        self._teacher(p, cid)
+        with self.db.tx() as s:
+            rows = s.scalars(select(KbVersion).where(KbVersion.course_id == cid).order_by(KbVersion.n.desc())).all()
+            names = {u.id: u.login_name for u in s.scalars(select(User).where(User.id.in_({r.created_by for r in rows if r.created_by})))}
+            out = []
+            for r in rows:
+                snap = json.loads(r.runtime_json)
+                out.append({'n': r.n, 'id': r.id, 'reason': r.reason, 'sha256': r.sha256[:12], 'created_at': r.created_at,
+                            'created_by': names.get(r.created_by), 'topics': len(snap['rt']['unit_nodes']),
+                            'claims': len(snap['rt']['nodes']), 'misconceptions': len(snap['rt']['mus'])})
+            return out
+
+    def runtime(self, kb_version_id) -> dict:
+        with self.db.tx() as s:
+            kv = s.get(KbVersion, kb_version_id)
+            if kv is None:
+                raise AppError('E_NOT_FOUND')
+            return json.loads(kv.runtime_json)
+
+    # ================================================================ 示例讲义
+    def ensure_samples(self):
+        """为还没有示例讲义的课程导入示例讲义（首次启动、新建课程后调用）。"""
+        with self.db.tx() as s:
+            cids = s.scalars(select(Course.id).where(~Course.id.in_(select(Lecture.course_id).where(Lecture.is_sample == 1)))).all()
+        for cid in cids:
+            self.import_sample(cid)
+
+    def import_sample(self, cid):
+        units = SM.load(self.kb.kb_dir)
+        now = utcnow()
+        with self.db.tx() as s:
+            owner = s.scalar(select(CourseMember.user_id).where(CourseMember.course_id == cid, CourseMember.role == 'teacher')
+                             .order_by(CourseMember.created_at).limit(1)) \
+                or s.scalar(select(User.id).where(User.role == 'teacher').order_by(User.id).limit(1))
+            if owner is None:
+                return None
+            lec = Lecture(course_id=cid, title=SAMPLE_TITLE, is_sample=1, created_by=owner, created_at=now)
+            s.add(lec)
+            s.flush()
+            v = LectureVersion(lecture_id=lec.id, version_no=1, file_name='示例讲义', file_type='sample', status='ready',
+                               builder_version='sample', note='研究点二的 12 个单元', created_by=owner, created_at=now, finished_at=now)
+            s.add(v)
+            s.flush()
+            g = self.kb.grounder
+            for n, u in enumerate(units, 1):
+                values = {k: g.get(k)[0] for k in u['nodes'] if g.get(k)[0] is not None}
+                text = SM.section_text(u, values)
+                blocks = [{'k': 'p', 't': para, 'loc': None} for para in text.split('\n\n') if para.strip()]
+                sec = Section(version_id=v.id, n=n, title=u['name'], text=text, status='built')
+                s.add(sec)
+                s.flush()
+                for c in SP.chunks({'title': u['name'], 'blocks': blocks}):
+                    s.add(Chunk(section_id=sec.id, version_id=v.id, n=c['n'], title=c['title'], text=c['text'], loc=c['loc']))
+                probe_cache = {k: g.probe_cache[k] for k in u['nodes'] if k in g.probe_cache}
+                t = Topic(course_id=cid, code=u['unit'], name=u['name'], section_id=sec.id, constraints_json=_j(u['constraints']),
+                          prep_json=_j({**u['prep'], 'prompt_version': 'sample'}), probe_cache_json=_j(probe_cache), created_at=now)
+                s.add(t)
+                s.flush()
+                sec.topic_id = t.id
+                for k, node in u['nodes'].items():
+                    val, src, _d = g.get(k)
+                    st = {'probe': 'verified_exec', 'doc': 'verified_source'}.get(src, 'confirmed')
+                    s.add(Claim(topic_id=t.id, code=k, text=node['text'], kind=node['kind'], probe=node.get('probe'), status=st,
+                                value=val, created_at=now, updated_at=now))
+                for k, m in u['misconceptions'].items():
+                    s.add(Misconception(topic_id=t.id, code=k, text=m['text'], implies_json=_j(m['implies']),
+                                        phrasings_json=_j(m.get('phrasings') or []), status='active', created_at=now, updated_at=now))
+                for k, d in u['docs'].items():
+                    s.add(Excerpt(topic_id=t.id, code=k, text=d['excerpt'], source=d.get('source', ''), loc=d.get('url'), status='active'))
+            lec.current_version_id = v.id
+            v.summary_json = _j(self._summary(s, v.id))
+            s.flush()
+            return self._new_kb_version(s, cid, '导入示例讲义', owner, merge=False)
+
+    # ================================================================ 查询
+    def _version_view(self, s, v: LectureVersion) -> dict:
+        t = s.get(Task, v.task_id) if v.task_id else None
+        status = v.status
+        if t is not None and status not in TERMINAL and t.status in ('failed', 'cancelled', 'paused'):
+            status = {'paused': 'building'}.get(t.status, t.status)          # 任务失败或取消时版本随之
+        return {'id': v.id, 'version_no': v.version_no, 'file_name': v.file_name, 'file_type': v.file_type, 'size_bytes': v.size_bytes,
+                'note': v.note, 'status': status, 'error_code': v.error_code, 'error': v.error, 'summary': _l(v.summary_json),
+                'task': {'id': t.id, 'status': t.status, 'done': t.progress_done, 'total': t.progress_total} if t else None,
+                'created_at': v.created_at, 'finished_at': v.finished_at, 'stream': f'/api/v1/lecture-versions/{v.id}/stream'}
+
+    def _lecture_view(self, s, lec: Lecture) -> dict:
+        cur = s.get(LectureVersion, lec.current_version_id) if lec.current_version_id else None
+        latest = s.scalar(select(LectureVersion).where(LectureVersion.lecture_id == lec.id).order_by(LectureVersion.version_no.desc()).limit(1))
+        return {'id': lec.id, 'title': lec.title, 'is_sample': bool(lec.is_sample), 'status': lec.status, 'created_at': lec.created_at,
+                'current': self._version_view(s, cur) if cur else None,
+                'latest': self._version_view(s, latest) if latest and (cur is None or latest.id != cur.id) else None}
+
+    def list(self, p, cid):
+        self._teacher(p, cid)
+        with self.db.tx() as s:
+            lecs = s.scalars(select(Lecture).where(Lecture.course_id == cid).order_by(Lecture.is_sample, Lecture.id.desc())).all()
+            return [self._lecture_view(s, x) for x in lecs]
+
+    def detail(self, p, lid):
+        with self.db.tx() as s:
+            lec = self._lecture(s, p, lid)
+            out = self._lecture_view(s, lec)
+            vs = s.scalars(select(LectureVersion).where(LectureVersion.lecture_id == lid).order_by(LectureVersion.version_no.desc())).all()
+            out['versions'] = [self._version_view(s, v) for v in vs]
+            shown = out['latest'] or out['current']
+            out['sections'] = self._sections(s, shown['id']) if shown else []
+            return out
+
+    def _sections(self, s, vid):
+        rows = s.execute(select(Section, Topic).outerjoin(Topic, Topic.id == Section.topic_id)
+                         .where(Section.version_id == vid).order_by(Section.n)).all()
+        out = []
+        for sec, t in rows:
+            counts = dict(s.execute(select(Claim.status, func.count()).where(Claim.topic_id == t.id).group_by(Claim.status)).all()) if t else {}
+            out.append({'id': sec.id, 'n': sec.n, 'title': sec.title, 'status': sec.status, 'error': sec.error,
+                        'loc_from': sec.loc_from, 'loc_to': sec.loc_to,
+                        'topic': {'id': t.id, 'code': t.code, 'name': t.name} if t else None,
+                        'claims': sum(v for k, v in counts.items() if k not in ('superseded',)),
+                        'effective': sum(counts.get(k, 0) for k in EFFECTIVE_CLAIM), 'pending': counts.get('pending', 0)})
+        return out
+
+    def version(self, p, vid):
+        with self.db.tx() as s:
+            v, _lec = self._version(s, p, vid)
+            return self._version_view(s, v)
+
+    def file(self, p, vid) -> tuple[str, str]:
+        with self.db.tx() as s:
+            v, _lec = self._version(s, p, vid)
+            if not v.file_path:
+                raise AppError('E_NOT_FOUND')
+            return os.path.join(self.data_dir, v.file_path), v.file_name
+
+    def section(self, p, sid):
+        with self.db.tx() as s:
+            sec = s.get(Section, sid)
+            if sec is None:
+                raise AppError('E_NOT_FOUND')
+            v, lec = self._version(s, p, sec.version_id)
+            chunks = s.scalars(select(Chunk).where(Chunk.section_id == sid).order_by(Chunk.n)).all()
+            return {'id': sec.id, 'n': sec.n, 'title': sec.title, 'text': sec.text, 'status': sec.status, 'error': sec.error,
+                    'loc_from': sec.loc_from, 'loc_to': sec.loc_to, 'lecture': {'id': lec.id, 'title': lec.title},
+                    'version': {'id': v.id, 'version_no': v.version_no}, 'topic_id': sec.topic_id,
+                    'chunks': [{'id': c.id, 'n': c.n, 'text': c.text, 'loc': c.loc, 'has_embedding': c.embedding is not None}
+                               for c in chunks]}
+
+    def chunk(self, p, chunk_id):
+        """片段原文（教师查看引用、学生查看被引用的片段由对话接口另行授权）。"""
+        with self.db.tx() as s:
+            c = s.get(Chunk, chunk_id)
+            if c is None:
+                raise AppError('E_NOT_FOUND')
+            _v, lec = self._version(s, p, c.version_id)
+            sec = s.get(Section, c.section_id)
+            return {'id': c.id, 'text': c.text, 'loc': c.loc, 'section': {'id': sec.id, 'n': sec.n, 'title': sec.title},
+                    'lecture': {'id': lec.id, 'title': lec.title}, 'topic_id': sec.topic_id}
+
+    def topics(self, p, cid, lecture_id=None, status=None):
+        """当前生效讲义版本中的知识点；status=pending 只列有待确认条目的知识点。"""
+        self._teacher(p, cid)
+        with self.db.tx() as s:
+            q = (select(Topic, Section, Lecture).join(Section, Section.id == Topic.section_id)
+                 .join(LectureVersion, LectureVersion.id == Section.version_id).join(Lecture, Lecture.id == LectureVersion.lecture_id)
+                 .where(Topic.course_id == cid, Lecture.current_version_id == LectureVersion.id))
+            if lecture_id:
+                q = q.where(Lecture.id == lecture_id)
+            out = []
+            for t, sec, lec in s.execute(q.order_by(Lecture.is_sample, Lecture.id, Section.n)).all():
+                cs = dict(s.execute(select(Claim.status, func.count()).where(Claim.topic_id == t.id).group_by(Claim.status)).all())
+                ms = dict(s.execute(select(Misconception.status, func.count()).where(Misconception.topic_id == t.id)
+                                    .group_by(Misconception.status)).all())
+                pending = cs.get('pending', 0) + ms.get('pending', 0)
+                if status == 'pending' and not pending:
+                    continue
+                out.append({'id': t.id, 'code': t.code, 'name': t.name, 'lecture': {'id': lec.id, 'title': lec.title, 'status': lec.status},
+                            'section': {'id': sec.id, 'n': sec.n, 'title': sec.title},
+                            'claims': sum(v for k, v in cs.items() if k != 'superseded'),
+                            'effective': sum(cs.get(k, 0) for k in EFFECTIVE_CLAIM), 'pending_claims': cs.get('pending', 0),
+                            'misconceptions': sum(v for k, v in ms.items() if k != 'superseded'), 'pending_misconceptions': ms.get('pending', 0)})
+            return out
+
+    def topic_view(self, p, tid):
+        with self.db.tx() as s:
+            t = self._topic(s, p, tid)
+            return self._topic_view(s, t)
+
+    def _topic_view(self, s, t):
+        sec = s.get(Section, t.section_id)
+        v = s.get(LectureVersion, sec.version_id)
+        lec = s.get(Lecture, v.lecture_id)
+        claims = s.scalars(select(Claim).where(Claim.topic_id == t.id, Claim.status != 'superseded').order_by(Claim.id)).all()
+        mus = s.scalars(select(Misconception).where(Misconception.topic_id == t.id, Misconception.status != 'superseded')
+                        .order_by(Misconception.id)).all()
+        exs = s.scalars(select(Excerpt).where(Excerpt.topic_id == t.id).order_by(Excerpt.id)).all()
+        prep = _l(t.prep_json, {})
+        cache = _l(t.probe_cache_json, {})
+        return {'id': t.id, 'code': t.code, 'name': t.name, 'lecture': {'id': lec.id, 'title': lec.title, 'is_sample': bool(lec.is_sample)},
+                'section': {'id': sec.id, 'n': sec.n, 'title': sec.title}, 'version': {'id': v.id, 'version_no': v.version_no},
+                'claims': [{'id': c.id, 'code': c.code, 'text': c.text, 'kind': c.kind, 'probe': c.probe, 'status': c.status,
+                            'value': c.value, 'reason': c.reason, 'negation': (prep.get('negations') or {}).get(c.code),
+                            'evidence': self._evidence(c, prep, cache), 'updated_at': c.updated_at} for c in claims],
+                'relations': _l(t.constraints_json, []),
+                'dropped_relations': prep.get('dropped_constraints', []),
+                'misconceptions': [{'id': m.id, 'code': m.code, 'text': m.text, 'implies': _l(m.implies_json, {}),
+                                    'phrasings': _l(m.phrasings_json, []), 'status': m.status, 'reason': m.reason} for m in mus],
+                'excerpts': [{'id': e.id, 'code': e.code, 'text': e.text, 'source': e.source, 'loc': e.loc, 'status': e.status} for e in exs]}
+
+    @staticmethod
+    def _evidence(c, prep, cache):
+        if c.status == 'verified_exec' or (c.kind == 'exec' and c.code in cache):
+            h = cache.get(c.code) or {}
+            return {'kind': 'exec', 'stdout': h.get('stdout'), 'stderr': h.get('stderr')}
+        j = (prep.get('doc_judgements') or {}).get(c.code)
+        if j:
+            return {'kind': 'source', 'excerpt': j.get('doc')}
+        return None
+
+    # ================================================================ 修改
+    def patch_lecture(self, p, lid, body: dict):
+        with self.db.tx() as s:
+            lec = self._lecture(s, p, lid)
+            changed = {}
+            if body.get('title') is not None:
+                title = body['title'].strip()
+                if not 1 <= len(title) <= 80:
+                    raise AppError('E_VALIDATION', detail={'fields': ['title']})
+                lec.title, changed['title'] = title, title
+            if body.get('status') is not None:
+                if body['status'] not in ('active', 'disabled'):
+                    raise AppError('E_VALIDATION', detail={'fields': ['status']})
+                if body['status'] != lec.status:
+                    lec.status, changed['status'] = body['status'], body['status']
+            self._log(s, p, 'lecture.update', f'lecture:{lid}', changed)
+            if 'status' in changed:
+                verb = '停用' if lec.status == 'disabled' else '启用'
+                self._new_kb_version(s, lec.course_id, f'{verb}讲义《{lec.title}》', p.id, merge=False)
+            return self._lecture_view(s, lec)
+
+    def retry_section(self, p, vid, n):
+        with self.db.tx() as s:
+            v, lec = self._version(s, p, vid)
+            sec = s.scalar(select(Section).where(Section.version_id == vid, Section.n == n))
+            if sec is None:
+                raise AppError('E_NOT_FOUND')
+            if sec.status != 'failed':
+                raise AppError('E_TASK_STATE', '只有失败的章节可以重试。')
+            busy = s.scalar(select(Task.id).join(LectureVersion, LectureVersion.task_id == Task.id)
+                            .where(LectureVersion.lecture_id == lec.id, Task.status.in_(ACTIVE)).limit(1))
+            if busy:
+                raise AppError('E_TASK_EXISTS', detail={'task_id': busy})
+            sec.status, sec.error = 'pending', None
+            now = utcnow()
+            t = Task(kind=self.kind, status='queued', priority=1, progress_total=1, created_by=p.id, created_at=now, updated_at=now)
+            s.add(t)
+            s.flush()
+            v.task_id, v.status = t.id, 'building'
+            self._log(s, p, 'lecture.retry_section', f'lecture:{lec.id}', {'version': v.version_no, 'section': n})
+            out = {'task_id': t.id, 'stream': f'/api/v1/lecture-versions/{vid}/stream'}
+        if self.runner:
+            self.runner.notify(self.kind)
+        return out
+
+    def _item(self, s, p, M, iid):
+        x = s.get(M, iid)
+        if x is None:
+            raise AppError('E_NOT_FOUND')
+        t = self._topic(s, p, x.topic_id)
+        return x, t
+
+    def _values(self, s, tid) -> dict:
+        return {c.code: c.value for c in s.scalars(select(Claim).where(Claim.topic_id == tid, Claim.status.in_(EFFECTIVE_CLAIM)))
+                if c.value is not None}
+
+    def patch_claim(self, p, cid_, body: dict):
+        action = body.get('action')
+        with self.db.tx() as s:
+            c, t = self._item(s, p, Claim, cid_)
+            if c.status == 'superseded':
+                raise AppError('E_TASK_STATE', '这条说法已被修改过，请在最新的记录上操作。')
+            now = utcnow()
+            if action == 'confirm':
+                if c.status not in ('pending', 'disabled'):
+                    raise AppError('E_TASK_STATE', '只有待确认或已停用的说法需要确认。')
+                c.status, c.updated_by, c.updated_at = 'confirmed', p.id, now
+            elif action == 'disable':
+                c.status, c.updated_by, c.updated_at = 'disabled', p.id, now
+            elif action == 'edit':
+                return self._edit_claim(s, p, c, t, body)
+            else:
+                raise AppError('E_VALIDATION', detail={'fields': ['action']})
+            self._log(s, p, f'claim.{action}', f'claim:{c.id}', {'code': c.code})
+            self._new_kb_version(s, t.course_id, f'{c.code} {action}', p.id)
+            return self._topic_view(s, t)
+
+    def _edit_claim(self, s, p, c, t, body):
+        text = (body.get('text') or c.text).strip()
+        probe = body.get('probe') if body.get('probe') is not None else c.probe
+        kind = 'exec' if (probe or '').strip() else 'concept'
+        if not 1 <= len(text) <= 300:
+            raise AppError('E_VALIDATION', detail={'fields': ['text']})
+        now = utcnow()
+        cfg = self._reviewer(s, t.course_id)
+        prep = _l(t.prep_json, {})
+        cache = _l(t.probe_cache_json, {})
+        status, value, reason = 'pending', None, None
+        with call_context('lecture', 1):
+            neg = PR.negations(cfg, {c.code: {'text': text}}).get(c.code)
+            if kind == 'exec':
+                value, reason, hit = VF.run_probe(self._run, probe)
+                cache[c.code] = hit
+                status = 'verified_exec' if value is not None else 'pending'
+            else:
+                exs = {e.code: {'excerpt': e.text, 'source': e.source}
+                       for e in s.scalars(select(Excerpt).where(Excerpt.topic_id == t.id, Excerpt.status == 'active'))}
+                js, detail = PR.doc_judgements(cfg, {c.code: {'text': text}}, exs, {c.code: neg} if neg else {})
+                (prep.setdefault('doc_detail', {}))[c.code] = detail.get(c.code, [])
+                if c.code in js:
+                    status, value = 'verified_source', js[c.code]['value']
+                    prep.setdefault('doc_judgements', {})[c.code] = js[c.code]
+                else:
+                    prep.get('doc_judgements', {}).pop(c.code, None)
+                    reason = '讲义中没有找到能判断这条说法的原文'
+        if neg:
+            prep.setdefault('negations', {})[c.code] = neg
+        if kind != 'exec':
+            cache.pop(c.code, None)
+        t.prep_json, t.probe_cache_json = _j(prep), _j({k: h for k, h in cache.items() if h.get('value') is not None})
+        c.status, c.updated_by, c.updated_at = 'superseded', p.id, now
+        new = Claim(topic_id=t.id, code=c.code, text=text, kind=kind, probe=probe if kind == 'exec' else None, status=status, value=value,
+                    reason=reason, replaces_id=c.id, updated_by=p.id, created_at=now, updated_at=now)
+        s.add(new)
+        s.flush()
+        self._log(s, p, 'claim.edit', f'claim:{new.id}', {'code': c.code, 'replaces': c.id, 'status': status})
+        self._new_kb_version(s, t.course_id, f'{c.code} edit', p.id)
+        return {**self._topic_view(s, t), 'new_id': new.id}
+
+    def patch_misconception(self, p, mid, body: dict):
+        action = body.get('action')
+        with self.db.tx() as s:
+            m, t = self._item(s, p, Misconception, mid)
+            if m.status == 'superseded':
+                raise AppError('E_TASK_STATE', '这条误解已被修改过，请在最新的记录上操作。')
+            now = utcnow()
+            out_id = None
+            if action == 'confirm':
+                if m.status not in ('pending', 'disabled'):
+                    raise AppError('E_TASK_STATE', '只有待确认或已停用的误解需要确认。')
+                m.status, m.updated_by, m.updated_at = 'confirmed', p.id, now
+            elif action == 'disable':
+                m.status, m.updated_by, m.updated_at = 'disabled', p.id, now
+            elif action == 'edit':
+                nodes = {c.code: 1 for c in s.scalars(select(Claim).where(Claim.topic_id == t.id, Claim.status != 'superseded'))}
+                imp = body.get('implies') if body.get('implies') is not None else _l(m.implies_json, {})
+                if not isinstance(imp, dict) or any(v not in (0, 1) for v in imp.values()):
+                    raise AppError('E_VALIDATION', detail={'fields': ['implies']})
+                text = (body.get('text') or m.text).strip()
+                ph = body.get('phrasings') if body.get('phrasings') is not None else _l(m.phrasings_json, [])
+                m2, st, why = VF.check_misconception({'text': text, 'implies': imp, 'phrasings': ph}, nodes, self._values(s, t.id))
+                if not m2['implies']:
+                    raise AppError('E_VALIDATION', '误解至少要对应一条本知识点的说法。', detail={'fields': ['implies']})
+                m.status, m.updated_by, m.updated_at = 'superseded', p.id, now
+                new = Misconception(topic_id=t.id, code=m.code, text=text, implies_json=_j(m2['implies']), phrasings_json=_j(ph[:5]),
+                                    status=st, reason=why, replaces_id=m.id, updated_by=p.id, created_at=now, updated_at=now)
+                s.add(new)
+                s.flush()
+                out_id = new.id
+            else:
+                raise AppError('E_VALIDATION', detail={'fields': ['action']})
+            self._log(s, p, f'misconception.{action}', f'misconception:{m.id}', {'code': m.code})
+            self._new_kb_version(s, t.course_id, f'{m.code} {action}', p.id)
+            return {**self._topic_view(s, t), **({'new_id': out_id} if out_id else {})}
+
+    def patch_excerpt(self, p, eid, body: dict):
+        action = body.get('action')
+        with self.db.tx() as s:
+            e, t = self._item(s, p, Excerpt, eid)
+            if action == 'disable':
+                e.status = 'disabled'
+            elif action in ('confirm', 'enable'):
+                e.status = 'active'
+            elif action == 'edit':
+                text = (body.get('text') or '').strip()
+                sec = s.get(Section, t.section_id)
+                if not text or KB.norm_ws(text) not in KB.norm_ws(sec.text):
+                    raise AppError('E_VALIDATION', '摘录必须逐字取自章节原文。', detail={'fields': ['text']})
+                e.text = text
+            else:
+                raise AppError('E_VALIDATION', detail={'fields': ['action']})
+            self._log(s, p, f'excerpt.{action}', f'excerpt:{e.id}', {'code': e.code})
+            self._new_kb_version(s, t.course_id, f'{e.code} {action}', p.id)
+            return self._topic_view(s, t)
+
+    # ================================================================ 进度流
+    async def stream(self, p, vid, after=0):
+        v = self.version(p, vid)
+        topic = f'lecture:{vid}'
+        if not self.bus.history(topic) and v['status'] in TERMINAL:
+            if v['status'] == 'ready':
+                with self.db.tx() as s:
+                    lec = s.get(Lecture, s.get(LectureVersion, vid).lecture_id)
+                    kv = self.current_kb(s, lec.course_id)
+                yield BusEvent(1, 'done', {'kb_version': kv.n if kv else None, 'summary': v['summary']})
+            else:
+                yield BusEvent(1, 'failed', {'code': v['error_code'] or 'E_INTERNAL', 'message': v['error'] or '导入失败。',
+                                             'resumable': v['error_code'] not in ('E_LECTURE_NO_TEXT', 'E_LECTURE_PARSE')})
+            return
+        async for ev in self.bus.subscribe(topic, after):
+            yield ev

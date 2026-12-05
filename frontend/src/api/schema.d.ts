@@ -804,6 +804,283 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/courses/{cid}/lectures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Lectures */
+        get: operations["list_lectures_api_v1_courses__cid__lectures_get"];
+        put?: never;
+        /** Upload */
+        post: operations["upload_api_v1_courses__cid__lectures_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lectures/{lid}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload Version */
+        post: operations["upload_version_api_v1_lectures__lid__versions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lectures/{lid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lecture */
+        get: operations["lecture_api_v1_lectures__lid__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Patch Lecture */
+        patch: operations["patch_lecture_api_v1_lectures__lid__patch"];
+        trace?: never;
+    };
+    "/api/v1/lecture-versions/{vid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Version */
+        get: operations["version_api_v1_lecture_versions__vid__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lecture-versions/{vid}/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Version Stream */
+        get: operations["version_stream_api_v1_lecture_versions__vid__stream_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lecture-versions/{vid}/sections/{n}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry Section */
+        post: operations["retry_section_api_v1_lecture_versions__vid__sections__n__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lecture-versions/{vid}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Version File */
+        get: operations["version_file_api_v1_lecture_versions__vid__file_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sections/{sid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Section */
+        get: operations["section_api_v1_sections__sid__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/chunks/{chunk_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Chunk */
+        get: operations["chunk_api_v1_chunks__chunk_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{cid}/topics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Topics */
+        get: operations["topics_api_v1_courses__cid__topics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/topics/{tid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Topic */
+        get: operations["topic_api_v1_topics__tid__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/claims/{iid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Patch Claim */
+        patch: operations["patch_claim_api_v1_claims__iid__patch"];
+        trace?: never;
+    };
+    "/api/v1/misconceptions/{iid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Patch Misconception */
+        patch: operations["patch_misconception_api_v1_misconceptions__iid__patch"];
+        trace?: never;
+    };
+    "/api/v1/excerpts/{iid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Patch Excerpt */
+        patch: operations["patch_excerpt_api_v1_excerpts__iid__patch"];
+        trace?: never;
+    };
+    "/api/v1/courses/{cid}/kb-versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Kb Versions */
+        get: operations["kb_versions_api_v1_courses__cid__kb_versions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{cid}/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search
+         * @description 教师试检索：用当前课程知识版本检索讲义片段（FR-KB-02，供讲义页验证检索效果）。
+         */
+        get: operations["search_api_v1_courses__cid__search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -814,6 +1091,99 @@ export interface components {
             node_id: string;
             /** Version Idx */
             version_idx: number;
+        };
+        /** Body_upload_api_v1_courses__cid__lectures_post */
+        Body_upload_api_v1_courses__cid__lectures_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+            /** Title */
+            title?: string | null;
+            /** Note */
+            note?: string | null;
+        };
+        /** Body_upload_version_api_v1_lectures__lid__versions_post */
+        Body_upload_version_api_v1_lectures__lid__versions_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+            /** Note */
+            note?: string | null;
+        };
+        /** ChunkOut */
+        ChunkOut: {
+            /** Id */
+            id: number;
+            /** Text */
+            text: string;
+            /** Loc */
+            loc?: string | null;
+            /** Section */
+            section: {
+                [key: string]: unknown;
+            };
+            lecture: components["schemas"]["Ref"];
+            /** Topic Id */
+            topic_id?: number | null;
+        };
+        /** ChunkRow */
+        ChunkRow: {
+            /** Id */
+            id: number;
+            /** N */
+            n: number;
+            /** Text */
+            text: string;
+            /** Loc */
+            loc?: string | null;
+            /** Has Embedding */
+            has_embedding: boolean;
+        };
+        /** ClaimOut */
+        ClaimOut: {
+            /** Id */
+            id: number;
+            /** Code */
+            code: string;
+            /** Text */
+            text: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "exec" | "concept";
+            /** Probe */
+            probe?: string | null;
+            /** Status */
+            status: string;
+            /** Value */
+            value?: number | null;
+            /** Reason */
+            reason?: string | null;
+            /** Negation */
+            negation?: string | null;
+            /** Evidence */
+            evidence?: {
+                [key: string]: unknown;
+            } | null;
+            /** Updated At */
+            updated_at: string;
+        };
+        /** ClaimPatch */
+        ClaimPatch: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "confirm" | "disable" | "edit";
+            /** Text */
+            text?: string | null;
+            /** Probe */
+            probe?: string | null;
         };
         /** CodeRun */
         CodeRun: {
@@ -835,6 +1205,8 @@ export interface components {
              * @enum {string}
              */
             guard_level: "full" | "scheduled" | "off";
+            /** Embedding Model Id */
+            embedding_model_id?: number | null;
             /** Tutor Params */
             tutor_params?: {
                 [key: string]: unknown;
@@ -869,6 +1241,31 @@ export interface components {
             id: number;
             /** Name */
             name: string;
+        };
+        /** ExcerptOut */
+        ExcerptOut: {
+            /** Id */
+            id: number;
+            /** Code */
+            code: string;
+            /** Text */
+            text: string;
+            /** Source */
+            source: string;
+            /** Loc */
+            loc?: string | null;
+            /** Status */
+            status: string;
+        };
+        /** ExcerptPatch */
+        ExcerptPatch: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "confirm" | "enable" | "disable" | "edit";
+            /** Text */
+            text?: string | null;
         };
         /** ExportIn */
         ExportIn: {
@@ -951,6 +1348,68 @@ export interface components {
             /** Last Login At */
             last_login_at: string | null;
         };
+        /** KbVersionRow */
+        KbVersionRow: {
+            /** N */
+            n: number;
+            /** Id */
+            id: number;
+            /** Reason */
+            reason: string;
+            /** Sha256 */
+            sha256: string;
+            /** Created At */
+            created_at: string;
+            /** Created By */
+            created_by?: string | null;
+            /** Topics */
+            topics: number;
+            /** Claims */
+            claims: number;
+            /** Misconceptions */
+            misconceptions: number;
+        };
+        /** LectureDetail */
+        LectureDetail: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /** Is Sample */
+            is_sample: boolean;
+            /** Status */
+            status: string;
+            /** Created At */
+            created_at: string;
+            current?: components["schemas"]["VersionOut"] | null;
+            latest?: components["schemas"]["VersionOut"] | null;
+            /** Versions */
+            versions: components["schemas"]["VersionOut"][];
+            /** Sections */
+            sections: components["schemas"]["SectionRow"][];
+        };
+        /** LectureOut */
+        LectureOut: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /** Is Sample */
+            is_sample: boolean;
+            /** Status */
+            status: string;
+            /** Created At */
+            created_at: string;
+            current?: components["schemas"]["VersionOut"] | null;
+            latest?: components["schemas"]["VersionOut"] | null;
+        };
+        /** LecturePatch */
+        LecturePatch: {
+            /** Title */
+            title?: string | null;
+            /** Status */
+            status?: ("active" | "disabled") | null;
+        };
         /** LoginIn */
         LoginIn: {
             /** Login Name */
@@ -963,6 +1422,41 @@ export interface components {
             user: components["schemas"]["UserOut"];
             /** Courses */
             courses: components["schemas"]["CourseOut"][];
+        };
+        /** MisconceptionOut */
+        MisconceptionOut: {
+            /** Id */
+            id: number;
+            /** Code */
+            code: string;
+            /** Text */
+            text: string;
+            /** Implies */
+            implies: {
+                [key: string]: number;
+            };
+            /** Phrasings */
+            phrasings: string[];
+            /** Status */
+            status: string;
+            /** Reason */
+            reason?: string | null;
+        };
+        /** MisconceptionPatch */
+        MisconceptionPatch: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "confirm" | "disable" | "edit";
+            /** Text */
+            text?: string | null;
+            /** Implies */
+            implies?: {
+                [key: string]: number;
+            } | null;
+            /** Phrasings */
+            phrasings?: string[] | null;
         };
         /** ModelIn */
         ModelIn: {
@@ -996,6 +1490,12 @@ export interface components {
              * @default true
              */
             strip_think: boolean;
+            /**
+             * Purpose
+             * @default chat
+             * @enum {string}
+             */
+            purpose: "chat" | "embedding";
         };
         /** ModelPatch */
         ModelPatch: {
@@ -1019,6 +1519,20 @@ export interface components {
             strip_think?: boolean | null;
             /** Disabled */
             disabled?: boolean | null;
+        };
+        /** Ref */
+        Ref: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+        };
+        /** RetryOut */
+        RetryOut: {
+            /** Task Id */
+            task_id: number;
+            /** Stream */
+            stream: string;
         };
         /** RevokeOut */
         RevokeOut: {
@@ -1044,6 +1558,81 @@ export interface components {
             elapsed_ms: number;
             /** Limited */
             limited: string | null;
+        };
+        /** SearchHit */
+        SearchHit: {
+            /** Chunk Id */
+            chunk_id: number;
+            /** Text */
+            text: string;
+            /** Lecture */
+            lecture: string;
+            /** Lecture Id */
+            lecture_id: number;
+            /** Section */
+            section: string;
+            /** Section N */
+            section_n: number;
+            /** Page */
+            page?: string | null;
+            /** Topic Id */
+            topic_id?: number | null;
+            /** Score */
+            score: number;
+            /** Source */
+            source: string;
+        };
+        /** SectionOut */
+        SectionOut: {
+            /** Id */
+            id: number;
+            /** N */
+            n: number;
+            /** Title */
+            title: string;
+            /** Text */
+            text: string;
+            /** Status */
+            status: string;
+            /** Error */
+            error?: string | null;
+            /** Loc From */
+            loc_from?: string | null;
+            /** Loc To */
+            loc_to?: string | null;
+            lecture: components["schemas"]["Ref"];
+            /** Version */
+            version: {
+                [key: string]: unknown;
+            };
+            /** Topic Id */
+            topic_id?: number | null;
+            /** Chunks */
+            chunks: components["schemas"]["ChunkRow"][];
+        };
+        /** SectionRow */
+        SectionRow: {
+            /** Id */
+            id: number;
+            /** N */
+            n: number;
+            /** Title */
+            title: string;
+            /** Status */
+            status: string;
+            /** Error */
+            error?: string | null;
+            /** Loc From */
+            loc_from?: string | null;
+            /** Loc To */
+            loc_to?: string | null;
+            topic?: components["schemas"]["TopicBrief"] | null;
+            /** Claims */
+            claims: number;
+            /** Effective */
+            effective: number;
+            /** Pending */
+            pending: number;
         };
         /** SessionIn */
         SessionIn: {
@@ -1099,6 +1688,17 @@ export interface components {
             /** Turns */
             turns: components["schemas"]["TurnView"][];
         };
+        /** TaskBrief */
+        TaskBrief: {
+            /** Id */
+            id: number;
+            /** Status */
+            status: string;
+            /** Done */
+            done: number;
+            /** Total */
+            total: number;
+        };
         /** TeacherRow */
         TeacherRow: {
             /** Id */
@@ -1113,6 +1713,79 @@ export interface components {
             disabled: boolean;
             /** Last Login At */
             last_login_at: string | null;
+        };
+        /** TopicBrief */
+        TopicBrief: {
+            /** Id */
+            id: number;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+        };
+        /** TopicOut */
+        TopicOut: {
+            /** Id */
+            id: number;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Lecture */
+            lecture: {
+                [key: string]: unknown;
+            };
+            /** Section */
+            section: {
+                [key: string]: unknown;
+            };
+            /** Version */
+            version: {
+                [key: string]: unknown;
+            };
+            /** Claims */
+            claims: components["schemas"]["ClaimOut"][];
+            /** Relations */
+            relations: {
+                [key: string]: unknown;
+            }[];
+            /** Dropped Relations */
+            dropped_relations: {
+                [key: string]: unknown;
+            }[];
+            /** Misconceptions */
+            misconceptions: components["schemas"]["MisconceptionOut"][];
+            /** Excerpts */
+            excerpts: components["schemas"]["ExcerptOut"][];
+            /** New Id */
+            new_id?: number | null;
+        };
+        /** TopicRow */
+        TopicRow: {
+            /** Id */
+            id: number;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Lecture */
+            lecture: {
+                [key: string]: unknown;
+            };
+            /** Section */
+            section: {
+                [key: string]: unknown;
+            };
+            /** Claims */
+            claims: number;
+            /** Effective */
+            effective: number;
+            /** Pending Claims */
+            pending_claims: number;
+            /** Misconceptions */
+            misconceptions: number;
+            /** Pending Misconceptions */
+            pending_misconceptions: number;
         };
         /** TurnAccepted */
         TurnAccepted: {
@@ -1165,6 +1838,17 @@ export interface components {
             /** Tasks */
             tasks: components["schemas"]["app__schemas__tutor__TaskOut"][];
         };
+        /** UploadOut */
+        UploadOut: {
+            /** Lecture Id */
+            lecture_id: number;
+            /** Version Id */
+            version_id: number;
+            /** Task Id */
+            task_id: number;
+            /** Stream */
+            stream: string;
+        };
         /** UserOut */
         UserOut: {
             /** Id */
@@ -1191,6 +1875,38 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** VersionOut */
+        VersionOut: {
+            /** Id */
+            id: number;
+            /** Version No */
+            version_no: number;
+            /** File Name */
+            file_name: string;
+            /** File Type */
+            file_type: string;
+            /** Size Bytes */
+            size_bytes?: number | null;
+            /** Note */
+            note?: string | null;
+            /** Status */
+            status: string;
+            /** Error Code */
+            error_code?: string | null;
+            /** Error */
+            error?: string | null;
+            /** Summary */
+            summary?: {
+                [key: string]: unknown;
+            } | null;
+            task?: components["schemas"]["TaskBrief"] | null;
+            /** Created At */
+            created_at: string;
+            /** Finished At */
+            finished_at?: string | null;
+            /** Stream */
+            stream: string;
         };
         /** TaskOut */
         app__schemas__tutor__TaskOut: {
@@ -2848,6 +3564,595 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_lectures_api_v1_courses__cid__lectures_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LectureOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_api_v1_courses__cid__lectures_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_api_v1_courses__cid__lectures_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_version_api_v1_lectures__lid__versions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_version_api_v1_lectures__lid__versions_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    lecture_api_v1_lectures__lid__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LectureDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_lecture_api_v1_lectures__lid__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LecturePatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LectureOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    version_api_v1_lecture_versions__vid__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    version_stream_api_v1_lecture_versions__vid__stream_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_section_api_v1_lecture_versions__vid__sections__n__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vid: number;
+                n: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    version_file_api_v1_lecture_versions__vid__file_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    section_api_v1_sections__sid__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SectionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    chunk_api_v1_chunks__chunk_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chunk_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChunkOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    topics_api_v1_courses__cid__topics_get: {
+        parameters: {
+            query?: {
+                lecture?: number | null;
+                status?: string | null;
+            };
+            header?: never;
+            path: {
+                cid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopicRow"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    topic_api_v1_topics__tid__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopicOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_claim_api_v1_claims__iid__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                iid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClaimPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopicOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_misconception_api_v1_misconceptions__iid__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                iid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MisconceptionPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopicOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_excerpt_api_v1_excerpts__iid__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                iid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExcerptPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopicOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    kb_versions_api_v1_courses__cid__kb_versions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbVersionRow"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_api_v1_courses__cid__search_get: {
+        parameters: {
+            query: {
+                q: string;
+                k?: number;
+            };
+            header?: never;
+            path: {
+                cid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchHit"][];
                 };
             };
             /** @description Validation Error */

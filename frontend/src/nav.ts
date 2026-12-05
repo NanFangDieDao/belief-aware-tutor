@@ -11,7 +11,7 @@ export const NAV: Record<string, NavGroup[]> = {
         { to: '/teach', label: '看板', icon: 'chart', match: ['/teach'] },
         { to: '/teach/events', label: '干预记录', icon: 'shield', match: ['/teach/events'] },
         { to: '/teach/sessions', label: '会话与学生', icon: 'bubble', match: ['/teach/sessions', '/teach/session/', '/teach/student/'] },
-        { to: '/teach/kb', label: '知识库', icon: 'book', match: ['/teach/kb'] },
+        { to: '/teach/lectures', label: '讲义与知识', icon: 'book', match: ['/teach/lectures', '/teach/lectures/'] },
       ],
     },
     {

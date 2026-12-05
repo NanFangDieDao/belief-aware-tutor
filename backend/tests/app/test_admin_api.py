@@ -237,3 +237,22 @@ def test_co_teacher_manages_settings(adm):
     assert tc.get(f'{API}/models').status_code == 200
     r2 = tc.put(f'{API}/courses/{cid}/config', json={'tutor_model_id': t['id'], 'reviewer_model_id': r['id'], 'guard_level': 'off'})
     assert r2.status_code == 200 and r2.json()['version'] == 2
+
+
+# ---------------------------------------------------------------- 向量模型（TC-114，变更 C-017）
+def test_embedding_model_in_course_config(adm):
+    client, cid, base = adm
+    tutor = register(client, base)
+    emb = register(client, base, name='mock-embed', purpose='embedding')
+    assert emb['purpose'] == 'embedding' and tutor['purpose'] == 'chat'
+    r = client.post(f'{API}/models/{emb["id"]}/ping')
+    assert r.status_code == 200 and r.json()['ok']
+    assert client.post(f'{API}/models/{emb["id"]}/checkups').json()['error']['code'] == 'E_VALIDATION'
+    body = {'tutor_model_id': tutor['id'], 'reviewer_model_id': tutor['id'], 'guard_level': 'full'}
+    r = client.put(f'{API}/courses/{cid}/config', json={**body, 'embedding_model_id': tutor['id']})
+    assert r.json()['error']['code'] == 'E_CONFIG_INVALID'                 # 对话模型不能当向量模型
+    r = client.put(f'{API}/courses/{cid}/config', json={**body, 'reviewer_model_id': emb['id']})
+    assert r.json()['error']['code'] == 'E_CONFIG_INVALID'                 # 向量模型不能当审稿模型
+    r = client.put(f'{API}/courses/{cid}/config', json={**body, 'embedding_model_id': emb['id']})
+    assert r.status_code == 200 and r.json()['embedding_model'] == 'mock-embed'
+    assert client.get(f'{API}/courses/{cid}/config').json()['embedding_model_id'] == emb['id']

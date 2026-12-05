@@ -7,6 +7,7 @@
 import json
 import os
 import re
+import time
 from urllib.parse import urlsplit
 
 from sqlalchemy import func, select
@@ -29,7 +30,7 @@ def _j(x):
 def model_view(m: Model, latest: Checkup | None = None) -> dict:
     return {'id': m.id, 'name': m.name, 'base_url': m.base_url, 'model_name': m.model_name, 'api_key_env': m.api_key_env,
             'endpoint_key': m.endpoint_key, 'max_concurrency': m.max_concurrency, 'default_params': json.loads(m.default_params_json),
-            'strip_think': bool(m.strip_think), 'source': m.source, 'disabled': bool(m.disabled),
+            'strip_think': bool(m.strip_think), 'source': m.source, 'purpose': m.purpose, 'disabled': bool(m.disabled),
             'last_ping_ok': None if m.last_ping_ok is None else bool(m.last_ping_ok), 'last_ping_at': m.last_ping_at,
             'created_at': m.created_at,
             'latest_checkup': None if latest is None else {'id': latest.id, 'recommendation': latest.recommendation,
@@ -40,6 +41,7 @@ def config_view(cfg: CourseConfig, names: dict) -> dict:
     return {'id': cfg.id, 'course_id': cfg.course_id, 'version': cfg.version, 'tutor_model_id': cfg.tutor_model_id,
             'tutor_model': names.get(cfg.tutor_model_id), 'reviewer_model_id': cfg.reviewer_model_id,
             'reviewer_model': names.get(cfg.reviewer_model_id), 'guard_level': cfg.guard_level,
+            'embedding_model_id': cfg.embedding_model_id, 'embedding_model': names.get(cfg.embedding_model_id),
             'tutor_params': json.loads(cfg.tutor_params_json), 'note': cfg.note, 'created_at': cfg.created_at}
 
 
@@ -89,7 +91,8 @@ class AdminService:
                       api_key_env=body.get('api_key_env') or None,
                       endpoint_key=body.get('endpoint_key') or default_endpoint_key(body['base_url']),
                       max_concurrency=body.get('max_concurrency') or 4, default_params_json=_j(params),
-                      strip_think=int(body.get('strip_think', True)), source=body.get('source') or 'cloud', created_at=utcnow())
+                      strip_think=int(body.get('strip_think', True)), source=body.get('source') or 'cloud',
+                      purpose=body.get('purpose') or 'chat', created_at=utcnow())
             s.add(m)
             s.flush()
             self.log(s, p, 'model.create', m.name, {'base_url': m.base_url, 'model_name': m.model_name, 'api_key_env': m.api_key_env})
@@ -124,15 +127,20 @@ class AdminService:
             if m is None:
                 raise AppError('E_NOT_FOUND')
             spec = spec_of(m)
+            is_embed = m.purpose == 'embedding'
         if spec.api_key_env and not self.environ.get(spec.api_key_env):
             raise AppError('E_KEY_ENV_MISSING')
         self.gateway.register(spec)
         ok, kind, ms = False, None, None
         try:
             with call_context('ping', priority=0):
-                spec.params = {**spec.params, 'max_tokens': 16, 'temperature': 0}
-                _data, lat = self.gateway.chat(spec, [{'role': 'user', 'content': '只回复 OK'}])
-            ok, ms = True, int(lat * 1000)
+                t0 = time.monotonic()
+                if is_embed:                                 # 向量模型：生成一条向量
+                    self.gateway.embed(spec, ['连接测试'])
+                else:
+                    spec.params = {**spec.params, 'max_tokens': 16, 'temperature': 0}
+                    self.gateway.chat(spec, [{'role': 'user', 'content': '只回复 OK'}])
+            ok, ms = True, int((time.monotonic() - t0) * 1000)
         except ModelError as e:
             kind = e.kind
         now = utcnow()
@@ -176,17 +184,20 @@ class AdminService:
         with self.db.tx() as s:
             if s.get(Course, cid) is None:
                 raise AppError('E_NOT_FOUND')
-            for mid in (body['tutor_model_id'], body['reviewer_model_id']):
+            emb = body.get('embedding_model_id')
+            for mid in (body['tutor_model_id'], body['reviewer_model_id']) + ((emb,) if emb else ()):
                 m = s.get(Model, mid)
                 if m is None or m.disabled:
                     raise AppError('E_CONFIG_INVALID')
+                if (m.purpose == 'embedding') != (mid == emb):
+                    raise AppError('E_CONFIG_INVALID', f'模型 {m.name} 的用途与所选位置不符。')
                 if m.api_key_env and not self.environ.get(m.api_key_env):
                     raise AppError('E_CONFIG_INVALID', f'模型 {m.name} 的密钥环境变量不存在。')
                 if m.last_ping_ok == 0:
                     raise AppError('E_CONFIG_INVALID', f'模型 {m.name} 最近一次连接测试未通过。')
             ver = (s.scalar(select(func.max(CourseConfig.version)).where(CourseConfig.course_id == cid)) or 0) + 1
             cfg = CourseConfig(course_id=cid, version=ver, tutor_model_id=body['tutor_model_id'],
-                               reviewer_model_id=body['reviewer_model_id'], guard_level=body['guard_level'],
+                               reviewer_model_id=body['reviewer_model_id'], guard_level=body['guard_level'], embedding_model_id=emb,
                                tutor_params_json=_j(params), note=body.get('note'), created_by=p.id, created_at=utcnow())
             s.add(cfg)
             s.flush()

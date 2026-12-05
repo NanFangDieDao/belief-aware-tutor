@@ -67,6 +67,8 @@ class CheckupService:
                 raise AppError('E_NOT_FOUND')
             if m.disabled:
                 raise AppError('E_CONFIG_INVALID', '模型已停用。')
+            if m.purpose == 'embedding':
+                raise AppError('E_VALIDATION', '向量模型不需要体检。')
             busy = s.scalar(select(Checkup.id).join(Task, Task.id == Checkup.task_id)
                             .where(Checkup.model_id == mid, Task.status.in_(ACTIVE)).limit(1))
             if busy:

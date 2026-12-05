@@ -52,6 +52,27 @@ export async function request<T>(method: string, path: string, body?: unknown, q
   return data as T
 }
 
+/** 上传文件（DOC-04 6.2）：fetch 不报告上传进度，这里用 XMLHttpRequest，onProgress 给出 0–1。 */
+export function upload<T>(path: string, form: FormData, onProgress?: (p: number) => void): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', API + path)
+    xhr.withCredentials = true
+    xhr.setRequestHeader('X-Requested-With', 'fetch')
+    xhr.responseType = 'json'
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress?.(e.loaded / e.total) }
+    xhr.onerror = () => reject(new ApiError(0, { code: 'E_NETWORK', message: HINTS.E_NETWORK }))
+    xhr.onload = () => {
+      const data = xhr.response
+      if (xhr.status >= 200 && xhr.status < 300) return resolve(data as T)
+      const err = new ApiError(xhr.status, (data && data.error) || { code: 'E_INTERNAL', message: '服务内部错误，可以重试。' })
+      if (err.code === 'E_AUTH_REQUIRED' && onAuthLost) onAuthLost()
+      reject(err)
+    }
+    xhr.send(form)
+  })
+}
+
 export const api = {
   get: <T>(path: string, query?: Query) => request<T>('GET', path, undefined, query),
   post: <T>(path: string, body: unknown = {}) => request<T>('POST', path, body),

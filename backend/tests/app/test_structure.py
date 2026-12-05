@@ -16,12 +16,15 @@ APP = os.path.join(BACKEND, 'app')
 
 def test_migration_matches_models(container):
     with container.db.engine.connect() as conn:
-        diff = compare_metadata(MigrationContext.configure(conn), Base.metadata)
+        ctx = MigrationContext.configure(conn, opts={'include_name': lambda name, type_, _p: not (type_ == 'table' and name.startswith('chunk_fts'))})
+        diff = compare_metadata(ctx, Base.metadata)
     assert diff == []
     with container.db.engine.connect() as conn:
         assert conn.exec_driver_sql('PRAGMA journal_mode').scalar() == 'wal'
         assert conn.exec_driver_sql('PRAGMA foreign_keys').scalar() == 1
-    assert len(inspect(container.db.engine).get_table_names()) == 26        # 25 张表 + alembic_version
+    names = inspect(container.db.engine).get_table_names()
+    assert len([n for n in names if not n.startswith('chunk_fts')]) == 36   # 35 张表 + alembic_version
+    assert 'chunk_fts' in names                                             # FTS5 三元组索引（迁移 0003）
 
 
 def _imports(path):
@@ -84,18 +87,11 @@ def test_refuses_to_start_when_frozen_code_changed(settings, monkeypatch):
 
 def test_migration_0002_admin_to_teacher(tmp_path):
     """TC-115：1.x 数据库升级后管理员转为教师、所在课程不变、学生成员保留；可回退。"""
-    from alembic import command
-    from alembic.config import Config
-
-    from app.db.database import MIGRATIONS, make_engine
+    from app.db.database import make_engine, migrate
     eng = make_engine(str(tmp_path / 'old.db'))
-    cfg = Config()
-    cfg.set_main_option('script_location', MIGRATIONS)
 
     def to(rev, down=False):
-        with eng.begin() as conn:
-            cfg.attributes['connection'] = conn
-            (command.downgrade if down else command.upgrade)(cfg, rev)
+        migrate(eng, rev, down)
 
     to('0001')
     now = utcnow()
@@ -105,7 +101,7 @@ def test_migration_0002_admin_to_teacher(tmp_path):
             c.exec_driver_sql('INSERT INTO user (id, login_name, display_name, role, secret_hash, created_at) VALUES (?, ?, ?, ?, ?, ?)',
                               (uid, login, login, role, 'x', now))
         c.exec_driver_sql('INSERT INTO enrollment (user_id, course_id, created_at) VALUES (1, 1, ?), (2, 1, ?), (3, 1, ?)', (now, now, now))
-    to('head')
+    to('0002')
     with eng.connect() as c:
         assert c.exec_driver_sql("SELECT role FROM user WHERE login_name = 'A01'").scalar() == 'teacher'
         rows = c.exec_driver_sql('SELECT course_id, user_id, role FROM course_member ORDER BY course_id, user_id').fetchall()
@@ -115,4 +111,5 @@ def test_migration_0002_admin_to_teacher(tmp_path):
         assert c.exec_driver_sql("SELECT role FROM user WHERE login_name = 'A01'").scalar() == 'admin'
         assert 'course_member' not in inspect(eng).get_table_names()
         assert c.exec_driver_sql("SELECT count(*) FROM admin_log").scalar() == 0
+    to('head')                                                         # 再升到最新（含重建表的 0003）后外键核对通过
     eng.dispose()

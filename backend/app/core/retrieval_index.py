@@ -1,0 +1,137 @@
+"""讲义片段检索（DOC-04 3.9，FR-KB-02、03）：关键词（FTS5 三元组 + bm25）与可选的向量检索，按排名融合。
+
+只取属于给定课程知识版本的讲义版本的片段（kb_version_lecture）。查询串去掉标点后取三字组；没有三个字以上的词时退化为 LIKE。
+向量矩阵按课程知识版本缓存在内存中。
+"""
+import re
+import threading
+
+import numpy as np
+from sqlalchemy import text
+
+RRF_K = 60
+TOP_EACH = 20
+MAX_GRAMS = 48
+_PUNCT = re.compile(r'[^\w一-鿿]+')
+
+SQL_FTS = text("""
+SELECT c.id, bm25(chunk_fts) AS r FROM chunk_fts JOIN chunk c ON c.id = chunk_fts.rowid
+WHERE chunk_fts MATCH :q AND c.version_id IN (SELECT lecture_version_id FROM kb_version_lecture WHERE kb_version_id = :kv)
+ORDER BY r LIMIT :n""")
+SQL_LIKE = text("""
+SELECT c.id FROM chunk c
+WHERE (c.text LIKE :q ESCAPE '\\' OR c.title LIKE :q ESCAPE '\\')
+  AND c.version_id IN (SELECT lecture_version_id FROM kb_version_lecture WHERE kb_version_id = :kv)
+ORDER BY c.id LIMIT :n""")
+SQL_ROWS = """
+SELECT c.id, c.text, c.title, c.loc, c.section_id, s.n, s.topic_id, l.title AS lecture, l.id AS lecture_id
+FROM chunk c JOIN section s ON s.id = c.section_id JOIN lecture_version v ON v.id = c.version_id JOIN lecture l ON l.id = v.lecture_id
+WHERE c.id IN ({ids})"""
+SQL_VEC = text("""
+SELECT c.id, c.embedding FROM chunk c
+WHERE c.embedding IS NOT NULL AND c.embedding_model_id = :mid
+  AND c.version_id IN (SELECT lecture_version_id FROM kb_version_lecture WHERE kb_version_id = :kv)""")
+
+
+def terms(query: str) -> list[str]:
+    return [t for t in _PUNCT.split(query or '') if t]
+
+
+def fts_query(query: str) -> str | None:
+    """三字组按“或”连接；每个三字组加引号，避免被当成 FTS 语法。没有三字组时返回 None。"""
+    grams, seen = [], set()
+    for t in terms(query):
+        t = t.lower()
+        for i in range(max(0, len(t) - 2)):
+            g = t[i:i + 3]
+            if g not in seen:
+                seen.add(g)
+                grams.append(g)
+    if not grams:
+        return None
+    return ' OR '.join(f'"{g}"' for g in grams[:MAX_GRAMS])
+
+
+def to_blob(vec) -> bytes:
+    return np.asarray(vec, dtype=np.float32).tobytes()
+
+
+def rrf(*rankings: list[int]) -> list[tuple[int, float, str]]:
+    """排名融合：score = Σ 1/(60 + rank)，rank 从 1 起。返回 [(片段编号, 分数, 来源)]，来源为 fts / vec / both。"""
+    score, src = {}, {}
+    names = ('fts', 'vec')
+    for i, ids in enumerate(rankings):
+        for r, cid in enumerate(ids, 1):
+            score[cid] = score.get(cid, 0.0) + 1.0 / (RRF_K + r)
+            src[cid] = 'both' if cid in src and src[cid] != names[i] else names[i]
+    return sorted(((c, s, src[c]) for c, s in score.items()), key=lambda x: (-x[1], x[0]))
+
+
+class RetrievalIndex:
+    def __init__(self, db):
+        self.db = db
+        self._vec: dict[tuple[int, int], tuple[list[int], np.ndarray]] = {}
+        self._lock = threading.Lock()
+
+    def keyword(self, s, kv: int, query: str, n: int = TOP_EACH) -> list[int]:
+        q = fts_query(query)
+        if q is not None:
+            return [r[0] for r in s.execute(SQL_FTS, {'q': q, 'kv': kv, 'n': n})]
+        t = ''.join(terms(query))
+        if not t:
+            return []
+        like = '%' + t.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_') + '%'
+        return [r[0] for r in s.execute(SQL_LIKE, {'q': like, 'kv': kv, 'n': n})]
+
+    def _matrix(self, s, kv: int, model_id: int):
+        key = (kv, model_id)
+        with self._lock:
+            hit = self._vec.get(key)
+        if hit is None:
+            rows = s.execute(SQL_VEC, {'kv': kv, 'mid': model_id}).all()
+            ids = [r[0] for r in rows]
+            m = np.stack([np.frombuffer(r[1], dtype=np.float32) for r in rows]) if rows else np.zeros((0, 1), np.float32)
+            if len(m):
+                m = m / np.maximum(np.linalg.norm(m, axis=1, keepdims=True), 1e-9)
+            hit = (ids, m)
+            with self._lock:
+                self._vec[key] = hit
+        return hit
+
+    def vector(self, s, kv: int, model_id: int, qvec, n: int = TOP_EACH) -> list[int]:
+        ids, m = self._matrix(s, kv, model_id)
+        if not ids:
+            return []
+        q = np.asarray(qvec, dtype=np.float32)
+        if q.shape[0] != m.shape[1]:
+            return []
+        q = q / max(float(np.linalg.norm(q)), 1e-9)
+        sims = m @ q
+        order = np.argsort(-sims)[:n]
+        return [ids[i] for i in order]
+
+    def invalidate(self, kv: int | None = None):
+        with self._lock:
+            if kv is None:
+                self._vec.clear()
+            else:
+                for k in [k for k in self._vec if k[0] == kv]:
+                    self._vec.pop(k, None)
+
+    def search(self, s, kv: int, query: str, k: int = 5, model_id: int | None = None, qvec=None) -> list[dict]:
+        """返回 [{chunk_id, text, lecture, lecture_id, section, section_n, page, topic_id, score, source}]，按分数从高到低。"""
+        kw = self.keyword(s, kv, query)
+        vec = self.vector(s, kv, model_id, qvec) if model_id and qvec is not None else []
+        fused = rrf(kw, vec)[:k] if vec else [(c, 1.0 / (RRF_K + r), 'fts') for r, c in enumerate(kw[:k], 1)]
+        if not fused:
+            return []
+        ids = ','.join(str(int(c)) for c, _s, _src in fused)
+        rows = {r.id: r for r in s.execute(text(SQL_ROWS.format(ids=ids)))}
+        out = []
+        for c, sc, src in fused:
+            r = rows.get(c)
+            if r is None:
+                continue
+            out.append({'chunk_id': c, 'text': r.text, 'lecture': r.lecture, 'lecture_id': r.lecture_id, 'section': r.title,
+                        'section_n': r.n, 'page': r.loc, 'topic_id': r.topic_id, 'score': round(sc, 6), 'source': src})
+        return out

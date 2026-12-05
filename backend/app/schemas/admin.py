@@ -18,6 +18,7 @@ class ModelIn(Strict):
     max_concurrency: int = Field(default=4, ge=1, le=64)
     default_params: dict[str, Any] = Field(default_factory=dict)
     strip_think: bool = True
+    purpose: Literal['chat', 'embedding'] = 'chat'          # 对话模型或向量模型（变更 C-017）
 
 
 class ModelPatch(Strict):
@@ -36,6 +37,7 @@ class ConfigIn(Strict):
     tutor_model_id: int
     reviewer_model_id: int
     guard_level: Literal['full', 'scheduled', 'off']
+    embedding_model_id: int | None = None                   # 可选的向量模型（FR-ADM-03，变更 C-017）
     tutor_params: dict[str, Any] = Field(default_factory=dict)
     note: str | None = Field(default=None, max_length=200)
 
