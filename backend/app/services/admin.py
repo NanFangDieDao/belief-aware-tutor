@@ -16,6 +16,7 @@ from app.core.clock import utcnow
 from app.core.errors import AppError
 from app.core.llm_gateway import ModelError, call_context, default_endpoint_key
 from app.db.models import AdminLog, Checkup, Course, CourseConfig, CourseMember, Model, Task, User
+from app.services.checkup import checkup_state, resolve_level
 from app.services.guard import spec_of
 
 KEY_ENV_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]{0,63}$')
@@ -46,8 +47,8 @@ def config_view(cfg: CourseConfig, names: dict) -> dict:
 
 
 class AdminService:
-    def __init__(self, db, gateway, environ=os.environ):
-        self.db, self.gateway, self.environ = db, gateway, environ
+    def __init__(self, db, gateway, environ=os.environ, checkups=None):
+        self.db, self.gateway, self.environ, self.checkups = db, gateway, environ, checkups
 
     def log(self, s, p, action, target=None, detail=None):
         s.add(AdminLog(user_id=p.id, action=action, target=target, detail_json=_j(detail or {}), created_at=utcnow()))
@@ -165,6 +166,8 @@ class AdminService:
             latest = self._latest_checkups(s)
             v['recommendations'] = {str(mid): (latest[mid].recommendation if mid in latest else None)
                                     for mid in (cfg.tutor_model_id, cfg.reviewer_model_id)}
+            v['tutor_checkup'] = checkup_state(s, cfg.tutor_model_id)
+            v['effective_level'] = resolve_level(s, cfg.guard_level, cfg.tutor_model_id)
             return v
 
     def config_history(self, p, cid):
@@ -179,7 +182,7 @@ class AdminService:
         if cid not in p.course_ids:
             raise AppError('E_FORBIDDEN')
         params = body.get('tutor_params') or {}
-        if set(params) - PARAM_KEYS or body['guard_level'] not in ('full', 'scheduled', 'off'):
+        if set(params) - PARAM_KEYS or body['guard_level'] not in ('auto', 'full', 'scheduled', 'off'):
             raise AppError('E_VALIDATION', detail={'fields': ['tutor_params' if set(params) - PARAM_KEYS else 'guard_level']})
         with self.db.tx() as s:
             if s.get(Course, cid) is None:
@@ -204,7 +207,17 @@ class AdminService:
             self.log(s, p, 'config.update', f'course:{cid}', {'version': ver, 'guard_level': cfg.guard_level,
                                                                'tutor_model_id': cfg.tutor_model_id,
                                                                'reviewer_model_id': cfg.reviewer_model_id})
-            return {**config_view(cfg, self._names(s)), 'applies_to': 'new_sessions'}
+            # 自动体检（FR-CHK-09）：强度为“自动”且导师模型没有已完成或进行中的体检时，在同一事务中发起。
+            # 手动选了具体强度时不需要体检结果，不自动花费 288 次调用（DOC-04 5.5，增量 4 细化）
+            started = None
+            st = checkup_state(s, cfg.tutor_model_id)
+            if self.checkups is not None and cfg.guard_level == 'auto' and st['latest'] is None and st['running'] is None:
+                started = self.checkups.begin(s, p, s.get(Model, cfg.tutor_model_id))['checkup_id']
+            out = {**config_view(cfg, self._names(s)), 'applies_to': 'new_sessions', 'checkup_started': started,
+                   'effective_level': resolve_level(s, cfg.guard_level, cfg.tutor_model_id)}
+        if started and self.checkups.runner:
+            self.checkups.runner.notify('checkup')
+        return out
 
     # ---------------------------------------------------------------- 管理操作记录
     def logs(self, cid, page=1, size=20):

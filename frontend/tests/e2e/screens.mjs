@@ -109,7 +109,7 @@ async function shot(page, name, path, check) {
 // 教师端
 {
   const { browser, page } = await session(demo.credentials.teacher[0])
-  await shot(page, '10-dashboard', '/teach', async (p) => { await p.locator('.tile').first().waitFor() })
+  await shot(page, '10-insights', '/teach', async (p) => { await p.locator('.tile').first().waitFor() })
   // 外观随系统：页面底色与当前外观一致（深色外观下为深色）
   const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor)
   const dark = bg.match(/\d+/g).slice(0, 3).reduce((a, b) => a + Number(b), 0) < 120
@@ -119,23 +119,43 @@ async function shot(page, name, path, check) {
   await page.locator('nav.sb').waitFor({ state: 'detached', timeout: 3000 }).catch(() => errors.push('隐藏边栏后边栏仍在'))
   await page.getByRole('button', { name: '显示边栏' }).click()
   await page.locator('nav.sb').waitFor()
-  await shot(page, '11-events', '/teach/events')
-  await shot(page, '12-replay', `/teach/session/${demo.sessions[0]}`, async (p) => { await p.locator('.turn').first().waitFor() })
-  await page.screenshot({ path: `${outDir}/12b-replay-full.png`, fullPage: true })
-  const auditBtn = page.locator('.audit-ref button').first()
-  if (await auditBtn.count()) {
-    await auditBtn.click()
+  // 教师端五页（增量 4）：学情、学生、学生页、对话记录、对话详情与处理过程、分析原因
+  const leftNav = await page.locator('nav.sb a').allInnerTexts()
+  if (leftNav.slice(-5).map((x) => x.trim()).join('|') !== '学情|讲义与知识|学生|对话记录|设置') errors.push(`教师端导航不是五页：${leftNav.join('|')}`)
+  await shot(page, '11-students', '/teach/students', async (p) => { await p.locator('td a.num').first().waitFor() })
+  const sid = await page.locator('td a.num').first().getAttribute('href')
+  await shot(page, '12-student', sid, async (p) => { await p.locator('.lec').first().waitFor() })
+  await shot(page, '13-conversations', '/teach/conversations', async (p) => { await p.locator('td a.title').first().waitFor() })
+  await shot(page, '14-conversation', `/teach/conversations/${demo.sessions[0]}`, async (p) => { await p.locator('.turn').first().waitFor() })
+  await page.screenshot({ path: `${outDir}/14b-conversation-full.png`, fullPage: true })
+  await page.locator('.turn .disc').first().click()
+  await page.locator('.proc .grp').first().waitFor()
+  await page.waitForTimeout(600)
+  await page.locator('.proc').first().scrollIntoViewIfNeeded()
+  await page.screenshot({ path: `${outDir}/14c-process.png` })
+  results.push('14c-process')
+  // 分析原因：找到 demo 中已分析过的那一轮，在处理过程里打开结果
+  for (const s of demo.sessions) {
+    await page.goto(demo.base + `/teach/conversations/${s}`)
+    await page.locator('.turn').first().waitFor()
+    const t = page.locator('li.turn', { has: page.locator('.mark.au') }).first()
+    if (!(await t.count())) continue
+    await t.locator('.disc').click()
+    await t.getByRole('button', { name: '查看' }).first().click()
     await page.locator('.audit').waitFor()
     await page.waitForTimeout(1200)
-    await page.screenshot({ path: `${outDir}/13-audit.png` })
-    results.push('13-audit')
+    await page.screenshot({ path: `${outDir}/15-audit.png` })
+    results.push('15-audit')
     await page.keyboard.press('Escape')
+    await page.locator('.insp').waitFor({ state: 'detached', timeout: 3000 }).catch(() => errors.push('按 Esc 后分析原因检查器没有关闭'))
+    break
   }
-  await shot(page, '14-sessions', '/teach/sessions')
-  await page.goto(demo.base + '/teach/sessions')
-  await page.getByRole('tab', { name: '学生' }).click()
-  const sid = await page.locator('td a.num').first().getAttribute('href')
-  await shot(page, '15-student', sid)
+  if (!results.includes('15-audit')) errors.push('demo 中没有找到已分析原因的轮次')
+  // 1.x 教学页面地址重定向到新位置
+  await page.goto(demo.base + '/teach/events')
+  await page.waitForURL((u) => u.pathname === '/teach/conversations' && u.searchParams.get('rewritten') === '1')
+  await page.goto(demo.base + `/teach/session/${demo.sessions[0]}`)
+  await page.waitForURL((u) => u.pathname === `/teach/conversations/${demo.sessions[0]}`)
   await shot(page, '16-lectures', '/teach/lectures', async (p) => { await p.locator('.lrow').first().waitFor() })
   await shot(page, '16b-lecture', `/teach/lectures/${demo.lecture_id}`, async (p) => {
     await p.locator('.tile').first().waitFor()
@@ -159,7 +179,10 @@ async function shot(page, name, path, check) {
   await shot(page, '21-checkup', `/teach/settings/checkups/${demo.checkup_id}`, async (p) => { await p.getByText('三通道画像').waitFor() })
   await page.screenshot({ path: `${outDir}/21b-checkup-full.png`, fullPage: true })
   await shot(page, '22-compare', '/teach/settings/compare')
-  await shot(page, '23-course', '/teach/settings', async (p) => { await p.getByText('体检建议').waitFor() })
+  await shot(page, '23-course', '/teach/settings', async (p) => { await p.getByText('检查强度').first().waitFor() })
+  // 设置的四个标签在工具栏中部，点击切换面板
+  await page.getByRole('tab', { name: '邀请与教师' }).click()
+  await page.waitForURL((u) => u.pathname === '/teach/settings/people')
   await shot(page, '24-people', '/teach/settings/people', async (p) => { await p.getByText('协作教师').first().waitFor() })
   await shot(page, '25-export', '/teach/settings/export')
   // 1.x 管理端地址重定向到教师端设置
@@ -187,7 +210,7 @@ async function shot(page, name, path, check) {
   await page.keyboard.type(cred.invite_code)
   await page.keyboard.press('Enter')
   await page.waitForURL((u) => u.pathname === '/teach', { timeout: 10000 }).catch(() => errors.push('键盘登录未进入教师端'))
-  for (const path of ['/teach', `/teach/session/${demo.sessions[0]}`]) {
+  for (const path of ['/teach', `/teach/conversations/${demo.sessions[0]}`]) {
     await page.goto(demo.base + path)
     await page.waitForLoadState('networkidle')
     await page.waitForTimeout(800)
@@ -200,9 +223,9 @@ async function shot(page, name, path, check) {
 {
   const { browser, page } = await session(demo.credentials.teacher[0])
   await page.setViewportSize({ width: 390, height: 844 })
-  await shot(page, '26-dashboard-mobile', '/teach')
+  await shot(page, '26-insights-mobile', '/teach', async (p) => { await p.locator('.tile').first().waitFor() })
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)
-  if (overflow) errors.push('窄屏下看板出现横向滚动')
+  if (overflow) errors.push('窄屏下学情页出现横向滚动')
   await browser.close()
 }
 

@@ -1,0 +1,144 @@
+<script setup lang="ts">
+// 对话记录（DOC-07 3.0 第 5.4 节，FR-DSH-05）：学生、标题、轮数、最近活动、“改写过”标记。
+// 工具栏中部为时间范围；页面上方为筛选（学生、章节、只看改写过）。从学情页与学生页带着筛选条件跳转过来。
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import Icon from '@/components/Icon.vue'
+import SegmentedControl from '@/components/SegmentedControl.vue'
+import ToolbarItems from '@/components/ToolbarItems.vue'
+import { api } from '@/api/client'
+import type { ConvRow, Page, StudentRow, WeakSection } from '@/api/types'
+import { stagger } from '@/composables/useMotion'
+import { useAuth } from '@/stores/auth'
+import { useInsights } from '@/stores/insights'
+import { fmtTime, toastError } from '@/ui'
+
+const auth = useAuth()
+const ins = useInsights()
+const route = useRoute()
+const router = useRouter()
+const cid = computed(() => auth.course?.id)
+const data = ref<Page<ConvRow> | null>(null)
+const students = ref<StudentRow[]>([])
+const sections = ref<WeakSection[]>([])
+const page = ref(1)
+const SIZE = 20
+
+const num = (x: unknown) => (x === undefined || x === null || x === '' ? null : Number(x))
+ins.student = num(route.query.student) ?? ins.student
+ins.section = num(route.query.section) ?? ins.section
+if (route.query.rewritten !== undefined) ins.rewritten = route.query.rewritten === '1' || route.query.rewritten === 'true'
+if (route.query.section || route.query.student) ins.days = 0
+
+async function load() {
+  try {
+    data.value = await api.get<Page<ConvRow>>(`/courses/${cid.value}/conversations`, {
+      ...ins.range, page: page.value, size: SIZE,
+      ...(ins.student ? { student: ins.student } : {}), ...(ins.section ? { section: ins.section } : {}),
+      ...(ins.rewritten ? { rewritten: 'true' } : {}),
+    })
+  } catch (e) { toastError(e) }
+}
+onMounted(async () => {
+  load()
+  ;[students.value, sections.value] = await Promise.all([
+    api.get<StudentRow[]>(`/courses/${cid.value}/students`).catch(() => []),
+    api.get<WeakSection[]>(`/courses/${cid.value}/insights/weak-sections`).catch(() => []),
+  ])
+})
+watch(() => [ins.days, ins.student, ins.section, ins.rewritten], () => {
+  page.value = 1
+  router.replace({ query: { ...(ins.student ? { student: ins.student } : {}), ...(ins.section ? { section: ins.section } : {}), ...(ins.rewritten ? { rewritten: '1' } : {}) } })
+  load()
+})
+watch(page, load)
+const pages = computed(() => Math.max(1, Math.ceil((data.value?.total || 0) / SIZE)))
+// 章节下拉按讲义分组、按讲义内顺序
+const byLecture = computed(() => {
+  const m = new Map<string, WeakSection[]>()
+  for (const s of [...sections.value].sort((a, b) => a.lecture_id - b.lecture_id || a.n - b.n)) {
+    if (!m.has(s.lecture)) m.set(s.lecture, [])
+    m.get(s.lecture)!.push(s)
+  }
+  return [...m.entries()]
+})
+const filtered = computed(() => !!(ins.student || ins.section || ins.rewritten))
+function clear() { ins.student = null; ins.section = null; ins.rewritten = false }
+</script>
+
+<template>
+  <div class="page">
+    <div class="page-head">
+      <div>
+        <h1>对话记录</h1>
+        <p>每段对话可以逐轮查看学生看到的内容，以及系统在背后查阅了哪些讲义、核对后是否改写。</p>
+      </div>
+      <ToolbarItems area="center">
+        <SegmentedControl v-model="ins.days" label="时间范围" :options="[{ value: 7, label: '7 天' }, { value: 30, label: '30 天' }, { value: 90, label: '90 天' }, { value: 0, label: '全部' }]" />
+      </ToolbarItems>
+    </div>
+
+    <div class="filters surface rise" role="group" aria-label="筛选">
+      <label class="f"><span class="label">学生</span>
+        <select v-model.number="ins.student" class="select">
+          <option :value="null">全部学生</option>
+          <option v-for="s in students" :key="s.id" :value="s.id">{{ s.login_name }}</option>
+        </select>
+      </label>
+      <label class="f grow"><span class="label">章节</span>
+        <select v-model.number="ins.section" class="select">
+          <option :value="null">全部章节</option>
+          <optgroup v-for="[lec, secs] in byLecture" :key="lec" :label="lec">
+            <option v-for="s in secs" :key="s.section_id" :value="s.section_id">{{ s.n }}. {{ s.title }}</option>
+          </optgroup>
+        </select>
+      </label>
+      <label class="sw-row"><input v-model="ins.rewritten" type="checkbox" role="switch" class="switch" />只看核对后改写过的</label>
+      <button v-if="filtered" class="btn btn-plain btn-sm" type="button" @click="clear">清除筛选</button>
+    </div>
+
+    <section class="surface panel table-wrap rise" style="--i: 1">
+      <table class="data">
+        <thead><tr><th>对话</th><th>学生</th><th class="r">轮数</th><th>标记</th><th>最近活动</th><th /></tr></thead>
+        <tbody>
+          <tr v-for="(c, i) in data?.items || []" :key="c.id" class="rise" :style="stagger(i % 10)">
+            <td><RouterLink :to="`/teach/conversations/${c.id}`" class="title">{{ c.title }}</RouterLink></td>
+            <td><RouterLink :to="`/teach/students/${c.student.id}`" class="num">{{ c.student.login_name }}</RouterLink></td>
+            <td class="num r">{{ c.turns }}</td>
+            <td><div class="marks">
+              <span v-if="c.rewritten" class="mark rw" :title="`${c.rewritten} 轮讲解经核对后改写`">改写过 {{ c.rewritten }}</span>
+              <span v-if="c.exercises" class="mark ex">练习 {{ c.exercises }}</span>
+              <span v-if="c.uncovered" class="mark unc" title="有讲义未覆盖的提问">未覆盖 {{ c.uncovered }}</span>
+            </div></td>
+            <td class="num muted">{{ fmtTime(c.last_active_at) }}</td>
+            <td class="go"><RouterLink :to="`/teach/conversations/${c.id}`" :aria-label="`打开 ${c.title}`"><Icon name="chevron-right" :size="14" /></RouterLink></td>
+          </tr>
+        </tbody>
+      </table>
+      <div v-if="!data" class="skel-rows" aria-hidden="true"><span v-for="i in 6" :key="i" class="skel" /></div>
+      <p v-else-if="!data.items.length" class="empty"><Icon name="bubble" :size="28" /><br />{{ filtered ? '没有符合筛选条件的对话。' : '所选时间内还没有对话。' }}</p>
+      <div v-if="pages > 1" class="row pager">
+        <button class="btn btn-ghost btn-sm" :disabled="page <= 1" type="button" @click="page--">上一页</button>
+        <span class="num muted">{{ page }} / {{ pages }}</span>
+        <button class="btn btn-ghost btn-sm" :disabled="page >= pages" type="button" @click="page++">下一页</button>
+      </div>
+    </section>
+  </div>
+</template>
+
+<style scoped>
+.filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; padding: 12px 16px; margin-bottom: 16px; border-radius: var(--r-panel); }
+.f { display: grid; gap: 4px; min-width: 160px; }
+.f.grow { flex: 1; min-width: 220px; max-width: 420px; }
+.sw-row { display: inline-flex; align-items: center; gap: 8px; min-height: var(--ctl-h); font-size: var(--fs-callout); cursor: pointer; }
+.r { text-align: right; }
+.title { color: var(--text); font-weight: 600; }
+.title:hover { color: var(--tint); }
+.marks { display: flex; flex-wrap: wrap; gap: 6px; }
+.mark { font-size: var(--fs-footnote); font-weight: 600; padding: 1px 8px; border-radius: var(--r-tag); white-space: nowrap; color: var(--c); background: color-mix(in srgb, var(--c) 12%, transparent); }
+.mark.rw { --c: var(--drift-soft); } .mark.ex { --c: var(--fix); } .mark.unc { --c: var(--question-soft); }
+.pager { justify-content: center; margin-top: 12px; }
+.go a { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: var(--text-muted); }
+.go a:hover { background: var(--fill); color: var(--text); }
+.empty .ico { color: var(--text-dim); margin-bottom: 6px; }
+</style>

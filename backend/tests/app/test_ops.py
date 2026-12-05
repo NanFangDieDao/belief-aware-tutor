@@ -48,13 +48,14 @@ def test_eval_accounts(lead, settings, tmp_path):
         assert json.loads(run.frozen_config_json)['note'] == '预测试'
         e, lv = s.get(Session, sid), s.get(Session, lid)
         assert (e.origin, e.eval_run_id) == ('eval', run.id) and (lv.origin, lv.eval_run_id) == ('live', None)
-    # 评估会话不进学生自己的会话列表、教师端学生列表与会话列表
+    # 评估对话不进学生自己的对话列表、教师端学生列表与对话记录
     assert ec.get(f'{API}/conversations').json()['total'] == 0
     students = client.get(f'{API}/courses/{cid}/students').json()
     students = students['items'] if isinstance(students, dict) else students
     assert len(students) == 1 and students[0]['login_name'] not in {a['login_name'] for a in info['accounts']}
-    sessions = client.get(f'{API}/courses/{cid}/sessions').json()
-    ids = [x['id'] for x in sessions['items']]
+    with client.container.db.tx() as s:                  # 对话记录只列有轮次的对话
+        s.get(Session, sid).n_turns = s.get(Session, lid).n_turns = 1
+    ids = [x['id'] for x in client.get(f'{API}/courses/{cid}/conversations').json()['items']]
     assert ids == [lid]
     # 同名批次不能重复建立
     try:

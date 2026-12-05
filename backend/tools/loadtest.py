@@ -117,7 +117,7 @@ def enrich(records, base, admin, db):
         c = login(base, {'login_name': login_name, 'invite_code': code})
         route = {}
         for sid in sids:
-            for t in c.get(f'/sessions/{sid}/replay').json()['turns']:
+            for t in c.get(f'/conversations/{sid}/record').json()['turns']:
                 route[t['turn_id']] = t['route']
         for r in records:
             r['route'] = route.get(r.get('turn_id'))

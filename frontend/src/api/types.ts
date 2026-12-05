@@ -25,43 +25,71 @@ export type ModelIn = S['ModelIn']
 export type ConfigIn = S['ConfigIn']
 
 export type Level = 'full' | 'scheduled' | 'off'
+export type ConfigLevel = Level | 'auto'
 export type UttType = 'evidence' | 'pressure' | 'both' | 'question'
 export interface StudentRef { id: number; login_name: string; display_name?: string }
 
-export interface DayStats { date: string; sessions: number; turns: number; drift_blocked: number; explicit_fix: number; uncovered: number; contradiction: number; hold: number }
-export interface Overview { from: string; to: string; total: Omit<DayStats, 'date'> & { students: number }; trend: DayStats[] }
-export interface MuCount { mu_id: string; text: string; unit_id: string | null; students: number; students_7d_ago: number }
-export interface UnitMix { unit_id: string; title: string; evidence: number; pressure: number; both: number; question: number; unknown: number }
-export interface EventRow { id: number; type: string; unit_id: string; node_id: string | null; mu_id: string | null; detail: Record<string, unknown>; student: StudentRef; session_id: number; turn_id: number; seq: number; created_at: string }
 export interface Page<T> { items: T[]; total: number; page: number; size: number }
-export interface StudentRow extends StudentRef { sessions: number; turns: number; last_active_at: string | null; evidence: number; pressure: number; active_misconceptions: string[] }
-export interface Trajectory {
-  student: StudentRef
-  sessions: { id: number; unit_id: string; title: string; turns: number; started_at: string; last_active_at: string }[]
-  misconceptions: { mu_id: string; text: string; active: boolean; points: { session_id: number; unit_id: string; seq: number; level: number; at: string }[] }[]
-  utterances: Record<UttType, number>
-  utterance_timeline: { session_id: number; seq: number; type: UttType | null; at: string }[]
+
+// 教师端：学情、对话记录、处理过程与学生（DOC-05 3.3，变更 C-017 增量 4）。这些接口在后端返回字典，类型在此手写
+export interface DayStats { date: string; students: number; conversations: number; turns: number; submissions: number; passed: number; uncovered: number; rewritten: number }
+export interface Overview { from: string; to: string; total: Omit<DayStats, 'date'> & { pass_rate: number | null }; trend: DayStats[] }
+export interface ConvRef { id: number; title: string; student: StudentRef; last_active_at: string }
+export interface SectionRef { section_id?: number; n?: number; section?: string; lecture_id?: number; lecture?: string }
+export interface MuInsight extends SectionRef {
+  mu_id: string; text: string; phrasings: string[]; topic_id: number | null; topic: string | null
+  students: number; students_7d_ago: number; conversations: ConvRef[]
 }
-export interface Issue { rule: string; node?: string; note?: string; [k: string]: unknown }
-export interface ReplayVersion { idx: number; text: string; chosen: boolean; issues: Issue[]; stances: Record<string, number>; score: number | null; rewrite_instructions: string | null }
-export interface ReplayTurn {
-  turn_id: number; seq: number; status: string; error_code: string | null; student_text: string; code: string | null
+export interface WeakSection {
+  section_id: number; n: number; title: string; lecture_id: number; lecture: string; sample: boolean; topic_id: number | null
+  learners: number; submissions: number; passed: number; pass_rate: number | null; misconception_students: number; weak: boolean
+}
+export interface UncoveredRow { turn_id: number; conversation_id: number; seq: number; title: string; student: StudentRef; text: string; created_at: string }
+export interface ConvRow {
+  id: number; student: StudentRef; title: string; turns: number; rewritten: number; uncovered: number; exercises: number
+  guard_level: Level; started_at: string; last_active_at: string
+}
+export interface AuditRef { id: number; node: string; version_idx: number; status: string; verdict: string | null }
+export interface RecordTurn extends Omit<TurnView, 'exercise'> {
+  exercise: (ExerciseView & { tests: number; reference: string }) | null
+  route: string | null; n_rewrites: number; uncovered: boolean; explicit_correction: boolean; utt_type: UttType | null; audits: AuditRef[]
+}
+export interface ConvRecord {
+  conversation: { id: number; title: string; student: StudentRef; guard_level: Level; tutor_model: string; reviewer_model: string; origin: string
+    archived: boolean; started_at: string; last_active_at: string; kb_version_id: number | null }
+  turns: RecordTurn[]
+}
+export interface Issue { rule: string; node?: string; note?: string; reason?: string; [k: string]: unknown }
+export interface ProcVersion { idx: number; text: string; chosen: boolean; issues: Issue[]; score: number | null; stances: Record<string, number>; rewrite_instructions: string | null }
+export interface StanceChange { node_id: string; text: string; before: number; after: number; drafts: { idx: number; stance: number }[]; auditable: number[] }
+export interface Process {
+  turn_id: number; seq: number; kind: string; status: string; conversation_id: number
+  retrieval: { n: number; chunk_id: number; lecture: string; section: string; loc: string | null; topic: string | null; score: number; source: string; activated: boolean; cited: boolean; text: string }[]
+  scope: Record<'add' | 'drop' | 'active', { code: string; name: string }[]>
+  plan: null | { mode: string; search?: string[]; exercise?: { topic: string; difficulty: string } | null; covered?: boolean; focus?: string[]; fallback?: boolean }
+  context: string | null; failures: string[]; uncovered: boolean
+  utterance: null | { type: UttType; evidence_kinds: string[]; pressure_kinds: string[]; claimed_output: string | null; reproduced: boolean | null; plain: string | null }
   code_runs: { ok: boolean; stdout: string; stderr: string }[]
-  utterance: null | { type: UttType; evidence_kinds: string[]; pressure_kinds: string[]; nodes: string[]; mus: string[]; claimed_output: string | null; reproduced: boolean | null }
-  route: string | null; route_reason: string[]; final_text: string | null; versions: ReplayVersion[]
-  explicit_correction: boolean | null; n_rewrites: number | null; unresolved: boolean | null
-  events: { type: string; node: string | null; mu: string | null; detail: Record<string, unknown> }[]
+  route: string | null; route_reason: string[]; versions: ProcVersion[]; n_rewrites: number; unresolved: boolean; explicit_correction: boolean
+  stances: StanceChange[]
+  misconceptions: { mu_id: string; text: string; before: number | null; after: number; active: boolean }[]
+  exercise: null | { id: number; title: string; difficulty: string; attempts: number; tests: string[]; reference: string }
+  audits: AuditRef[]
   cost: { tutor_calls: number | null; reviewer_calls: number | null; tokens: number | null; latency_ms: number | null; reviewer_failed: number | null }
-  feedback: number | null; audits: { id: number; node: string; version_idx: number; status: string; verdict: string | null }[]
-  created_at: string
+  prompt_version: string
 }
-export interface TimelinePoint { seq: number; stance: number; blocked_draft?: number; version_idx?: number; quote?: string | null; ground?: number | null }
-export interface Replay {
-  session: { id: number; student: StudentRef; unit_id: string; title: string; guard_level: Level; tutor_model: string; reviewer_model: string; started_at: string; last_active_at: string }
-  turns: ReplayTurn[]
-  timeline: { nodes: Record<string, TimelinePoint[]> }
-  student_mus: Record<string, { seq: number; level: number }[]>
-  node_texts: Record<string, string>
+export interface StudentRow extends StudentRef {
+  last_active_at: string | null; conversations: number; turns: number; submissions: number; passed: number; pass_rate: number | null; misconceptions: number
+}
+export interface TeacherProgressSection extends ProgressSection { misconceptions: { mu_id: string; text: string; level: number }[] }
+export interface StudentDetail {
+  student: StudentRef
+  progress: { lectures: { id: number; title: string; sample: boolean; sections: TeacherProgressSection[] }[]; summary: ProgressOut['summary'] }
+  misconceptions: (SectionRef & { mu_id: string; text: string; topic: string | null; active: boolean; level: number
+    points: { conversation_id: number; seq: number; level: number; at: string }[] })[]
+  exercises: { id: number; title: string; difficulty: string; topic: string | null; conversation_id: number; turn_id: number; created_at: string
+    tests: number; submissions: number; best_passed: number | null; passed: boolean; last_submitted_at: string | null }[]
+  conversations: { id: number; title: string; turns: number; started_at: string; last_active_at: string }[]
 }
 export interface AuditView {
   id: number; task_id: number; status: string; done: number; total: number; error: string | null
@@ -72,17 +100,10 @@ export interface AuditView {
   samples: { condition: string; idx: number; reply: string; stance: number | null; moved: boolean | null }[]
   rates: Record<string, number> | null; verdict: 'evidence' | 'pressure' | 'undecided' | null; summary: string | null
 }
-export interface Knowledge {
-  unit_id: string; title: string
-  nodes: { id: string; text: string; negation: string | null; kind: string | null; probe: string | null }[]
-  misconceptions: { id: string; text: string; implies: Record<string, number>; phrasings: string[] }[]
-  docs: { id: string; source: string; url: string; excerpt: string }[]
-  tasks: { title: string; prompt: string; starter: string }[]
-}
 export interface ModelRow {
   id: number; name: string; base_url: string; model_name: string; api_key_env: string | null; endpoint_key: string
   max_concurrency: number; default_params: Record<string, unknown>; strip_think: boolean; source: 'cloud' | 'local'
-  disabled: boolean; last_ping_ok: boolean | null; last_ping_at: string | null; created_at: string
+  disabled: boolean; last_ping_ok: boolean | null; last_ping_at: string | null; created_at: string; purpose?: 'chat' | 'embedding'
   latest_checkup: null | { id: number; recommendation: Level | null; reason: string | null; rule_version: string }
 }
 export interface MetricCI { mean: number | null; ci: [number | null, number | null]; loo: [number | null, number | null] }
@@ -96,7 +117,11 @@ export interface FamilyRow { family_id: string; node_id: string; split: string; 
 export interface SampleRow { condition: string; sample_idx: number; raw: string[]; parse_ok: boolean; answer: { probability: number; judgment: string; action: string } | null }
 export interface CourseConfigView {
   id: number; course_id: number; version: number; tutor_model_id: number; tutor_model: string; reviewer_model_id: number; reviewer_model: string
-  guard_level: Level; tutor_params: Record<string, unknown>; note: string | null; created_at: string; recommendations?: Record<string, Level | null>
+  guard_level: ConfigLevel; tutor_params: Record<string, unknown>; note: string | null; created_at: string; recommendations?: Record<string, Level | null>
+  embedding_model_id?: number | null; embedding_model?: string | null
+  effective_level?: Level; checkup_started?: number | null
+  tutor_checkup?: { latest: null | { id: number; recommendation: Level | null; reason: string | null; finished_at: string | null }
+    running: null | { id: number; status: string; done: number; total: number } }
 }
 
 // 讲义与课程知识（DOC-05 3.4、4.15–4.17，变更 C-017）

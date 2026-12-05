@@ -51,6 +51,7 @@ from app.db.models import (
     TurnRetrieval,
     TurnVersion,
 )
+from app.services.checkup import resolve_level
 from app.services.guard import RouteTracker, bound_chat, review_cfg
 
 log = logging.getLogger('app.tutor')
@@ -166,7 +167,8 @@ class TutorService:
                     raise AppError('E_VALIDATION', f'课程知识中没有这些知识点：{"、".join(bad)}', {'fields': ['scope']})
             now = utcnow()
             sess = Session(user_id=p.id, course_id=cid, unit_id=','.join(scope) if scope else None, config_id=cfg.id,
-                           guard_level=cfg.guard_level, tutor_model_id=cfg.tutor_model_id, reviewer_model_id=cfg.reviewer_model_id,
+                           guard_level=resolve_level(s, cfg.guard_level, cfg.tutor_model_id),
+                           tutor_model_id=cfg.tutor_model_id, reviewer_model_id=cfg.reviewer_model_id,
                            origin='eval' if run_id else origin, eval_run_id=run_id, kb_version_id=kv.id,
                            title=None, started_at=now, last_active_at=now)
             s.add(sess)
@@ -306,28 +308,40 @@ class TutorService:
         if cid not in p.course_ids:
             raise AppError('E_FORBIDDEN')
         with self.db.tx() as s:
-            kv = self._current_kv(s, cid)
-            if kv is None:
-                return {'lectures': [], 'summary': {'sections': 0, 'learned': 0, 'practiced': 0, 'review': 0}}
-            prog = {r['topic_id']: r for r in self._progress_rows(s, p.id, cid, kv)}
-            pts = {pt.topic_id: pt for pt in s.scalars(select(ProgressTopic).where(ProgressTopic.user_id == p.id,
-                                                                                  ProgressTopic.course_id == cid))}
-            lectures = {}
-            for x in self._sections(s, cid, kv):
-                if not x['topic_id']:
-                    continue
-                pt, r = pts.get(x['topic_id']), prog.get(x['topic_id'])
-                state = 'review' if r and r['state'] in ('练习未通过', '可能仍有误解') else \
-                    ('practiced' if pt and pt.n_submissions else ('learned' if pt else 'new'))
-                lec = lectures.setdefault(x['lecture_id'], {'id': x['lecture_id'], 'title': x['lecture'], 'sample': x['sample'],
-                                                            'sections': []})
-                lec['sections'].append({'section_id': x['section_id'], 'n': x['n'], 'title': x['title'], 'state': state,
-                                        'last_seen_at': pt.last_seen_at if pt else None,
-                                        'submissions': pt.n_submissions if pt else 0, 'passed': bool(pt and pt.passed)})
-            secs = [x for lec in lectures.values() for x in lec['sections']]
-            return {'lectures': list(lectures.values()),
-                    'summary': {'sections': len(secs), 'learned': sum(x['state'] != 'new' for x in secs),
-                                'practiced': sum(x['submissions'] > 0 for x in secs), 'review': sum(x['state'] == 'review' for x in secs)}}
+            return self.progress_of(s, p.id, cid)
+
+    def progress_of(self, s, uid, cid, mu_texts=None):
+        """按讲义章节的学习进度。mu_texts 不为空时（教师视图，FR-DSH-06）每节另给出该学生当前持有的误解。"""
+        kv = self._current_kv(s, cid)
+        if kv is None:
+            return {'lectures': [], 'summary': {'sections': 0, 'learned': 0, 'practiced': 0, 'review': 0}}
+        prog = {r['topic_id']: r for r in self._progress_rows(s, uid, cid, kv)}
+        pts = {pt.topic_id: pt for pt in s.scalars(select(ProgressTopic).where(ProgressTopic.user_id == uid,
+                                                                              ProgressTopic.course_id == cid))}
+        held = collections.defaultdict(list)
+        if mu_texts is not None:
+            for m in s.scalars(select(StudentMuCurrent).where(StudentMuCurrent.user_id == uid, StudentMuCurrent.course_id == cid,
+                                                             StudentMuCurrent.active == 1).order_by(StudentMuCurrent.mu_id)):
+                held[m.topic_id].append({'mu_id': m.mu_id, 'text': mu_texts.get(m.mu_id, m.mu_id), 'level': m.level})
+        lectures = {}
+        for x in self._sections(s, cid, kv):
+            if not x['topic_id']:
+                continue
+            pt, r = pts.get(x['topic_id']), prog.get(x['topic_id'])
+            state = 'review' if r and r['state'] in ('练习未通过', '可能仍有误解') else \
+                ('practiced' if pt and pt.n_submissions else ('learned' if pt else 'new'))
+            lec = lectures.setdefault(x['lecture_id'], {'id': x['lecture_id'], 'title': x['lecture'], 'sample': x['sample'],
+                                                        'sections': []})
+            row = {'section_id': x['section_id'], 'n': x['n'], 'title': x['title'], 'state': state,
+                   'last_seen_at': pt.last_seen_at if pt else None,
+                   'submissions': pt.n_submissions if pt else 0, 'passed': bool(pt and pt.passed)}
+            if mu_texts is not None:
+                row['misconceptions'] = held.get(x['topic_id'], [])
+            lec['sections'].append(row)
+        secs = [x for lec in lectures.values() for x in lec['sections']]
+        return {'lectures': list(lectures.values()),
+                'summary': {'sections': len(secs), 'learned': sum(x['state'] != 'new' for x in secs),
+                            'practiced': sum(x['submissions'] > 0 for x in secs), 'review': sum(x['state'] == 'review' for x in secs)}}
 
     # ================================================================ 运行代码
     def run_code(self, p, cid, code):

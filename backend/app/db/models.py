@@ -38,6 +38,7 @@ ROLES = ('student', 'teacher')          # 2.0 起只有两种角色（ADR-017；
 # user 表的检查约束保留 1.x 的取值：SQLite 修改约束须重建被多表引用的 user 表；迁移后已无 admin 行，应用只写 ROLES。
 USER_ROLES_DB = ROLES + ('admin',)
 LEVELS = ('full', 'scheduled', 'off')
+CONFIG_LEVELS = LEVELS + ('auto',)                  # 课程设置可选“自动”，对话开始时解析为具体强度（迁移 0005）
 
 
 # ---------------------------------------------------------------- 3.1 账号与课程
@@ -126,7 +127,7 @@ class Model(Base):
 
 class CourseConfig(Base):
     __tablename__ = 'course_config'
-    __table_args__ = (UniqueConstraint('course_id', 'version'), enum_check('guard_level', LEVELS))
+    __table_args__ = (UniqueConstraint('course_id', 'version'), enum_check('guard_level', CONFIG_LEVELS))
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     course_id: Mapped[int] = fk('course.id', nullable=False)
     version: Mapped[int] = nn(Integer)

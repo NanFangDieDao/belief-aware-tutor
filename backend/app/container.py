@@ -20,10 +20,10 @@ from app.services.admin import AdminService
 from app.services.audit import AuditService
 from app.services.auth import AuthService
 from app.services.checkup import CheckupService
-from app.services.dashboard import DashboardService
 from app.services.export import ExportService
 from app.services.guard import GuardService
 from app.services.health import HealthService
+from app.services.insights import InsightsService
 from app.services.kb import KbService
 from app.services.lecture import LectureService
 from app.services.tasks import TaskService
@@ -59,8 +59,8 @@ class Container:
         self.tasks = TaskService(self.db, self.task_runner)
         self.guard.runtime_loader = self.lectures.runtime
         self.tutor = TutorService(self.db, self.bus, self.kb, self.guard, self.sandbox, self.executor, self.lectures)
-        self.admin = AdminService(self.db, self.gateway)
-        self.dashboard = DashboardService(self.db, self.kb, self.audits, guard=self.guard)
+        self.admin = AdminService(self.db, self.gateway, checkups=self.checkups)
+        self.insights = InsightsService(self.db, self.kb, self.audits, self.guard, self.tutor)
         self.exports = ExportService(self.db, settings.data_dir, self.executor)
 
     def record_call(self, row: dict) -> int:

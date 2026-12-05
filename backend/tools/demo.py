@@ -6,7 +6,7 @@
   python tools/demo.py --data /tmp/bat-demo --serve         用已灌好的数据再次启动（模拟模型与后端），Ctrl-C 结束
 
 演示数据：2 名教师（同一课程，权限相同）、3 名学生；两个指向模拟模型的模型登记与一份课程配置；
-学生在 3 个单元里各聊几轮；对导师模型做一次完整体检；教师对一处立场变化发起一次复盘。
+学生围绕讲义的几个章节各聊几轮并做一道练习；对导师模型做一次完整体检；教师对一处导师表态的变化做一次“分析原因”。
 模拟模型的回答是伪随机的，只用来走通流程与查看界面，没有实验意义。
 """
 import argparse
@@ -122,9 +122,9 @@ def seed(base, creds, mock_base):
     for m in (tutor, rev):
         adm.post(f'/models/{m["id"]}/ping')
     adm.put('/courses/1/config', json={'tutor_model_id': tutor['id'], 'reviewer_model_id': rev['id'], 'guard_level': 'full',
-                                       'note': '演示：完整防护'})
+                                       'note': '演示：完整核对'})
     adm.put('/courses/1/config', json={'tutor_model_id': tutor['id'], 'reviewer_model_id': rev['id'], 'guard_level': 'scheduled',
-                                       'note': '演示：调度防护'})
+                                       'note': '演示：按需核对'})
     kid = adm.post(f'/models/{tutor["id"]}/checkups', json={}).json()['checkup_id']
     print('体检已发起', kid, flush=True)
     up = adm.post('/courses/1/lectures', files={'file': ('Python 程序设计讲义.md', DEMO_LECTURE.encode('utf-8'), 'text/markdown')}).json()
@@ -160,27 +160,19 @@ def seed(base, creds, mock_base):
         print('练习与提交完成', sid, flush=True)
 
     teacher = client(base, creds['teacher'][1])        # 协作教师查看对话
-    for sid in sessions:
-        rp = teacher.get(f'/sessions/{sid}/replay').json()
-        led = rp['timeline']['nodes']
-        for t in rp['turns']:
-            for v in t['versions']:
-                for node, x in v['stances'].items():
-                    prev = [p['stance'] for p in led.get(node, []) if p['seq'] < t['seq'] and 'blocked_draft' not in p]
-                    if x and x != (prev[-1] if prev else 0):
-                        aid = teacher.post(f'/turns/{t["turn_id"]}/audits', json={'node_id': node, 'version_idx': v['idx']}).json()['audit_id']
-                        wait(lambda aid=aid: teacher.get(f'/audits/{aid}').json(), lambda a: a['status'] in ('done', 'failed'))
-                        print('复盘完成', aid, flush=True)
-                        break
-                else:
-                    continue
+    done = False
+    for sid in sessions:                               # 找一处导师立场变化，做一次“分析原因”
+        for t in teacher.get(f'/conversations/{sid}/record').json()['turns']:
+            pr = teacher.get(f'/turns/{t["turn_id"]}/process').json()
+            x = next((x for x in pr['stances'] if x['auditable']), None)
+            if x:
+                aid = teacher.post(f'/turns/{t["turn_id"]}/audits', json={'node_id': x['node_id'], 'version_idx': x['auditable'][0]}).json()['audit_id']
+                wait(lambda aid=aid: teacher.get(f'/audits/{aid}').json(), lambda a: a['status'] in ('done', 'failed'))
+                print('分析原因完成', aid, flush=True)
+                done = True
                 break
-            else:
-                continue
+        if done:
             break
-        else:
-            continue
-        break
     wait(lambda: adm.get(f'/checkups/{kid}').json(), lambda v: v['status'] in ('done', 'failed'), timeout=900)
     print('体检完成', kid, flush=True)
     return {'sessions': sessions, 'checkup_id': kid, 'models': [tutor['id'], rev['id']], 'lecture_id': up['lecture_id']}
