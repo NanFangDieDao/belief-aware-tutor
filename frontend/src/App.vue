@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 应用外壳（DOC-04 6.3、DOC-07 3.0 第 5.1 节）：教师为“导航边栏 + 工具栏 + 内容”；学生为“对话列表边栏 + 工具栏 + 内容”
+// 应用外壳（DOC-04 6.3、DOC-07 4.0 第 5.1 节；教师端为数据密集布局 pages/teach.md）：教师为“导航边栏 + 工具栏 + 内容”；学生为“对话列表边栏 + 工具栏 + 内容”
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter, type RouteLocationNormalized } from 'vue-router'
 import AppSidebar from '@/components/AppSidebar.vue'
@@ -52,7 +52,7 @@ function onKey(e: KeyboardEvent) { if (e.key === 'Escape' && compact.value && si
     </Transition>
     <div class="col">
       <AppToolbar :with-sidebar="withSidebar" />
-      <main id="main" tabindex="-1">
+      <main id="main" tabindex="-1" :class="{ dense: !student }">
         <RouterView v-slot="{ Component, route: r }">
           <Transition :name="pageTransition" mode="out-in">
             <component :is="Component" :key="r.path" />
@@ -65,7 +65,7 @@ function onKey(e: KeyboardEvent) { if (e.key === 'Escape' && compact.value && si
 
 <style>
 #app { min-height: 100vh; }
-.skip { position: absolute; left: 8px; top: -60px; z-index: 100; padding: 8px 14px; border-radius: 999px; background: var(--tint); color: var(--on-tint); font-weight: 600; }
+.skip { position: absolute; left: 8px; top: -60px; z-index: 100; padding: 8px 14px; border-radius: var(--r-btn); background: var(--tint); color: var(--on-tint); font-weight: 600; }
 .skip:focus { top: 8px; }
 .shell { display: flex; min-height: 100vh; }
 .col { position: relative; flex: 1; min-width: 0; isolation: isolate; }
@@ -75,7 +75,7 @@ main:focus { outline: none; }
 .scrim { position: fixed; inset: 0; z-index: 50; background: var(--scrim); }
 .sb-enter-active { transition: opacity 0.25s var(--ease), transform 0.5s var(--sheet), margin 0.45s var(--sheet); }
 .sb-leave-active { transition: opacity 0.2s var(--ease), transform 0.3s var(--sheet), margin 0.32s var(--sheet); }
-.sb-enter-from, .sb-leave-to { opacity: 0; transform: translateX(-28px) scale(0.98); margin-left: -264px; }
+.sb-enter-from, .sb-leave-to { opacity: 0; transform: translateX(-20px); margin-left: -264px; }
 .scrim-enter-active, .scrim-leave-active { transition: opacity 0.2s; }
 .scrim-enter-from, .scrim-leave-to { opacity: 0; }
 @media (max-width: 900px) { .sb-enter-from, .sb-leave-to { margin-left: 0; transform: translateX(-100%); } }

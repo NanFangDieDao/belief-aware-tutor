@@ -1,12 +1,12 @@
 <script setup lang="ts">
-// ECharts 封装（DOC-04 6.3、DOC-07 2.0 第 5 节）：坐标轴、网格、图例与提示框的颜色取自设计令牌，
-// 随系统外观切换重绘；按需引入；每个图表提供文字说明（aria-label）
+// ECharts 封装（DOC-04 6.3、DOC-07 4.0 第 5 节）：坐标轴、网格、图例与提示框的颜色取自设计令牌；
+// 按需引入；每个图表提供文字说明（aria-label）
 import { BarChart, LineChart, RadarChart, ScatterChart } from 'echarts/charts'
 import { GridComponent, LegendComponent, MarkAreaComponent, MarkLineComponent, TooltipComponent } from 'echarts/components'
 import * as echarts from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
 import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import { chartColors, scheme } from '@/composables/useTheme'
+import { chartColors } from '@/composables/useTheme'
 
 echarts.use([LineChart, BarChart, ScatterChart, RadarChart, GridComponent, TooltipComponent, LegendComponent, MarkLineComponent, MarkAreaComponent, CanvasRenderer])
 
@@ -16,7 +16,7 @@ const chart = shallowRef<echarts.ECharts>()
 let ro: ResizeObserver | null = null
 
 type Opt = Record<string, unknown>
-// 苹果“图表”的观感：细网格、无发光、坐标轴文字用说明色；页面传入的样式优先
+// 细网格、坐标轴文字用说明色、悬停提示为深色小卡片；页面传入的样式优先
 function themed(o: echarts.EChartsCoreOption) {
   const c = chartColors()
   const axis = (a: unknown): unknown => {
@@ -39,9 +39,9 @@ function themed(o: echarts.EChartsCoreOption) {
     xAxis: axis(src.xAxis), yAxis: axis(src.yAxis),
     legend: src.legend ? { itemGap: 14, ...(src.legend as Opt), textStyle: { color: c.text2, fontSize: 12, ...((src.legend as Opt).textStyle as Opt) } } : undefined,
     tooltip: src.tooltip ? {
-      // 提示框属于功能层：玻璃材质、圆角 12，跟随指针时带缓动
-      backgroundColor: 'transparent', borderWidth: 0, padding: [8, 12], textStyle: { color: c.text, fontSize: 13 }, transitionDuration: 0.25,
-      extraCssText: 'border-radius:12px;background:var(--glass-strong);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:0.5px solid var(--glass-edge);box-shadow:inset 0 1px 0 var(--glass-hi),var(--shadow-float);',
+      // 悬停提示（pages/teach.md › Recommendations）：白底卡片、8px 圆角，跟随指针时带缓动
+      backgroundColor: 'transparent', borderWidth: 0, padding: [8, 12], textStyle: { color: c.text, fontSize: 13 }, transitionDuration: 0.2,
+      extraCssText: 'border-radius:8px;background:#fff;border:1px solid var(--border);box-shadow:var(--shadow-lg);',
       axisPointer: { type: 'line', lineStyle: { color: c.axis, width: 1 } }, ...(src.tooltip as Opt),
     } : undefined,
   } as echarts.EChartsCoreOption
@@ -53,7 +53,7 @@ onMounted(() => {
   ro = new ResizeObserver(() => chart.value?.resize())
   ro.observe(el.value!)
 })
-watch([() => props.option, scheme], () => chart.value?.setOption(themed(props.option), true), { deep: true })
+watch(() => props.option, () => chart.value?.setOption(themed(props.option), true), { deep: true })
 onBeforeUnmount(() => { ro?.disconnect(); chart.value?.dispose() })
 defineExpose({ chart })
 </script>

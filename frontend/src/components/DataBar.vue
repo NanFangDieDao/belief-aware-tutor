@@ -15,5 +15,5 @@ const pct = computed(() => (props.max > 0 ? Math.max(2, (props.value / props.max
 
 <style scoped>
 .track { height: 6px; border-radius: 3px; background: var(--fill); overflow: hidden; }
-.fill { height: 100%; border-radius: 3px; background: var(--violet); }
+.fill { height: 100%; border-radius: 3px; background: linear-gradient(90deg, var(--tint), #6366f1); }
 </style>

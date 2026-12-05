@@ -23,8 +23,8 @@ const pct = computed(() => (known.value ? Math.min(100, (props.done / props.tota
 .ip { display: grid; gap: 6px; min-width: 0; }
 .bar { position: relative; height: 6px; border-radius: 3px; background: var(--fill-strong); overflow: hidden; }
 .compact .bar { height: 4px; }
-.fill { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--tint); transition: width 0.6s var(--ease-out); }
-.sweep { position: absolute; top: 0; bottom: 0; width: 32%; border-radius: inherit; background: var(--tint); animation: sweep 1.4s var(--ease) infinite; }
+.fill { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--brand-grad); transition: width 0.6s var(--ease-out); }
+.sweep { position: absolute; top: 0; bottom: 0; width: 32%; border-radius: inherit; background: var(--brand-grad); animation: sweep 1.4s var(--ease) infinite; }
 @keyframes sweep { from { left: -32%; } to { left: 100%; } }
 .step { display: flex; gap: 8px; justify-content: space-between; margin: 0; font-size: var(--fs-footnote); color: var(--text-2); min-width: 0; }
 .step span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

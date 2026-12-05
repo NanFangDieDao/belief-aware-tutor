@@ -1,6 +1,6 @@
 // 界面冒烟与截图（TC-002、012、041、051、052、057、090、094、098 的界面部分）：读取 tools/demo.py 写出的 demo.json，
 // 以学生与教师登录，逐页打开，检查没有控制台错误，并保存截图。
-// 用法：node tests/e2e/screens.mjs <demo.json> <截图目录>；环境变量 SCHEME=dark 时以深色外观截图（DOC-07 2.0：外观随系统）
+// 用法：node tests/e2e/screens.mjs <demo.json> <截图目录>。只有一套主题（DOC-07 4.0），系统为深色外观时界面不变
 import { readFileSync, mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 
@@ -10,6 +10,7 @@ const [, , demoPath, outDir = 'screenshots'] = process.argv
 const demo = JSON.parse(readFileSync(demoPath, 'utf-8'))
 mkdirSync(outDir, { recursive: true })
 const errors = []
+// 用系统深色外观打开，验证界面不跟随切换
 const SCHEME = process.env.SCHEME === 'dark' ? 'dark' : 'light'
 const results = []
 
@@ -110,10 +111,9 @@ async function shot(page, name, path, check) {
 {
   const { browser, page } = await session(demo.credentials.teacher[0])
   await shot(page, '10-insights', '/teach', async (p) => { await p.locator('.tile').first().waitFor() })
-  // 外观随系统：页面底色与当前外观一致（深色外观下为深色）
+  // 单一主题：无论系统外观如何，页面底色都是设计方案的淡紫白 #FAF5FF
   const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor)
-  const dark = bg.match(/\d+/g).slice(0, 3).reduce((a, b) => a + Number(b), 0) < 120
-  if (dark !== (SCHEME === 'dark')) errors.push(`页面底色 ${bg} 与外观 ${SCHEME} 不一致`)
+  if (bg !== 'rgb(250, 245, 255)') errors.push(`页面底色 ${bg} 不是设计方案的底色（系统外观 ${SCHEME}）`)
   // 导航：边栏可以收起再展开
   await page.getByRole('button', { name: '隐藏边栏' }).click()
   await page.locator('nav.sb').waitFor({ state: 'detached', timeout: 3000 }).catch(() => errors.push('隐藏边栏后边栏仍在'))

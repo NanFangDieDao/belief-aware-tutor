@@ -1,12 +1,12 @@
 <script setup lang="ts">
-// 讲义徽标（DOC-07 3.0 第 5 节，由单元徽标改来）：圆角方块（26% 圆角），按讲义编号取八种渐变之一，
+// 讲义徽标（DOC-07 4.0 第 5.2 节）：圆角方块（26% 圆角），按讲义编号取八种渐变之一（以设计方案的紫、靛、青为主），
 // 中间是文件类型的白色字形。颜色只区分讲义，字形本身可读，颜色不是唯一线索；读屏读讲义名，徽标本身隐藏。
 import { computed } from 'vue'
 
 const props = defineProps<{ id: number; type?: string | null; size?: number }>()
 const HUES: [string, string][] = [
-  ['#14b8a6', '#0f766e'], ['#38bdf8', '#0369a1'], ['#818cf8', '#4338ca'], ['#c084fc', '#7e22ce'],
-  ['#f472b6', '#be185d'], ['#fb923c', '#c2410c'], ['#4ade80', '#15803d'], ['#2dd4bf', '#0e7490'],
+  ['#a78bfa', '#7c3aed'], ['#22d3ee', '#0891b2'], ['#818cf8', '#4f46e5'], ['#c084fc', '#9333ea'],
+  ['#38bdf8', '#0369a1'], ['#2dd4bf', '#0f766e'], ['#f472b6', '#be185d'], ['#fb923c', '#c2410c'],
 ]
 const GLYPH: Record<string, string> = { pdf: 'PDF', docx: 'W', pptx: 'P', md: 'MD', txt: 'TXT', sample: '例' }
 const hue = computed(() => HUES[(props.id * 5 + 3) % HUES.length])

@@ -22,17 +22,17 @@ const label = (c: Cite) => `出处 ${c.n}：《${c.lecture}》${c.section}${c.pa
 </template>
 
 <style scoped>
-.rich p { margin: 0 0 8px; white-space: pre-wrap; }
+.rich p { margin: 0 0 10px; white-space: pre-wrap; }
 .rich p:last-child { margin-bottom: 0; }
-.code { margin: 4px 0 8px; padding: 10px 12px; border-radius: 10px; background: var(--code-bg); white-space: pre-wrap; word-break: break-word; font-family: var(--font-mono); font-size: var(--fs-code); line-height: 1.6; }
+.code { margin: 4px 0 12px; padding: 12px 14px; border-radius: var(--r-input); background: var(--code-bg); border: 1px solid var(--border); white-space: pre-wrap; word-break: break-word; font-family: var(--font-mono); font-size: var(--fs-code); line-height: 1.6; }
 sup { line-height: 0; vertical-align: super; }
 .cite {
   position: relative; display: inline-grid; place-items: center; min-width: 18px; height: 17px; margin: 0 1px; padding: 0 5px; border: none; border-radius: 6px;
-  background: color-mix(in srgb, var(--tint) 13%, transparent); color: var(--tint); font: inherit; font-size: 0.6875rem; font-weight: 700; line-height: 1;
+  background: var(--tint-soft); color: var(--tint); font-family: var(--font-display); font-size: 0.6875rem; font-weight: 700; line-height: 1;
   cursor: pointer; vertical-align: 0.2em; transition: background 0.15s, transform 0.35s var(--spring);
 }
 /* 视觉很小，命中区补到 24px（accessibility.md › Controls） */
 .cite::after { content: ''; position: absolute; inset: -4px -3px; }
-.cite:hover { background: color-mix(in srgb, var(--tint) 22%, transparent); }
+.cite:hover { background: var(--tint); color: var(--on-tint); }
 .cite:active { transform: scale(0.9); }
 </style>

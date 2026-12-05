@@ -37,12 +37,13 @@ const allPassed = computed(() => !!best.value && best.value.passed === best.valu
 </template>
 
 <style scoped>
-.ex { display: flex; gap: 12px; align-items: flex-start; padding: 14px 14px 14px 12px; max-width: 520px; margin-top: 8px; border-radius: 18px; animation: rise 0.5s var(--ease-out) 0.1s backwards; }
-.tile { width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; flex-shrink: 0; color: #fff; background: var(--brand-grad); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3); }
+.ex { position: relative; overflow: hidden; display: flex; gap: 12px; align-items: flex-start; padding: 14px 14px 14px 16px; max-width: 540px; margin-top: 12px; border-radius: var(--r-card); animation: stagger-in 0.4s var(--spring) 0.15s backwards; }
+.ex::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--brand-grad); }
+.tile { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; flex-shrink: 0; color: var(--tint); background: var(--tint-soft); }
 .main { flex: 1; min-width: 0; }
 .head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-h3 { font-size: var(--fs-callout); font-weight: 600; }
-.diff { font-size: var(--fs-caption); font-weight: 600; padding: 1px 7px; border-radius: 6px; color: var(--tint); background: color-mix(in srgb, var(--tint) 13%, transparent); }
+h3 { font-size: var(--fs-callout); font-weight: 600; letter-spacing: 0; }
+.diff { font-size: var(--fs-caption); font-weight: 600; padding: 1px 8px; border-radius: 6px; color: var(--accent-text); background: color-mix(in srgb, var(--cta) 12%, var(--surface)); }
 .diff.hard { color: var(--violet); background: color-mix(in srgb, var(--violet) 14%, transparent); }
 .stmt { margin: 4px 0 0; font-size: var(--fs-subhead); color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .score { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: var(--fs-footnote); font-weight: 600; color: var(--text-2); }

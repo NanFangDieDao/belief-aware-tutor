@@ -1,7 +1,7 @@
 <script setup lang="ts">
-// 学生边栏（DOC-07 3.0 第 5.1 节）：对话列表。顶部是“新对话”（着色按钮）与“学习进度”入口，
-// 下面按“今天、本周、更早”分组列出对话；当前对话持续高亮（split-views.md › Best practices）。
-// 每行的“更多”菜单可重命名与归档；归档的对话在列表末尾的“已归档”里，可以恢复（undo-and-redo.md：可撤销的操作不必确认）。
+// 学生边栏（DOC-07 4.0 第 5.1 节）：对话列表。顶部是“新对话”（紫色描边按钮）与“学习进度”入口，
+// 下面按“今天、本周、更早”分组列出对话；当前对话持续高亮。
+// 每行的“更多”菜单可重命名与归档；归档的对话在列表末尾的“已归档”里，可以恢复（可撤销的操作不必确认）。
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
@@ -72,8 +72,9 @@ const when = (ts: string) => {
 
 <template>
   <nav class="sb" aria-label="对话">
-    <div class="sb-panel glass">
+    <div class="sb-panel">
       <div class="who">
+        <span class="mark" aria-hidden="true"><Icon name="sparkle" :size="17" /></span>
         <span class="course">{{ auth.course?.name }}</span>
       </div>
       <div class="actions">
@@ -123,46 +124,49 @@ const when = (ts: string) => {
 </template>
 
 <style scoped>
-.sb { position: sticky; top: 0; height: 100vh; width: 264px; padding: 10px 0 10px 10px; flex-shrink: 0; z-index: 30; }
-.sb-panel { position: relative; height: 100%; overflow-y: auto; padding: 14px 10px; border-radius: 24px; background: var(--glass-strong); display: flex; flex-direction: column; }
-.who { padding: 6px 10px 12px; }
-.course { display: block; font-size: var(--fs-card-title); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.actions { display: grid; gap: 4px; margin-bottom: 14px; }
-.new { justify-content: flex-start; padding: 0 12px; min-height: 38px; border-radius: 14px; }
-.item { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 12px; border-radius: 14px; color: var(--text); font-size: var(--fs-callout); text-decoration: none !important; transition: background 0.15s, transform 0.4s var(--spring); }
-.item .ico { color: var(--tint); }
-.item:hover { background: var(--fill); }
-.item.on { background: color-mix(in srgb, var(--tint) 15%, transparent); font-weight: 600; }
-.item:active { transform: scale(0.97); transition-duration: 0.08s; }
-.group + .group { margin-top: 12px; }
-.g-title { font-size: var(--fs-footnote); font-weight: 600; color: var(--text-muted); padding: 0 12px 4px; }
+/* 学生侧栏：与教师侧栏同一外观（白色贴左、细描边）；“新对话”是紫色描边按钮 */
+.sb { position: sticky; top: 0; height: 100vh; width: 264px; flex-shrink: 0; z-index: 30; background: var(--surface); border-right: 1px solid var(--border); }
+.sb-panel { position: relative; height: 100%; overflow-y: auto; padding: 16px 12px; display: flex; flex-direction: column; }
+.who { display: flex; align-items: center; gap: 10px; padding: 4px 8px 14px; }
+.mark { width: 32px; height: 32px; border-radius: 9px; flex-shrink: 0; display: grid; place-items: center; background: var(--brand-grad); color: #fff; box-shadow: 0 4px 12px -4px rgba(124, 58, 237, 0.5); }
+.course { display: block; min-width: 0; font-family: var(--font-display); font-size: var(--fs-callout); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.actions { display: grid; gap: 4px; padding-bottom: 14px; margin-bottom: 12px; border-bottom: 1px solid var(--divider); }
+.new { justify-content: flex-start; padding: 0 12px; min-height: 40px; margin-bottom: 4px; }
+.item { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 12px; border-radius: var(--r-input); color: var(--text-2); font-size: var(--fs-callout); font-weight: 500; text-decoration: none !important; transition: background var(--dur-fast), color var(--dur-fast); }
+.item .ico { color: var(--text-muted); }
+.item:hover { background: var(--surface-2); color: var(--text); }
+.item.on { background: var(--tint-soft); color: var(--tint); font-weight: 600; }
+.item.on .ico { color: var(--tint); }
+.group + .group { margin-top: 14px; }
+.g-title { font-size: var(--fs-caption); font-weight: 600; color: var(--text-muted); padding: 0 12px 6px; letter-spacing: 0.02em; }
 ul { list-style: none; margin: 0; padding: 0; }
-.conv { position: relative; display: flex; align-items: center; border-radius: 12px; transition: background 0.15s; }
-.conv:hover { background: var(--fill); }
-.conv.on { background: color-mix(in srgb, var(--tint) 15%, transparent); }
-.conv-link { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; min-height: 36px; padding: 8px 4px 8px 12px; color: var(--text); text-decoration: none !important; font-size: var(--fs-callout); }
-.conv.on .conv-link { font-weight: 600; }
+.conv { position: relative; display: flex; align-items: center; border-radius: var(--r-input); transition: background var(--dur-fast); }
+.conv:hover { background: var(--surface-2); }
+.conv.on { background: var(--tint-soft); }
+.conv.on::before { content: ''; position: absolute; left: 0; top: 9px; bottom: 9px; width: 3px; border-radius: 0 3px 3px 0; background: var(--brand-grad); }
+.conv-link { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; min-height: 38px; padding: 8px 4px 8px 12px; color: var(--text-2); text-decoration: none !important; font-size: var(--fs-subhead); }
+.conv.on .conv-link { color: var(--tint); font-weight: 600; }
 .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .when { font-size: var(--fs-caption); color: var(--text-muted); flex-shrink: 0; }
-.more { width: 30px; height: 30px; margin-right: 4px; display: grid; place-items: center; border: none; border-radius: 8px; background: transparent; color: var(--text-muted); cursor: pointer; opacity: 0; transition: opacity 0.15s, background 0.15s; }
+.more { width: 30px; height: 30px; margin-right: 4px; display: grid; place-items: center; border: none; border-radius: 6px; background: transparent; color: var(--text-muted); cursor: pointer; opacity: 0; transition: opacity var(--dur-fast), background var(--dur-fast); }
 .conv:hover .more, .conv.on .more, .more:focus-visible, .more[aria-expanded='true'], .archived .more { opacity: 1; }
-.more:hover { background: var(--fill-strong); color: var(--text); }
+.more:hover { background: var(--fill); color: var(--text); }
 @media (hover: none) { .more { opacity: 1; } }
-.row-menu { position: absolute; right: 4px; top: calc(100% - 2px); z-index: 5; display: grid; min-width: 140px; padding: 5px; border-radius: 14px; background: var(--glass-strong); }
-.row-menu button { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 10px; border: none; border-radius: 9px; background: transparent; color: var(--text); font: inherit; font-size: var(--fs-callout); cursor: pointer; text-align: left; }
-.row-menu button:hover, .row-menu button:focus-visible { background: var(--tint); color: var(--on-tint); outline: none; }
-.menu-enter-active { transition: opacity 0.18s var(--ease), transform 0.35s var(--spring); transform-origin: top right; }
+.row-menu { position: absolute; right: 4px; top: calc(100% - 2px); z-index: 5; display: grid; min-width: 148px; padding: 4px; border-radius: 10px; background: var(--surface); }
+.row-menu button { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 10px; border: none; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: var(--fs-subhead); cursor: pointer; text-align: left; }
+.row-menu button:hover, .row-menu button:focus-visible { background: var(--tint-soft); color: var(--tint); outline: none; }
+.menu-enter-active { transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease-out); transform-origin: top right; }
 .menu-leave-active { transition: opacity 0.12s var(--ease); }
-.menu-enter-from { opacity: 0; transform: scale(0.92); }
+.menu-enter-from { opacity: 0; transform: translateY(-4px) scale(0.97); }
 .menu-leave-to { opacity: 0; }
 .empty-note { padding: 6px 12px; font-size: var(--fs-subhead); color: var(--text-muted); }
 .skel-rows { padding: 0 12px; }
 .arch { margin-top: auto; padding-top: 16px; }
-.arch-toggle { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border: none; background: transparent; color: var(--text-muted); font: inherit; font-size: var(--fs-footnote); font-weight: 600; cursor: pointer; border-radius: 10px; }
-.arch-toggle:hover { background: var(--fill); }
-.arch-toggle .ico { transition: transform 0.3s var(--spring); }
+.arch-toggle { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border: none; background: transparent; color: var(--text-muted); font: inherit; font-size: var(--fs-footnote); font-weight: 600; cursor: pointer; border-radius: 6px; }
+.arch-toggle:hover { background: var(--surface-2); }
+.arch-toggle .ico { transition: transform var(--dur) var(--ease); }
 .arch-toggle .ico.open { transform: rotate(90deg); }
-.archived .conv-link { color: var(--text-2); }
+.archived .conv-link { color: var(--text-muted); }
 @media (pointer: coarse) { .conv-link, .item, .new { min-height: 44px; } .more { width: 40px; height: 40px; } }
-@media (max-width: 900px) { .sb { position: fixed; left: 0; top: 0; bottom: 0; height: auto; z-index: 60; } }
+@media (max-width: 900px) { .sb { position: fixed; left: 0; top: 0; bottom: 0; height: auto; z-index: 60; box-shadow: var(--shadow-xl); } }
 </style>

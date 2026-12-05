@@ -38,24 +38,23 @@ async function submit() {
 <template>
   <div class="wrap">
     <div class="aurora" aria-hidden="true"><i class="a1" /><i class="a2" /><i class="a3" /></div>
-    <form class="card glass" :class="{ shake: shaking }" @submit.prevent="submit" @animationend.self="shaking = false">
-      <div class="icon pop"><LogoMark :size="76" label="标志" /></div>
-      <h1 class="rise" style="--i: 2">登录</h1>
-      <p class="lead rise" style="--i: 3">写代码、运行、提问。导师会先核对再回答。</p>
-      <div class="group rise" style="--i: 4">
-        <label class="cell">
-          <span>账号</span>
-          <input ref="first" v-model="login" class="num" autocomplete="username" placeholder="如 S017" required maxlength="20" autofocus />
-        </label>
-        <label class="cell">
-          <span>邀请码</span>
-          <input v-model="code" class="num code" autocomplete="current-password" placeholder="XXXX-XXXX" required maxlength="20" type="password" />
-        </label>
-      </div>
+    <div class="grid-bg" aria-hidden="true" />
+    <form class="card" :class="{ shake: shaking }" @submit.prevent="submit" @animationend.self="shaking = false">
+      <div class="icon stagger"><LogoMark :size="56" label="标志" /></div>
+      <h1 class="rise" style="--i: 1">欢迎回来</h1>
+      <p class="lead rise" style="--i: 2">写代码、运行、提问。导师会先核对讲义再回答。</p>
+      <label class="field rise" style="--i: 3">
+        <span>账号</span>
+        <input ref="first" v-model="login" class="input num" autocomplete="username" placeholder="如 S017" required maxlength="20" autofocus />
+      </label>
+      <label class="field rise" style="--i: 4">
+        <span>邀请码</span>
+        <input v-model="code" class="input num code" autocomplete="current-password" placeholder="XXXX-XXXX" required maxlength="20" type="password" />
+      </label>
       <p v-if="err" class="err" role="alert">{{ err }}</p>
       <p v-else class="hint rise" style="--i: 5">使用发给你的账号和邀请码。</p>
       <button class="btn btn-primary go rise" style="--i: 6" :disabled="busy || !login || !code" type="submit">
-        <span v-if="busy" class="spinner light" aria-hidden="true" />{{ busy ? '正在登录…' : '进入' }}
+        <span v-if="busy" class="spinner dark" aria-hidden="true" />{{ busy ? '正在登录…' : '进入' }}<Icon v-if="!busy" name="arrow" :size="16" />
       </button>
       <ul class="points rise" style="--i: 7">
         <li><span class="pi"><Icon name="play" :size="14" /></span>回答前先运行你的代码并核对</li>
@@ -67,38 +66,29 @@ async function submit() {
 </template>
 
 <style scoped>
-.wrap { position: relative; min-height: 100vh; display: grid; place-items: center; padding: 48px var(--gutter); overflow: hidden; isolation: isolate; }
-/* 登录页是唯一的“开场”：背后几团缓慢漂移的柔光，给玻璃面板一点可折射的颜色；减少动态效果时静止 */
-.aurora { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
-.aurora i { position: absolute; width: 54vmax; height: 54vmax; border-radius: 50%; filter: blur(110px); opacity: 0.38; animation: drift 26s var(--ease) infinite alternate; }
-.aurora .a1 { left: -12vmax; top: -16vmax; background: var(--brand-a); }
-.aurora .a2 { right: -14vmax; top: 4vmax; background: var(--brand-b); animation-duration: 32s; animation-direction: alternate-reverse; }
-.aurora .a3 { left: 22vw; bottom: -26vmax; background: #38bdf8; opacity: 0.32; animation-duration: 38s; }
+/* 登录页（DOC-07 4.0 第 5.4 节）：淡紫底上两团缓慢漂移的紫青光晕与一层很淡的点阵，中间一张白色卡片；减少动态效果时静止 */
+.wrap { position: relative; min-height: 100vh; display: grid; place-items: center; padding: 48px var(--gutter); overflow: hidden; isolation: isolate; background: var(--bg); }
+.aurora { position: absolute; inset: 0; z-index: -2; pointer-events: none; }
+.aurora i { position: absolute; width: 50vmax; height: 50vmax; border-radius: 50%; filter: blur(100px); opacity: 0.3; animation: drift 26s var(--ease) infinite alternate; }
+.aurora .a1 { left: -14vmax; top: -18vmax; background: #7c3aed; }
+.aurora .a2 { right: -16vmax; bottom: -20vmax; background: #06b6d4; opacity: 0.24; animation-duration: 32s; animation-direction: alternate-reverse; }
+.aurora .a3 { left: 30vw; top: 40vh; width: 30vmax; height: 30vmax; background: #a78bfa; opacity: 0.18; animation-duration: 38s; }
+.grid-bg { position: absolute; inset: 0; z-index: -1; pointer-events: none; background-image: radial-gradient(rgba(30, 27, 75, 0.09) 1px, transparent 1px); background-size: 22px 22px; mask-image: radial-gradient(ellipse at center, #000 30%, transparent 75%); -webkit-mask-image: radial-gradient(ellipse at center, #000 30%, transparent 75%); }
 @keyframes drift { 0% { transform: translate(0, 0) scale(1); } 50% { transform: translate(6vmax, 4vmax) scale(1.08); } 100% { transform: translate(-4vmax, 7vmax) scale(0.96); } }
-@media (prefers-color-scheme: dark) { .aurora i { opacity: 0.26; } .aurora .a3 { opacity: 0.2; } }
 @media (prefers-reduced-motion: reduce) { .aurora i { animation: none; } }
 @media (prefers-reduced-transparency: reduce) { .aurora { display: none; } }
 
-.card { width: 100%; max-width: 420px; display: grid; gap: 14px; justify-items: center; text-align: center; padding: 36px 32px 28px; border-radius: 30px; background: var(--glass); }
-@supports (corner-shape: superellipse(1.5)) { .card { border-radius: 38px; } }
-.icon { margin-bottom: 6px; border-radius: 18px; box-shadow: 0 14px 30px -12px color-mix(in srgb, var(--brand-b) 70%, transparent), 0 4px 10px -4px rgba(0, 0, 0, 0.2); }
-h1 { font-size: 1.875rem; }
-.lead { margin: -8px 0 8px; color: var(--text-muted); font-size: var(--fs-callout); }
-.group { width: 100%; background: var(--surface); border-radius: var(--r-card); box-shadow: var(--shadow-card); overflow: hidden; text-align: left; }
-.cell { display: grid; grid-template-columns: 64px 1fr; align-items: center; min-height: 50px; padding: 0 16px; gap: 12px; transition: background 0.2s; }
-.cell + .cell { border-top: 0.5px solid var(--border); }
-.cell span { font-size: var(--fs-body); color: var(--text); }
-.cell input { border: none; background: transparent; color: var(--text); font: inherit; font-size: var(--fs-body); padding: 13px 0; min-width: 0; }
-.cell input::placeholder { color: var(--text-dim); }
-.cell input:focus { outline: none; }
-.cell:focus-within { background: color-mix(in srgb, var(--tint) 7%, var(--surface)); }
+.card { width: 100%; max-width: 420px; display: grid; gap: 14px; padding: 36px 32px 28px; border-radius: var(--r-panel); background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-xl); }
+.icon { margin-bottom: 4px; width: fit-content; border-radius: 14px; box-shadow: 0 12px 28px -10px rgba(124, 58, 237, 0.6); }
+h1 { font-size: 1.75rem; }
+.lead { margin: -6px 0 6px; color: var(--text-muted); font-size: var(--fs-callout); }
 .code { letter-spacing: 2px; }
-.hint { margin: -6px 0 0; justify-self: start; padding-left: 16px; font-size: var(--fs-footnote); color: var(--text-muted); }
-.err { margin: -6px 0 0; justify-self: start; padding-left: 16px; color: var(--drift-soft); font-size: var(--fs-subhead); }
+.hint { margin: -4px 0 0; font-size: var(--fs-footnote); color: var(--text-muted); }
+.err { margin: -4px 0 0; color: var(--drift-soft); font-size: var(--fs-subhead); }
 .go { width: 100%; min-height: 46px; font-size: var(--fs-body); margin-top: 4px; }
-.spinner.light { border-color: color-mix(in srgb, var(--on-tint) 30%, transparent); border-top-color: var(--on-tint); }
-.points { list-style: none; padding: 18px 0 0; margin: 10px 0 0; width: 100%; border-top: 0.5px solid var(--border); display: grid; gap: 10px; color: var(--text-2); font-size: var(--fs-subhead); justify-items: start; }
+.spinner.dark { border-color: rgba(4, 19, 26, 0.25); border-top-color: var(--on-cta); }
+.points { list-style: none; padding: 18px 0 0; margin: 8px 0 0; border-top: 1px solid var(--divider); display: grid; gap: 10px; color: var(--text-2); font-size: var(--fs-subhead); }
 .points li { display: flex; align-items: center; gap: 10px; }
-.pi { width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center; background: color-mix(in srgb, var(--tint) 14%, transparent); color: var(--tint); }
+.pi { width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center; background: var(--tint-soft); color: var(--tint); }
 @media (max-width: 480px) { .card { padding: 28px 20px 22px; } }
 </style>

@@ -141,9 +141,9 @@ async function analyze(node: string, idx: number, text: string) {
 </template>
 
 <style scoped>
-.proc { display: grid; gap: 2px; padding: 4px 14px 10px; border-radius: var(--r-card); background: var(--surface); box-shadow: inset 0 0 0 0.5px var(--divider); font-size: var(--fs-subhead); }
+.proc { display: grid; gap: 2px; padding: 4px 14px 10px; border-radius: var(--r-card); background: var(--surface); box-shadow: inset 0 0 0 1px var(--divider); font-size: var(--fs-subhead); }
 .grp { padding: 10px 0; }
-.grp + .grp { border-top: 0.5px solid var(--divider); }
+.grp + .grp { border-top: 1px solid var(--divider); }
 h4 { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font-size: var(--fs-footnote); font-weight: 600; color: var(--text-muted); }
 p { margin: 0 0 4px; color: var(--text-2); line-height: 1.6; }
 .ret { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 8px; }

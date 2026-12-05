@@ -52,7 +52,7 @@ async function practice(sec: ProgressSection) {
 
     <div v-if="!data" class="grid grid-4" aria-hidden="true"><span v-for="i in 4" :key="i" class="skel tile-skel" /></div>
     <div v-else class="grid grid-4 tiles">
-      <div v-for="(t, i) in tiles" :key="t.k" class="tile surface" :class="t.cls" :style="{ '--i': i }">
+      <div v-for="(t, i) in tiles" :key="t.k" class="tile surface stagger" :class="t.cls" :style="{ '--i': i }">
         <span class="tk">{{ t.k }}</span>
         <span class="tv rounded">{{ t.v }}</span>
       </div>
@@ -86,14 +86,15 @@ async function practice(sec: ProgressSection) {
 
 <style scoped>
 .prog { max-width: 960px; }
-.tiles .tile { display: grid; gap: 2px; padding: 14px 16px; animation: rise 0.5s var(--ease-out) backwards; animation-delay: calc(var(--i) * 0.05s); }
-.tile-skel { height: 82px; border-radius: var(--r-panel); }
+.tiles .tile { position: relative; overflow: hidden; display: grid; gap: 4px; padding: 16px 18px; }
+.tiles .tile::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--c); }
+.tile-skel { height: 88px; border-radius: var(--r-card); }
 .tk { font-size: var(--fs-subhead); font-weight: 600; color: var(--c, var(--text-muted)); }
-.tv { font-size: 2rem; font-weight: 700; line-height: 1.1; }
-.all { --c: var(--text-muted); } .learned { --c: var(--evidence); } .practiced { --c: var(--fix); } .review { --c: var(--pressure); }
+.tv { font-size: 2.125rem; font-weight: 700; line-height: 1.1; color: var(--text); }
+.all { --c: var(--tint); } .learned { --c: var(--evidence); } .practiced { --c: var(--fix); } .review { --c: var(--pressure); }
 .lec { margin-top: 16px; }
 .sec { display: flex; align-items: center; gap: 12px; min-height: 44px; }
-.n { width: 26px; text-align: right; color: var(--text-muted); font-size: var(--fs-subhead); flex-shrink: 0; }
+.n { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; background: var(--surface-2); color: var(--text-muted); font-family: var(--font-display); font-size: var(--fs-footnote); font-weight: 600; flex-shrink: 0; }
 .sec-main { flex: 1; min-width: 0; }
 .sec-t { font-size: var(--fs-callout); }
 .state { font-size: var(--fs-footnote); font-weight: 600; padding: 2px 8px; border-radius: var(--r-tag); white-space: nowrap; color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); }

@@ -97,24 +97,24 @@ const where = computed(() => {
 </template>
 
 <style scoped>
-.pop { position: fixed; z-index: 80; width: min(380px, calc(100vw - 16px)); border-radius: 18px; background: color-mix(in srgb, var(--surface-raised) 92%, transparent); padding: 12px 14px 14px; outline: none; }
+.pop { position: fixed; z-index: 80; width: min(400px, calc(100vw - 16px)); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-float); padding: 14px 16px 16px; outline: none; }
 .src { display: flex; align-items: center; gap: 10px; }
 .src-t { flex: 1; min-width: 0; line-height: 1.35; }
-.lec { font-weight: 600; font-size: var(--fs-callout); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lec { font-family: var(--font-display); font-weight: 600; font-size: var(--fs-callout); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sec { font-size: var(--fs-footnote); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.x { width: 28px; height: 28px; display: grid; place-items: center; border: none; border-radius: 50%; background: var(--fill); color: var(--text-2); cursor: pointer; flex-shrink: 0; }
+.x { width: 30px; height: 30px; display: grid; place-items: center; border: none; border-radius: 8px; background: var(--fill); color: var(--text-2); cursor: pointer; flex-shrink: 0; }
 .x:hover { background: var(--fill-strong); }
-.body { margin-top: 10px; padding-top: 10px; border-top: 0.5px solid var(--divider); }
+.body { margin-top: 12px; padding: 10px 12px; border-radius: var(--r-input); background: var(--surface-2); border-left: 3px solid var(--tint); }
 /* 至多约 8 行，超出可滚动 */
 .text { margin: 0; max-height: calc(1.6em * 8); overflow-y: auto; white-space: pre-wrap; font-size: var(--fs-subhead); line-height: 1.6; color: var(--text-2); }
 .badge-ph { width: 32px; height: 32px; border-radius: 9px; flex-shrink: 0; }
 .skel-lines { display: grid; gap: 8px; } .skel-lines .skel { height: 12px; } .skel-lines .short { width: 60%; }
-.pop-enter-active { transition: opacity 0.18s var(--ease), transform 0.4s var(--spring); }
+.pop-enter-active { transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease-out); }
 .pop-leave-active { transition: opacity 0.12s var(--ease), transform 0.12s var(--ease); }
 .pop-enter-from, .pop-leave-to { opacity: 0; transform: translateY(-4px) scale(0.96); }
 .pop.above.pop-enter-from, .pop.above.pop-leave-to { transform: translateY(4px) scale(0.96); }
 /* 手机宽度：底部面板 */
-.pop.sheet { left: 0; right: 0; bottom: 0; top: auto; width: auto; border-radius: 22px 22px 0 0; padding: 6px 18px calc(18px + env(safe-area-inset-bottom)); }
+.pop.sheet { left: 0; right: 0; bottom: 0; top: auto; width: auto; border-radius: var(--r-panel) var(--r-panel) 0 0; padding: 6px 18px calc(18px + env(safe-area-inset-bottom)); }
 .grabber { width: 36px; height: 5px; border-radius: 3px; background: var(--fill-strong); margin: 2px auto 10px; }
 .sheet .text { max-height: 40vh; }
 .sheet-enter-active { transition: transform 0.45s var(--sheet); }

@@ -139,14 +139,14 @@ const rewritten = computed(() => r.value?.turns.filter((t) => t.n_rewrites > 0).
 .msg { display: flex; flex-direction: column; gap: 6px; }
 .msg.me { align-items: flex-end; }
 .msg.tutor { align-items: flex-start; }
-.bubble { max-width: 86%; padding: 9px 14px; border-radius: 18px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
-.me .bubble { background: linear-gradient(180deg, color-mix(in srgb, var(--bubble-me) 90%, #fff), var(--bubble-me)); color: var(--on-bubble-me); border-bottom-right-radius: 6px; }
-.tutor .bubble { background: var(--bubble-tutor); color: var(--text); border-bottom-left-radius: 6px; white-space: normal; }
+.bubble { max-width: 86%; padding: 10px 16px; border-radius: var(--r-card); line-height: 1.7; white-space: pre-wrap; word-break: break-word; }
+.me .bubble { background: var(--bubble-me); color: var(--on-bubble-me); border-radius: 16px 16px 4px 16px; }
+.tutor .bubble { background: var(--surface); color: var(--text); border: 1px solid var(--border); box-shadow: var(--shadow-sm); border-top-left-radius: 4px; white-space: normal; }
 .bubble.failed { color: var(--drift-soft); }
 .sub-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: var(--r-pill); font-size: var(--fs-subhead); color: var(--tint); background: color-mix(in srgb, var(--tint) 13%, transparent); }
 .attached { margin-top: 8px; font-size: var(--fs-footnote); }
 .attached summary { cursor: pointer; opacity: 0.85; }
-.attached pre { background: rgba(0, 0, 0, 0.18); border-radius: 10px; padding: 8px 10px; margin: 6px 0 0; max-height: 180px; overflow: auto; white-space: pre-wrap; font-family: var(--font-mono); }
+.attached pre { background: rgba(255, 255, 255, 0.7); border-radius: 8px; padding: 8px 10px; margin: 6px 0 0; max-height: 180px; overflow: auto; white-space: pre-wrap; font-family: var(--font-mono); }
 .code-d { font-size: var(--fs-footnote); max-width: 86%; }
 .code-d summary { cursor: pointer; color: var(--text-muted); }
 .code-d pre { margin: 6px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--code-bg); white-space: pre-wrap; font-family: var(--font-mono); font-size: var(--fs-code); max-height: 240px; overflow: auto; }
@@ -172,8 +172,8 @@ const rewritten = computed(() => r.value?.turns.filter((t) => t.n_rewrites > 0).
 .chev { transition: transform 0.3s var(--spring); }
 .chev.on { transform: rotate(90deg); }
 .msg.tutor > :deep(.proc) { width: min(100%, 760px); }
-/* 检查器：右侧浮层玻璃面板，四周留 8px */
-.insp { position: fixed; z-index: 70; top: 8px; right: 8px; bottom: 8px; width: min(480px, calc(100vw - 16px)); border-radius: 22px; padding: 18px 18px 18px; overflow-y: auto; background: color-mix(in srgb, var(--surface-raised) 90%, transparent); }
+/* 检查器：右侧白色浮层面板，四周留 8px */
+.insp { position: fixed; z-index: 70; top: 8px; right: 8px; bottom: 8px; width: min(480px, calc(100vw - 16px)); border-radius: var(--r-panel); padding: 18px 18px 18px; overflow-y: auto; background: color-mix(in srgb, var(--surface-raised) 90%, transparent); }
 .close { position: absolute; top: 14px; right: 14px; width: 30px; height: 30px; border-radius: 50%; border: none; display: grid; place-items: center; background: var(--fill); color: var(--text-muted); cursor: pointer; z-index: 2; }
 .close:hover { background: var(--fill-strong); color: var(--text); }
 .insp-enter-active { transition: transform 0.45s var(--spring), opacity 0.2s var(--ease); }
