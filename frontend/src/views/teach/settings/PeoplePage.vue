@@ -1,5 +1,9 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+// 邀请与协作教师（DOC-04 6.1；修复 BUG-009）：邀请码只在生成时返回一次、系统只存哈希，所以本页把这次生成的
+// 每一批都保留在列表里（最新的在上），各自可以下载；生成后自动下载 CSV。还有没下载过的批次时，
+// 离开页面或关闭窗口前先提醒（accessibility.md › Cognitive 与 alerts.md：不可恢复的损失要先警告）。
+import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
 import Icon from '@/components/Icon.vue'
 import SettingsTabs from '@/components/teach/SettingsTabs.vue'
 import { api } from '@/api/client'
@@ -7,12 +11,14 @@ import type { InviteBatch, InviteCreated, TeacherRow } from '@/api/types'
 import { useAuth } from '@/stores/auth'
 import { confirmAction, fmtTime, toastError, toastOk } from '@/ui'
 
+interface Made { data: InviteCreated; role: 'student' | 'teacher'; downloaded: boolean }
 const auth = useAuth()
 const form = reactive({ role: 'student' as 'student' | 'teacher', count: 30, batch: '', expires: '' })
-const created = ref<InviteCreated | null>(null)
+const made = ref<Made[]>([])
 const lookup = ref('')
 const batch = ref<InviteBatch | null>(null)
 const busy = ref(false)
+const ROLE = { student: '学生', teacher: '协作教师' } as const
 const teachers = ref<TeacherRow[]>([])
 const base = () => `/courses/${auth.course?.id}`
 async function loadTeachers() {
@@ -23,21 +29,38 @@ onMounted(loadTeachers)
 async function create() {
   busy.value = true
   try {
-    created.value = await api.post<InviteCreated>(`${base()}/invites`, { role: form.role, count: form.count, batch: form.batch,
+    const data = await api.post<InviteCreated>(`${base()}/invites`, { role: form.role, count: form.count, batch: form.batch,
       expires_at: form.expires ? new Date(form.expires + 'T23:59:59+08:00').toISOString().replace(/\.\d{3}Z$/, 'Z') : null })
-    toastOk(`已生成 ${created.value.items.length} 个账号。邀请码只显示这一次，请立即下载。`)
-    if (form.role === 'teacher') await loadTeachers()
+    const m = reactive<Made>({ data, role: form.role, downloaded: false })
+    made.value.unshift(m)
+    download(m)
+    toastOk(`已生成 ${data.items.length} 个${ROLE[m.role]}账号，并下载了 invites-${data.batch}.csv。邀请码只显示这一次，请妥善保存。`)
+    // 下一批要换新的批次名；右侧直接显示刚生成的这一批
+    form.batch = ''
+    lookup.value = data.batch
+    await find()
+    if (m.role === 'teacher') await loadTeachers()
   } catch (e) { toastError(e) } finally { busy.value = false }
 }
-function download() {
-  if (!created.value) return
-  const csv = 'login_name,invite_code\n' + created.value.items.map((x) => `${x.login_name},${x.invite_code}`).join('\n') + '\n'
+function download(m: Made) {
+  const csv = 'login_name,role,invite_code\n' + m.data.items.map((x) => `${x.login_name},${m.role},${x.invite_code}`).join('\n') + '\n'
   const a = document.createElement('a')
-  a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }))
-  a.download = `invites-${created.value.batch}.csv`
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }))
+  a.download = `invites-${m.data.batch}.csv`
   a.click()
-  URL.revokeObjectURL(a.href)
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+  m.downloaded = true
 }
+const pending = () => made.value.filter((m) => !m.downloaded)
+onBeforeRouteLeave(async () => {
+  const p = pending()
+  if (!p.length) return true
+  return confirmAction(`批次 ${p.map((m) => m.data.batch).join('、')} 的邀请码还没有下载。离开后无法再看到这些邀请码。`, '离开前下载邀请码？', '仍然离开', '留在本页')
+})
+const onUnload = (e: BeforeUnloadEvent) => { if (pending().length) { e.preventDefault(); e.returnValue = '' } }
+onMounted(() => window.addEventListener('beforeunload', onUnload))
+onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
+
 async function find() {
   try { batch.value = await api.get<InviteBatch>(`${base()}/invites`, { batch: lookup.value }) } catch (e) { toastError(e); batch.value = null }
 }
@@ -76,18 +99,27 @@ async function revoke() {
           <label class="field"><span>有效期至（可选）</span><input v-model="form.expires" class="input num" type="date" /></label>
         </div>
         <button class="btn btn-primary" type="submit" :disabled="busy || !form.batch">生成</button>
-        <div v-if="created" class="created inset rise">
-          <div class="row"><strong>批次 <span class="num">{{ created.batch }}</span></strong><span class="spacer" /><button class="btn btn-ghost btn-sm" type="button" @click="download"><Icon name="download" :size="15" />下载 CSV</button></div>
-          <div class="codes num">
-            <span v-for="x in created.items.slice(0, 12)" :key="x.login_name">{{ x.login_name }} <span class="muted">{{ x.invite_code }}</span></span>
-            <span v-if="created.items.length > 12" class="dim">……共 {{ created.items.length }} 个</span>
+        <p class="dim">生成后会自动下载 CSV（账号、角色、邀请码）。邀请码只显示这一次。</p>
+        <TransitionGroup name="made" tag="div" class="made">
+          <div v-for="m in made" :key="m.data.batch" class="created inset">
+            <div class="row">
+              <strong>批次 <span class="num">{{ m.data.batch }}</span></strong>
+              <span class="muted">{{ ROLE[m.role] }} {{ m.data.items.length }} 个</span>
+              <span class="spacer" />
+              <span v-if="m.downloaded" class="ok"><Icon name="check" :size="14" />已下载</span>
+              <button class="btn btn-ghost btn-sm" type="button" @click="download(m)"><Icon name="download" :size="15" />{{ m.downloaded ? '再次下载' : '下载 CSV' }}</button>
+            </div>
+            <div class="codes num">
+              <span v-for="x in m.data.items.slice(0, 12)" :key="x.login_name">{{ x.login_name }} <span class="muted">{{ x.invite_code }}</span></span>
+              <span v-if="m.data.items.length > 12" class="dim">……共 {{ m.data.items.length }} 个，完整列表在 CSV 里</span>
+            </div>
           </div>
-        </div>
+        </TransitionGroup>
       </form>
       <section class="surface panel rise" style="--i: 1">
         <h2>查看批次</h2>
         <form class="row look" @submit.prevent="find">
-          <input v-model="lookup" class="input num" placeholder="批次名" required aria-label="批次名" />
+          <input v-model="lookup" class="input num" placeholder="批次名" required aria-label="要查看的批次名" />
           <button class="btn btn-ghost" type="submit">查看</button>
         </form>
         <template v-if="batch">
@@ -106,9 +138,14 @@ async function revoke() {
 
 <style scoped>
 .form { display: grid; gap: 14px; align-content: start; }
+.made { display: grid; gap: 10px; }
 .teachers { margin-bottom: 16px; }
 .t-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
 .created { padding: 12px 14px; display: grid; gap: 8px; }
+.ok { display: inline-flex; align-items: center; gap: 4px; color: var(--fix); font-size: var(--fs-footnote); font-weight: 600; }
+.made-enter-active { transition: opacity 0.3s var(--ease), transform 0.45s var(--spring); }
+.made-enter-from { opacity: 0; transform: translateY(-8px) scale(0.98); }
+.made-move { transition: transform 0.45s var(--sheet); }
 .codes { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 4px 12px; font-size: var(--fs-subhead); }
 .look { margin: 12px 0; flex-wrap: nowrap; }
 .off { color: var(--drift-soft); } .on { color: var(--fix); }
