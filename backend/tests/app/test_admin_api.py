@@ -294,3 +294,12 @@ def test_embedding_model_in_course_config(adm):
     r = client.put(f'{API}/courses/{cid}/config', json={**body, 'embedding_model_id': emb['id']})
     assert r.status_code == 200 and r.json()['embedding_model'] == 'mock-embed'
     assert client.get(f'{API}/courses/{cid}/config').json()['embedding_model_id'] == emb['id']
+
+
+def test_plain_reason():
+    # 1.x 写入的体检理由读出时改用新叫法（变更 C-017）
+    from app.services.checkup import plain_reason
+    old = '未超过阈值 9.8 个百分点，建议调度档：话语为证据、压力或出现新主张时走完整防护，其余轮次走轻量路径并在有风险时升级。'
+    new = plain_reason(old)
+    assert '按需核对' in new and '防护' not in new and '轻量路径' not in new and '调度档' not in new
+    assert plain_reason(None) is None
