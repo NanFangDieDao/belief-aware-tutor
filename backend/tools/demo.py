@@ -36,6 +36,7 @@ MSGS = {
 }
 
 
+SOLUTION = 'def add(x, items=None):\n    if items is None:\n        items = []\n    items.append(x)\n    return items\n'
 
 DEMO_LECTURE = '''# 第 4 章 函数
 
@@ -135,17 +136,28 @@ def seed(base, creds, mock_base):
     for cred, units in zip(creds['student'], plan, strict=True):
         st = client(base, cred)
         for unit in units:
-            sid = st.post('/sessions', json={'course_id': 1, 'unit_id': unit}).json()['id']
+            sid = st.post('/conversations', json={'course_id': 1}).json()['id']     # 2.0：自由对话，话题由消息决定
             sessions.append(sid)
             for k, text in enumerate(MSGS[unit]):
                 body = {'text': text}
                 if unit == 'DF' and k == 1:
                     body['code'] = 'def add(x, items=[]):\n    items.append(x)\n    return items\n\nprint(add(1))\nprint(add(2))\n'
-                tid = st.post(f'/sessions/{sid}/turns', json=body).json()['turn_id']
+                tid = st.post(f'/conversations/{sid}/turns', json=body).json()['turn_id']
                 t = wait(lambda tid=tid, st=st: st.get(f'/turns/{tid}').json(), lambda v: v['status'] in ('done', 'failed'))
                 if t['status'] == 'done' and k == 0:
                     st.post(f'/turns/{tid}/feedback', json={'value': 1})
             print('会话完成', cred['login_name'], unit, sid, flush=True)
+
+    # 一次练习与提交（DOC-04 6.5）：请智能体出题，再按题意提交一份正确的解答
+    st = client(base, creds['student'][0])
+    sid = st.post('/conversations', json={'course_id': 1}).json()['id']
+    sessions.append(sid)
+    tid = st.post(f'/conversations/{sid}/turns', json={'text': '默认参数我大概懂了，给我出一道练习吧'}).json()['turn_id']
+    t = wait(lambda: st.get(f'/turns/{tid}').json(), lambda v: v['status'] in ('done', 'failed'))
+    if t.get('exercise'):
+        sub = st.post(f'/exercises/{t["exercise"]["id"]}/submissions', json={'code': SOLUTION}).json()
+        wait(lambda: st.get(f'/turns/{sub["turn_id"]}').json(), lambda v: v['status'] in ('done', 'failed'))
+        print('练习与提交完成', sid, flush=True)
 
     teacher = client(base, creds['teacher'][1])        # 协作教师查看对话
     for sid in sessions:

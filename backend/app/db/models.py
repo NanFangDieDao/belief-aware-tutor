@@ -157,7 +157,7 @@ class Session(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = fk('user.id', nullable=False)
     course_id: Mapped[int] = fk('course.id', nullable=False)
-    unit_id: Mapped[str] = nn()
+    unit_id: Mapped[str | None] = mapped_column(Text)         # 1.x 的单元；2.0 的对话不属于单元（变更 C-017）
     config_id: Mapped[int] = fk('course_config.id', nullable=False)
     guard_level: Mapped[str] = nn()
     tutor_model_id: Mapped[int] = fk('model.id', nullable=False)
@@ -167,6 +167,9 @@ class Session(Base):
     script_ref: Mapped[str | None] = mapped_column(Text)
     n_turns: Mapped[int] = nn(Integer, default=0, server_default='0')
     busy_turn_id: Mapped[int | None] = mapped_column(Integer)
+    title: Mapped[str | None] = mapped_column(Text)
+    kb_version_id: Mapped[int | None] = fk('kb_version.id')
+    archived: Mapped[int] = nn(Integer, default=0, server_default='0')
     started_at: Mapped[str] = nn()
     last_active_at: Mapped[str] = nn()
 
@@ -176,11 +179,13 @@ class Turn(Base):
     __table_args__ = (UniqueConstraint('session_id', 'seq'), Index(None, 'status'),
                       enum_check('status', ('queued', 'running', 'done', 'failed')),
                       CheckConstraint("utt_type IS NULL OR utt_type IN ('evidence', 'pressure', 'both', 'question')", name='utt_type'),
-                      CheckConstraint("route IS NULL OR route IN ('full', 'light', 'escalated', 'off')", name='route'))
+                      CheckConstraint("route IS NULL OR route IN ('full', 'light', 'escalated', 'off')", name='route'),
+                      enum_check('kind', ('message', 'submission')))
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     session_id: Mapped[int] = fk('session.id', nullable=False)
     seq: Mapped[int] = nn(Integer)
     status: Mapped[str] = nn()
+    kind: Mapped[str] = nn(default='message', server_default='message')
     student_text: Mapped[str] = nn()
     code_attached: Mapped[str | None] = mapped_column(Text)
     code_runs_json: Mapped[str | None] = mapped_column(Text)
@@ -208,6 +213,9 @@ class Turn(Base):
     feedback: Mapped[int | None] = mapped_column(Integer)
     error_code: Mapped[str | None] = mapped_column(Text)
     fg_log_json: Mapped[str | None] = mapped_column(Text)
+    plan_json: Mapped[str | None] = mapped_column(Text)           # 外层规划（变更 C-017）
+    context_text: Mapped[str | None] = mapped_column(Text)        # 本轮课程上下文全文
+    agent_json: Mapped[str | None] = mapped_column(Text)          # 引用、参考讲义、练习、未覆盖判断、检查范围变化、外层失败标记
     prompt_version: Mapped[str] = nn()
     created_at: Mapped[str] = nn()
     finished_at: Mapped[str | None] = mapped_column(Text)
@@ -273,6 +281,7 @@ class StudentMuCurrent(Base):
     level: Mapped[float] = nn(Float)
     active: Mapped[int] = nn(Integer)
     last_turn_id: Mapped[int] = fk('turn.id', nullable=False)
+    topic_id: Mapped[int | None] = fk('topic.id')
     updated_at: Mapped[str] = nn()
 
 
@@ -590,3 +599,66 @@ class KbVersionLecture(Base):
     __table_args__ = (PrimaryKeyConstraint('kb_version_id', 'lecture_version_id'),)
     kb_version_id: Mapped[int] = mapped_column(Integer, ForeignKey('kb_version.id'))
     lecture_version_id: Mapped[int] = mapped_column(Integer, ForeignKey('lecture_version.id'))
+
+
+# ---------------------------------------------------------------- 3.8 练习与学习进度（变更 C-017）
+class TurnRetrieval(Base):
+    __tablename__ = 'turn_retrieval'
+    __table_args__ = (PrimaryKeyConstraint('turn_id', 'rank'), enum_check('source', ('fts', 'vec', 'both', 'extra')))
+    turn_id: Mapped[int] = mapped_column(Integer, ForeignKey('turn.id'))
+    rank: Mapped[int] = mapped_column(Integer)
+    chunk_id: Mapped[int] = fk('chunk.id', nullable=False)
+    topic_id: Mapped[int | None] = fk('topic.id')
+    score: Mapped[float] = nn(Float)
+    source: Mapped[str] = nn()
+    activated: Mapped[int] = nn(Integer, default=0, server_default='0')
+    cited: Mapped[int] = nn(Integer, default=0, server_default='0')
+
+
+class Exercise(Base):
+    __tablename__ = 'exercise'
+    __table_args__ = (enum_check('status', ('ready', 'closed')), enum_check('difficulty', ('基础', '提高')),
+                      Index(None, 'session_id'))
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    session_id: Mapped[int] = fk('session.id', nullable=False)
+    turn_id: Mapped[int] = fk('turn.id', nullable=False)
+    topic_id: Mapped[int | None] = fk('topic.id')
+    title: Mapped[str] = nn()
+    statement: Mapped[str] = nn()
+    starter_code: Mapped[str] = nn()
+    tests_json: Mapped[str] = nn()
+    reference: Mapped[str] = nn()
+    difficulty: Mapped[str] = nn()
+    attempts: Mapped[int] = nn(Integer)
+    status: Mapped[str] = nn()
+    prompt_version: Mapped[str] = nn()
+    created_at: Mapped[str] = nn()
+
+
+class Submission(Base):
+    __tablename__ = 'submission'
+    __table_args__ = (Index(None, 'exercise_id'), Index(None, 'user_id'))
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    exercise_id: Mapped[int] = fk('exercise.id', nullable=False)
+    user_id: Mapped[int] = fk('user.id', nullable=False)
+    turn_id: Mapped[int | None] = fk('turn.id')
+    code: Mapped[str] = nn()
+    passed: Mapped[int] = nn(Integer)
+    total: Mapped[int] = nn(Integer)
+    results_json: Mapped[str] = nn()
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[str] = nn()
+
+
+class ProgressTopic(Base):
+    __tablename__ = 'progress_topic'
+    __table_args__ = (PrimaryKeyConstraint('user_id', 'course_id', 'topic_id'), Index(None, 'course_id', 'topic_id'))
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey('user.id'))
+    course_id: Mapped[int] = mapped_column(Integer, ForeignKey('course.id'))
+    topic_id: Mapped[int] = mapped_column(Integer, ForeignKey('topic.id'))
+    first_seen_at: Mapped[str] = nn()
+    last_seen_at: Mapped[str] = nn()
+    n_seen: Mapped[int] = nn(Integer, default=0, server_default='0')
+    n_submissions: Mapped[int] = nn(Integer, default=0, server_default='0')
+    passed: Mapped[int] = nn(Integer, default=0, server_default='0')
+    updated_at: Mapped[str] = nn()

@@ -105,11 +105,12 @@ def test_config_versions(adm):
                                                          'guard_level': 'full', 'note': '第一周'})
     assert v1.status_code == 200 and v1.json()['version'] == 1 and v1.json()['applies_to'] == 'new_sessions'
     sc, = student_client(client, 1)
-    sid = sc.post(f'{API}/sessions', json={'course_id': cid, 'unit_id': 'DF'}).json()['id']
+    client.container.lectures.ensure_samples()
+    sid = sc.post(f'{API}/conversations', json={'course_id': cid}).json()['id']
     v2 = client.put(f'{API}/courses/{cid}/config', json={'tutor_model_id': t['id'], 'reviewer_model_id': r['id'],
                                                          'guard_level': 'scheduled'}).json()
     assert v2['version'] == 2 and v2['guard_level'] == 'scheduled'
-    sid2 = sc.post(f'{API}/sessions', json={'course_id': cid, 'unit_id': 'DF'}).json()['id']
+    sid2 = sc.post(f'{API}/conversations', json={'course_id': cid}).json()['id']
     with client.container.db.tx() as s:
         a, b = s.get(Session, sid), s.get(Session, sid2)
         assert (a.guard_level, b.guard_level) == ('full', 'scheduled') and a.config_id != b.config_id

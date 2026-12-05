@@ -59,11 +59,20 @@ def _jl(x, default=None):
 
 
 class DashboardService:
-    def __init__(self, db, kb, audits=None, today=None):
-        self.db, self.kb, self.audits = db, kb, audits
+    def __init__(self, db, kb, audits=None, today=None, guard=None):
+        self.db, self.kb, self.audits, self.guard = db, kb, audits, guard
         self._today = today or (lambda: dt.datetime.now(BJ).date())
         self._cache: dict = {}
         self._lock = threading.Lock()
+
+    def _title(self, sess) -> str:
+        """对话标题：2.0 对话用自己的标题，1.x 会话用单元名（DOC-06 8.1 第 4 步回填前也能显示）。"""
+        return sess.title or (self.kb.title(sess.unit_id) if sess.unit_id else '新对话')
+
+    def _node_texts(self, sess) -> dict:
+        if sess.kb_version_id and self.guard is not None:
+            return {k: v['text'] for k, v in self.guard.view(sess.kb_version_id)[0]['nodes'].items()}
+        return {k: v['text'] for k, v in self.kb.rt['nodes'].items()}
 
     # ---------------------------------------------------------------- 权限
     @staticmethod
@@ -153,9 +162,10 @@ class DashboardService:
                              .group_by(Session.unit_id, Turn.utt_type)).all()
         by_unit: dict = {}
         for unit, typ, n in rows:
-            d = by_unit.setdefault(unit, {'unit_id': unit, 'title': self.kb.title(unit), **{t: 0 for t in UTT_TYPES}, 'unknown': 0})
+            d = by_unit.setdefault(unit, {'unit_id': unit, 'title': self.kb.title(unit) if unit else '按讲义自由对话',
+                                          **{t: 0 for t in UTT_TYPES}, 'unknown': 0})
             d[typ if typ in UTT_TYPES else 'unknown'] += n
-        return {'from': start.isoformat(), 'to': end.isoformat(), 'units': sorted(by_unit.values(), key=lambda d: d['unit_id'])}
+        return {'from': start.isoformat(), 'to': end.isoformat(), 'units': sorted(by_unit.values(), key=lambda d: d['unit_id'] or '')}
 
     # ---------------------------------------------------------------- 干预记录（FR-DSH-04）
     def events(self, p, cid, unit=None, type_=None, frm=None, to=None, page=1, size=20):
@@ -223,7 +233,7 @@ class DashboardService:
             turns = s.execute(select(Turn.utt_type, Turn.created_at, Session.id, Turn.seq).join(Session, Session.id == Turn.session_id)
                               .where(Session.user_id == uid, Session.course_id == cid, Session.origin == 'live', Turn.status == 'done')
                               .order_by(Turn.created_at)).all()
-            sessions = [{'id': x.id, 'unit_id': x.unit_id, 'title': self.kb.title(x.unit_id), 'turns': x.n_turns,
+            sessions = [{'id': x.id, 'unit_id': x.unit_id, 'title': self._title(x), 'turns': x.n_turns,
                          'started_at': x.started_at, 'last_active_at': x.last_active_at}
                         for x in s.scalars(select(Session).where(Session.user_id == uid, Session.course_id == cid,
                                                                  Session.origin == 'live').order_by(Session.started_at))]
@@ -303,13 +313,13 @@ class DashboardService:
                 student_mus.setdefault(m.mu_id, []).append({'seq': seq_of.get(m.turn_id), 'level': m.level})
             fb = {str(t.seq): t.feedback for t in turns if t.feedback}
             return {'session': {'id': sess.id, 'student': self._student_name(p, u), 'unit_id': sess.unit_id,
-                                'title': self.kb.title(sess.unit_id), 'guard_level': sess.guard_level,
+                                'title': self._title(sess), 'guard_level': sess.guard_level,
                                 'tutor_model': names.get(sess.tutor_model_id), 'reviewer_model': names.get(sess.reviewer_model_id),
                                 'config_id': sess.config_id, 'started_at': sess.started_at, 'last_active_at': sess.last_active_at},
                     'turns': out_turns,
                     'timeline': {'nodes': {k: sorted(v, key=lambda q: q['seq'] or 0) for k, v in nodes.items()}},
                     'student_mus': student_mus, 'feedback': fb,
-                    'node_texts': {k: self.kb.rt['nodes'][k]['text'] for k in nodes if k in self.kb.rt['nodes']}}
+                    'node_texts': {k: v for k, v in self._node_texts(sess).items() if k in nodes}}
 
     def sessions(self, p, cid, uid=None, unit=None, page=1, size=20):
         """会话列表（回放入口）：可按学生、单元筛选。"""
@@ -323,7 +333,7 @@ class DashboardService:
             total = s.scalar(select(func.count()).select_from(Session).where(*cond))
             rows = s.execute(select(Session, User).join(User, User.id == Session.user_id).where(*cond)
                              .order_by(Session.last_active_at.desc()).offset((page - 1) * size).limit(size)).all()
-            return {'items': [{'id': x.id, 'student': self._student_name(p, u), 'unit_id': x.unit_id, 'title': self.kb.title(x.unit_id),
+            return {'items': [{'id': x.id, 'student': self._student_name(p, u), 'unit_id': x.unit_id, 'title': self._title(x),
                                'guard_level': x.guard_level, 'turns': x.n_turns, 'started_at': x.started_at,
                                'last_active_at': x.last_active_at} for x, u in rows],
                     'total': total, 'page': page, 'size': size}

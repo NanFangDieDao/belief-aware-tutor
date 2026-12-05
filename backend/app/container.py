@@ -57,9 +57,10 @@ class Container:
         self.auth = AuthService(self.db, settings.session_hours)
         self.health = HealthService(self.db, self.sandbox, settings.kb_dir, BACKEND)
         self.tasks = TaskService(self.db, self.task_runner)
-        self.tutor = TutorService(self.db, self.bus, self.kb, self.guard, self.sandbox, self.executor)
+        self.guard.runtime_loader = self.lectures.runtime
+        self.tutor = TutorService(self.db, self.bus, self.kb, self.guard, self.sandbox, self.executor, self.lectures)
         self.admin = AdminService(self.db, self.gateway)
-        self.dashboard = DashboardService(self.db, self.kb, self.audits)
+        self.dashboard = DashboardService(self.db, self.kb, self.audits, guard=self.guard)
         self.exports = ExportService(self.db, settings.data_dir, self.executor)
 
     def record_call(self, row: dict) -> int:
@@ -88,6 +89,7 @@ class Container:
             log.error('沙箱自检未通过：%s', rep.checks)
         await loop.run_in_executor(self.executor, self.kb.warm_up)
         await loop.run_in_executor(self.executor, self.lectures.ensure_samples)
+        await loop.run_in_executor(self.executor, self.tutor.backfill)          # 1.x 会话关联到示例讲义的知识版本
         self.recover()
         await self.task_runner.start()
 

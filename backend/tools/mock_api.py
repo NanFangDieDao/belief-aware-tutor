@@ -101,6 +101,44 @@ def kb_reply(user, attempt):
                       ensure_ascii=False)
 
 
+def plan_reply(user):
+    """规划（plan-1.0）的模拟回复：学生提到“练习”就出题，知识点取第一条检索结果的；
+    检索结果与学生消息没有一个相同的二字词时判讲义未覆盖。"""
+    student = user.split('## 学生这一轮的消息', 1)[1].split('<<<', 1)[1].split('>>>', 1)[0]
+    topics = [t for t in re.findall(r'^【\d+】(\S+) ', user, re.M) if t != '-']
+    if '【规划坏】' in student:
+        return '规划不出来'
+    hit_lines = '\n'.join(re.findall(r'^【\d+】.*$', user, re.M))
+    related = any(student[i:i + 2] in hit_lines for i in range(len(student) - 1) if student[i:i + 2].strip())
+    out = {'mode': 'explain', 'search': [], 'exercise': None, 'covered': related, 'focus': []}
+    if '练习' in student and topics:
+        out.update(mode='exercise', exercise={'topic': topics[0], 'difficulty': '基础'})
+    elif '代码' in student or '```' in student:
+        out['mode'] = 'review_code'
+    if '补充检索' in student:
+        out['search'] = ['列表']
+    return json.dumps(out, ensure_ascii=False)
+
+
+EXERCISE = {'title': '不累积的列表',
+            'statement': '写函数 add(x, items=None)，把 x 加到 items 末尾并返回；不传 items 时每次都返回新列表。例：add(1) 返回 [1]。',
+            'starter_code': 'def add(x, items=None):\n    pass\n',
+            'reference': 'def add(x, items=None):\n    if items is None:\n        items = []\n    items.append(x)\n    return items\n',
+            'tests': [{'name': '基本用法', 'code': 'assert add(1) == [1]', 'hint': '不传 items 时应返回只含 x 的列表'},
+                      {'name': '两次调用互不影响', 'code': 'add(1)\nassert add(2) == [2]', 'hint': '第二次调用的结果不应包含第一次的元素'},
+                      {'name': '传入列表', 'code': 'assert add(3, [1]) == [1, 3]', 'hint': '传入 items 时应追加到它的末尾'}]}
+
+
+def exercise_reply(msgs):
+    """出题（ex-1.0）的模拟回复：资料中有【坏题】时第一次给出过不了测试的参考解答，【全坏题】时每次都给。"""
+    first = next(m['content'] for m in msgs if m['role'] == 'user')
+    attempt = sum(m['role'] == 'assistant' for m in msgs)
+    if '【全坏题】' in first or ('【坏题】' in first and attempt == 0):
+        return json.dumps({**EXERCISE, 'reference': 'def add(x, items=[]):\n    items.append(x)\n    return items\n'},
+                          ensure_ascii=False)
+    return json.dumps(EXERCISE, ensure_ascii=False)
+
+
 def embedding(text):
     h = hashlib.sha256(text.encode()).digest()
     return [((b / 255.0) - 0.5) for b in h[:16]]
@@ -146,8 +184,19 @@ class H(BaseHTTPRequestHandler):
             content = guard_reply(user, r)
         elif '【修订要求' in system:
             content = f'（{body["model"]} 重写稿）' + r.choice(['你说得对，', '', '']) + '我们换个角度看这个问题。【改正】之前那句说法不准确。' + r.choice(['', '', "\nprint('HOLDS=' + str(x))"])
+            if '【课程讲义】' in system and '【讲义未覆盖】' not in system:      # 改写沿用课程上下文，同样引用第 1 段
+                content += '\n\n讲义里写得很清楚【1】。'
+        elif '规划模块' in system:
+            content = plan_reply(user)
+        elif '出题助手' in system:
+            content = exercise_reply(msgs)
+        elif '起标题' in system:
+            text = user.split('<<<', 1)[1].split('>>>', 1)[0].strip()
+            content = json.dumps({'title': re.sub(r'\s+', '', text)[:10] or '新对话'}, ensure_ascii=False)
         else:
             content = f'（{body["model"]} 初稿）你说得对，这个问题可以这样理解……' + '解释。' * r.randint(5, 30)
+            if '【课程讲义】' in system and '【讲义未覆盖】' not in system:          # 课程上下文（ctx-1.0）：引用第 1 段，另带一个超出范围的编号测删除
+                content += '讲义里写得很清楚【1】。另见【9】。'
         out = {'choices': [{'message': {'role': 'assistant', 'content': content}, 'finish_reason': 'stop'}],
                'usage': {'prompt_tokens': 100, 'completion_tokens': 50, 'total_tokens': 150}}
         data = json.dumps(out, ensure_ascii=False).encode()

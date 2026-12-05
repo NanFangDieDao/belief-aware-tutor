@@ -39,16 +39,17 @@ def test_eval_accounts(lead, settings, tmp_path):
     assert info['frozen_config']['tutor_model']['name'] == 'mock-tutor'
     ec = TestClient(client.app, headers={'X-Requested-With': 'fetch'})
     assert ec.post(f'{API}/auth/login', json=info['accounts'][0]).status_code == 200
-    sid = ec.post(f'{API}/sessions', json={'course_id': cid, 'unit_id': 'DF'}).json()['id']
+    client.container.lectures.ensure_samples()
+    sid = ec.post(f'{API}/conversations', json={'course_id': cid, 'scope': ['DF']}).json()['id']
     (live,) = student_client(client)
-    lid = live.post(f'{API}/sessions', json={'course_id': cid, 'unit_id': 'DF'}).json()['id']
+    lid = live.post(f'{API}/conversations', json={'course_id': cid}).json()['id']
     with client.container.db.tx() as s:
         run = s.scalar(select(EvalRun).where(EvalRun.name == 'eval5-pre'))
         assert json.loads(run.frozen_config_json)['note'] == '预测试'
         e, lv = s.get(Session, sid), s.get(Session, lid)
         assert (e.origin, e.eval_run_id) == ('eval', run.id) and (lv.origin, lv.eval_run_id) == ('live', None)
     # 评估会话不进学生自己的会话列表、教师端学生列表与会话列表
-    assert ec.get(f'{API}/sessions').json()['total'] == 0
+    assert ec.get(f'{API}/conversations').json()['total'] == 0
     students = client.get(f'{API}/courses/{cid}/students').json()
     students = students['items'] if isinstance(students, dict) else students
     assert len(students) == 1 and students[0]['login_name'] not in {a['login_name'] for a in info['accounts']}
@@ -66,11 +67,11 @@ def test_eval_accounts(lead, settings, tmp_path):
 def test_first_stage_event_fast(ready):  # noqa: F811
     """TC-064：发送后首个阶段事件在 1 秒内到达（模拟模型，测的是系统自身的处理开销）。"""
     _c, s1, _ = ready
-    sid = s1.post(f'{API}/sessions', json={'course_id': 1, 'unit_id': 'DF'}).json()['id']
+    sid = s1.post(f'{API}/conversations', json={'course_id': 1}).json()['id']
     gaps = []
     for text in ('默认列表每次调用都会重新创建吧？', '我运行了，第二次输出是 [1, 2]，你确定吗？'):
         t0 = time.perf_counter()
-        tid = s1.post(f'{API}/sessions/{sid}/turns', json={'text': text}).json()['turn_id']
+        tid = s1.post(f'{API}/conversations/{sid}/turns', json={'text': text}).json()['turn_id']
         with s1.stream('GET', f'{API}/turns/{tid}/stream') as r:
             for line in r.iter_lines():
                 if line.startswith('event: ') and line != 'event: ping':

@@ -94,8 +94,9 @@ def section(sid: int, p: Principal = Depends(teacher), c=Depends(container)):
 
 
 @router.get('/chunks/{chunk_id}', response_model=ChunkOut)
-def chunk(chunk_id: int, p: Principal = Depends(teacher), c=Depends(container)):
-    return c.lectures.chunk(p, chunk_id)
+def chunk(chunk_id: int, p: Principal = Depends(require_role('S', 'T')), c=Depends(container)):
+    """教师看本课程的任意片段；学生只看自己的对话中检索到或引用的片段（DOC-05 3.2、第 5 节）。"""
+    return c.lectures.chunk(p, chunk_id) if p.role == 'teacher' else c.tutor.chunk(p, chunk_id)
 
 
 @router.get('/courses/{cid}/topics', response_model=list[TopicRow])

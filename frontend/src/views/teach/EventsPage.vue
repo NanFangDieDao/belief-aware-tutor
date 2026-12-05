@@ -5,7 +5,7 @@ import SegmentedControl from '@/components/SegmentedControl.vue'
 import ToolbarItems from '@/components/ToolbarItems.vue'
 import SemTag from '@/components/SemTag.vue'
 import { api } from '@/api/client'
-import type { EventRow, Page, UnitOut } from '@/api/types'
+import type { EventRow, Page } from '@/api/types'
 import { stagger } from '@/composables/useMotion'
 import { useAuth } from '@/stores/auth'
 import { useDashboard } from '@/stores/dashboard'
@@ -14,7 +14,6 @@ import { fmtTime, toastError } from '@/ui'
 const auth = useAuth()
 const dash = useDashboard()
 const data = ref<Page<EventRow> | null>(null)
-const units = ref<UnitOut[]>([])
 const page = ref(1)
 const cid = computed(() => auth.course?.id)
 const TYPES = [
@@ -27,10 +26,9 @@ async function load() {
     data.value = await api.get<Page<EventRow>>(`/courses/${cid.value}/events`, { ...dash.range, unit: dash.unit, type: dash.type, page: page.value, size: 20 })
   } catch (e) { toastError(e) }
 }
-onMounted(async () => {
-  units.value = await api.get<UnitOut[]>(`/courses/${cid.value}/units`).catch(() => [])
-  load()
-})
+onMounted(load)
+// 2.0 起不再有固定单元（变更 C-017）：筛选项取已出现在记录中的知识点编码；本页在增量 4 并入对话记录
+const units = computed(() => [...new Set((data.value?.items || []).map((e) => e.unit_id).filter(Boolean))].sort())
 watch(() => [dash.days, dash.unit, dash.type], () => { page.value = 1; load() })
 watch(page, load)
 const pages = computed(() => Math.max(1, Math.ceil((data.value?.total || 0) / 20)))
@@ -53,9 +51,9 @@ const describe = (e: EventRow) => {
       <div class="row filters">
         <SegmentedControl v-model="dash.type" label="事件类型" :options="TYPES" />
         <span class="spacer" />
-        <select v-model="dash.unit" class="select unit" aria-label="单元">
-          <option value="">全部单元</option>
-          <option v-for="u in units" :key="u.id" :value="u.id">{{ u.id }} · {{ u.title }}</option>
+        <select v-model="dash.unit" class="select unit" aria-label="知识点">
+          <option value="">全部知识点</option>
+          <option v-for="u in units" :key="u" :value="u">{{ u }}</option>
         </select>
       </div>
       <div class="table-wrap">

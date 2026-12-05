@@ -23,7 +23,7 @@ def test_migration_matches_models(container):
         assert conn.exec_driver_sql('PRAGMA journal_mode').scalar() == 'wal'
         assert conn.exec_driver_sql('PRAGMA foreign_keys').scalar() == 1
     names = inspect(container.db.engine).get_table_names()
-    assert len([n for n in names if not n.startswith('chunk_fts')]) == 36   # 35 张表 + alembic_version
+    assert len([n for n in names if not n.startswith('chunk_fts')]) == 40   # 39 张表 + alembic_version（迁移 0004 新增 4 张）
     assert 'chunk_fts' in names                                             # FTS5 三元组索引（迁移 0003）
 
 
@@ -112,4 +112,40 @@ def test_migration_0002_admin_to_teacher(tmp_path):
         assert 'course_member' not in inspect(eng).get_table_names()
         assert c.exec_driver_sql("SELECT count(*) FROM admin_log").scalar() == 0
     to('head')                                                         # 再升到最新（含重建表的 0003）后外键核对通过
+    eng.dispose()
+
+
+def test_migration_0004_conversations(tmp_path):
+    """TC-115（迁移 0004 部分）：2.0 对话（无单元、提交回合、练习）写入后可回退到 0003（单元置空串、新表清空）再升回。"""
+    from sqlalchemy.orm import Session as OrmSession
+
+    from app.db.database import make_engine, migrate
+    from app.db.models import Exercise
+    eng = make_engine(str(tmp_path / 'c.db'))
+    migrate(eng, 'head')
+    now = utcnow()
+    with OrmSession(eng) as s, s.begin():
+        s.add(User(login_name='S001', display_name='S001', role='student', secret_hash='x', created_at=now))
+        s.add(Course(name='c', unit_ids_json='[]', created_at=now))
+        s.add(Model(name='m', base_url='http://x/v1', model_name='m', endpoint_key='x:80', source='cloud', created_at=now))
+        s.flush()
+        s.add(CourseConfig(course_id=1, version=1, tutor_model_id=1, reviewer_model_id=1, guard_level='full', created_by=1,
+                           created_at=now))
+        s.flush()
+        s.add(Session(user_id=1, course_id=1, unit_id=None, title='默认参数', config_id=1, guard_level='full', tutor_model_id=1,
+                      reviewer_model_id=1, started_at=now, last_active_at=now))
+        s.flush()
+        s.add(Turn(session_id=1, seq=1, kind='submission', status='done', student_text='x', prompt_version='v', created_at=now))
+        s.flush()
+        s.add(Exercise(session_id=1, turn_id=1, title='t', statement='s', starter_code='pass', tests_json='[]', reference='r',
+                       difficulty='基础', attempts=1, status='ready', prompt_version='v', created_at=now))
+    migrate(eng, '0003', True)
+    with eng.connect() as c:
+        assert c.exec_driver_sql('SELECT unit_id FROM session').scalar() == ''
+        assert 'exercise' not in inspect(eng).get_table_names()
+        assert 'kind' not in {col['name'] for col in inspect(eng).get_columns('turn')}
+    migrate(eng, 'head')
+    with eng.connect() as c:
+        assert c.exec_driver_sql('SELECT kind FROM turn').scalar() == 'message'
+        assert c.exec_driver_sql('PRAGMA foreign_key_check').fetchall() == []
     eng.dispose()
