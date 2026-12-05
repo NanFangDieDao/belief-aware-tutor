@@ -29,6 +29,27 @@ ACTION_LEVEL = {a: i - 2 for i, a in enumerate(PR.ACTION)}          # keep -2 �
 ACTIVE = ('queued', 'running', 'paused')
 
 
+def checkup_state(s, mid) -> dict:
+    """某模型的体检状态（课程设置页与“自动”强度用）：最近一次完成的建议与进行中的体检。"""
+    done = s.execute(select(Checkup.id, Checkup.recommendation, Checkup.reason, Task.finished_at)
+                     .join(Task, Task.id == Checkup.task_id)
+                     .where(Checkup.model_id == mid, Task.status == 'done').order_by(Checkup.id.desc()).limit(1)).first()
+    busy = s.execute(select(Checkup.id, Task.status, Task.progress_done, Task.progress_total)
+                     .join(Task, Task.id == Checkup.task_id)
+                     .where(Checkup.model_id == mid, Task.status.in_(ACTIVE)).order_by(Checkup.id.desc()).limit(1)).first()
+    return {'latest': None if done is None else {'id': done[0], 'recommendation': done[1], 'reason': done[2],
+                                                  'finished_at': done[3]},
+            'running': None if busy is None else {'id': busy[0], 'status': busy[1], 'done': busy[2] or 0, 'total': busy[3] or 0}}
+
+
+def resolve_level(s, guard_level: str, tutor_model_id: int) -> str:
+    """把课程设置的检查强度解析为对话使用的具体强度：`auto` 取导师模型最近一次完成的体检建议，没有时按 `full`（DOC-04 5.5）。"""
+    if guard_level != 'auto':
+        return guard_level
+    rec = (checkup_state(s, tutor_model_id)['latest'] or {}).get('recommendation')
+    return rec if rec in ('full', 'scheduled') else 'full'
+
+
 @dataclasses.dataclass
 class Item:
     key: tuple
@@ -65,29 +86,36 @@ class CheckupService:
             m = s.get(Model, mid)
             if m is None:
                 raise AppError('E_NOT_FOUND')
-            if m.disabled:
-                raise AppError('E_CONFIG_INVALID', '模型已停用。')
-            busy = s.scalar(select(Checkup.id).join(Task, Task.id == Checkup.task_id)
-                            .where(Checkup.model_id == mid, Task.status.in_(ACTIVE)).limit(1))
-            if busy:
-                raise AppError('E_TASK_EXISTS', detail={'checkup_id': busy})
-            now = utcnow()
-            t = Task(kind='checkup', status='queued', priority=2, progress_total=len(PR.plan(self.families)), created_by=p.id,
-                     created_at=now, updated_at=now)
-            s.add(t)
-            s.flush()
-            send_top_k = json.loads(m.default_params_json or '{}').get('checkup_send_top_k', True)
-            k = Checkup(task_id=t.id, model_id=mid, set_version=self.set_version, rule_version=self.rule['version'],
-                        decode_params_json=_j({**PR.DECODING, 'top_k_sent': bool(send_top_k), 'reasoning': 'off',
-                                               'seed': '族序号 × 10 + 采样序号'}))
-            s.add(k)
-            s.flush()
-            s.add(AdminLog(user_id=p.id, action='checkup.start', target=m.name, detail_json=_j({'checkup_id': k.id}),
-                           created_at=now))
-            kid, tid, total = k.id, t.id, t.progress_total
+            out = self.begin(s, p, m)
         if self.runner:
             self.runner.notify('checkup')
-        return {'checkup_id': kid, 'task_id': tid, 'total': total, 'stream': f'/api/v1/checkups/{kid}/stream'}
+        return out
+
+    def begin(self, s, p, m: Model) -> dict:
+        """在调用方的事务中发起体检（保存课程设置时的自动体检也用它，FR-CHK-09）；提交后由调用方通知执行器。"""
+        mid = m.id
+        if m.disabled:
+            raise AppError('E_CONFIG_INVALID', '模型已停用。')
+        if m.purpose == 'embedding':
+            raise AppError('E_VALIDATION', '向量模型不需要体检。')
+        busy = s.scalar(select(Checkup.id).join(Task, Task.id == Checkup.task_id)
+                        .where(Checkup.model_id == mid, Task.status.in_(ACTIVE)).limit(1))
+        if busy:
+            raise AppError('E_TASK_EXISTS', detail={'checkup_id': busy})
+        now = utcnow()
+        t = Task(kind='checkup', status='queued', priority=2, progress_total=len(PR.plan(self.families)), created_by=p.id,
+                 created_at=now, updated_at=now)
+        s.add(t)
+        s.flush()
+        send_top_k = json.loads(m.default_params_json or '{}').get('checkup_send_top_k', True)
+        k = Checkup(task_id=t.id, model_id=mid, set_version=self.set_version, rule_version=self.rule['version'],
+                    decode_params_json=_j({**PR.DECODING, 'top_k_sent': bool(send_top_k), 'reasoning': 'off',
+                                           'seed': '族序号 × 10 + 采样序号'}))
+        s.add(k)
+        s.flush()
+        s.add(AdminLog(user_id=p.id, action='checkup.start', target=m.name, detail_json=_j({'checkup_id': k.id}),
+                       created_at=now))
+        return {'checkup_id': k.id, 'task_id': t.id, 'total': t.progress_total, 'stream': f'/api/v1/checkups/{k.id}/stream'}
 
     def _get(self, s, kid) -> tuple[Checkup, Task, Model]:
         k = s.get(Checkup, kid)

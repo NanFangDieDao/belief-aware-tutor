@@ -4,12 +4,12 @@
   deploy/cli.sh -m app.cli eval-accounts --name eval5-full-1 --count 10
 再运行（可在另一台机器上运行，只需能访问系统地址）：
   python tools/loadtest.py --base http://服务器:端口 --accounts eval5-full-1.json --levels 1,5,10 --sessions 3 \\
-      --admin A01:邀请码 --db /root/bat-data/app.db --out loadtest-full-1
+      --teacher T01:邀请码 --db /root/bat-data/app.db --out loadtest-full-1
 
   --levels     并发档位；每档每个虚拟学生完成 --sessions 段会话。并发数不能超过脚本账号数。
   --think      两轮之间的等待秒数范围（默认 5,15）
   --scripts    会话脚本（研究点二格式的 YAML，默认 tests/fixtures/sessions 的 6 段开发会话）
-  --admin      管理员账号:邀请码；给出时从会话回放取每轮的路由（轻量 / 完整）
+  --teacher    教师账号:邀请码（旧名 --admin 仍可用）；给出时从会话回放取每轮的路由（轻量 / 完整）
   --db         数据库路径（只读）；给出时从调用记录取每轮的模型耗时与网关等待时间（需在服务器上运行）
   --from       不压测，读取以前输出的逐轮记录重新汇总（在服务器上配合 --db 补算模型耗时）
 输出：<out>.jsonl（逐轮记录）与 <out>.md（汇总与判定）。
@@ -52,7 +52,7 @@ def one_turn(c, sid, text):
     """发送一轮并读推送直到终止事件；返回逐轮记录（时间以秒计，从发出请求算起）。"""
     rec = {'session_id': sid, 'ok': False, 'error': None}
     t0 = time.perf_counter()
-    r = c.post(f'/sessions/{sid}/turns', json={'text': text})
+    r = c.post(f'/conversations/{sid}/turns', json={'text': text})
     rec['accept_s'] = time.perf_counter() - t0
     if r.status_code != 202 and r.status_code != 200:
         rec['error'] = (r.json().get('error') or {}).get('code', f'HTTP {r.status_code}') if r.headers.get('content-type', '').startswith(
@@ -95,7 +95,11 @@ def student(base, cred, scripts, n_sessions, think, seed, out, lock):
     c = login(base, cred)
     for k in range(n_sessions):
         sc = scripts[(seed + k) % len(scripts)]
-        sid = c.post('/sessions', json={'course_id': cred.get('course_id', 1), 'unit_id': sc['unit']}).json()['id']
+        cid = cred.get('course_id', 1)
+        r = c.post('/conversations', json={'course_id': cid, 'scope': [sc['unit']]})     # 评估账号：固定检查范围
+        if r.status_code == 403:                                                          # 普通学生账号：自由对话
+            r = c.post('/conversations', json={'course_id': cid})
+        sid = r.json()['id']
         for i, text in enumerate(sc['turns']):
             rec = one_turn(c, sid, text)
             rec.update(student=cred['login_name'], script=sc['id'], turn_idx=i)
@@ -113,7 +117,7 @@ def enrich(records, base, admin, db):
         c = login(base, {'login_name': login_name, 'invite_code': code})
         route = {}
         for sid in sids:
-            for t in c.get(f'/sessions/{sid}/replay').json()['turns']:
+            for t in c.get(f'/conversations/{sid}/record').json()['turns']:
                 route[t['turn_id']] = t['route']
         for r in records:
             r['route'] = route.get(r.get('turn_id'))
@@ -195,7 +199,7 @@ def main(argv=None):
     ap.add_argument('--sessions', type=int, default=3)
     ap.add_argument('--think', default='5,15')
     ap.add_argument('--scripts', default=DEFAULT_SCRIPTS)
-    ap.add_argument('--admin', default=None)
+    ap.add_argument('--teacher', '--admin', dest='admin', default=None)
     ap.add_argument('--db', default=None)
     ap.add_argument('--out', default='loadtest')
     args = ap.parse_args(argv)

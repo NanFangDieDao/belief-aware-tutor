@@ -1,23 +1,17 @@
-// 导航（DOC-04 6.1、DOC-07 2.0 第 5 节）：教师与管理员用边栏，最多两级；学生只有一个区域，不设边栏
+// 导航（DOC-04 6.1、DOC-07 3.0 第 5 节）：教师用边栏，最多两级；学生只有一个区域，不设边栏。
+// 2.0 起只有教师与学生（ADR-017）；教师端为五页：学情、讲义与知识、学生、对话记录、设置（原管理端各页并入设置的标签）。
 export interface NavItem { to: string; label: string; icon: string; match: string[] }
 export interface NavGroup { title?: string; items: NavItem[] }
 
-const TEACH: NavItem[] = [
-  { to: '/teach', label: '看板', icon: 'chart', match: ['/teach'] },
-  { to: '/teach/events', label: '干预记录', icon: 'shield', match: ['/teach/events'] },
-  { to: '/teach/sessions', label: '会话与学生', icon: 'bubble', match: ['/teach/sessions', '/teach/session/', '/teach/student/'] },
-]
 export const NAV: Record<string, NavGroup[]> = {
-  teacher: [{ items: [...TEACH, { to: '/teach/kb', label: '知识库', icon: 'book', match: ['/teach/kb'] }] }],
-  admin: [
-    { title: '教学', items: [...TEACH, { to: '/admin/kb', label: '知识库', icon: 'book', match: ['/admin/kb'] }] },
+  teacher: [
     {
-      title: '管理',
       items: [
-        { to: '/admin/models', label: '模型', icon: 'cpu', match: ['/admin/models', '/admin/checkup/', '/admin/compare'] },
-        { to: '/admin/course', label: '课程配置', icon: 'sliders', match: ['/admin/course'] },
-        { to: '/admin/invites', label: '账号', icon: 'people', match: ['/admin/invites'] },
-        { to: '/admin/export', label: '导出', icon: 'export', match: ['/admin/export'] },
+        { to: '/teach', label: '学情', icon: 'chart', match: ['/teach'] },
+        { to: '/teach/lectures', label: '讲义与知识', icon: 'book', match: ['/teach/lectures', '/teach/lectures/'] },
+        { to: '/teach/students', label: '学生', icon: 'people', match: ['/teach/students', '/teach/students/'] },
+        { to: '/teach/conversations', label: '对话记录', icon: 'bubble', match: ['/teach/conversations', '/teach/conversations/'] },
+        { to: '/teach/settings', label: '设置', icon: 'sliders', match: ['/teach/settings', '/teach/settings/'] },
       ],
     },
   ],

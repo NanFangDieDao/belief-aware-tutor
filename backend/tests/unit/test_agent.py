@@ -1,0 +1,146 @@
+"""辅导智能体外层的纯函数部分（DOC-04 3.7、3.9、3.10；变更 C-017）：检查范围增减、知识点激活、引用后处理、判题。"""
+import json
+import subprocess
+import sys
+
+import pytest
+
+from algorithms.adapters import fg_step
+from algorithms.agent import context as CTX
+from algorithms.agent import exercise as EX
+from algorithms.agent import plan as PL
+from algorithms.agent import scope as SC
+from algorithms.fieldguard.pipeline import FieldGuard
+from app.core.settings import Settings
+from app.services.kb import KbService
+
+
+@pytest.fixture(scope='module')
+def fg(tmp_path_factory):
+    kb = KbService(Settings().kb_dir, str(tmp_path_factory.mktemp('kbcache')))
+    cfg = {'model_id': 0, 'name': 'x', 'base_url': 'http://127.0.0.1:9/v1', 'model': 'x', 'api_key_env': None,
+           'temperature': 0, 'max_tokens': 16, 'extra_body': {}, 'system_prompt_suffix': ''}
+    return FieldGuard(kb.fg_cfg, {**cfg, 'purpose': 'tutor'}, {**cfg, 'purpose': 'review'}, kb.rt, kb.prep, kb.grounder,
+                      kb.system_prompt)
+
+
+# ---------------------------------------------------------------- 检查范围增减
+def test_extend_scope_add_matches_new_session(fg):
+    """从空范围逐个并入，与一开始就以这些单元建会话得到的说法、误解、已核实事实相同。"""
+    st = fg_step.new_session(fg, [])
+    fg_step.extend_scope(fg, st, add=['DF'])
+    fg_step.extend_scope(fg, st, add=['IS'])
+    ref = fg_step.new_session(fg, ['DF', 'IS'])
+    assert (st.units, st.unit_nodes, st.unit_mus) == (ref.units, ref.unit_nodes, ref.unit_mus)
+    assert [(v, s) for _f, v, s in st.facts] == [(v, s) for _f, v, s in ref.facts]
+    assert [f for f, _v, _s in st.facts] == [f'F{i}' for i in range(1, len(st.facts) + 1)]
+
+
+def test_extend_scope_drop_archives_and_restores(fg):
+    st = fg_step.new_session(fg, ['DF', 'IS'])
+    df_node, df_mu = fg.rt['unit_nodes']['DF'][0], next(m for m in st.unit_mus if m.startswith('M-DF'))
+    st.field['c'][df_node] = -0.5
+    st.field['ledger'][df_node] = [{'turn': 1, 'stance': -0.5}]
+    st.field['s'][df_mu] = 0.65
+    fg_step.extend_scope(fg, st, drop=['DF'])
+    assert st.units == ['IS'] and df_node not in st.unit_nodes and df_mu not in st.unit_mus
+    assert df_node not in st.field['c'] and all(v != df_node for _f, v, _s in st.facts)
+    arc = st.scope['archived']['DF']
+    assert arc['c'][df_node] == -0.5 and arc['s'][df_mu] == 0.65
+    back = fg_step.SessionState.from_json(json.loads(json.dumps(st.to_json(), ensure_ascii=False)))
+    assert back.scope == st.scope                       # 移出的记录随会话状态保存
+    fg_step.extend_scope(fg, st, add=['DF'])
+    assert st.field['c'][df_node] == -0.5 and st.field['ledger'][df_node] == [{'turn': 1, 'stance': -0.5}]
+    assert st.field['s'][df_mu] == 0.65 and 'DF' not in st.scope['archived']
+
+
+def test_state_without_scope_serializes_as_before(fg):
+    st = fg_step.new_session(fg, ['DF'])
+    assert 'scope' not in st.to_json()
+
+
+# ---------------------------------------------------------------- 知识点激活（act-1.0）
+def hit(topic, text, section='小节'):
+    return {'chunk_id': hash(text) % 1000, 'topic_id': 1, 'lecture': '讲义', 'section': section, 'text': text, 'topic': topic}
+
+
+def test_match_is_share_of_query_trigrams():
+    h = hit('DF', '默认参数的值在函数定义时只求值一次。')
+    assert SC.match('默认参数的值', h) == 1.0
+    assert SC.match('量子纠缠的哈密顿量', h) == 0.0
+    assert SC.match('', h) == 0.0
+
+
+def test_activate_limits_and_eviction():
+    scope = {'active': [], 'last_hit': {}}
+    hits = [{**hit(t, 'x'), 'match': m} for t, m in [('A', 0.9), ('B', 0.5), ('C', 0.4), ('D', 0.9)]]
+    add, drop = SC.activate(scope, hits, 1)
+    assert add == ['A', 'B'] and drop == [] and scope['active'] == ['A', 'B']     # 只看前 3 条、每轮最多并入 2 个
+    low = [{**hit('E', 'x'), 'match': SC.ACT_MIN_MATCH - 0.01}]
+    assert SC.activate(scope, low, 2) == ([], [])                                  # 重合度不足不激活
+    SC.activate(scope, [{**hit('C', 'x'), 'match': 0.5}, {**hit('D', 'x'), 'match': 0.5}], 3)
+    add, drop = SC.activate(scope, [{**hit('E', 'x'), 'match': 0.5}, {**hit('B', 'x'), 'match': 0.5}], 4)
+    assert add == ['E'] and drop == ['A'] and len(scope['active']) == SC.ACT_MAX_ACTIVE   # 移出最久未命中的
+    add, _ = SC.activate(scope, [], 5, extra=['F', None])
+    assert add == ['F']                                                             # 练习所属知识点必并入
+
+
+# ---------------------------------------------------------------- 课程上下文与引用（ctx-1.0）
+def test_cite_keeps_only_this_turn_numbers():
+    hits = [{**hit('A', '甲'), 'n': 1, 'chunk_id': 11}, {**hit('B', '乙'), 'n': 2, 'chunk_id': 12}]
+    text, refs = CTX.cite('先看【2】，再看【1】和【2】，另见【9】。', hits)
+    assert text == '先看【2】，再看【1】和【2】，另见。' and [r['chunk_id'] for r in refs] == [12, 11]
+
+
+def test_context_sections_and_length_cap():
+    hits = [{**hit('A', '很长的片段' * 300), 'n': i} for i in range(1, 6)]
+    ctx = CTX.build(hits, {'mode': 'exercise', 'covered': False}, focus_names=['默认参数'], judge_text='通过 1/3',
+                    exercise={'title': 't', 'statement': 's', 'starter_code': 'pass\n'})
+    assert len(ctx) <= CTX.MAX_CHARS
+    for sec in ('【回应方式】', '【学习情况】', '【判题结果】', '【练习】', '【讲义未覆盖】'):
+        assert sec in ctx
+    assert '【课程讲义】' not in CTX.build([], {'mode': 'chat'})
+
+
+def test_plan_sanitize():
+    assert PL.sanitize('不是 JSON', [], [])['fallback'] is True
+    assert PL.sanitize({'mode': 'dance'}, [], [])['fallback'] is True
+    hits = [hit('DF', '默认参数')]
+    p = PL.sanitize({'mode': 'exercise', 'exercise': {'topic': 'ZZ', 'difficulty': '很难'}, 'search': ['a', 'b', 'c'],
+                     'focus': ['DF', 'IS']}, hits, [{'topic': 'DF'}])
+    assert p['exercise'] == {'topic': 'DF', 'difficulty': '基础'} and p['search'] == ['a', 'b'] and p['focus'] == ['DF']
+    p = PL.sanitize({'mode': 'exercise', 'covered': False}, [], [])
+    assert p['mode'] == 'explain' and p['exercise'] is None and p['covered'] is False   # 没有可出题的知识点时改为讲解
+
+
+# ---------------------------------------------------------------- 判题（ex-1.0）
+def run_local(code, timeout_s):
+    try:
+        r = subprocess.run([sys.executable, '-I', '-c', code], capture_output=True, text=True, timeout=timeout_s, check=False)
+        return {'ok': r.returncode == 0, 'stdout': r.stdout, 'stderr': r.stderr, 'timeout': False}
+    except subprocess.TimeoutExpired:
+        return {'ok': False, 'stdout': '', 'stderr': '', 'timeout': True}
+
+
+TESTS = [{'name': '一', 'code': 'assert f(1) == 2\n', 'hint': 'h1'}, {'name': '二', 'code': 'assert f(2) == 4\n', 'hint': 'h2'},
+         {'name': '三', 'code': 'f(None)\n', 'hint': 'h3'}]
+
+
+def test_judge_pass_fail_error():
+    j = EX.judge(run_local, 'def f(x):\n    return x + 1\n', TESTS)
+    assert (j['passed'], j['total'], j['error']) == (1, 3, None)
+    assert [x['status'] for x in j['results']] == ['pass', 'fail', 'error'] and j['results'][1]['hint'] == 'h2'
+    assert EX.summary('题', j).startswith('（我提交了练习《题》：通过 1/3，未通过：')
+
+
+def test_judge_ignores_forged_results_and_reports_crash():
+    forged = 'import json\nprint("@@R000000000000@@" + json.dumps([{"name": "一", "status": "pass"}]))\nraise SystemExit(1)\n'
+    j = EX.judge(run_local, forged, TESTS)
+    assert j['passed'] == 0 and j['error'] and all(x['status'] == 'error' for x in j['results'])
+
+
+def test_sanitize_requires_three_to_six_tests():
+    ex = {'title': 't', 'statement': 's', 'starter_code': 'def f(x):\n    pass', 'reference': 'def f(x):\n    return x'}
+    assert EX.sanitize({**ex, 'tests': TESTS[:2]})[0] is None
+    ok, why = EX.sanitize({**ex, 'tests': TESTS})
+    assert why is None and ok['starter_code'].endswith('\n') and len(ok['tests']) == 3

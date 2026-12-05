@@ -1,6 +1,6 @@
 """管理命令（backend 目录下运行）。
 
-  python -m app.cli init --course "Python 程序设计"   建库并创建第一门课程（启用全部 12 个单元）与第一个管理员账号，打印其邀请码
+  python -m app.cli init --course "Python 程序设计"   建库并创建第一门课程（启用示例讲义的 12 个单元）与首位教师账号，打印其邀请码
   python -m app.cli migrate                            把数据库升级到最新结构
   python -m app.cli check                              部署自检：定版代码、数据库、知识库、沙箱、前端构建、模型端点与密钥变量
   python -m app.cli eval-accounts --name eval5-pre --count 10
@@ -31,15 +31,15 @@ def units(kb_dir):
 def init(args, settings):
     db = Database(settings.db_path)
     with db.tx() as s:
-        if s.scalar(select(func.count()).select_from(User).where(User.role == 'admin')):
-            sys.exit('已存在管理员账号，未做任何修改。')
+        if s.scalar(select(func.count()).select_from(User).where(User.role == 'teacher')):
+            sys.exit('已存在教师账号，未做任何修改。其他教师请在“设置”中用教师邀请码邀请。')
         c = Course(name=args.course, unit_ids_json=json.dumps(units(settings.kb_dir)), created_at=utcnow())
         s.add(c)
         s.flush()
-        login, code = AuthService(db).create_user(s, 'admin', c.id, batch='init')
+        login, code = AuthService(db).create_user(s, 'teacher', c.id, batch='init')
     print(f'数据库：{settings.db_path}')
     print(f'课程：{args.course}（编号 {c.id}）')
-    print(f'管理员账号：{login}')
+    print(f'教师账号：{login}')
     print(f'邀请码（只显示这一次）：{code}')
 
 
@@ -72,11 +72,11 @@ def check(args, settings):
         db = Database(settings.db_path)
         with db.tx() as s:
             s.execute(text('SELECT 1'))
-            n_admin = s.scalar(select(func.count()).select_from(User).where(User.role == 'admin'))
+            n_teacher = s.scalar(select(func.count()).select_from(User).where(User.role == 'teacher'))
             models = s.scalars(select(Model).where(Model.disabled == 0).order_by(Model.id)).all()
             models = [(m.name, m.base_url, m.api_key_env) for m in models]
         item('数据库可用且已是最新结构', True, settings.db_path)
-        item('已初始化（有管理员账号）', bool(n_admin), '' if n_admin else '先运行 python -m app.cli init')
+        item('已初始化（有教师账号）', bool(n_teacher), '' if n_teacher else '先运行 python -m app.cli init')
     except Exception as e:  # noqa: BLE001
         item('数据库可用且已是最新结构', False, type(e).__name__)
         models = []

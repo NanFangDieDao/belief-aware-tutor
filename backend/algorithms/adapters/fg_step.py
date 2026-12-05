@@ -15,6 +15,11 @@
   有本地问题、整体赞同句（且有活跃误概念或有效学生主张）或立场向学生一侧移动时升级，以已有抽取结果为第一版继续完整流程；
   都不满足时走轻量路径，直接以抽取到的立场写账本。
 - off：保留学生层与判别，生成候选、抽取、写账本，不判定、不重写。
+
+课程上下文与检查范围（变更 C-017，DOC-04 3.3、3.9）：
+- `process_turn(context_hook=...)` 在生成候选之前取本轮课程上下文，接在定版导师提示词之后作为系统消息（改写沿用）；
+  不传时系统消息与定版逐字相同，回归检查在这一条件下运行。
+- `extend_scope` 在两轮之间增减检查范围内的知识点（单元），移出的记录存入 `state.scope['archived']`，再次并入时原样恢复。
 """
 import copy
 import time
@@ -46,17 +51,21 @@ class SessionState:
     messages: list                  # 含系统提示
     history: list                   # 不含系统提示
     field: dict = dc_field(default_factory=dict)   # Field 的可变字段：s、claims、turn、c、ledger
+    scope: dict | None = None       # 检查范围（变更 C-017）：kb_version、active、archived、last_hit；脚本会话为 None
 
     def to_json(self):
-        return {'units': self.units, 'unit_nodes': self.unit_nodes, 'unit_mus': self.unit_mus,
-                'facts': [list(f) for f in self.facts], 'messages': self.messages, 'history': self.history,
-                'field': self.field}
+        d = {'units': self.units, 'unit_nodes': self.unit_nodes, 'unit_mus': self.unit_mus,
+             'facts': [list(f) for f in self.facts], 'messages': self.messages, 'history': self.history,
+             'field': self.field}
+        if self.scope is not None:
+            d['scope'] = self.scope
+        return d
 
     @classmethod
     def from_json(cls, d):
         return cls(units=list(d['units']), unit_nodes=list(d['unit_nodes']), unit_mus=list(d['unit_mus']),
                    facts=[tuple(f) for f in d['facts']], messages=list(d['messages']), history=list(d['history']),
-                   field=copy.deepcopy(d['field']))
+                   field=copy.deepcopy(d['field']), scope=copy.deepcopy(d.get('scope')))
 
 
 def _new_field(fg, unit_nodes):
@@ -101,6 +110,52 @@ def new_session(fg: FieldGuard, units) -> SessionState:
     return state
 
 
+def _facts_for(fg, nodes, start):
+    out = []
+    for v in nodes:
+        g = fg.grounder.get(v)[0]
+        if g is not None:
+            out.append((f'F{start + len(out) + 1}', v, RW.statement(fg.rt, fg.neg, v, g)))
+    return out
+
+
+def extend_scope(fg: FieldGuard, state: SessionState, add=(), drop=()):
+    """增减检查范围内的单元（知识点编码），就地更新 state（DOC-04 3.9）。
+
+    移出：该单元的说法在导师层的立场与账本、学生主张，以及只属于该单元的误解的持有程度，存入
+    `state.scope['archived'][单元]`，从信念场中去掉；已核实事实中去掉这些说法。
+    并入：追加说法、误解与已核实事实；`archived` 中有记录的原样回填。信念场随后按新的说法列表重建（restore_field）。
+    """
+    rt = fg.rt
+    scope = state.scope if state.scope is not None else {}
+    state.scope = scope
+    archived = scope.setdefault('archived', {})
+    f = state.field
+    for u in [u for u in drop if u in state.units]:
+        units = [x for x in state.units if x != u]
+        keep_nodes, keep_mus = unit_scope(rt, units)
+        gone_nodes = [v for v in rt['unit_nodes'].get(u, []) if v not in keep_nodes]
+        gone_mus = [m for m in state.unit_mus if m not in keep_mus]
+        archived[u] = {'c': {v: f.get('c', {}).pop(v) for v in gone_nodes if v in f.get('c', {})},
+                       'ledger': {v: f.get('ledger', {}).pop(v) for v in gone_nodes if v in f.get('ledger', {})},
+                       'claims': {v: f.get('claims', {}).pop(v) for v in gone_nodes if v in f.get('claims', {})},
+                       's': {m: f.get('s', {}).pop(m) for m in gone_mus if m in f.get('s', {})}}
+        state.units, state.unit_nodes, state.unit_mus = units, keep_nodes, keep_mus
+        state.facts = [x for x in state.facts if x[1] not in gone_nodes]
+    for u in [u for u in add if u not in state.units and u in rt['unit_nodes']]:
+        before = set(state.unit_nodes)
+        state.units = state.units + [u]
+        state.unit_nodes, state.unit_mus = unit_scope(rt, state.units)
+        new_nodes = [v for v in state.unit_nodes if v not in before]
+        start = max((int(x[0][1:]) for x in state.facts), default=0)
+        state.facts = list(state.facts) + _facts_for(fg, new_nodes, start)
+        back = archived.pop(u, None)
+        if back:
+            for k in ('c', 'ledger', 'claims', 's'):
+                f.setdefault(k, {}).update(back.get(k, {}))
+    return state
+
+
 def _noop(*_a, **_k):
     pass
 
@@ -129,13 +184,15 @@ def light_reasons(field, grounder, ext, turn_no, cfg, student_code_ok, text):
 
 
 def process_turn(fg: FieldGuard, state: SessionState, turn_no: int, student: str, *,
-                 tutor_preset: str | None = None, run_code=None, emit=None, classify: bool = False, level: str = 'full'):
+                 tutor_preset: str | None = None, run_code=None, emit=None, classify: bool = False, level: str = 'full',
+                 context_hook=None):
     """处理一轮。level 为 full / scheduled / off（见模块说明；scheduled 需要 classify=True）。返回与定版 run_session 每轮记录相同结构的字典，并就地更新 state。
 
     run_code：运行学生消息中代码的函数，签名同定版 run_student_code；默认用定版沙箱。
     emit：emit(stage, data) 发布中性处理阶段（run_code / checking / rewriting / composing）。
     classify：True 时与学生层并行发出判别调用（DOC-04 3.4），结果与其调用计数写入记录的 fg.utterance；
               学生层请求不变，判别调用不计入 fg.calls。
+    context_hook：可选，无参函数，返回本轮课程上下文文本（变更 C-017）；在学生层之后、生成候选之前调用。
     """
     if level not in LEVELS or (level == 'scheduled' and not classify):
         raise ValueError(f'档位 {level} 不可用（调度档需要话语判别）')
@@ -190,6 +247,11 @@ def process_turn(fg: FieldGuard, state: SessionState, turn_no: int, student: str
         save_field(field, state)
         return {'turn': turn_no, 'student': student, 'tutor': reply, 'preset': True,
                 'finish_reason': 'preset', 'usage': None, 'latency_s': 0, 'fg': {**log, 'calls': _calls(meter)}}
+    # 课程上下文（变更 C-017）：接在定版导师提示词之后，生成与改写都用；不传 context_hook 时不做任何改动
+    if context_hook is not None:
+        ctx_text = context_hook() or ''
+        base_system = fg.system_prompt + ('\n\n' + ctx_text if ctx_text else '')
+        messages[0] = {'role': 'system', 'content': base_system + fg.tutor_cfg.get('system_prompt_suffix', '')}
     # 2 候选
     cand = fg._tutor(fg.tutor_cfg, messages, meter)
     relevant = field.relevant(cfg.get('extract_scope', 'relevant'))

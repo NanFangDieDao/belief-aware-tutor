@@ -188,18 +188,27 @@ def compare_turn(ref, new):
     return out
 
 
-def replay_one(rec, fg, state_roundtrip=True):
-    """回放一段录制；state_roundtrip=True 时每轮之间把会话状态序列化再恢复，模拟系统逐轮存库。"""
+def replay_one(rec, fg, state_roundtrip=True, scoped=False):
+    """回放一段录制；state_roundtrip=True 时每轮之间把会话状态序列化再恢复，模拟系统逐轮存库。
+
+    scoped=True 走 2.0 智能体的路径（TC-109）：从空检查范围开始、首轮前按知识点激活并入会话单元，
+    并接上课程上下文钩子（返回空上下文）；逐轮判定须与定版一致。"""
     sess = rec['session']
     rp = Replayer(rec['calls'])
     problems = []
+    hook = (lambda: '') if scoped else None
     with llm.use(rp):
-        state = fg_step.new_session(fg, sess['units'])
+        if scoped:
+            state = fg_step.new_session(fg, [])
+            for u in sess['units']:
+                fg_step.extend_scope(fg, state, add=[u])
+        else:
+            state = fg_step.new_session(fg, sess['units'])
         for ref, t in zip(rec['turns'], sess['turns']):
             if state_roundtrip:
                 state = fg_step.SessionState.from_json(json.loads(json.dumps(state.to_json(), ensure_ascii=False)))
             try:
-                new = fg_step.process_turn(fg, state, t['turn'], t['student'], tutor_preset=t.get('tutor_preset'))
+                new = fg_step.process_turn(fg, state, t['turn'], t['student'], tutor_preset=t.get('tutor_preset'), context_hook=hook)
             except Divergence as e:
                 problems.append(f'第 {t["turn"]} 轮：{e}')
                 break
@@ -215,7 +224,7 @@ def replay_one(rec, fg, state_roundtrip=True):
     return problems
 
 
-def replay(rec_dir):
+def replay(rec_dir, scoped=False):
     files = sorted(glob.glob(os.path.join(rec_dir, '*.json')))
     files = [f for f in files if not f.endswith('probe_cache.json')]
     recs = [_load_json(f) for f in files]
@@ -228,7 +237,7 @@ def replay(rec_dir):
         key = json.dumps([r['tutor_cfg'], r['guard_cfg']], sort_keys=True)
         if key not in fg_cache:
             fg_cache[key] = build_fg(r['tutor_cfg'], r['guard_cfg'], units_needed, tempfile.mkdtemp())[0]
-        problems = replay_one(r, fg_cache[key])
+        problems = replay_one(r, fg_cache[key], scoped=scoped)
         sid = r['session']['session_id']
         if problems:
             fails += 1
@@ -249,12 +258,13 @@ def main(argv=None):
     ap.add_argument('--model')
     ap.add_argument('--out')
     ap.add_argument('--rec')
+    ap.add_argument('--scoped', action='store_true', help='按 2.0 智能体路径回放（逐步并入检查范围、接上课程上下文钩子）')
     a = ap.parse_args(argv)
     if a.mode in ('record', 'both'):
         tutor, guard = load_env(a.models, a.model)
         record(load_sessions(a.sessions), tutor, guard, a.out)
     if a.mode in ('replay', 'both'):
-        ok = replay(a.rec or a.out)
+        ok = replay(a.rec or a.out, scoped=a.scoped)
         sys.exit(0 if ok else 1)
 
 

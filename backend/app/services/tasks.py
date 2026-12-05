@@ -1,9 +1,9 @@
-"""后台任务的查询与控制（DOC-05 3.4）：体检只有管理员可以控制；复盘教师与管理员都可以。"""
+"""后台任务的查询与控制（DOC-05 3.1）：只有教师可以查看与控制；体检的模型全系统共用，复盘限本课程或本人发起。"""
 from pydantic import BaseModel
 from sqlalchemy import select
 
 from app.core.errors import AppError
-from app.db.models import Audit, Session, Task, Turn
+from app.db.models import Audit, Lecture, LectureVersion, Session, Task, Turn
 
 
 class TaskOut(BaseModel):
@@ -27,10 +27,13 @@ class TaskService:
             t = s.get(Task, task_id)
             if t is None:
                 raise AppError('E_NOT_FOUND')
-            if t.kind == 'checkup' and p.role != 'admin':
+            if p.role != 'teacher':                      # 体检的模型全系统共用，任一教师可查看与控制
                 raise AppError('E_FORBIDDEN')
             if t.kind == 'audit' and p.role == 'teacher' and t.created_by != p.id and not self._same_course(s, p, t):
                 raise AppError('E_FORBIDDEN')
+            if t.kind == 'lecture_import' and s.scalar(select(Lecture.course_id).join(LectureVersion, LectureVersion.lecture_id == Lecture.id)
+                                                       .where(LectureVersion.task_id == t.id)) not in p.course_ids:
+                raise AppError('E_FORBIDDEN')                 # 讲义导入限本课程教师（变更 C-017）
             return TaskOut.model_validate(t, from_attributes=True)
 
     def _same_course(self, s, p, t):

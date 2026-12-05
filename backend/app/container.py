@@ -10,6 +10,7 @@ from algorithms.integrity import require_frozen
 from app.core.clock import utcnow
 from app.core.event_bus import EventBus
 from app.core.llm_gateway import LLMGateway
+from app.core.retrieval_index import RetrievalIndex
 from app.core.sandbox_client import SandboxClient, make_backend
 from app.core.settings import BACKEND, Settings
 from app.core.task_runner import TaskRunner
@@ -19,11 +20,12 @@ from app.services.admin import AdminService
 from app.services.audit import AuditService
 from app.services.auth import AuthService
 from app.services.checkup import CheckupService
-from app.services.dashboard import DashboardService
 from app.services.export import ExportService
 from app.services.guard import GuardService
 from app.services.health import HealthService
+from app.services.insights import InsightsService
 from app.services.kb import KbService
+from app.services.lecture import LectureService
 from app.services.tasks import TaskService
 from app.services.tutor import TutorService
 
@@ -44,16 +46,21 @@ class Container:
         self.guard = GuardService(self.kb, self.gateway)
         self.checkups = CheckupService(self.db, self.bus, self.gateway, self.kb)
         self.audits = AuditService(self.db, self.bus, self.gateway, self.guard)
-        self.task_runner = TaskRunner(self.db, self.bus, handlers={'checkup': self.checkups, 'audit': self.audits},
-                                      workers={'checkup': settings.checkup_workers, 'audit': settings.audit_workers},
+        self.index = RetrievalIndex(self.db)
+        self.lectures = LectureService(self.db, self.bus, self.gateway, self.sandbox, self.kb, self.index, settings.data_dir)
+        self.task_runner = TaskRunner(self.db, self.bus,
+                                      handlers={'checkup': self.checkups, 'audit': self.audits, 'lecture_import': self.lectures},
+                                      workers={'checkup': settings.checkup_workers, 'audit': settings.audit_workers,
+                                               'lecture_import': settings.lecture_workers},
                                       executor=self.executor)
-        self.checkups.runner = self.audits.runner = self.task_runner
+        self.checkups.runner = self.audits.runner = self.lectures.runner = self.task_runner
         self.auth = AuthService(self.db, settings.session_hours)
         self.health = HealthService(self.db, self.sandbox, settings.kb_dir, BACKEND)
         self.tasks = TaskService(self.db, self.task_runner)
-        self.tutor = TutorService(self.db, self.bus, self.kb, self.guard, self.sandbox, self.executor)
-        self.admin = AdminService(self.db, self.gateway)
-        self.dashboard = DashboardService(self.db, self.kb, self.audits)
+        self.guard.runtime_loader = self.lectures.runtime
+        self.tutor = TutorService(self.db, self.bus, self.kb, self.guard, self.sandbox, self.executor, self.lectures)
+        self.admin = AdminService(self.db, self.gateway, checkups=self.checkups)
+        self.insights = InsightsService(self.db, self.kb, self.audits, self.guard, self.tutor)
         self.exports = ExportService(self.db, settings.data_dir, self.executor)
 
     def record_call(self, row: dict) -> int:
@@ -81,6 +88,8 @@ class Container:
         if not rep.ok:
             log.error('沙箱自检未通过：%s', rep.checks)
         await loop.run_in_executor(self.executor, self.kb.warm_up)
+        await loop.run_in_executor(self.executor, self.lectures.ensure_samples)
+        await loop.run_in_executor(self.executor, self.tutor.backfill)          # 1.x 会话关联到示例讲义的知识版本
         self.recover()
         await self.task_runner.start()
 

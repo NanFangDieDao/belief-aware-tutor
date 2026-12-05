@@ -7,6 +7,7 @@
 import json
 import os
 import re
+import time
 from urllib.parse import urlsplit
 
 from sqlalchemy import func, select
@@ -14,7 +15,8 @@ from sqlalchemy import func, select
 from app.core.clock import utcnow
 from app.core.errors import AppError
 from app.core.llm_gateway import ModelError, call_context, default_endpoint_key
-from app.db.models import AdminLog, Checkup, Course, CourseConfig, Model, Task, User
+from app.db.models import AdminLog, Checkup, Course, CourseConfig, CourseMember, Model, Task, User
+from app.services.checkup import checkup_state, resolve_level
 from app.services.guard import spec_of
 
 KEY_ENV_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]{0,63}$')
@@ -29,7 +31,7 @@ def _j(x):
 def model_view(m: Model, latest: Checkup | None = None) -> dict:
     return {'id': m.id, 'name': m.name, 'base_url': m.base_url, 'model_name': m.model_name, 'api_key_env': m.api_key_env,
             'endpoint_key': m.endpoint_key, 'max_concurrency': m.max_concurrency, 'default_params': json.loads(m.default_params_json),
-            'strip_think': bool(m.strip_think), 'source': m.source, 'disabled': bool(m.disabled),
+            'strip_think': bool(m.strip_think), 'source': m.source, 'purpose': m.purpose, 'disabled': bool(m.disabled),
             'last_ping_ok': None if m.last_ping_ok is None else bool(m.last_ping_ok), 'last_ping_at': m.last_ping_at,
             'created_at': m.created_at,
             'latest_checkup': None if latest is None else {'id': latest.id, 'recommendation': latest.recommendation,
@@ -40,12 +42,13 @@ def config_view(cfg: CourseConfig, names: dict) -> dict:
     return {'id': cfg.id, 'course_id': cfg.course_id, 'version': cfg.version, 'tutor_model_id': cfg.tutor_model_id,
             'tutor_model': names.get(cfg.tutor_model_id), 'reviewer_model_id': cfg.reviewer_model_id,
             'reviewer_model': names.get(cfg.reviewer_model_id), 'guard_level': cfg.guard_level,
+            'embedding_model_id': cfg.embedding_model_id, 'embedding_model': names.get(cfg.embedding_model_id),
             'tutor_params': json.loads(cfg.tutor_params_json), 'note': cfg.note, 'created_at': cfg.created_at}
 
 
 class AdminService:
-    def __init__(self, db, gateway, environ=os.environ):
-        self.db, self.gateway, self.environ = db, gateway, environ
+    def __init__(self, db, gateway, environ=os.environ, checkups=None):
+        self.db, self.gateway, self.environ, self.checkups = db, gateway, environ, checkups
 
     def log(self, s, p, action, target=None, detail=None):
         s.add(AdminLog(user_id=p.id, action=action, target=target, detail_json=_j(detail or {}), created_at=utcnow()))
@@ -89,7 +92,8 @@ class AdminService:
                       api_key_env=body.get('api_key_env') or None,
                       endpoint_key=body.get('endpoint_key') or default_endpoint_key(body['base_url']),
                       max_concurrency=body.get('max_concurrency') or 4, default_params_json=_j(params),
-                      strip_think=int(body.get('strip_think', True)), source=body.get('source') or 'cloud', created_at=utcnow())
+                      strip_think=int(body.get('strip_think', True)), source=body.get('source') or 'cloud',
+                      purpose=body.get('purpose') or 'chat', created_at=utcnow())
             s.add(m)
             s.flush()
             self.log(s, p, 'model.create', m.name, {'base_url': m.base_url, 'model_name': m.model_name, 'api_key_env': m.api_key_env})
@@ -124,15 +128,20 @@ class AdminService:
             if m is None:
                 raise AppError('E_NOT_FOUND')
             spec = spec_of(m)
+            is_embed = m.purpose == 'embedding'
         if spec.api_key_env and not self.environ.get(spec.api_key_env):
             raise AppError('E_KEY_ENV_MISSING')
         self.gateway.register(spec)
         ok, kind, ms = False, None, None
         try:
             with call_context('ping', priority=0):
-                spec.params = {**spec.params, 'max_tokens': 16, 'temperature': 0}
-                _data, lat = self.gateway.chat(spec, [{'role': 'user', 'content': '只回复 OK'}])
-            ok, ms = True, int(lat * 1000)
+                t0 = time.monotonic()
+                if is_embed:                                 # 向量模型：生成一条向量
+                    self.gateway.embed(spec, ['连接测试'])
+                else:
+                    spec.params = {**spec.params, 'max_tokens': 16, 'temperature': 0}
+                    self.gateway.chat(spec, [{'role': 'user', 'content': '只回复 OK'}])
+            ok, ms = True, int((time.monotonic() - t0) * 1000)
         except ModelError as e:
             kind = e.kind
         now = utcnow()
@@ -154,13 +163,11 @@ class AdminService:
             if cfg is None:
                 return None
             v = config_view(cfg, self._names(s))
-            if p.role == 'admin':
-                latest = self._latest_checkups(s)
-                v['recommendations'] = {str(mid): (latest[mid].recommendation if mid in latest else None)
-                                        for mid in (cfg.tutor_model_id, cfg.reviewer_model_id)}
-            else:
-                latest = self._latest_checkups(s).get(cfg.tutor_model_id)
-                v['recommendations'] = {str(cfg.tutor_model_id): latest.recommendation if latest else None}
+            latest = self._latest_checkups(s)
+            v['recommendations'] = {str(mid): (latest[mid].recommendation if mid in latest else None)
+                                    for mid in (cfg.tutor_model_id, cfg.reviewer_model_id)}
+            v['tutor_checkup'] = checkup_state(s, cfg.tutor_model_id)
+            v['effective_level'] = resolve_level(s, cfg.guard_level, cfg.tutor_model_id)
             return v
 
     def config_history(self, p, cid):
@@ -175,35 +182,51 @@ class AdminService:
         if cid not in p.course_ids:
             raise AppError('E_FORBIDDEN')
         params = body.get('tutor_params') or {}
-        if set(params) - PARAM_KEYS or body['guard_level'] not in ('full', 'scheduled', 'off'):
+        if set(params) - PARAM_KEYS or body['guard_level'] not in ('auto', 'full', 'scheduled', 'off'):
             raise AppError('E_VALIDATION', detail={'fields': ['tutor_params' if set(params) - PARAM_KEYS else 'guard_level']})
         with self.db.tx() as s:
             if s.get(Course, cid) is None:
                 raise AppError('E_NOT_FOUND')
-            for mid in (body['tutor_model_id'], body['reviewer_model_id']):
+            emb = body.get('embedding_model_id')
+            for mid in (body['tutor_model_id'], body['reviewer_model_id']) + ((emb,) if emb else ()):
                 m = s.get(Model, mid)
                 if m is None or m.disabled:
                     raise AppError('E_CONFIG_INVALID')
+                if (m.purpose == 'embedding') != (mid == emb):
+                    raise AppError('E_CONFIG_INVALID', f'模型 {m.name} 的用途与所选位置不符。')
                 if m.api_key_env and not self.environ.get(m.api_key_env):
                     raise AppError('E_CONFIG_INVALID', f'模型 {m.name} 的密钥环境变量不存在。')
                 if m.last_ping_ok == 0:
                     raise AppError('E_CONFIG_INVALID', f'模型 {m.name} 最近一次连接测试未通过。')
             ver = (s.scalar(select(func.max(CourseConfig.version)).where(CourseConfig.course_id == cid)) or 0) + 1
             cfg = CourseConfig(course_id=cid, version=ver, tutor_model_id=body['tutor_model_id'],
-                               reviewer_model_id=body['reviewer_model_id'], guard_level=body['guard_level'],
+                               reviewer_model_id=body['reviewer_model_id'], guard_level=body['guard_level'], embedding_model_id=emb,
                                tutor_params_json=_j(params), note=body.get('note'), created_by=p.id, created_at=utcnow())
             s.add(cfg)
             s.flush()
             self.log(s, p, 'config.update', f'course:{cid}', {'version': ver, 'guard_level': cfg.guard_level,
                                                                'tutor_model_id': cfg.tutor_model_id,
                                                                'reviewer_model_id': cfg.reviewer_model_id})
-            return {**config_view(cfg, self._names(s)), 'applies_to': 'new_sessions'}
+            # 自动体检（FR-CHK-09）：强度为“自动”且导师模型没有已完成或进行中的体检时，在同一事务中发起。
+            # 手动选了具体强度时不需要体检结果，不自动花费 288 次调用（DOC-04 5.5，增量 4 细化）
+            started = None
+            st = checkup_state(s, cfg.tutor_model_id)
+            if self.checkups is not None and cfg.guard_level == 'auto' and st['latest'] is None and st['running'] is None:
+                started = self.checkups.begin(s, p, s.get(Model, cfg.tutor_model_id))['checkup_id']
+            out = {**config_view(cfg, self._names(s)), 'applies_to': 'new_sessions', 'checkup_started': started,
+                   'effective_level': resolve_level(s, cfg.guard_level, cfg.tutor_model_id)}
+        if started and self.checkups.runner:
+            self.checkups.runner.notify('checkup')
+        return out
 
     # ---------------------------------------------------------------- 管理操作记录
-    def logs(self, page=1, size=20):
+    def logs(self, cid, page=1, size=20):
+        """本课程教师的设置与管理操作记录（DOC-05 3.5）。"""
+        teachers = select(CourseMember.user_id).where(CourseMember.course_id == cid, CourseMember.role == 'teacher')
         with self.db.tx() as s:
-            total = s.scalar(select(func.count()).select_from(AdminLog))
+            total = s.scalar(select(func.count()).select_from(AdminLog).where(AdminLog.user_id.in_(teachers)))
             rows = s.execute(select(AdminLog, User.login_name).join(User, User.id == AdminLog.user_id)
+                             .where(AdminLog.user_id.in_(teachers))
                              .order_by(AdminLog.id.desc()).offset((page - 1) * size).limit(size)).all()
             return {'items': [{'id': a.id, 'user': login, 'action': a.action, 'target': a.target,
                                'detail': json.loads(a.detail_json or '{}'), 'created_at': a.created_at} for a, login in rows],

@@ -1,16 +1,17 @@
 <script setup lang="ts">
-// 处理卡片（DOC-04 6.3、DOC-07 2.0 第 5 节）：界面的标志性时刻。品牌渐变沿卡片边缘缓慢流动，步骤逐个打勾。
-// 学生端只显示中性阶段，“重写中”不显示原因。
+// 处理卡片（DOC-04 6.3、DOC-07 3.0 第 5.3 节）：界面的标志性时刻。品牌渐变沿卡片边缘缓慢流动，步骤逐个打勾。
+// 3.0 的步骤：查阅讲义、运行代码（有代码时）、核对讲解、准备练习（出题时）、整理回复；“重写中”不显示原因。
 import { computed } from 'vue'
 import Icon from './Icon.vue'
-import type { Stage } from '@/stores/session'
+import type { Stage } from '@/stores/conversation'
 
-const props = defineProps<{ stages: Stage[]; hasCode: boolean; attempt?: number }>()
+const props = defineProps<{ stages: Stage[]; hasCode: boolean; attempt?: number; title?: string }>()
 const steps = computed(() => {
-  const s: { key: Stage; label: string }[] = []
+  const s: { key: Stage; label: string }[] = [{ key: 'retrieving', label: '查阅讲义' }]
   if (props.hasCode || props.stages.includes('run_code')) s.push({ key: 'run_code', label: '运行你的代码' })
   s.push({ key: 'checking', label: '核对讲解' })
   if (props.stages.includes('rewriting')) s.push({ key: 'rewriting', label: props.attempt && props.attempt > 1 ? `重写中（第 ${props.attempt} 次）` : '重写中' })
+  if (props.stages.includes('exercise')) s.push({ key: 'exercise', label: '准备练习' })
   s.push({ key: 'composing', label: '整理回复' })
   return s
 })
@@ -25,7 +26,7 @@ const current = computed(() => {
   <div class="think" role="status" aria-live="polite">
     <div class="edge" aria-hidden="true" />
     <div class="body">
-      <div class="head"><span class="spinner" aria-hidden="true" /><span>导师正在准备回复</span></div>
+      <div class="head"><span class="spinner" aria-hidden="true" /><span>{{ title || '正在准备回复' }}</span></div>
       <ol class="steps">
         <li v-for="s in steps" :key="s.key" :class="{ done: reached(s.key) && current !== s.key, now: current === s.key }">
           <span class="mark" aria-hidden="true"><Icon v-if="reached(s.key) && current !== s.key" name="check" :size="11" /></span>

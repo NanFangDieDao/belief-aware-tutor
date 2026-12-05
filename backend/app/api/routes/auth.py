@@ -1,8 +1,20 @@
-"""通用接口（DOC-05 3.1）与邀请码（3.4）。"""
+"""通用接口（DOC-05 3.1）与课程、协作教师、邀请码（3.5）。"""
 from fastapi import APIRouter, Depends, Request, Response
 
-from app.api.deps import container, current_user, optional_user, require_role
-from app.schemas.common import HealthOut, InviteBatch, InviteCreated, InviteIn, LoginIn, MeOut, RevokeOut
+from app.api.deps import container, current_user, optional_user, require_course_teacher, require_role
+from app.schemas.common import (
+    CourseCreated,
+    CourseIn,
+    CourseOut,
+    HealthOut,
+    InviteBatch,
+    InviteCreated,
+    InviteIn,
+    LoginIn,
+    MeOut,
+    RevokeOut,
+    TeacherRow,
+)
 from app.services.auth import Principal
 
 router = APIRouter()
@@ -37,20 +49,38 @@ def me(p: Principal = Depends(current_user), c=Depends(container)):
 def health(request: Request, c=Depends(container)):
     r = c.health.check()
     p = optional_user(request)
-    return HealthOut(status=r['status'], detail=r['detail'] if p and p.role == 'admin' else None)
+    return HealthOut(status=r['status'], detail=r['detail'] if p and p.role == 'teacher' else None)
 
 
-@router.post('/invites', response_model=InviteCreated)
-def create_invites(body: InviteIn, p: Principal = Depends(require_role('A')), c=Depends(container)):
-    items = c.auth.create_invites(p, body.role, body.course_id, body.count, body.batch, body.expires_at)
+# ---------------------------------------------------------------- 课程、协作教师与邀请码（DOC-05 3.5，FR-AUTH-04、FR-ADM-05）
+@router.get('/courses', response_model=list[CourseOut])
+def my_courses(p: Principal = Depends(require_role('T')), c=Depends(container)):
+    return c.auth.courses(p)
+
+
+@router.post('/courses', response_model=CourseCreated, status_code=201)
+def create_course(body: CourseIn, p: Principal = Depends(require_role('T')), c=Depends(container)):
+    out = c.auth.create_course(p, body.name, list(c.kb.unit_ids))
+    c.lectures.import_sample(out['id'])                  # 新课程默认带示例讲义（变更 C-017）
+    return out
+
+
+@router.get('/courses/{cid}/teachers', response_model=list[TeacherRow])
+def teachers(cid: int, p: Principal = Depends(require_course_teacher), c=Depends(container)):
+    return c.auth.teachers(p, cid)
+
+
+@router.post('/courses/{cid}/invites', response_model=InviteCreated)
+def create_invites(cid: int, body: InviteIn, p: Principal = Depends(require_course_teacher), c=Depends(container)):
+    items = c.auth.create_invites(p, cid, body.role, body.count, body.batch, body.expires_at)
     return InviteCreated(batch=body.batch, items=items)
 
 
-@router.get('/invites', response_model=InviteBatch)
-def list_invites(batch: str, p: Principal = Depends(require_role('A')), c=Depends(container)):
-    return InviteBatch(batch=batch, items=c.auth.list_batch(p, batch))
+@router.get('/courses/{cid}/invites', response_model=InviteBatch)
+def list_invites(cid: int, batch: str, p: Principal = Depends(require_course_teacher), c=Depends(container)):
+    return InviteBatch(batch=batch, items=c.auth.list_batch(p, cid, batch))
 
 
-@router.post('/invites/{batch}/revoke', response_model=RevokeOut)
-def revoke(batch: str, p: Principal = Depends(require_role('A')), c=Depends(container)):
-    return RevokeOut(batch=batch, revoked=c.auth.revoke_batch(p, batch))
+@router.post('/courses/{cid}/invites/{batch}/revoke', response_model=RevokeOut)
+def revoke(cid: int, batch: str, p: Principal = Depends(require_course_teacher), c=Depends(container)):
+    return RevokeOut(batch=batch, revoked=c.auth.revoke_batch(p, cid, batch))

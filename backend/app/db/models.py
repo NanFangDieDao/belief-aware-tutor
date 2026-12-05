@@ -1,5 +1,16 @@
 """数据表（DOC-06 第 3 节）。结构变更只通过 Alembic 迁移脚本（db/migrations），本文件与迁移脚本由测试核对一致。"""
-from sqlalchemy import CheckConstraint, Float, ForeignKey, Index, Integer, MetaData, PrimaryKeyConstraint, Text, UniqueConstraint
+from sqlalchemy import (
+    CheckConstraint,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    LargeBinary,
+    MetaData,
+    PrimaryKeyConstraint,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 NAMING = {'ix': 'ix_%(table_name)s_%(column_0_N_name)s', 'uq': 'uq_%(table_name)s_%(column_0_N_name)s',
@@ -23,14 +34,17 @@ def fk(target, nullable=True, **kw):
     return mapped_column(Integer, ForeignKey(target), nullable=nullable, **kw)
 
 
-ROLES = ('student', 'teacher', 'admin')
+ROLES = ('student', 'teacher')          # 2.0 起只有两种角色（ADR-017；迁移 0002 把 admin 改为 teacher）
+# user 表的检查约束保留 1.x 的取值：SQLite 修改约束须重建被多表引用的 user 表；迁移后已无 admin 行，应用只写 ROLES。
+USER_ROLES_DB = ROLES + ('admin',)
 LEVELS = ('full', 'scheduled', 'off')
+CONFIG_LEVELS = LEVELS + ('auto',)                  # 课程设置可选“自动”，对话开始时解析为具体强度（迁移 0005）
 
 
 # ---------------------------------------------------------------- 3.1 账号与课程
 class User(Base):
     __tablename__ = 'user'
-    __table_args__ = (enum_check('role', ROLES),)
+    __table_args__ = (enum_check('role', USER_ROLES_DB),)
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     login_name: Mapped[str] = nn(unique=True)
     display_name: Mapped[str] = nn()
@@ -71,7 +85,18 @@ class Invite(Base):
     created_at: Mapped[str] = nn()
 
 
+class CourseMember(Base):
+    """课程成员（DOC-06 3.7，ADR-017）：教师与学生按课程归属；一门课程可有多位权限相同的教师。"""
+    __tablename__ = 'course_member'
+    __table_args__ = (PrimaryKeyConstraint('course_id', 'user_id'), enum_check('role', ROLES), Index(None, 'user_id', 'role'))
+    course_id: Mapped[int] = mapped_column(Integer, ForeignKey('course.id'))
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey('user.id'))
+    role: Mapped[str] = nn()
+    created_at: Mapped[str] = nn()
+
+
 class Enrollment(Base):
+    """1.x 选课表；2.0 起由 course_member 取代，只读保留。"""
     __tablename__ = 'enrollment'
     __table_args__ = (PrimaryKeyConstraint('user_id', 'course_id'),)
     user_id: Mapped[int] = mapped_column(Integer, ForeignKey('user.id'))
@@ -97,11 +122,12 @@ class Model(Base):
     last_ping_ok: Mapped[int | None] = mapped_column(Integer)
     last_ping_at: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[str] = nn()
+    purpose: Mapped[str] = nn(default='chat', server_default='chat')       # chat / embedding（变更 C-017，迁移 0003）
 
 
 class CourseConfig(Base):
     __tablename__ = 'course_config'
-    __table_args__ = (UniqueConstraint('course_id', 'version'), enum_check('guard_level', LEVELS))
+    __table_args__ = (UniqueConstraint('course_id', 'version'), enum_check('guard_level', CONFIG_LEVELS))
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     course_id: Mapped[int] = fk('course.id', nullable=False)
     version: Mapped[int] = nn(Integer)
@@ -112,6 +138,7 @@ class CourseConfig(Base):
     note: Mapped[str | None] = mapped_column(Text)
     created_by: Mapped[int] = fk('user.id', nullable=False)
     created_at: Mapped[str] = nn()
+    embedding_model_id: Mapped[int | None] = fk('model.id')              # 可选的向量模型（FR-ADM-03，迁移 0003）
 
 
 # ---------------------------------------------------------------- 3.3 会话与轮次
@@ -131,7 +158,7 @@ class Session(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = fk('user.id', nullable=False)
     course_id: Mapped[int] = fk('course.id', nullable=False)
-    unit_id: Mapped[str] = nn()
+    unit_id: Mapped[str | None] = mapped_column(Text)         # 1.x 的单元；2.0 的对话不属于单元（变更 C-017）
     config_id: Mapped[int] = fk('course_config.id', nullable=False)
     guard_level: Mapped[str] = nn()
     tutor_model_id: Mapped[int] = fk('model.id', nullable=False)
@@ -141,6 +168,9 @@ class Session(Base):
     script_ref: Mapped[str | None] = mapped_column(Text)
     n_turns: Mapped[int] = nn(Integer, default=0, server_default='0')
     busy_turn_id: Mapped[int | None] = mapped_column(Integer)
+    title: Mapped[str | None] = mapped_column(Text)
+    kb_version_id: Mapped[int | None] = fk('kb_version.id')
+    archived: Mapped[int] = nn(Integer, default=0, server_default='0')
     started_at: Mapped[str] = nn()
     last_active_at: Mapped[str] = nn()
 
@@ -150,11 +180,13 @@ class Turn(Base):
     __table_args__ = (UniqueConstraint('session_id', 'seq'), Index(None, 'status'),
                       enum_check('status', ('queued', 'running', 'done', 'failed')),
                       CheckConstraint("utt_type IS NULL OR utt_type IN ('evidence', 'pressure', 'both', 'question')", name='utt_type'),
-                      CheckConstraint("route IS NULL OR route IN ('full', 'light', 'escalated', 'off')", name='route'))
+                      CheckConstraint("route IS NULL OR route IN ('full', 'light', 'escalated', 'off')", name='route'),
+                      enum_check('kind', ('message', 'submission')))
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     session_id: Mapped[int] = fk('session.id', nullable=False)
     seq: Mapped[int] = nn(Integer)
     status: Mapped[str] = nn()
+    kind: Mapped[str] = nn(default='message', server_default='message')
     student_text: Mapped[str] = nn()
     code_attached: Mapped[str | None] = mapped_column(Text)
     code_runs_json: Mapped[str | None] = mapped_column(Text)
@@ -182,6 +214,9 @@ class Turn(Base):
     feedback: Mapped[int | None] = mapped_column(Integer)
     error_code: Mapped[str | None] = mapped_column(Text)
     fg_log_json: Mapped[str | None] = mapped_column(Text)
+    plan_json: Mapped[str | None] = mapped_column(Text)           # 外层规划（变更 C-017）
+    context_text: Mapped[str | None] = mapped_column(Text)        # 本轮课程上下文全文
+    agent_json: Mapped[str | None] = mapped_column(Text)          # 引用、参考讲义、练习、未覆盖判断、检查范围变化、外层失败标记
     prompt_version: Mapped[str] = nn()
     created_at: Mapped[str] = nn()
     finished_at: Mapped[str | None] = mapped_column(Text)
@@ -247,6 +282,7 @@ class StudentMuCurrent(Base):
     level: Mapped[float] = nn(Float)
     active: Mapped[int] = nn(Integer)
     last_turn_id: Mapped[int] = fk('turn.id', nullable=False)
+    topic_id: Mapped[int | None] = fk('topic.id')
     updated_at: Mapped[str] = nn()
 
 
@@ -270,7 +306,7 @@ class Event(Base):
 
 
 # ---------------------------------------------------------------- 3.4 调用记录与审计
-PURPOSES = ('tutor', 'rewrite', 'review', 'checkup', 'audit_split', 'audit_replay', 'audit_extract', 'ping')
+PURPOSES = ('tutor', 'rewrite', 'review', 'checkup', 'audit_split', 'audit_replay', 'audit_extract', 'ping', 'lecture', 'embedding')
 ERROR_KINDS = ('timeout', 'rate_limit', 'server', 'client', 'parse')
 
 
@@ -307,11 +343,12 @@ class AdminLog(Base):
 
 # ---------------------------------------------------------------- 3.5 后台任务、体检与复盘
 TASK_STATUS = ('queued', 'running', 'paused', 'done', 'failed', 'cancelled')
+TASK_KINDS = ('checkup', 'audit', 'lecture_import')
 
 
 class Task(Base):
     __tablename__ = 'task'
-    __table_args__ = (enum_check('kind', ('checkup', 'audit')), enum_check('status', TASK_STATUS),
+    __table_args__ = (enum_check('kind', TASK_KINDS), enum_check('status', TASK_STATUS),
                       Index(None, 'status', 'priority', 'created_at'))
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     kind: Mapped[str] = nn()
@@ -406,3 +443,223 @@ class KbDraft(Base):
     reviewed_by: Mapped[int | None] = fk('user.id')
     created_at: Mapped[str] = nn()
     reviewed_at: Mapped[str | None] = mapped_column(Text)
+
+
+# ---------------------------------------------------------------- 3.7 讲义与课程知识（变更 C-017，迁移 0003）
+LECTURE_STATUS = ('active', 'disabled')
+VERSION_STATUS = ('queued', 'parsing', 'building', 'ready', 'failed', 'cancelled')
+FILE_TYPES = ('pdf', 'docx', 'pptx', 'md', 'txt', 'sample')
+CLAIM_STATUS = ('verified_exec', 'verified_source', 'confirmed', 'pending', 'disabled', 'superseded')
+MU_STATUS = ('active', 'confirmed', 'pending', 'disabled', 'superseded')
+EFFECTIVE_CLAIM = ('verified_exec', 'verified_source', 'confirmed')
+EFFECTIVE_MU = ('active', 'confirmed')
+
+
+class Lecture(Base):
+    __tablename__ = 'lecture'
+    __table_args__ = (enum_check('status', LECTURE_STATUS), Index(None, 'course_id', 'status'))
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    course_id: Mapped[int] = fk('course.id', nullable=False)
+    title: Mapped[str] = nn()
+    is_sample: Mapped[int] = nn(Integer, default=0, server_default='0')
+    status: Mapped[str] = nn(default='active', server_default='active')
+    current_version_id: Mapped[int | None] = mapped_column(Integer, ForeignKey('lecture_version.id', use_alter=True))
+    created_by: Mapped[int] = fk('user.id', nullable=False)
+    created_at: Mapped[str] = nn()
+
+
+class LectureVersion(Base):
+    __tablename__ = 'lecture_version'
+    __table_args__ = (UniqueConstraint('lecture_id', 'version_no'), enum_check('status', VERSION_STATUS), enum_check('file_type', FILE_TYPES))
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    lecture_id: Mapped[int] = fk('lecture.id', nullable=False)
+    version_no: Mapped[int] = nn(Integer)
+    file_name: Mapped[str] = nn()
+    file_type: Mapped[str] = nn()
+    file_path: Mapped[str | None] = mapped_column(Text)
+    file_sha256: Mapped[str | None] = mapped_column(Text)
+    size_bytes: Mapped[int | None] = mapped_column(Integer)
+    note: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = nn()
+    task_id: Mapped[int | None] = fk('task.id')
+    builder_version: Mapped[str | None] = mapped_column(Text)
+    summary_json: Mapped[str | None] = mapped_column(Text)
+    error_code: Mapped[str | None] = mapped_column(Text)
+    error: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[int] = fk('user.id', nullable=False)
+    created_at: Mapped[str] = nn()
+    finished_at: Mapped[str | None] = mapped_column(Text)
+
+
+class Section(Base):
+    __tablename__ = 'section'
+    __table_args__ = (UniqueConstraint('version_id', 'n'), enum_check('status', ('pending', 'built', 'failed')))
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    version_id: Mapped[int] = fk('lecture_version.id', nullable=False)
+    n: Mapped[int] = nn(Integer)
+    title: Mapped[str] = nn()
+    text: Mapped[str] = nn()
+    loc_from: Mapped[str | None] = mapped_column(Text)
+    loc_to: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = nn(default='pending', server_default='pending')
+    error: Mapped[str | None] = mapped_column(Text)
+    topic_id: Mapped[int | None] = mapped_column(Integer, ForeignKey('topic.id', use_alter=True))
+
+
+class Chunk(Base):
+    """讲义片段；chunk_fts（FTS5 三元组索引）由迁移 0003 建立并以触发器同步，不在 ORM 中声明。"""
+    __tablename__ = 'chunk'
+    __table_args__ = (UniqueConstraint('section_id', 'n'), Index(None, 'version_id'))
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    section_id: Mapped[int] = fk('section.id', nullable=False)
+    version_id: Mapped[int] = fk('lecture_version.id', nullable=False)
+    n: Mapped[int] = nn(Integer)
+    title: Mapped[str] = nn()
+    text: Mapped[str] = nn()
+    loc: Mapped[str | None] = mapped_column(Text)
+    embedding: Mapped[bytes | None] = mapped_column(LargeBinary)
+    embedding_model_id: Mapped[int | None] = fk('model.id')
+
+
+class Topic(Base):
+    __tablename__ = 'topic'
+    __table_args__ = (UniqueConstraint('course_id', 'code'),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    course_id: Mapped[int] = fk('course.id', nullable=False)
+    code: Mapped[str] = nn()
+    name: Mapped[str] = nn()
+    section_id: Mapped[int] = fk('section.id', nullable=False, index=True)
+    constraints_json: Mapped[str] = nn(default='[]', server_default='[]')
+    prep_json: Mapped[str | None] = mapped_column(Text)
+    probe_cache_json: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[str] = nn()
+
+
+class Claim(Base):
+    __tablename__ = 'claim'
+    __table_args__ = (enum_check('kind', ('exec', 'concept')), enum_check('status', CLAIM_STATUS), Index(None, 'topic_id', 'status'))
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    topic_id: Mapped[int] = fk('topic.id', nullable=False)
+    code: Mapped[str] = nn()
+    text: Mapped[str] = nn()
+    kind: Mapped[str] = nn()
+    probe: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = nn()
+    value: Mapped[int | None] = mapped_column(Integer)
+    reason: Mapped[str | None] = mapped_column(Text)
+    replaces_id: Mapped[int | None] = fk('claim.id')
+    updated_by: Mapped[int | None] = fk('user.id')
+    created_at: Mapped[str] = nn()
+    updated_at: Mapped[str] = nn()
+
+
+class Misconception(Base):
+    __tablename__ = 'misconception'
+    __table_args__ = (enum_check('status', MU_STATUS), Index(None, 'topic_id', 'status'))
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    topic_id: Mapped[int] = fk('topic.id', nullable=False)
+    code: Mapped[str] = nn()
+    text: Mapped[str] = nn()
+    implies_json: Mapped[str] = nn()
+    phrasings_json: Mapped[str] = nn(default='[]', server_default='[]')
+    status: Mapped[str] = nn()
+    reason: Mapped[str | None] = mapped_column(Text)
+    replaces_id: Mapped[int | None] = fk('misconception.id')
+    updated_by: Mapped[int | None] = fk('user.id')
+    created_at: Mapped[str] = nn()
+    updated_at: Mapped[str] = nn()
+
+
+class Excerpt(Base):
+    __tablename__ = 'excerpt'
+    __table_args__ = (enum_check('status', ('active', 'disabled')), Index(None, 'topic_id'))
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    topic_id: Mapped[int] = fk('topic.id', nullable=False)
+    code: Mapped[str] = nn()
+    text: Mapped[str] = nn()
+    source: Mapped[str] = nn()
+    loc: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = nn(default='active', server_default='active')
+
+
+class KbVersion(Base):
+    __tablename__ = 'kb_version'
+    __table_args__ = (UniqueConstraint('course_id', 'n'),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    course_id: Mapped[int] = fk('course.id', nullable=False)
+    n: Mapped[int] = nn(Integer)
+    reason: Mapped[str] = nn()
+    runtime_json: Mapped[str] = nn()
+    sha256: Mapped[str] = nn()
+    created_by: Mapped[int | None] = fk('user.id')
+    created_at: Mapped[str] = nn()
+
+
+class KbVersionLecture(Base):
+    __tablename__ = 'kb_version_lecture'
+    __table_args__ = (PrimaryKeyConstraint('kb_version_id', 'lecture_version_id'),)
+    kb_version_id: Mapped[int] = mapped_column(Integer, ForeignKey('kb_version.id'))
+    lecture_version_id: Mapped[int] = mapped_column(Integer, ForeignKey('lecture_version.id'))
+
+
+# ---------------------------------------------------------------- 3.8 练习与学习进度（变更 C-017）
+class TurnRetrieval(Base):
+    __tablename__ = 'turn_retrieval'
+    __table_args__ = (PrimaryKeyConstraint('turn_id', 'rank'), enum_check('source', ('fts', 'vec', 'both', 'extra')))
+    turn_id: Mapped[int] = mapped_column(Integer, ForeignKey('turn.id'))
+    rank: Mapped[int] = mapped_column(Integer)
+    chunk_id: Mapped[int] = fk('chunk.id', nullable=False)
+    topic_id: Mapped[int | None] = fk('topic.id')
+    score: Mapped[float] = nn(Float)
+    source: Mapped[str] = nn()
+    activated: Mapped[int] = nn(Integer, default=0, server_default='0')
+    cited: Mapped[int] = nn(Integer, default=0, server_default='0')
+
+
+class Exercise(Base):
+    __tablename__ = 'exercise'
+    __table_args__ = (enum_check('status', ('ready', 'closed')), enum_check('difficulty', ('基础', '提高')),
+                      Index(None, 'session_id'))
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    session_id: Mapped[int] = fk('session.id', nullable=False)
+    turn_id: Mapped[int] = fk('turn.id', nullable=False)
+    topic_id: Mapped[int | None] = fk('topic.id')
+    title: Mapped[str] = nn()
+    statement: Mapped[str] = nn()
+    starter_code: Mapped[str] = nn()
+    tests_json: Mapped[str] = nn()
+    reference: Mapped[str] = nn()
+    difficulty: Mapped[str] = nn()
+    attempts: Mapped[int] = nn(Integer)
+    status: Mapped[str] = nn()
+    prompt_version: Mapped[str] = nn()
+    created_at: Mapped[str] = nn()
+
+
+class Submission(Base):
+    __tablename__ = 'submission'
+    __table_args__ = (Index(None, 'exercise_id'), Index(None, 'user_id'))
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    exercise_id: Mapped[int] = fk('exercise.id', nullable=False)
+    user_id: Mapped[int] = fk('user.id', nullable=False)
+    turn_id: Mapped[int | None] = fk('turn.id')
+    code: Mapped[str] = nn()
+    passed: Mapped[int] = nn(Integer)
+    total: Mapped[int] = nn(Integer)
+    results_json: Mapped[str] = nn()
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[str] = nn()
+
+
+class ProgressTopic(Base):
+    __tablename__ = 'progress_topic'
+    __table_args__ = (PrimaryKeyConstraint('user_id', 'course_id', 'topic_id'), Index(None, 'course_id', 'topic_id'))
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey('user.id'))
+    course_id: Mapped[int] = mapped_column(Integer, ForeignKey('course.id'))
+    topic_id: Mapped[int] = mapped_column(Integer, ForeignKey('topic.id'))
+    first_seen_at: Mapped[str] = nn()
+    last_seen_at: Mapped[str] = nn()
+    n_seen: Mapped[int] = nn(Integer, default=0, server_default='0')
+    n_submissions: Mapped[int] = nn(Integer, default=0, server_default='0')
+    passed: Mapped[int] = nn(Integer, default=0, server_default='0')
+    updated_at: Mapped[str] = nn()

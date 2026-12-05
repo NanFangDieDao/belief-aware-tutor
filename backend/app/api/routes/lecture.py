@@ -1,0 +1,137 @@
+"""教师端讲义与课程知识接口（DOC-05 3.4、4.15–4.17，FR-LEC-01~09、FR-KB-04，变更 C-017）。"""
+from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
+from fastapi.responses import FileResponse
+
+from app.api.deps import container, require_course_teacher, require_role
+from app.core.errors import AppError
+from app.core.sse import resume_after, sse_response, with_pings
+from app.schemas.lecture import (
+    ChunkOut,
+    ClaimPatch,
+    ExcerptPatch,
+    KbVersionRow,
+    LectureDetail,
+    LectureOut,
+    LecturePatch,
+    MisconceptionPatch,
+    RetryOut,
+    SearchHit,
+    SectionOut,
+    TopicOut,
+    TopicRow,
+    UploadOut,
+    VersionOut,
+)
+from app.services.auth import Principal
+from app.services.lecture import MAX_BYTES
+
+router = APIRouter()
+teacher = require_role('T')
+
+
+async def _read(file: UploadFile) -> bytes:
+    data = await file.read(MAX_BYTES + 1)
+    if len(data) > MAX_BYTES:
+        raise AppError('E_FILE_TOO_LARGE')
+    return data
+
+
+@router.get('/courses/{cid}/lectures', response_model=list[LectureOut])
+def list_lectures(cid: int, p: Principal = Depends(require_course_teacher), c=Depends(container)):
+    return c.lectures.list(p, cid)
+
+
+@router.post('/courses/{cid}/lectures', response_model=UploadOut, status_code=202)
+async def upload(cid: int, file: UploadFile = File(...), title: str | None = Form(None, max_length=80),
+                 note: str | None = Form(None, max_length=200), p: Principal = Depends(require_course_teacher), c=Depends(container)):
+    data = await _read(file)
+    return c.lectures.upload(p, cid, file.filename or 'lecture', data, title, note)
+
+
+@router.post('/lectures/{lid}/versions', response_model=UploadOut, status_code=202)
+async def upload_version(lid: int, file: UploadFile = File(...), note: str | None = Form(None, max_length=200),
+                         p: Principal = Depends(teacher), c=Depends(container)):
+    data = await _read(file)
+    return c.lectures.upload_version(p, lid, file.filename or 'lecture', data, note)
+
+
+@router.get('/lectures/{lid}', response_model=LectureDetail)
+def lecture(lid: int, p: Principal = Depends(teacher), c=Depends(container)):
+    return c.lectures.detail(p, lid)
+
+
+@router.patch('/lectures/{lid}', response_model=LectureOut)
+def patch_lecture(lid: int, body: LecturePatch, p: Principal = Depends(teacher), c=Depends(container)):
+    return c.lectures.patch_lecture(p, lid, body.model_dump(exclude_unset=True))
+
+
+@router.get('/lecture-versions/{vid}', response_model=VersionOut)
+def version(vid: int, p: Principal = Depends(teacher), c=Depends(container)):
+    return c.lectures.version(p, vid)
+
+
+@router.get('/lecture-versions/{vid}/stream')
+async def version_stream(vid: int, request: Request, p: Principal = Depends(teacher), c=Depends(container)):
+    after = resume_after(request)
+    c.lectures.version(p, vid)                             # 不存在时在建立流之前返回 E_NOT_FOUND
+    return sse_response(with_pings(c.lectures.stream(p, vid, after)))
+
+
+@router.post('/lecture-versions/{vid}/sections/{n}/retry', response_model=RetryOut, status_code=202)
+def retry_section(vid: int, n: int, p: Principal = Depends(teacher), c=Depends(container)):
+    return c.lectures.retry_section(p, vid, n)
+
+
+@router.get('/lecture-versions/{vid}/file')
+def version_file(vid: int, p: Principal = Depends(teacher), c=Depends(container)):
+    path, name = c.lectures.file(p, vid)
+    return FileResponse(path, filename=name)
+
+
+@router.get('/sections/{sid}', response_model=SectionOut)
+def section(sid: int, p: Principal = Depends(teacher), c=Depends(container)):
+    return c.lectures.section(p, sid)
+
+
+@router.get('/chunks/{chunk_id}', response_model=ChunkOut)
+def chunk(chunk_id: int, p: Principal = Depends(require_role('S', 'T')), c=Depends(container)):
+    """教师看本课程的任意片段；学生只看自己的对话中检索到或引用的片段（DOC-05 3.2、第 5 节）。"""
+    return c.lectures.chunk(p, chunk_id) if p.role == 'teacher' else c.tutor.chunk(p, chunk_id)
+
+
+@router.get('/courses/{cid}/topics', response_model=list[TopicRow])
+def topics(cid: int, lecture: int | None = None, status: str | None = Query(None, pattern='^pending$'),
+           p: Principal = Depends(require_course_teacher), c=Depends(container)):
+    return c.lectures.topics(p, cid, lecture, status)
+
+
+@router.get('/topics/{tid}', response_model=TopicOut)
+def topic(tid: int, p: Principal = Depends(teacher), c=Depends(container)):
+    return c.lectures.topic_view(p, tid)
+
+
+@router.patch('/claims/{iid}', response_model=TopicOut)
+def patch_claim(iid: int, body: ClaimPatch, p: Principal = Depends(teacher), c=Depends(container)):
+    return c.lectures.patch_claim(p, iid, body.model_dump(exclude_unset=True))
+
+
+@router.patch('/misconceptions/{iid}', response_model=TopicOut)
+def patch_misconception(iid: int, body: MisconceptionPatch, p: Principal = Depends(teacher), c=Depends(container)):
+    return c.lectures.patch_misconception(p, iid, body.model_dump(exclude_unset=True))
+
+
+@router.patch('/excerpts/{iid}', response_model=TopicOut)
+def patch_excerpt(iid: int, body: ExcerptPatch, p: Principal = Depends(teacher), c=Depends(container)):
+    return c.lectures.patch_excerpt(p, iid, body.model_dump(exclude_unset=True))
+
+
+@router.get('/courses/{cid}/kb-versions', response_model=list[KbVersionRow])
+def kb_versions(cid: int, p: Principal = Depends(require_course_teacher), c=Depends(container)):
+    return c.lectures.kb_versions(p, cid)
+
+
+@router.get('/courses/{cid}/search', response_model=list[SearchHit])
+def search(cid: int, q: str = Query(..., min_length=1, max_length=200), k: int = Query(5, ge=1, le=20),
+           p: Principal = Depends(require_course_teacher), c=Depends(container)):
+    """教师试检索：用当前课程知识版本检索讲义片段（FR-KB-02，供讲义页验证检索效果）。"""
+    return c.lectures.search(p, cid, q, k)

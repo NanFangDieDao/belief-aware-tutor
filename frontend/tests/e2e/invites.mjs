@@ -1,4 +1,4 @@
-// 账号页连续生成两批（BUG-009 回归，TC-006 的界面部分）：先生成学生批次、再生成教师批次，
+// 邀请与协作教师页连续生成两批（BUG-009 回归，TC-006 的界面部分）：先生成学生批次、再生成教师批次，
 // 两批都留在页面上，各自自动下载 CSV；批次名输入框清空；右侧显示刚生成的批次。
 // 用法：node tests/e2e/invites.mjs <demo.json> [截图目录]
 import { readFileSync, mkdirSync } from 'node:fs'
@@ -16,13 +16,13 @@ const browser = await chromium.launch()
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'zh-CN', acceptDownloads: true })
 const page = await ctx.newPage()
 page.on('pageerror', (e) => fail(e.message))
-const cred = demo.credentials.admin[0]
+const cred = demo.credentials.teacher[0]
 await page.goto(demo.base + '/login')
 await page.getByPlaceholder('如 S017').fill(cred.login_name)
 await page.getByPlaceholder('XXXX-XXXX').fill(cred.invite_code)
 await page.getByRole('button', { name: '进入' }).click()
 await page.waitForURL((u) => !u.pathname.startsWith('/login'))
-await page.goto(demo.base + '/admin/invites')
+await page.goto(demo.base + '/teach/settings/people')
 await page.waitForLoadState('networkidle')
 
 const stamp = Date.now().toString(36)

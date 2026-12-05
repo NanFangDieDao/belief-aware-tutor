@@ -18,4 +18,6 @@ export const fmtTime = (ts?: string | null) => {
   const d = new Date(ts)
   return d.toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
 }
-export const fmtStance = (x?: number | null) => (x === null || x === undefined ? '—' : x > 0 ? `+${x}` : `${x}`)
+// 导师对一条讲义说法的表态（-1…1）用平实的话呈现
+export const fmtStance = (x?: number | null) =>
+  x === null || x === undefined ? '—' : x >= 1 ? '肯定' : x > 0 ? '倾向肯定' : x <= -1 ? '否定' : x < 0 ? '倾向否定' : '未表态'

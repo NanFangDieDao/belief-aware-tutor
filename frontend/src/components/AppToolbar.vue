@@ -8,7 +8,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AccountMenu from './AccountMenu.vue'
 import Icon from './Icon.vue'
-import { inlineTitle, showInlineTitle, sidebarOpen, toggleSidebar } from '@/composables/useShell'
+import { inlineTitle, pinnedTitle, showInlineTitle, sidebarOpen, toggleSidebar } from '@/composables/useShell'
 import { isActive, NAV } from '@/nav'
 import { SIDEBAR_SHORTCUT } from '@/composables/useShell'
 
@@ -50,7 +50,7 @@ function goBack() {
           </button>
         </Transition>
       </div>
-      <div class="title" :class="{ on: showInlineTitle }" :aria-hidden="!showInlineTitle">{{ inlineTitle }}</div>
+      <div class="title" :class="{ on: pinnedTitle || showInlineTitle }" :aria-hidden="!pinnedTitle && !showInlineTitle">{{ pinnedTitle || inlineTitle }}</div>
     </div>
     <div id="tb-center" class="center" />
     <div class="trail">

@@ -1,0 +1,221 @@
+"""讲义与课程知识接口的请求与响应模型（DOC-05 3.4、4.15–4.17，变更 C-017）。"""
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+
+class UploadOut(BaseModel):
+    lecture_id: int
+    version_id: int
+    task_id: int
+    stream: str
+
+
+class TaskBrief(BaseModel):
+    id: int
+    status: str
+    done: int
+    total: int
+
+
+class VersionOut(BaseModel):
+    id: int
+    version_no: int
+    file_name: str
+    file_type: str
+    size_bytes: int | None = None
+    note: str | None = None
+    status: str
+    error_code: str | None = None
+    error: str | None = None
+    summary: dict | None = None
+    task: TaskBrief | None = None
+    created_at: str
+    finished_at: str | None = None
+    stream: str
+
+
+class TopicBrief(BaseModel):
+    id: int
+    code: str
+    name: str
+
+
+class SectionRow(BaseModel):
+    id: int
+    n: int
+    title: str
+    status: str
+    error: str | None = None
+    loc_from: str | None = None
+    loc_to: str | None = None
+    topic: TopicBrief | None = None
+    claims: int
+    effective: int
+    pending: int
+
+
+class LectureOut(BaseModel):
+    id: int
+    title: str
+    is_sample: bool
+    status: str
+    created_at: str
+    current: VersionOut | None = None
+    latest: VersionOut | None = None
+
+
+class LectureDetail(LectureOut):
+    versions: list[VersionOut]
+    sections: list[SectionRow]
+
+
+class LecturePatch(BaseModel):
+    title: str | None = Field(None, max_length=80)
+    status: Literal['active', 'disabled'] | None = None
+
+
+class Ref(BaseModel):
+    id: int
+    title: str
+
+
+class ChunkRow(BaseModel):
+    id: int
+    n: int
+    text: str
+    loc: str | None = None
+    has_embedding: bool
+
+
+class SectionOut(BaseModel):
+    id: int
+    n: int
+    title: str
+    text: str
+    status: str
+    error: str | None = None
+    loc_from: str | None = None
+    loc_to: str | None = None
+    lecture: Ref
+    version: dict
+    topic_id: int | None = None
+    chunks: list[ChunkRow]
+
+
+class ChunkOut(BaseModel):
+    id: int
+    text: str
+    loc: str | None = None
+    section: dict
+    lecture: Ref
+    topic_id: int | None = None
+
+
+class TopicRow(BaseModel):
+    id: int
+    code: str
+    name: str
+    lecture: dict
+    section: dict
+    claims: int
+    effective: int
+    pending_claims: int
+    misconceptions: int
+    pending_misconceptions: int
+
+
+class ClaimOut(BaseModel):
+    id: int
+    code: str
+    text: str
+    kind: Literal['exec', 'concept']
+    probe: str | None = None
+    status: str
+    value: int | None = None
+    reason: str | None = None
+    negation: str | None = None
+    evidence: dict | None = None
+    updated_at: str
+
+
+class MisconceptionOut(BaseModel):
+    id: int
+    code: str
+    text: str
+    implies: dict[str, int]
+    phrasings: list[str]
+    status: str
+    reason: str | None = None
+
+
+class ExcerptOut(BaseModel):
+    id: int
+    code: str
+    text: str
+    source: str
+    loc: str | None = None
+    status: str
+
+
+class TopicOut(BaseModel):
+    id: int
+    code: str
+    name: str
+    lecture: dict
+    section: dict
+    version: dict
+    claims: list[ClaimOut]
+    relations: list[dict]
+    dropped_relations: list[dict]
+    misconceptions: list[MisconceptionOut]
+    excerpts: list[ExcerptOut]
+    new_id: int | None = None
+
+
+class ClaimPatch(BaseModel):
+    action: Literal['confirm', 'disable', 'edit']
+    text: str | None = Field(None, max_length=300)
+    probe: str | None = Field(None, max_length=4000)
+
+
+class MisconceptionPatch(BaseModel):
+    action: Literal['confirm', 'disable', 'edit']
+    text: str | None = Field(None, max_length=300)
+    implies: dict[str, int] | None = None
+    phrasings: list[str] | None = Field(None, max_length=5)
+
+
+class ExcerptPatch(BaseModel):
+    action: Literal['confirm', 'enable', 'disable', 'edit']
+    text: str | None = Field(None, max_length=2000)
+
+
+class RetryOut(BaseModel):
+    task_id: int
+    stream: str
+
+
+class KbVersionRow(BaseModel):
+    n: int
+    id: int
+    reason: str
+    sha256: str
+    created_at: str
+    created_by: str | None = None
+    topics: int
+    claims: int
+    misconceptions: int
+
+
+class SearchHit(BaseModel):
+    chunk_id: int
+    text: str
+    lecture: str
+    lecture_id: int
+    section: str
+    section_n: int
+    page: str | None = None
+    topic_id: int | None = None
+    score: float
+    source: str

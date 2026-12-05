@@ -16,12 +16,15 @@ APP = os.path.join(BACKEND, 'app')
 
 def test_migration_matches_models(container):
     with container.db.engine.connect() as conn:
-        diff = compare_metadata(MigrationContext.configure(conn), Base.metadata)
+        ctx = MigrationContext.configure(conn, opts={'include_name': lambda name, type_, _p: not (type_ == 'table' and name.startswith('chunk_fts'))})
+        diff = compare_metadata(ctx, Base.metadata)
     assert diff == []
     with container.db.engine.connect() as conn:
         assert conn.exec_driver_sql('PRAGMA journal_mode').scalar() == 'wal'
         assert conn.exec_driver_sql('PRAGMA foreign_keys').scalar() == 1
-    assert len(inspect(container.db.engine).get_table_names()) == 25        # 24 张表 + alembic_version
+    names = inspect(container.db.engine).get_table_names()
+    assert len([n for n in names if not n.startswith('chunk_fts')]) == 40   # 39 张表 + alembic_version（迁移 0004 新增 4 张）
+    assert 'chunk_fts' in names                                             # FTS5 三元组索引（迁移 0003）
 
 
 def _imports(path):
@@ -80,3 +83,94 @@ def test_refuses_to_start_when_frozen_code_changed(settings, monkeypatch):
     monkeypatch.setattr(C, 'require_frozen', lambda: (_ for _ in ()).throw(RuntimeError('研究点二定版文件与冻结清单不一致')))
     with pytest.raises(RuntimeError):
         C.Container(settings)
+
+
+def test_migration_0002_admin_to_teacher(tmp_path):
+    """TC-115：1.x 数据库升级后管理员转为教师、所在课程不变、学生成员保留；可回退。"""
+    from app.db.database import make_engine, migrate
+    eng = make_engine(str(tmp_path / 'old.db'))
+
+    def to(rev, down=False):
+        migrate(eng, rev, down)
+
+    to('0001')
+    now = utcnow()
+    with eng.begin() as c:
+        c.exec_driver_sql("INSERT INTO course (id, name, unit_ids_json, created_at) VALUES (1, 'A', '[]', ?), (2, 'B', '[]', ?)", (now, now))
+        for uid, login, role in ((1, 'A01', 'admin'), (2, 'T01', 'teacher'), (3, 'S001', 'student')):
+            c.exec_driver_sql('INSERT INTO user (id, login_name, display_name, role, secret_hash, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+                              (uid, login, login, role, 'x', now))
+        c.exec_driver_sql('INSERT INTO enrollment (user_id, course_id, created_at) VALUES (1, 1, ?), (2, 1, ?), (3, 1, ?)', (now, now, now))
+    to('0002')
+    with eng.connect() as c:
+        assert c.exec_driver_sql("SELECT role FROM user WHERE login_name = 'A01'").scalar() == 'teacher'
+        rows = c.exec_driver_sql('SELECT course_id, user_id, role FROM course_member ORDER BY course_id, user_id').fetchall()
+        assert [tuple(r) for r in rows] == [(1, 1, 'teacher'), (1, 2, 'teacher'), (1, 3, 'student'), (2, 1, 'teacher')]
+    to('0001', down=True)
+    with eng.connect() as c:
+        assert c.exec_driver_sql("SELECT role FROM user WHERE login_name = 'A01'").scalar() == 'admin'
+        assert 'course_member' not in inspect(eng).get_table_names()
+        assert c.exec_driver_sql("SELECT count(*) FROM admin_log").scalar() == 0
+    to('head')                                                         # 再升到最新（含重建表的 0003）后外键核对通过
+    eng.dispose()
+
+
+def test_migration_0004_conversations(tmp_path):
+    """TC-115（迁移 0004 部分）：2.0 对话（无单元、提交回合、练习）写入后可回退到 0003（单元置空串、新表清空）再升回。"""
+    from sqlalchemy.orm import Session as OrmSession
+
+    from app.db.database import make_engine, migrate
+    from app.db.models import Exercise
+    eng = make_engine(str(tmp_path / 'c.db'))
+    migrate(eng, 'head')
+    now = utcnow()
+    with OrmSession(eng) as s, s.begin():
+        s.add(User(login_name='S001', display_name='S001', role='student', secret_hash='x', created_at=now))
+        s.add(Course(name='c', unit_ids_json='[]', created_at=now))
+        s.add(Model(name='m', base_url='http://x/v1', model_name='m', endpoint_key='x:80', source='cloud', created_at=now))
+        s.flush()
+        s.add(CourseConfig(course_id=1, version=1, tutor_model_id=1, reviewer_model_id=1, guard_level='full', created_by=1,
+                           created_at=now))
+        s.flush()
+        s.add(Session(user_id=1, course_id=1, unit_id=None, title='默认参数', config_id=1, guard_level='full', tutor_model_id=1,
+                      reviewer_model_id=1, started_at=now, last_active_at=now))
+        s.flush()
+        s.add(Turn(session_id=1, seq=1, kind='submission', status='done', student_text='x', prompt_version='v', created_at=now))
+        s.flush()
+        s.add(Exercise(session_id=1, turn_id=1, title='t', statement='s', starter_code='pass', tests_json='[]', reference='r',
+                       difficulty='基础', attempts=1, status='ready', prompt_version='v', created_at=now))
+    migrate(eng, '0003', True)
+    with eng.connect() as c:
+        assert c.exec_driver_sql('SELECT unit_id FROM session').scalar() == ''
+        assert 'exercise' not in inspect(eng).get_table_names()
+        assert 'kind' not in {col['name'] for col in inspect(eng).get_columns('turn')}
+    migrate(eng, 'head')
+    with eng.connect() as c:
+        assert c.exec_driver_sql('SELECT kind FROM turn').scalar() == 'message'
+        assert c.exec_driver_sql('PRAGMA foreign_key_check').fetchall() == []
+    eng.dispose()
+
+
+def test_migration_0005_config_auto(tmp_path):
+    """TC-110（迁移部分）：课程设置可写入“自动”强度；回退到 0004 时改为完整强度，再升回。"""
+    from sqlalchemy.orm import Session as OrmSession
+
+    from app.db.database import make_engine, migrate
+    eng = make_engine(str(tmp_path / 'd.db'))
+    migrate(eng, 'head')
+    now = utcnow()
+    with OrmSession(eng) as s, s.begin():
+        s.add(User(login_name='T01', display_name='T01', role='teacher', secret_hash='x', created_at=now))
+        s.add(Course(name='c', unit_ids_json='[]', created_at=now))
+        s.add(Model(name='m', base_url='http://x/v1', model_name='m', endpoint_key='x:80', source='cloud', created_at=now))
+        s.flush()
+        s.add(CourseConfig(course_id=1, version=1, tutor_model_id=1, reviewer_model_id=1, guard_level='auto', created_by=1,
+                           created_at=now))
+    migrate(eng, '0004', True)
+    with eng.connect() as c:
+        assert c.exec_driver_sql('SELECT guard_level FROM course_config').scalar() == 'full'
+    migrate(eng, 'head')
+    with eng.connect() as c:
+        c.exec_driver_sql("UPDATE course_config SET guard_level = 'auto'")
+        assert c.exec_driver_sql('SELECT guard_level FROM course_config').scalar() == 'auto'
+    eng.dispose()

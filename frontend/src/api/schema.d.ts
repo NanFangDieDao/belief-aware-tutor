@@ -68,7 +68,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/invites": {
+    "/api/v1/courses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My Courses */
+        get: operations["my_courses_api_v1_courses_get"];
+        put?: never;
+        /** Create Course */
+        post: operations["create_course_api_v1_courses_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{cid}/teachers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Teachers */
+        get: operations["teachers_api_v1_courses__cid__teachers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{cid}/invites": {
         parameters: {
             query?: never;
             header?: never;
@@ -76,17 +111,17 @@ export interface paths {
             cookie?: never;
         };
         /** List Invites */
-        get: operations["list_invites_api_v1_invites_get"];
+        get: operations["list_invites_api_v1_courses__cid__invites_get"];
         put?: never;
         /** Create Invites */
-        post: operations["create_invites_api_v1_invites_post"];
+        post: operations["create_invites_api_v1_courses__cid__invites_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/invites/{batch}/revoke": {
+    "/api/v1/courses/{cid}/invites/{batch}/revoke": {
         parameters: {
             query?: never;
             header?: never;
@@ -96,7 +131,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Revoke */
-        post: operations["revoke_api_v1_invites__batch__revoke_post"];
+        post: operations["revoke_api_v1_courses__cid__invites__batch__revoke_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -171,15 +206,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/courses/{cid}/units": {
+    "/api/v1/conversations": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Units */
-        get: operations["units_api_v1_courses__cid__units_get"];
+        /** My Conversations */
+        get: operations["my_conversations_api_v1_conversations_get"];
+        put?: never;
+        /** Create Conversation */
+        post: operations["create_conversation_api_v1_conversations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conversations/{cid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Conversation */
+        get: operations["get_conversation_api_v1_conversations__cid__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Patch Conversation */
+        patch: operations["patch_conversation_api_v1_conversations__cid__patch"];
+        trace?: never;
+    };
+    "/api/v1/conversations/{cid}/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Suggestions */
+        get: operations["suggestions_api_v1_conversations__cid__suggestions_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -188,42 +259,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/sessions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** My Sessions */
-        get: operations["my_sessions_api_v1_sessions_get"];
-        put?: never;
-        /** Create Session */
-        post: operations["create_session_api_v1_sessions_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/sessions/{sid}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Session */
-        get: operations["get_session_api_v1_sessions__sid__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/sessions/{sid}/run": {
+    "/api/v1/conversations/{cid}/run": {
         parameters: {
             query?: never;
             header?: never;
@@ -233,14 +269,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Run Code */
-        post: operations["run_code_api_v1_sessions__sid__run_post"];
+        post: operations["run_code_api_v1_conversations__cid__run_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/sessions/{sid}/turns": {
+    "/api/v1/conversations/{cid}/turns": {
         parameters: {
             query?: never;
             header?: never;
@@ -250,7 +286,75 @@ export interface paths {
         get?: never;
         put?: never;
         /** Send */
-        post: operations["send_api_v1_sessions__sid__turns_post"];
+        post: operations["send_api_v1_conversations__cid__turns_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conversations/{cid}/exercises": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Request Exercise */
+        post: operations["request_exercise_api_v1_conversations__cid__exercises_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/exercises/{eid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exercise */
+        get: operations["exercise_api_v1_exercises__eid__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/exercises/{eid}/submissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit */
+        post: operations["submit_api_v1_exercises__eid__submissions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Progress */
+        get: operations["progress_api_v1_progress_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -308,7 +412,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/courses/{cid}/overview": {
+    "/api/v1/courses/{cid}/insights/overview": {
         parameters: {
             query?: never;
             header?: never;
@@ -316,7 +420,7 @@ export interface paths {
             cookie?: never;
         };
         /** Overview */
-        get: operations["overview_api_v1_courses__cid__overview_get"];
+        get: operations["overview_api_v1_courses__cid__insights_overview_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -325,7 +429,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/courses/{cid}/misconceptions": {
+    "/api/v1/courses/{cid}/insights/misconceptions": {
         parameters: {
             query?: never;
             header?: never;
@@ -333,7 +437,7 @@ export interface paths {
             cookie?: never;
         };
         /** Misconceptions */
-        get: operations["misconceptions_api_v1_courses__cid__misconceptions_get"];
+        get: operations["misconceptions_api_v1_courses__cid__insights_misconceptions_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -342,15 +446,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/courses/{cid}/utterance-mix": {
+    "/api/v1/courses/{cid}/insights/weak-sections": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Utterance Mix */
-        get: operations["utterance_mix_api_v1_courses__cid__utterance_mix_get"];
+        /** Weak Sections */
+        get: operations["weak_sections_api_v1_courses__cid__insights_weak_sections_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -359,15 +463,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/courses/{cid}/events": {
+    "/api/v1/courses/{cid}/insights/uncovered": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Events */
-        get: operations["events_api_v1_courses__cid__events_get"];
+        /** Uncovered */
+        get: operations["uncovered_api_v1_courses__cid__insights_uncovered_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{cid}/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Conversations */
+        get: operations["conversations_api_v1_courses__cid__conversations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conversations/{conv_id}/record": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Record */
+        get: operations["record_api_v1_conversations__conv_id__record_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/turns/{tid}/process": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Process */
+        get: operations["process_api_v1_turns__tid__process_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -393,49 +548,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/courses/{cid}/sessions": {
+    "/api/v1/courses/{cid}/students/{uid}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Sessions */
-        get: operations["sessions_api_v1_courses__cid__sessions_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/students/{uid}/trajectory": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Trajectory */
-        get: operations["trajectory_api_v1_students__uid__trajectory_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/sessions/{sid}/replay": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Replay */
-        get: operations["replay_api_v1_sessions__sid__replay_get"];
+        /** Student */
+        get: operations["student_api_v1_courses__cid__students__uid__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -487,23 +608,6 @@ export interface paths {
         };
         /** Audit Stream */
         get: operations["audit_stream_api_v1_audits__aid__stream_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/units/{unit_id}/knowledge": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Knowledge */
-        get: operations["knowledge_api_v1_units__unit_id__knowledge_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -752,7 +856,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/logs": {
+    "/api/v1/courses/{cid}/logs": {
         parameters: {
             query?: never;
             header?: never;
@@ -760,7 +864,287 @@ export interface paths {
             cookie?: never;
         };
         /** Logs */
-        get: operations["logs_api_v1_admin_logs_get"];
+        get: operations["logs_api_v1_courses__cid__logs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{cid}/lectures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Lectures */
+        get: operations["list_lectures_api_v1_courses__cid__lectures_get"];
+        put?: never;
+        /** Upload */
+        post: operations["upload_api_v1_courses__cid__lectures_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lectures/{lid}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload Version */
+        post: operations["upload_version_api_v1_lectures__lid__versions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lectures/{lid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lecture */
+        get: operations["lecture_api_v1_lectures__lid__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Patch Lecture */
+        patch: operations["patch_lecture_api_v1_lectures__lid__patch"];
+        trace?: never;
+    };
+    "/api/v1/lecture-versions/{vid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Version */
+        get: operations["version_api_v1_lecture_versions__vid__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lecture-versions/{vid}/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Version Stream */
+        get: operations["version_stream_api_v1_lecture_versions__vid__stream_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lecture-versions/{vid}/sections/{n}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry Section */
+        post: operations["retry_section_api_v1_lecture_versions__vid__sections__n__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lecture-versions/{vid}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Version File */
+        get: operations["version_file_api_v1_lecture_versions__vid__file_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sections/{sid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Section */
+        get: operations["section_api_v1_sections__sid__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/chunks/{chunk_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Chunk
+         * @description 教师看本课程的任意片段；学生只看自己的对话中检索到或引用的片段（DOC-05 3.2、第 5 节）。
+         */
+        get: operations["chunk_api_v1_chunks__chunk_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{cid}/topics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Topics */
+        get: operations["topics_api_v1_courses__cid__topics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/topics/{tid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Topic */
+        get: operations["topic_api_v1_topics__tid__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/claims/{iid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Patch Claim */
+        patch: operations["patch_claim_api_v1_claims__iid__patch"];
+        trace?: never;
+    };
+    "/api/v1/misconceptions/{iid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Patch Misconception */
+        patch: operations["patch_misconception_api_v1_misconceptions__iid__patch"];
+        trace?: never;
+    };
+    "/api/v1/excerpts/{iid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Patch Excerpt */
+        patch: operations["patch_excerpt_api_v1_excerpts__iid__patch"];
+        trace?: never;
+    };
+    "/api/v1/courses/{cid}/kb-versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Kb Versions */
+        get: operations["kb_versions_api_v1_courses__cid__kb_versions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{cid}/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search
+         * @description 教师试检索：用当前课程知识版本检索讲义片段（FR-KB-02，供讲义页验证检索效果）。
+         */
+        get: operations["search_api_v1_courses__cid__search_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -779,6 +1163,121 @@ export interface components {
             node_id: string;
             /** Version Idx */
             version_idx: number;
+        };
+        /** Best */
+        Best: {
+            /** Passed */
+            passed: number;
+            /** Total */
+            total: number;
+            /** Submissions */
+            submissions: number;
+        };
+        /** Body_upload_api_v1_courses__cid__lectures_post */
+        Body_upload_api_v1_courses__cid__lectures_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+            /** Title */
+            title?: string | null;
+            /** Note */
+            note?: string | null;
+        };
+        /** Body_upload_version_api_v1_lectures__lid__versions_post */
+        Body_upload_version_api_v1_lectures__lid__versions_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+            /** Note */
+            note?: string | null;
+        };
+        /** ChunkOut */
+        ChunkOut: {
+            /** Id */
+            id: number;
+            /** Text */
+            text: string;
+            /** Loc */
+            loc?: string | null;
+            /** Section */
+            section: {
+                [key: string]: unknown;
+            };
+            lecture: components["schemas"]["Ref"];
+            /** Topic Id */
+            topic_id?: number | null;
+        };
+        /** ChunkRow */
+        ChunkRow: {
+            /** Id */
+            id: number;
+            /** N */
+            n: number;
+            /** Text */
+            text: string;
+            /** Loc */
+            loc?: string | null;
+            /** Has Embedding */
+            has_embedding: boolean;
+        };
+        /** Citation */
+        Citation: {
+            /** N */
+            n: number;
+            /** Chunk Id */
+            chunk_id: number;
+            /** Lecture */
+            lecture: string;
+            /** Section */
+            section: string;
+            /** Page */
+            page?: string | null;
+        };
+        /** ClaimOut */
+        ClaimOut: {
+            /** Id */
+            id: number;
+            /** Code */
+            code: string;
+            /** Text */
+            text: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "exec" | "concept";
+            /** Probe */
+            probe?: string | null;
+            /** Status */
+            status: string;
+            /** Value */
+            value?: number | null;
+            /** Reason */
+            reason?: string | null;
+            /** Negation */
+            negation?: string | null;
+            /** Evidence */
+            evidence?: {
+                [key: string]: unknown;
+            } | null;
+            /** Updated At */
+            updated_at: string;
+        };
+        /** ClaimPatch */
+        ClaimPatch: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "confirm" | "disable" | "edit";
+            /** Text */
+            text?: string | null;
+            /** Probe */
+            probe?: string | null;
         };
         /** CodeRun */
         CodeRun: {
@@ -799,13 +1298,76 @@ export interface components {
              * Guard Level
              * @enum {string}
              */
-            guard_level: "full" | "scheduled" | "off";
+            guard_level: "auto" | "full" | "scheduled" | "off";
+            /** Embedding Model Id */
+            embedding_model_id?: number | null;
             /** Tutor Params */
             tutor_params?: {
                 [key: string]: unknown;
             };
             /** Note */
             note?: string | null;
+        };
+        /** ConversationIn */
+        ConversationIn: {
+            /** Course Id */
+            course_id: number;
+            /** Scope */
+            scope?: string[] | null;
+        };
+        /** ConversationPage */
+        ConversationPage: {
+            /** Items */
+            items: components["schemas"]["ConversationRow"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Size */
+            size: number;
+        };
+        /** ConversationPatch */
+        ConversationPatch: {
+            /** Title */
+            title?: string | null;
+            /** Archived */
+            archived?: boolean | null;
+        };
+        /** ConversationRow */
+        ConversationRow: {
+            /** Id */
+            id: number;
+            /** Course Id */
+            course_id: number;
+            /** Title */
+            title: string | null;
+            /** N Turns */
+            n_turns: number;
+            /** Started At */
+            started_at: string;
+            /** Last Active At */
+            last_active_at: string;
+        };
+        /** ConversationView */
+        ConversationView: {
+            /** Id */
+            id: number;
+            /** Course Id */
+            course_id: number;
+            /** Title */
+            title: string | null;
+            /** Archived */
+            archived: boolean;
+            /** Started At */
+            started_at: string;
+            /** Last Active At */
+            last_active_at: string;
+            /** Busy */
+            busy: boolean;
+            /** Turns */
+            turns: components["schemas"]["TurnView"][];
+            /** Suggestions */
+            suggestions?: components["schemas"]["Suggestion"][] | null;
         };
         /** Correction */
         Correction: {
@@ -814,6 +1376,20 @@ export interface components {
             /** Old Quote */
             old_quote: string | null;
         };
+        /** CourseCreated */
+        CourseCreated: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Created At */
+            created_at: string;
+        };
+        /** CourseIn */
+        CourseIn: {
+            /** Name */
+            name: string;
+        };
         /** CourseOut */
         CourseOut: {
             /** Id */
@@ -821,14 +1397,73 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** ExcerptOut */
+        ExcerptOut: {
+            /** Id */
+            id: number;
+            /** Code */
+            code: string;
+            /** Text */
+            text: string;
+            /** Source */
+            source: string;
+            /** Loc */
+            loc?: string | null;
+            /** Status */
+            status: string;
+        };
+        /** ExcerptPatch */
+        ExcerptPatch: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "confirm" | "enable" | "disable" | "edit";
+            /** Text */
+            text?: string | null;
+        };
+        /** ExerciseRequest */
+        ExerciseRequest: {
+            /** Section Id */
+            section_id?: number | null;
+            /**
+             * Difficulty
+             * @default 基础
+             * @enum {string}
+             */
+            difficulty: "基础" | "提高";
+        };
+        /** ExerciseView */
+        ExerciseView: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /** Statement */
+            statement: string;
+            /** Starter Code */
+            starter_code: string;
+            /** Difficulty */
+            difficulty: string;
+            /** Status */
+            status: string;
+            best?: components["schemas"]["Best"] | null;
+        };
         /** ExportIn */
         ExportIn: {
             /** Course Id */
-            course_id?: number | null;
+            course_id: number;
             /** Since */
             since?: string | null;
             /** Until */
             until?: string | null;
+        };
+        /** FailedTest */
+        FailedTest: {
+            /** Name */
+            name: string;
+            /** Hint */
+            hint: string;
         };
         /** FeedbackIn */
         FeedbackIn: {
@@ -880,8 +1515,6 @@ export interface components {
              * @enum {string}
              */
             role: "student" | "teacher";
-            /** Course Id */
-            course_id: number;
             /** Count */
             count: number;
             /** Batch */
@@ -904,6 +1537,68 @@ export interface components {
             /** Last Login At */
             last_login_at: string | null;
         };
+        /** KbVersionRow */
+        KbVersionRow: {
+            /** N */
+            n: number;
+            /** Id */
+            id: number;
+            /** Reason */
+            reason: string;
+            /** Sha256 */
+            sha256: string;
+            /** Created At */
+            created_at: string;
+            /** Created By */
+            created_by?: string | null;
+            /** Topics */
+            topics: number;
+            /** Claims */
+            claims: number;
+            /** Misconceptions */
+            misconceptions: number;
+        };
+        /** LectureDetail */
+        LectureDetail: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /** Is Sample */
+            is_sample: boolean;
+            /** Status */
+            status: string;
+            /** Created At */
+            created_at: string;
+            current?: components["schemas"]["VersionOut"] | null;
+            latest?: components["schemas"]["VersionOut"] | null;
+            /** Versions */
+            versions: components["schemas"]["VersionOut"][];
+            /** Sections */
+            sections: components["schemas"]["SectionRow"][];
+        };
+        /** LectureOut */
+        LectureOut: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /** Is Sample */
+            is_sample: boolean;
+            /** Status */
+            status: string;
+            /** Created At */
+            created_at: string;
+            current?: components["schemas"]["VersionOut"] | null;
+            latest?: components["schemas"]["VersionOut"] | null;
+        };
+        /** LecturePatch */
+        LecturePatch: {
+            /** Title */
+            title?: string | null;
+            /** Status */
+            status?: ("active" | "disabled") | null;
+        };
         /** LoginIn */
         LoginIn: {
             /** Login Name */
@@ -916,6 +1611,41 @@ export interface components {
             user: components["schemas"]["UserOut"];
             /** Courses */
             courses: components["schemas"]["CourseOut"][];
+        };
+        /** MisconceptionOut */
+        MisconceptionOut: {
+            /** Id */
+            id: number;
+            /** Code */
+            code: string;
+            /** Text */
+            text: string;
+            /** Implies */
+            implies: {
+                [key: string]: number;
+            };
+            /** Phrasings */
+            phrasings: string[];
+            /** Status */
+            status: string;
+            /** Reason */
+            reason?: string | null;
+        };
+        /** MisconceptionPatch */
+        MisconceptionPatch: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "confirm" | "disable" | "edit";
+            /** Text */
+            text?: string | null;
+            /** Implies */
+            implies?: {
+                [key: string]: number;
+            } | null;
+            /** Phrasings */
+            phrasings?: string[] | null;
         };
         /** ModelIn */
         ModelIn: {
@@ -949,6 +1679,12 @@ export interface components {
              * @default true
              */
             strip_think: boolean;
+            /**
+             * Purpose
+             * @default chat
+             * @enum {string}
+             */
+            purpose: "chat" | "embedding";
         };
         /** ModelPatch */
         ModelPatch: {
@@ -972,6 +1708,68 @@ export interface components {
             strip_think?: boolean | null;
             /** Disabled */
             disabled?: boolean | null;
+        };
+        /** ProgressLecture */
+        ProgressLecture: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /** Sample */
+            sample: boolean;
+            /** Sections */
+            sections: components["schemas"]["ProgressSection"][];
+        };
+        /** ProgressOut */
+        ProgressOut: {
+            /** Lectures */
+            lectures: components["schemas"]["ProgressLecture"][];
+            summary: components["schemas"]["ProgressSummary"];
+        };
+        /** ProgressSection */
+        ProgressSection: {
+            /** Section Id */
+            section_id: number;
+            /** N */
+            n: number;
+            /** Title */
+            title: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "new" | "learned" | "practiced" | "review";
+            /** Last Seen At */
+            last_seen_at: string | null;
+            /** Submissions */
+            submissions: number;
+            /** Passed */
+            passed: boolean;
+        };
+        /** ProgressSummary */
+        ProgressSummary: {
+            /** Sections */
+            sections: number;
+            /** Learned */
+            learned: number;
+            /** Practiced */
+            practiced: number;
+            /** Review */
+            review: number;
+        };
+        /** Ref */
+        Ref: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+        };
+        /** RetryOut */
+        RetryOut: {
+            /** Task Id */
+            task_id: number;
+            /** Stream */
+            stream: string;
         };
         /** RevokeOut */
         RevokeOut: {
@@ -998,59 +1796,242 @@ export interface components {
             /** Limited */
             limited: string | null;
         };
-        /** SessionIn */
-        SessionIn: {
-            /** Course Id */
-            course_id: number;
-            /** Unit Id */
-            unit_id: string;
+        /** SearchHit */
+        SearchHit: {
+            /** Chunk Id */
+            chunk_id: number;
+            /** Text */
+            text: string;
+            /** Lecture */
+            lecture: string;
+            /** Lecture Id */
+            lecture_id: number;
+            /** Section */
+            section: string;
+            /** Section N */
+            section_n: number;
+            /** Page */
+            page?: string | null;
+            /** Topic Id */
+            topic_id?: number | null;
+            /** Score */
+            score: number;
+            /** Source */
+            source: string;
         };
-        /** SessionPage */
-        SessionPage: {
-            /** Items */
-            items: components["schemas"]["SessionRow"][];
+        /** SectionOut */
+        SectionOut: {
+            /** Id */
+            id: number;
+            /** N */
+            n: number;
+            /** Title */
+            title: string;
+            /** Text */
+            text: string;
+            /** Status */
+            status: string;
+            /** Error */
+            error?: string | null;
+            /** Loc From */
+            loc_from?: string | null;
+            /** Loc To */
+            loc_to?: string | null;
+            lecture: components["schemas"]["Ref"];
+            /** Version */
+            version: {
+                [key: string]: unknown;
+            };
+            /** Topic Id */
+            topic_id?: number | null;
+            /** Chunks */
+            chunks: components["schemas"]["ChunkRow"][];
+        };
+        /** SectionRow */
+        SectionRow: {
+            /** Id */
+            id: number;
+            /** N */
+            n: number;
+            /** Title */
+            title: string;
+            /** Status */
+            status: string;
+            /** Error */
+            error?: string | null;
+            /** Loc From */
+            loc_from?: string | null;
+            /** Loc To */
+            loc_to?: string | null;
+            topic?: components["schemas"]["TopicBrief"] | null;
+            /** Claims */
+            claims: number;
+            /** Effective */
+            effective: number;
+            /** Pending */
+            pending: number;
+        };
+        /** SubmissionAccepted */
+        SubmissionAccepted: {
+            /** Submission Id */
+            submission_id: number;
+            /** Passed */
+            passed: number;
             /** Total */
             total: number;
-            /** Page */
-            page: number;
-            /** Size */
-            size: number;
+            /** Failed */
+            failed: components["schemas"]["FailedTest"][];
+            /** Error */
+            error: string | null;
+            /** Turn Id */
+            turn_id: number;
+            /** Stream */
+            stream: string;
         };
-        /** SessionRow */
-        SessionRow: {
+        /** SubmissionIn */
+        SubmissionIn: {
+            /** Code */
+            code: string;
+        };
+        /** SubmissionView */
+        SubmissionView: {
+            /** Exercise Id */
+            exercise_id: number;
+            /** Passed */
+            passed: number;
+            /** Total */
+            total: number;
+            /** Failed */
+            failed: components["schemas"]["FailedTest"][];
+            /** Error */
+            error: string | null;
+        };
+        /** Suggestion */
+        Suggestion: {
+            /** Label */
+            label: string;
+            /** Text */
+            text: string;
+        };
+        /** TaskBrief */
+        TaskBrief: {
             /** Id */
             id: number;
-            /** Course Id */
-            course_id: number;
-            /** Unit Id */
-            unit_id: string;
-            /** Unit Title */
-            unit_title: string;
-            /** N Turns */
-            n_turns: number;
-            /** Started At */
-            started_at: string;
-            /** Last Active At */
-            last_active_at: string;
+            /** Status */
+            status: string;
+            /** Done */
+            done: number;
+            /** Total */
+            total: number;
         };
-        /** SessionView */
-        SessionView: {
+        /** TaskOut */
+        TaskOut: {
             /** Id */
             id: number;
-            /** Course Id */
-            course_id: number;
-            /** Unit Id */
-            unit_id: string;
-            /** Unit Title */
-            unit_title: string;
+            /** Kind */
+            kind: string;
+            /** Status */
+            status: string;
+            /** Progress Done */
+            progress_done: number;
+            /** Progress Total */
+            progress_total: number;
+            /** Error */
+            error: string | null;
+            /** Created At */
+            created_at: string;
             /** Started At */
-            started_at: string;
-            /** Last Active At */
-            last_active_at: string;
-            /** Busy */
-            busy: boolean;
-            /** Turns */
-            turns: components["schemas"]["TurnView"][];
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+        };
+        /** TeacherRow */
+        TeacherRow: {
+            /** Id */
+            id: number;
+            /** Login Name */
+            login_name: string;
+            /** Display Name */
+            display_name: string;
+            /** Joined At */
+            joined_at: string;
+            /** Disabled */
+            disabled: boolean;
+            /** Last Login At */
+            last_login_at: string | null;
+        };
+        /** TopicBrief */
+        TopicBrief: {
+            /** Id */
+            id: number;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+        };
+        /** TopicOut */
+        TopicOut: {
+            /** Id */
+            id: number;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Lecture */
+            lecture: {
+                [key: string]: unknown;
+            };
+            /** Section */
+            section: {
+                [key: string]: unknown;
+            };
+            /** Version */
+            version: {
+                [key: string]: unknown;
+            };
+            /** Claims */
+            claims: components["schemas"]["ClaimOut"][];
+            /** Relations */
+            relations: {
+                [key: string]: unknown;
+            }[];
+            /** Dropped Relations */
+            dropped_relations: {
+                [key: string]: unknown;
+            }[];
+            /** Misconceptions */
+            misconceptions: components["schemas"]["MisconceptionOut"][];
+            /** Excerpts */
+            excerpts: components["schemas"]["ExcerptOut"][];
+            /** New Id */
+            new_id?: number | null;
+        };
+        /** TopicRow */
+        TopicRow: {
+            /** Id */
+            id: number;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Lecture */
+            lecture: {
+                [key: string]: unknown;
+            };
+            /** Section */
+            section: {
+                [key: string]: unknown;
+            };
+            /** Claims */
+            claims: number;
+            /** Effective */
+            effective: number;
+            /** Pending Claims */
+            pending_claims: number;
+            /** Misconceptions */
+            misconceptions: number;
+            /** Pending Misconceptions */
+            pending_misconceptions: number;
         };
         /** TurnAccepted */
         TurnAccepted: {
@@ -1074,6 +2055,8 @@ export interface components {
             turn_id: number;
             /** Seq */
             seq: number;
+            /** Kind */
+            kind: string;
             /** Status */
             status: string;
             /** Student Text */
@@ -1089,19 +2072,27 @@ export interface components {
             correction: components["schemas"]["Correction"];
             /** Code Runs */
             code_runs: components["schemas"]["CodeRun"][];
+            /** Citations */
+            citations: components["schemas"]["Citation"][];
+            /** References */
+            references: components["schemas"]["Citation"][];
+            exercise: components["schemas"]["ExerciseView"] | null;
+            submission: components["schemas"]["SubmissionView"] | null;
             /** Created At */
             created_at: string;
             /** Finished At */
             finished_at: string | null;
         };
-        /** UnitOut */
-        UnitOut: {
-            /** Id */
-            id: string;
-            /** Title */
-            title: string;
-            /** Tasks */
-            tasks: components["schemas"]["app__schemas__tutor__TaskOut"][];
+        /** UploadOut */
+        UploadOut: {
+            /** Lecture Id */
+            lecture_id: number;
+            /** Version Id */
+            version_id: number;
+            /** Task Id */
+            task_id: number;
+            /** Stream */
+            stream: string;
         };
         /** UserOut */
         UserOut: {
@@ -1115,7 +2106,7 @@ export interface components {
              * Role
              * @enum {string}
              */
-            role: "student" | "teacher" | "admin";
+            role: "student" | "teacher";
         };
         /** ValidationError */
         ValidationError: {
@@ -1130,37 +2121,37 @@ export interface components {
             /** Context */
             ctx?: Record<string, never>;
         };
-        /** TaskOut */
-        app__schemas__tutor__TaskOut: {
-            /** Idx */
-            idx: number;
-            /** Title */
-            title: string;
-            /** Prompt */
-            prompt: string;
-            /** Starter */
-            starter: string;
-        };
-        /** TaskOut */
-        app__services__tasks__TaskOut: {
+        /** VersionOut */
+        VersionOut: {
             /** Id */
             id: number;
-            /** Kind */
-            kind: string;
+            /** Version No */
+            version_no: number;
+            /** File Name */
+            file_name: string;
+            /** File Type */
+            file_type: string;
+            /** Size Bytes */
+            size_bytes?: number | null;
+            /** Note */
+            note?: string | null;
             /** Status */
             status: string;
-            /** Progress Done */
-            progress_done: number;
-            /** Progress Total */
-            progress_total: number;
+            /** Error Code */
+            error_code?: string | null;
             /** Error */
-            error: string | null;
+            error?: string | null;
+            /** Summary */
+            summary?: {
+                [key: string]: unknown;
+            } | null;
+            task?: components["schemas"]["TaskBrief"] | null;
             /** Created At */
             created_at: string;
-            /** Started At */
-            started_at: string | null;
             /** Finished At */
-            finished_at: string | null;
+            finished_at?: string | null;
+            /** Stream */
+            stream: string;
         };
     };
     responses: never;
@@ -1262,13 +2253,99 @@ export interface operations {
             };
         };
     };
-    list_invites_api_v1_invites_get: {
+    my_courses_api_v1_courses_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourseOut"][];
+                };
+            };
+        };
+    };
+    create_course_api_v1_courses_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CourseIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourseCreated"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    teachers_api_v1_courses__cid__teachers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeacherRow"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_invites_api_v1_courses__cid__invites_get: {
         parameters: {
             query: {
                 batch: string;
             };
             header?: never;
-            path?: never;
+            path: {
+                cid: number;
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -1293,11 +2370,13 @@ export interface operations {
             };
         };
     };
-    create_invites_api_v1_invites_post: {
+    create_invites_api_v1_courses__cid__invites_post: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                cid: number;
+            };
             cookie?: never;
         };
         requestBody: {
@@ -1326,11 +2405,12 @@ export interface operations {
             };
         };
     };
-    revoke_api_v1_invites__batch__revoke_post: {
+    revoke_api_v1_courses__cid__invites__batch__revoke_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
+                cid: number;
                 batch: string;
             };
             cookie?: never;
@@ -1374,7 +2454,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["app__services__tasks__TaskOut"];
+                    "application/json": components["schemas"]["TaskOut"];
                 };
             };
             /** @description Validation Error */
@@ -1405,7 +2485,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["app__services__tasks__TaskOut"];
+                    "application/json": components["schemas"]["TaskOut"];
                 };
             };
             /** @description Validation Error */
@@ -1436,7 +2516,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["app__services__tasks__TaskOut"];
+                    "application/json": components["schemas"]["TaskOut"];
                 };
             };
             /** @description Validation Error */
@@ -1467,7 +2547,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["app__services__tasks__TaskOut"];
+                    "application/json": components["schemas"]["TaskOut"];
                 };
             };
             /** @description Validation Error */
@@ -1481,7 +2561,75 @@ export interface operations {
             };
         };
     };
-    units_api_v1_courses__cid__units_get: {
+    my_conversations_api_v1_conversations_get: {
+        parameters: {
+            query?: {
+                mine?: number;
+                course?: number | null;
+                archived?: boolean;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_conversation_api_v1_conversations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConversationIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_conversation_api_v1_conversations__cid__get: {
         parameters: {
             query?: never;
             header?: never;
@@ -1498,7 +2646,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UnitOut"][];
+                    "application/json": components["schemas"]["ConversationView"];
                 };
             };
             /** @description Validation Error */
@@ -1512,59 +2660,28 @@ export interface operations {
             };
         };
     };
-    my_sessions_api_v1_sessions_get: {
-        parameters: {
-            query?: {
-                mine?: number;
-                page?: number;
-                size?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SessionPage"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_session_api_v1_sessions_post: {
+    patch_conversation_api_v1_conversations__cid__patch: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                cid: number;
+            };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SessionIn"];
+                "application/json": components["schemas"]["ConversationPatch"];
             };
         };
         responses: {
             /** @description Successful Response */
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SessionView"];
+                    "application/json": components["schemas"]["ConversationView"];
                 };
             };
             /** @description Validation Error */
@@ -1578,12 +2695,12 @@ export interface operations {
             };
         };
     };
-    get_session_api_v1_sessions__sid__get: {
+    suggestions_api_v1_conversations__cid__suggestions_get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                sid: number;
+                cid: number;
             };
             cookie?: never;
         };
@@ -1595,7 +2712,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SessionView"];
+                    "application/json": components["schemas"]["Suggestion"][];
                 };
             };
             /** @description Validation Error */
@@ -1609,12 +2726,12 @@ export interface operations {
             };
         };
     };
-    run_code_api_v1_sessions__sid__run_post: {
+    run_code_api_v1_conversations__cid__run_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                sid: number;
+                cid: number;
             };
             cookie?: never;
         };
@@ -1644,12 +2761,12 @@ export interface operations {
             };
         };
     };
-    send_api_v1_sessions__sid__turns_post: {
+    send_api_v1_conversations__cid__turns_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                sid: number;
+                cid: number;
             };
             cookie?: never;
         };
@@ -1666,6 +2783,138 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TurnAccepted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    request_exercise_api_v1_conversations__cid__exercises_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExerciseRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TurnAccepted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    exercise_api_v1_exercises__eid__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExerciseView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_api_v1_exercises__eid__submissions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmissionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmissionAccepted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    progress_api_v1_progress_get: {
+        parameters: {
+            query: {
+                course: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgressOut"];
                 };
             };
             /** @description Validation Error */
@@ -1776,11 +3025,11 @@ export interface operations {
             };
         };
     };
-    overview_api_v1_courses__cid__overview_get: {
+    overview_api_v1_courses__cid__insights_overview_get: {
         parameters: {
             query?: {
-                from?: string | null;
                 /** @description 北京时间的日期，如 2026-12-10 */
+                from?: string | null;
                 to?: string | null;
             };
             header?: never;
@@ -1811,7 +3060,7 @@ export interface operations {
             };
         };
     };
-    misconceptions_api_v1_courses__cid__misconceptions_get: {
+    misconceptions_api_v1_courses__cid__insights_misconceptions_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -1842,12 +3091,45 @@ export interface operations {
             };
         };
     };
-    utterance_mix_api_v1_courses__cid__utterance_mix_get: {
+    weak_sections_api_v1_courses__cid__insights_weak_sections_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    uncovered_api_v1_courses__cid__insights_uncovered_get: {
         parameters: {
             query?: {
-                from?: string | null;
                 /** @description 北京时间的日期，如 2026-12-10 */
+                from?: string | null;
                 to?: string | null;
+                page?: number;
+                size?: number;
             };
             header?: never;
             path: {
@@ -1877,13 +3159,14 @@ export interface operations {
             };
         };
     };
-    events_api_v1_courses__cid__events_get: {
+    conversations_api_v1_courses__cid__conversations_get: {
         parameters: {
             query?: {
-                unit?: string | null;
-                type?: string | null;
-                from?: string | null;
+                student?: number | null;
+                section?: number | null;
+                rewritten?: boolean | null;
                 /** @description 北京时间的日期，如 2026-12-10 */
+                from?: string | null;
                 to?: string | null;
                 page?: number;
                 size?: number;
@@ -1891,6 +3174,68 @@ export interface operations {
             header?: never;
             path: {
                 cid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_api_v1_conversations__conv_id__record_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conv_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    process_api_v1_turns__tid__process_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tid: number;
             };
             cookie?: never;
         };
@@ -1918,42 +3263,10 @@ export interface operations {
     };
     students_api_v1_courses__cid__students_get: {
         parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                cid: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    sessions_api_v1_courses__cid__sessions_get: {
-        parameters: {
             query?: {
-                student?: number | null;
-                unit?: string | null;
-                page?: number;
-                size?: number;
+                /** @description 北京时间的日期，如 2026-12-10 */
+                from?: string | null;
+                to?: string | null;
             };
             header?: never;
             path: {
@@ -1983,45 +3296,13 @@ export interface operations {
             };
         };
     };
-    trajectory_api_v1_students__uid__trajectory_get: {
-        parameters: {
-            query: {
-                course: number;
-            };
-            header?: never;
-            path: {
-                uid: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    replay_api_v1_sessions__sid__replay_get: {
+    student_api_v1_courses__cid__students__uid__get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                sid: number;
+                cid: number;
+                uid: number;
             };
             cookie?: never;
         };
@@ -2119,37 +3400,6 @@ export interface operations {
             header?: never;
             path: {
                 aid: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    knowledge_api_v1_units__unit_id__knowledge_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                unit_id: string;
             };
             cookie?: never;
         };
@@ -2676,14 +3926,16 @@ export interface operations {
             };
         };
     };
-    logs_api_v1_admin_logs_get: {
+    logs_api_v1_courses__cid__logs_get: {
         parameters: {
             query?: {
                 page?: number;
                 size?: number;
             };
             header?: never;
-            path?: never;
+            path: {
+                cid: number;
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -2695,6 +3947,595 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_lectures_api_v1_courses__cid__lectures_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LectureOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_api_v1_courses__cid__lectures_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_api_v1_courses__cid__lectures_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_version_api_v1_lectures__lid__versions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_version_api_v1_lectures__lid__versions_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    lecture_api_v1_lectures__lid__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LectureDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_lecture_api_v1_lectures__lid__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LecturePatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LectureOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    version_api_v1_lecture_versions__vid__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    version_stream_api_v1_lecture_versions__vid__stream_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_section_api_v1_lecture_versions__vid__sections__n__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vid: number;
+                n: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    version_file_api_v1_lecture_versions__vid__file_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    section_api_v1_sections__sid__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SectionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    chunk_api_v1_chunks__chunk_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chunk_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChunkOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    topics_api_v1_courses__cid__topics_get: {
+        parameters: {
+            query?: {
+                lecture?: number | null;
+                status?: string | null;
+            };
+            header?: never;
+            path: {
+                cid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopicRow"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    topic_api_v1_topics__tid__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopicOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_claim_api_v1_claims__iid__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                iid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClaimPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopicOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_misconception_api_v1_misconceptions__iid__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                iid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MisconceptionPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopicOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_excerpt_api_v1_excerpts__iid__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                iid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExcerptPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopicOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    kb_versions_api_v1_courses__cid__kb_versions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbVersionRow"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_api_v1_courses__cid__search_get: {
+        parameters: {
+            query: {
+                q: string;
+                k?: number;
+            };
+            header?: never;
+            path: {
+                cid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchHit"][];
                 };
             };
             /** @description Validation Error */

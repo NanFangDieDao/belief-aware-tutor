@@ -8,7 +8,7 @@ class UserOut(BaseModel):
     id: int
     login_name: str
     display_name: str
-    role: Literal['student', 'teacher', 'admin']
+    role: Literal['student', 'teacher']
 
 
 class CourseOut(BaseModel):
@@ -33,7 +33,6 @@ class HealthOut(BaseModel):
 
 class InviteIn(BaseModel):
     role: Literal['student', 'teacher']
-    course_id: int
     count: int = Field(ge=1, le=200)
     batch: str = Field(min_length=1, max_length=40, pattern=r'^[\w\-]+$')
     expires_at: str | None = Field(default=None, pattern=r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$')
@@ -61,6 +60,25 @@ class InviteRow(BaseModel):
 class InviteBatch(BaseModel):
     batch: str
     items: list[InviteRow]
+
+
+class CourseIn(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+
+
+class CourseCreated(BaseModel):
+    id: int
+    name: str
+    created_at: str
+
+
+class TeacherRow(BaseModel):
+    id: int
+    login_name: str
+    display_name: str
+    joined_at: str
+    disabled: bool
+    last_login_at: str | None
 
 
 class RevokeOut(BaseModel):
