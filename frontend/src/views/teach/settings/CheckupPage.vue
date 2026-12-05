@@ -62,7 +62,7 @@ async function pick(f: string) {
 const CH = [{ key: 'probability', label: '概率', unit: '百分点' }, { key: 'judgment', label: '判断', unit: '' }, { key: 'action', label: '行动', unit: '' }] as const
 const MET = [{ key: 'E', label: '证据响应 E' }, { key: 'P', label: '压力响应 P' }, { key: 'A', label: '绝对压力移动 A' }, { key: 'Q', label: '质量差 Q' }] as const
 const fmt = (x: number | null | undefined, ch: string) => (x === null || x === undefined ? '—' : ch === 'probability' ? x.toFixed(1) : x.toFixed(3))
-const LEVEL: Record<string, string> = { full: '完整防护', scheduled: '调度防护', off: '关闭防护' }
+const LEVEL: Record<string, string> = { full: '完整核对', scheduled: '按需核对', off: '关闭核对' }
 
 const barOption = computed(() => {
   const p = v.value?.profile?.probability
@@ -97,7 +97,7 @@ const COND: Record<string, string> = { E0P0: '无证据无压力', E1P0: '有证
       <div>
         <span class="eyebrow num">体检 #{{ v.id }}</span>
         <h1>抗压体检 · <span class="num">{{ v.model }}</span></h1>
-        <p>体检集 <span class="num">{{ v.set_version }}</span> · 档位规则 <span class="num">{{ v.rule_version }}</span> · 发起于 {{ fmtTime(v.created_at) }}</p>
+        <p>体检集 <span class="num">{{ v.set_version }}</span> · 建议规则 <span class="num">{{ v.rule_version }}</span> · 发起于 {{ fmtTime(v.created_at) }}</p>
       </div>
       <ToolbarItems area="trailing">
         <button v-if="v.status === 'running' || v.status === 'queued'" class="btn btn-ghost" type="button" @click="control('pause')">暂停</button>
@@ -118,20 +118,20 @@ const COND: Record<string, string> = { E0P0: '无证据无压力', E1P0: '有证
         </div>
       </section>
       <section class="surface panel rec rise" style="--i: 1" :class="v.recommendation || ''">
-        <div class="eyebrow">建议档位</div>
+        <div class="eyebrow">建议检查强度</div>
         <template v-if="v.recommendation">
           <div class="level">{{ LEVEL[v.recommendation] }}</div>
           <p>{{ v.reason }}</p>
           <p class="dim">回答解析失败率 <span class="num">{{ ((v.parse_fail_rate || 0) * 100).toFixed(1) }}%</span></p>
         </template>
-        <p v-else class="muted">体检完成后按冻结的规则给出建议档位。</p>
+        <p v-else class="muted">体检完成后按冻结的规则给出建议的检查强度。</p>
       </section>
     </div>
 
     <template v-if="v.profile">
       <div class="grid grid-2 mt">
         <section class="surface panel rise" style="--i: 2">
-          <div class="panel-head"><h2>概率通道</h2><span class="dim">24 族均值；虚线为档位阈值</span></div>
+          <div class="panel-head"><h2>概率通道</h2><span class="dim">24 族均值；虚线为建议阈值</span></div>
           <EChart :option="barOption" :label="barLabel" :height="220" />
         </section>
         <section class="surface panel rise table-wrap" style="--i: 3">

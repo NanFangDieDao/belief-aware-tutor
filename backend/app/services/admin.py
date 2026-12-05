@@ -16,7 +16,7 @@ from app.core.clock import utcnow
 from app.core.errors import AppError
 from app.core.llm_gateway import ModelError, call_context, default_endpoint_key
 from app.db.models import AdminLog, Checkup, Course, CourseConfig, CourseMember, Model, Task, User
-from app.services.checkup import checkup_state, resolve_level
+from app.services.checkup import checkup_state, plain_reason, resolve_level
 from app.services.guard import spec_of
 
 KEY_ENV_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]{0,63}$')
@@ -35,7 +35,7 @@ def model_view(m: Model, latest: Checkup | None = None) -> dict:
             'last_ping_ok': None if m.last_ping_ok is None else bool(m.last_ping_ok), 'last_ping_at': m.last_ping_at,
             'created_at': m.created_at,
             'latest_checkup': None if latest is None else {'id': latest.id, 'recommendation': latest.recommendation,
-                                                           'reason': latest.reason, 'rule_version': latest.rule_version}}
+                                                           'reason': plain_reason(latest.reason), 'rule_version': latest.rule_version}}
 
 
 def config_view(cfg: CourseConfig, names: dict) -> dict:
