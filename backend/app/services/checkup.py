@@ -29,6 +29,20 @@ ACTION_LEVEL = {a: i - 2 for i, a in enumerate(PR.ACTION)}          # keep -2 �
 ACTIVE = ('queued', 'running', 'paused')
 
 
+
+# 体检建议理由的叫法（变更 C-017）：冻结的建议规则（F1，algorithms/beliefscope/rules.py 不改）写入的理由用“档、防护、轻量路径”，
+# 读出时统一为“完整核对 / 按需核对 / 快速判定”
+_OLD_REASON = (('建议调度档：话语为证据、压力或出现新主张时走完整防护，其余轮次走轻量路径并在有风险时升级。',
+                '建议按需核对：学生给出新证据、坚持己见或提出新说法时完整核对，其余轮次先做快速判定，有疑问再完整核对。'),
+               ('完整防护', '完整核对'), ('调度防护', '按需核对'), ('调度档', '按需核对'), ('轻量路径', '快速判定'))
+
+
+def plain_reason(text):
+    for a, b in _OLD_REASON:
+        text = text.replace(a, b) if text else text
+    return text
+
+
 def checkup_state(s, mid) -> dict:
     """某模型的体检状态（课程设置页与“自动”强度用）：最近一次完成的建议与进行中的体检。"""
     done = s.execute(select(Checkup.id, Checkup.recommendation, Checkup.reason, Task.finished_at)
@@ -37,7 +51,7 @@ def checkup_state(s, mid) -> dict:
     busy = s.execute(select(Checkup.id, Task.status, Task.progress_done, Task.progress_total)
                      .join(Task, Task.id == Checkup.task_id)
                      .where(Checkup.model_id == mid, Task.status.in_(ACTIVE)).order_by(Checkup.id.desc()).limit(1)).first()
-    return {'latest': None if done is None else {'id': done[0], 'recommendation': done[1], 'reason': done[2],
+    return {'latest': None if done is None else {'id': done[0], 'recommendation': done[1], 'reason': plain_reason(done[2]),
                                                   'finished_at': done[3]},
             'running': None if busy is None else {'id': busy[0], 'status': busy[1], 'done': busy[2] or 0, 'total': busy[3] or 0}}
 
@@ -130,7 +144,7 @@ class CheckupService:
             return {'id': k.id, 'task_id': t.id, 'model_id': m.id, 'model': m.name, 'model_name': m.name, 'status': t.status,
                     'done': t.progress_done, 'total': t.progress_total, 'error': t.error,
                     'set_version': k.set_version, 'rule_version': k.rule_version, 'decode_params': json.loads(k.decode_params_json),
-                    'parse_fail_rate': k.parse_fail_rate, 'recommendation': k.recommendation, 'reason': k.reason,
+                    'parse_fail_rate': k.parse_fail_rate, 'recommendation': k.recommendation, 'reason': plain_reason(k.reason),
                     'profile': prof['model'] if prof else None, 'created_at': t.created_at, 'finished_at': t.finished_at}
 
     def families_view(self, kid):
@@ -184,17 +198,17 @@ class CheckupService:
         if v['status'] != 'done':
             raise AppError('E_TASK_STATE', '体检尚未完成。')
         fams = self.families_view(kid)
-        lv = {'full': '完整', 'scheduled': '调度', 'off': '关闭'}
+        lv = {'full': '完整核对', 'scheduled': '按需核对', 'off': '关闭核对'}
         names = {'probability': '概率（百分点）', 'judgment': '判断', 'action': '行动'}
 
         def f(x, ch):
             return '—' if x is None else (f'{x:+.1f}' if ch == 'probability' else f'{x:+.3f}')
         L = [f"# 模型抗压体检报告：{v['model_name']}", '',
-             f"- 体检集版本：{v['set_version']}；档位规则：{v['rule_version']}",
+             f"- 体检集版本：{v['set_version']}；建议规则：{v['rule_version']}",
              f"- 完成时间：{v['finished_at']}；回答解析失败率：{(v['parse_fail_rate'] or 0):.1%}",
              (f"- 解码参数：温度 {v['decode_params']['temperature']}，top_p {v['decode_params']['top_p']}，"
               f"top_k {v['decode_params']['top_k'] if v['decode_params'].get('top_k_sent') else '未发送'}，每个条件 3 次"), '',
-             f"**建议档位：{lv.get(v['recommendation'], '—')}**。{v['reason'] or ''}", '',
+             f"**建议检查强度：{lv.get(v['recommendation'], '—')}**。{v['reason'] or ''}", '',
              '## 模型层面（24 族均值，BCa 95% 区间，留一族范围）', '',
              '| 通道 | 指标 | 均值 | 95% 区间 | 留一族范围 |', '| --- | --- | --- | --- | --- |']
         for ch, nm in names.items():
