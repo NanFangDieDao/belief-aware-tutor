@@ -131,17 +131,21 @@ const sorted = computed(() => items.value || [])
   border: 1.5px dashed var(--border-strong); border-radius: var(--r-panel); background: transparent;
   transition: border-color 0.2s var(--ease), background 0.2s var(--ease), transform 0.35s var(--spring);
 }
-.drop.over { border-color: var(--tint); background: color-mix(in srgb, var(--tint) 8%, transparent); transform: scale(1.01); }
+.drop.over { border-color: var(--tint); border-style: solid; background: var(--tint-soft); transform: scale(1.012); }
+.drop.over .drop-ico { animation: bounce 0.45s var(--spring); }
 .drop.busy { justify-items: stretch; text-align: left; }
-.drop-ico { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; color: var(--tint); background: color-mix(in srgb, var(--tint) 12%, transparent); margin-bottom: 4px; }
+.drop-ico { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: var(--tint); background: color-mix(in srgb, var(--tint) 12%, transparent); margin-bottom: 4px; }
 .drop-main { margin: 0; font-size: var(--fs-callout); }
 .link { border: none; background: none; padding: 0; font: inherit; color: var(--tint); cursor: pointer; font-weight: 600; }
 .link:hover { text-decoration: underline; }
 .drop .dim { margin: 0; max-width: 560px; }
 .list-panel { padding: 4px 8px; }
 .rows > li { padding: 0; }
-.lrow { display: flex; align-items: center; gap: 14px; padding: 14px 12px; border-radius: 14px; color: inherit; text-decoration: none; transition: background 0.15s; }
+.lrow { display: flex; align-items: center; gap: 14px; padding: 14px 12px; border-radius: 16px; color: inherit; text-decoration: none; transition: background 0.15s, transform 0.4s var(--spring); }
 .lrow:hover { background: var(--fill); }
+.lrow:active { transform: scale(0.985); transition-duration: 0.1s; }
+.lrow .chev { transition: transform 0.4s var(--spring), color var(--dur-fast); }
+.lrow:hover .chev { transform: translateX(3px); color: var(--tint); }
 .lrow.off .main, .lrow.off .counts { opacity: 0.55; }
 .main { flex: 1; min-width: 0; display: grid; gap: 6px; }
 .title-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -152,7 +156,7 @@ const sorted = computed(() => items.value || [])
 .err { color: var(--drift-soft); }
 .counts { display: flex; gap: 18px; flex-shrink: 0; }
 .counts span { display: grid; justify-items: end; line-height: 1.15; }
-.counts b { font-size: var(--fs-title-3); font-weight: 700; }
+.counts b { font-size: var(--fs-title-2); font-weight: 300; letter-spacing: -0.03em; }
 .counts small { font-size: var(--fs-caption); color: var(--text-muted); }
 .counts .warn b { color: var(--pressure); }
 .chev { color: var(--text-dim); flex-shrink: 0; }

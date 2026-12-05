@@ -12,27 +12,27 @@ const el = ref<HTMLDivElement>()
 let ed: monaco.editor.IStandaloneCodeEditor | null = null
 
 ;(self as unknown as { MonacoEnvironment: unknown }).MonacoEnvironment = { getWorker: () => new EditorWorker() }
-// 单一主题（DOC-07 4.0 第 9 节）：关键字紫、字符串绿、数字琥珀、类型蓝，与界面同一套颜色
+// 单一主题（DOC-07 5.0 第 9 节）：关键字墨蓝、字符串松绿、数字赭石、注释冷灰，与界面同一套颜色
 monaco.editor.defineTheme('bat', {
   base: 'vs', inherit: true,
   rules: [
-    { token: 'keyword', foreground: '7C3AED' }, { token: 'string', foreground: '137036' },
-    { token: 'number', foreground: 'A34A06' }, { token: 'comment', foreground: '7D8599', fontStyle: 'italic' },
-    { token: 'identifier', foreground: '1E1B4B' }, { token: 'type', foreground: '0369A1' },
-    { token: 'delimiter', foreground: '5F6B7E' },
+    { token: 'keyword', foreground: '1F3A93', fontStyle: 'bold' }, { token: 'string', foreground: '1E6B46' },
+    { token: 'number', foreground: '9A4A0C' }, { token: 'comment', foreground: '6E788C', fontStyle: 'italic' },
+    { token: 'identifier', foreground: '111A2E' }, { token: 'type', foreground: '1D5F8F' },
+    { token: 'delimiter', foreground: '5A6579' },
   ],
   colors: {
-    'editor.background': '#F7F6FD', 'editor.foreground': '#1E1B4B', 'editorLineNumber.foreground': '#B9B3D9',
-    'editorLineNumber.activeForeground': '#7C3AED', 'editor.lineHighlightBackground': '#7C3AED0A', 'editor.lineHighlightBorder': '#00000000',
-    'editorCursor.foreground': '#7C3AED', 'editor.selectionBackground': '#7C3AED2B', 'editorIndentGuide.background1': '#1E1B4B12',
-    'scrollbarSlider.background': '#1E1B4B18', 'editorWidget.background': '#FFFFFF',
+    'editor.background': '#F3F5F9', 'editor.foreground': '#111A2E', 'editorLineNumber.foreground': '#A9B1BF',
+    'editorLineNumber.activeForeground': '#1F3A93', 'editor.lineHighlightBackground': '#1F3A930A', 'editor.lineHighlightBorder': '#00000000',
+    'editorCursor.foreground': '#1F3A93', 'editor.selectionBackground': '#1F3A9326', 'editorIndentGuide.background1': '#111A2E12',
+    'scrollbarSlider.background': '#111A2E18', 'editorWidget.background': '#FBFCFD',
   },
 })
 
 onMounted(() => {
   ed = monaco.editor.create(el.value!, {
     value: props.modelValue, language: 'python', theme: 'bat', readOnly: props.readonly,
-    fontFamily: "'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace", fontSize: 14, lineHeight: 24, minimap: { enabled: false },
+    fontFamily: "'SF Mono', ui-monospace, 'JetBrains Mono', Menlo, monospace", fontSize: 14, lineHeight: 24, minimap: { enabled: false },
     scrollBeyondLastLine: false, automaticLayout: true, padding: { top: 14, bottom: 14 }, tabSize: 4,
     renderLineHighlight: 'line', smoothScrolling: true, cursorSmoothCaretAnimation: 'on', roundedSelection: true,
     ariaLabel: '代码编辑器，Ctrl+Enter 运行，Ctrl+Shift+Enter 附代码发送',

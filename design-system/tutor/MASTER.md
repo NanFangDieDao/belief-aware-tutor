@@ -1,236 +1,75 @@
-# Design System Master File
+# 设计方案（全局）：蓝黑墨水 × 苹果设计语言
 
-> **LOGIC:** When building a specific page, first check `design-system/pages/[page-name].md`.
-> If that file exists, its rules **override** this Master file.
-> If not, strictly follow the rules below.
+> 做具体页面时先看 `pages/<页面>.md`，有则以它为准，没有就按本文件。
+> 变更 C-019（2026-12-05）起取代 C-018 的 ui-ux-pro-max 紫青方案。详细规格见 DOC-07 5.0。
 
----
-
-**Project:** Tutor
-**Generated:** 2026-12-05 07:59:33
-**Category:** AI/Chatbot Platform
-**Token files:** `tokens.json` (W3C Design Tokens Community Group JSON).
-**CSS variables:** `tokens.css` (`:root` custom properties).
-Token files are master-level only; `--page` overrides do not emit tokens.
-**Design Dials:** Variance 5/10 (Balanced / Modern) | Motion 5/10 (Standard) | Density 5/10 (Standard)
-
----
-
-## Global Rules
-
-### Color Palette
-
-| Role | Hex | CSS Variable |
-|------|-----|--------------|
-| Primary | `#7C3AED` | `--color-primary` |
-| On Primary | `#FFFFFF` | `--color-on-primary` |
-| Secondary | `#A78BFA` | `--color-secondary` |
-| On Secondary | `#0F172A` | `--color-on-secondary` |
-| Accent/CTA | `#0891B2` | `--color-accent` |
-| On Accent/CTA | `#000000` | `--color-on-accent` |
-| Background | `#FAF5FF` | `--color-background` |
-| Foreground | `#1E1B4B` | `--color-foreground` |
-| Card | `#FFFFFF` | `--color-card` |
-| Card Foreground | `#1E1B4B` | `--color-card-foreground` |
-| Muted | `#ECEEF9` | `--color-muted` |
-| Muted Foreground | `#475569` | `--color-muted-foreground` |
-| Border | `#DDD6FE` | `--color-border` |
-| Destructive | `#DC2626` | `--color-destructive` |
-| On Destructive | `#FFFFFF` | `--color-on-destructive` |
-| Ring | `#7C3AED` | `--color-ring` |
-
-**Color Notes:** AI purple + cyan interactions [Accent adjusted from #06B6D4]
-
-### Typography
-
-- **Heading Font:** Space Grotesk
-- **Body Font:** DM Sans
-- **Mood:** tech, startup, modern, innovative, bold, futuristic
-- **Google Fonts:** [Space Grotesk + DM Sans](https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap)
-
-**CSS Import:**
-```css
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap');
+```
+finesse · register=product · design-language=apple · apple-mode=app
+direction=C 蓝黑墨水 · theme=single (no dark pair)
 ```
 
-### Spacing Variables
-
-*Density: 5/10 — Standard*
-
-| Token | Value | Usage |
-|-------|-------|-------|
-| `--space-xs` | `4px` / `0.25rem` | Tight gaps |
-| `--space-sm` | `8px` / `0.5rem` | Icon gaps, inline spacing |
-| `--space-md` | `16px` / `1rem` | Standard padding |
-| `--space-lg` | `24px` / `1.5rem` | Section padding |
-| `--space-xl` | `32px` / `2rem` | Large gaps |
-| `--space-2xl` | `48px` / `3rem` | Section margins |
-| `--space-3xl` | `64px` / `4rem` | Hero padding |
-
-### Shadow Depths
-
-| Level | Value | Usage |
-|-------|-------|-------|
-| `--shadow-sm` | `0 1px 2px rgba(0,0,0,0.05)` | Subtle lift |
-| `--shadow-md` | `0 4px 6px rgba(0,0,0,0.1)` | Cards, buttons |
-| `--shadow-lg` | `0 10px 15px rgba(0,0,0,0.1)` | Modals, dropdowns |
-| `--shadow-xl` | `0 20px 25px rgba(0,0,0,0.15)` | Hero images, featured cards |
+**令牌文件：** `tokens.json`（W3C Design Tokens 格式，按用途命名的颜色）、`tokens.css`（与 `frontend/src/styles/tokens.css` 一致）。
 
 ---
 
-## Component Specs
+## 一句话
 
-### Buttons
+一扇冷瓷灰的窗口浮在外框上；唯一的强调色是蓝黑墨水，朱笔只管更正；动效说明发生了什么，按下立刻有反馈、弹簧收尾。
 
-```css
-/* Primary Button */
-.btn-primary {
-  background: #0891B2;
-  color: #000000;
-  padding: 12px 24px;
-  border-radius: 8px;
-  font-weight: 600;
-  transition: all 200ms ease;
-  cursor: pointer;
-}
+## 颜色
 
-.btn-primary:hover {
-  opacity: 0.9;
-  transform: translateY(-1px);
-}
+| 角色 | 色值 | 令牌 |
+|------|------|------|
+| 外框 | `#D8DDE6` | `--outer` |
+| 窗口底 | `#F2F4F8` | `--bg` |
+| 纸面 | `#FBFCFD` | `--surface` |
+| 纸面内分组 | `#EEF1F5` | `--surface-2` |
+| 正文 | `#111A2E` | `--text` |
+| 说明 | `#4D586E` | `--text-muted` |
+| 描边 / 分隔 | `#E0E4EB` / `#E7EAF0` | `--border` / `--divider` |
+| 蓝黑墨水（强调） | `#1F3A93`，上面用 `#F5F7FC` | `--tint` / `--on-tint`（`--cta` 同值） |
+| 淡墨 | `#E6EBF7` | `--tint-soft` |
+| 朱笔（只用于更正） | `#B23C28` / 淡底 `#FAECE8` | `--seal` / `--seal-soft` |
+| 证据 / 压力 / 修正 | `#1D5F8F` / `#9A4A0C` / `#1E6B46` | `--evidence` / `--pressure` / `--fix` |
+| 出错 | `#C8402B`（文字 `#A8331F`） | `--drift` / `--drift-soft` |
 
-/* Secondary Button */
-.btn-secondary {
-  background: transparent;
-  color: #7C3AED;
-  border: 2px solid #7C3AED;
-  padding: 12px 24px;
-  border-radius: 8px;
-  font-weight: 600;
-  transition: all 200ms ease;
-  cursor: pointer;
-}
-```
+规则：每屏只有一处大面积墨色实底；朱色只出现在更正里；状态标签是胶囊形“同色文字 + 同色淡底”；所有文字 ≥ 4.5:1（单元测试校验）。
 
-### Cards
+## 字体
 
-```css
-.card {
-  background: #FAF5FF;
-  border-radius: 12px;
-  padding: 24px;
-  box-shadow: var(--shadow-md);
-  transition: all 200ms ease;
-  cursor: pointer;
-}
+- 系统字体优先（SF Pro / 苹方），其他系统用随包 Manrope（只覆盖西文）+ 思源黑体；代码 SF Mono → JetBrains Mono。
+- 标题 800 字重、字距 −0.02em；大数字 300 字重（苹果“健康”式）；表格数字等宽。
+- 正文 16px；导师纸片行高 1.85。
 
-.card:hover {
-  box-shadow: var(--shadow-lg);
-  transform: translateY(-2px);
-}
-```
+## 形状与层次
 
-### Inputs
+- 圆角嵌套：窗口 26 > 面板 22 > 卡片 18–20 > 控件 12；标签与参考讲义为胶囊；图标按钮、头像、编号、发送键为圆形。
+- 纸片 = 1px 环形描边 + 墨蓝色调轻阴影；墨色实底元素带墨色投影。
+- 功能层材质（近白 + 24px 模糊 + 内描边 + 顶部高光）只给工具栏（滚动后）、菜单、弹出框、检查器、对话框、提示胶囊。
 
-```css
-.input {
-  padding: 12px 16px;
-  border: 1px solid #E2E8F0;
-  border-radius: 8px;
-  font-size: 16px;
-  transition: border-color 200ms ease;
-}
+## 标志性元素
 
-.input:focus {
-  border-color: #7C3AED;
-  outline: none;
-  box-shadow: 0 0 0 3px #7C3AED20;
-}
-```
+- **墨滴**：图形标志与 `.ink-mark`；导师工作时墨滴向外化开（全站唯一的持续动画）。
+- **朱笔更正**：朱签“更正” + 朱色 2px 线从左到右划掉旧说法 + 朱色虚线分隔。
+- **浮起的窗口**：`App.vue` 的 `.frame` 环形遮罩；≤ 900px 取消。
+- **登录墨迹**：墨滴落进水里化开（SVG 湍流位移），整幅图层缓慢漂移。
 
-### Modals
+## 动效（苹果的动效理念）
 
-```css
-.modal-overlay {
-  background: rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(4px);
-}
+| 曲线 | 值 | 用途 |
+|------|----|------|
+| spring | `cubic-bezier(0.3,1.32,0.52,1)` | 按压回弹、勾、图标弹跳 |
+| spring-soft | `cubic-bezier(0.25,1.12,0.5,1)` | 纸片落位、菜单与弹出框长出、滑块、面板推入 |
+| sheet | `cubic-bezier(0.32,0.72,0,1)` | 侧栏、底部面板、页面推入、列表让位 |
+| ease-in | `cubic-bezier(0.4,0,1,1)` | 收起（比展开快） |
 
-.modal {
-  background: white;
-  border-radius: 16px;
-  padding: 32px;
-  box-shadow: var(--shadow-xl);
-  max-width: 500px;
-  width: 90%;
-}
-```
+- 按压：按下 0.08s 缩到 0.97（图标按钮 0.88），松开弹簧回弹。
+- 方向：学生消息从输入框升起；导师纸片落位、正文逐段显影；菜单从按钮处长出；弹出框从编号处长出；面板从右侧推入；对话框打开时窗口后退（缩小 + 降饱和 + 模糊遮罩）。
+- 只用位移、缩放、透明度；减少动态效果时直接到终态，循环停止。
 
----
+## 不要做
 
-## Style Guidelines
-
-**Style:** AI-Native UI
-
-**Keywords:** Chatbot, conversational, voice, assistant, agentic, ambient, minimal chrome, streaming text, AI interactions
-
-**Best For:** AI products, chatbots, voice assistants, copilots, AI-powered tools, conversational interfaces
-
-**Key Effects:** Typing indicators (3-dot pulse), streaming text animations, pulse animations, context cards, smooth reveals
-
-### Page Pattern
-
-**Pattern Name:** Product Demo + Features
-
-- **Conversion Strategy:** Use an interactive demo only when it explains value better than static media. Provide captions, transcript, visible play/pause controls, and a non-video fallback; do not autoplay under reduced motion. Pause media when offscreen or hidden and keep the final product state available as static content.
-- **CTA Placement:** Video center + CTA right/bottom
-- **Section Order:** Hero > Product video/mockup (center) > Feature breakdown per section > Comparison (optional) > CTA
-
----
-
-## Motion
-
-**Stagger List** (Standard) — Trigger: load or scroll | Duration: 300-450ms | Easing: `back.out(1.4)`
-
-```js
-gsap.from('.grid-item', { opacity: 0, scale: 0.92, y: 16, duration: 0.4, stagger: { each: 0.06, from: 'start', grid: 'auto' }, ease: 'back.out(1.4)' });
-```
-
-**Framework notes:** grid: 'auto' lets GSAP infer rows/columns from a CSS grid layout for a natural wave stagger; Use matchMedia('(prefers-reduced-motion: reduce)') to skip non-essential motion and render the final state immediately
-
-- ✅ Combine with from: 'center' for a bento-grid layout to draw the eye inward first
-- ❌ Don't use back.out on dense data tables; the overshoot reads as sloppy on informational UI
-- ⚡ Group DOM writes; avoid interleaving layout reads (getBoundingClientRect) between staggered tweens
-
----
-
-## Anti-Patterns (Do NOT Use)
-
-- ❌ Heavy chrome
-- ❌ Slow response feedback
-
-### Additional Forbidden Patterns
-
-- ❌ **Emojis as icons** — Use SVG icons (Heroicons, Lucide, Simple Icons)
-- ❌ **Missing cursor:pointer** — All clickable elements must have cursor:pointer
-- ❌ **Layout-shifting hovers** — Avoid scale transforms that shift layout
-- ❌ **Low contrast text** — Maintain 4.5:1 minimum contrast ratio
-- ❌ **Instant state changes** — Always use transitions (150-300ms)
-- ❌ **Invisible focus states** — Focus states must be visible for a11y
-
----
-
-## Pre-Delivery Checklist
-
-Before delivering any UI code, verify:
-
-- [ ] No emojis used as icons (use SVG instead)
-- [ ] All icons from consistent icon set (Heroicons/Lucide)
-- [ ] `cursor-pointer` on all clickable elements
-- [ ] Hover states with smooth transitions (150-300ms)
-- [ ] Light mode: text contrast 4.5:1 minimum
-- [ ] Focus states visible for keyboard navigation
-- [ ] `prefers-reduced-motion` respected
-- [ ] Responsive: 375px, 768px, 1024px, 1440px
-- [ ] No content hidden behind fixed navbars
-- [ ] No horizontal scroll on mobile
+- 多色渐变、渐变文字、AI 紫色光晕、旋转流光边框、背景光斑与点阵。
+- 卡片顶部或左侧的彩色细条。
+- 与状态无关的装饰性循环动画。
+- 界面里出现系统名称。

@@ -116,6 +116,6 @@ h3 { font-size: var(--fs-subhead); font-weight: 600; color: var(--text-muted); m
 .d.off { border: 2px solid var(--tint); background: color-mix(in srgb, var(--tint) 12%, transparent); }
 .verdict { padding: 14px 16px; border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-card); display: grid; gap: 8px; justify-items: start; }
 .verdict p { margin: 0; color: var(--text-2); }
-.verdict.pressure { box-shadow: inset 3px 0 0 var(--pressure), var(--shadow-card); }
-.verdict.evidence { box-shadow: inset 3px 0 0 var(--evidence), var(--shadow-card); }
+.verdict.pressure { background: color-mix(in srgb, var(--pressure) 7%, var(--surface)); }
+.verdict.evidence { background: color-mix(in srgb, var(--evidence) 7%, var(--surface)); }
 </style>

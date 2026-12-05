@@ -1,6 +1,6 @@
 // 界面冒烟与截图（TC-002、012、041、051、052、057、090、094、098 的界面部分）：读取 tools/demo.py 写出的 demo.json，
 // 以学生与教师登录，逐页打开，检查没有控制台错误，并保存截图。
-// 用法：node tests/e2e/screens.mjs <demo.json> <截图目录>。只有一套主题（DOC-07 4.0），系统为深色外观时界面不变
+// 用法：node tests/e2e/screens.mjs <demo.json> <截图目录>。只有一套主题（DOC-07 5.0），系统为深色外观时界面不变
 import { readFileSync, mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 
@@ -58,6 +58,9 @@ async function shot(page, name, path, check) {
   // TC-094：引用标记可用键盘打开弹出框，Esc 关闭
   const cite = page.locator('.cite').first()
   if (await cite.count()) {
+    // 打开对话后输入框会自动获得焦点，等它落定再把焦点移到引用标记，免得回车落进输入框
+    await page.waitForFunction(() => document.activeElement?.tagName === 'TEXTAREA', null, { timeout: 5000 }).catch(() => {})
+    await page.mouse.move(2, 2) // 键盘操作，指针移开，免得悬停先打开弹出框
     await cite.scrollIntoViewIfNeeded()
     await cite.focus()
     await page.keyboard.press('Enter')
@@ -113,7 +116,7 @@ async function shot(page, name, path, check) {
   await shot(page, '10-insights', '/teach', async (p) => { await p.locator('.tile').first().waitFor() })
   // 单一主题：无论系统外观如何，页面底色都是设计方案的淡紫白 #FAF5FF
   const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor)
-  if (bg !== 'rgb(250, 245, 255)') errors.push(`页面底色 ${bg} 不是设计方案的底色（系统外观 ${SCHEME}）`)
+  if (bg !== 'rgb(242, 244, 248)') errors.push(`页面底色 ${bg} 不是设计方案的底色（系统外观 ${SCHEME}）`)
   // 导航：边栏可以收起再展开
   await page.getByRole('button', { name: '隐藏边栏' }).click()
   await page.locator('nav.sb').waitFor({ state: 'detached', timeout: 3000 }).catch(() => errors.push('隐藏边栏后边栏仍在'))

@@ -1,45 +1,19 @@
-# Teach Page Overrides
+# 教师端覆盖规则
 
-> **PROJECT:** Tutor
-> **Generated:** 2026-12-05 07:59:33
-> **Page Type:** Dashboard / Data View
+> 只记与 MASTER.md 不同的地方，其余按 MASTER.md。（C-019，2026-12-05）
 
-> ⚠️ **IMPORTANT:** Rules in this file **override** the Master file (`design-system/MASTER.md`).
-> Only deviations from the Master are documented here. For all other rules, refer to the Master.
+## 布局
 
----
+- 数据密集布局：`main` 带 `.dense`，卡片内边距 18px，栅格间距更紧；内容最宽 1400px。
+- 统计块用细字重大数字与走势小图；列表行可点时整行按压缩到 0.985，右侧箭头随悬停右移。
 
-## Page-Specific Rules
+## 颜色
 
-### Layout Overrides
+- 图表主系列墨色、第二系列朱色，其后是语义色；有含义的数据用各自的语义色。
+- 对话详情与学生端同一套：学生墨蓝气泡、导师纸片、朱笔更正；被拦下的草稿用朱签与朱色删除线。
 
-- **Max Width:** 1400px or full-width
-- **Grid:** 12-column grid for data flexibility
+## 组件
 
-### Spacing Overrides
-
-- **Content Density:** High — optimize for information display
-
-### Typography Overrides
-
-- No overrides — use Master typography
-
-### Color Overrides
-
-- No overrides — use Master colors
-
-### Component Overrides
-
-- No overrides — use Master component specs
-
----
-
-## Page-Specific Components
-
-- No unique components for this page
-
----
-
-## Recommendations
-
-- Effects: Hover tooltips, chart zoom on click, row highlighting on hover, smooth filter animations, data loading spinners
+- 检查器（分析原因）是功能层材质的侧面板，从右侧推入、弹簧收尾。
+- 讲义上传区拖入时边框转实、淡墨底、图标弹跳一次。
+- 模型对比的选中胶囊为墨色实底。

@@ -86,8 +86,10 @@ const label = computed(() => '概率通道对比：' + rows.value.filter((r) => 
 <style scoped>
 .picks { margin-bottom: 16px; }
 .pick { display: inline-flex; align-items: center; gap: 6px; min-height: var(--ctl-h); padding: 0 14px; border-radius: var(--r-pill); border: none; background: var(--fill); color: var(--text); cursor: pointer; font: inherit; font-size: var(--fs-subhead); font-weight: 500; }
+.pick { transition: background var(--dur-fast), color var(--dur-fast), transform 0.35s var(--spring); }
 .pick:hover { background: var(--fill-strong); }
-.pick.on { background: color-mix(in srgb, var(--tint) 16%, transparent); color: var(--tint); font-weight: 600; }
+.pick:active { transform: scale(0.96); }
+.pick.on { background: var(--tint); color: var(--on-tint); font-weight: 600; box-shadow: var(--shadow-ink); }
 .mt { margin-top: 16px; }
 .small { font-size: var(--fs-footnote); }
 </style>

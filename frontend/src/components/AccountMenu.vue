@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 账号菜单（DOC-07 4.0 第 5.1 节）：工具栏末端的下拉按钮；Esc 或点击外部关闭，焦点回到按钮。
+// 账号菜单（DOC-07 5.0 第 5.1 节）：工具栏末端的下拉按钮；Esc 或点击外部关闭，焦点回到按钮。
 import { nextTick, onBeforeUnmount, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import Icon from './Icon.vue'
@@ -56,22 +56,23 @@ async function logout() {
 
 <style scoped>
 .acct { position: relative; }
-.trigger { display: inline-flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 10px 0 4px; border-radius: 10px; color: var(--text); font: inherit; font-size: var(--fs-subhead); font-weight: 500; cursor: pointer; background: var(--surface); box-shadow: var(--shadow-sm); transition: background var(--dur-fast), border-color var(--dur-fast); }
-@media (hover: hover) { .trigger:hover { border-color: var(--border-strong); } }
-.trigger .ico { color: var(--text-muted); transition: transform var(--dur) var(--ease); }
+.trigger { display: inline-flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 10px 0 4px; border-radius: 12px; color: var(--text); font: inherit; font-size: var(--fs-subhead); font-weight: 600; cursor: pointer; transition: background var(--dur-fast), transform 0.45s var(--spring); }
+.trigger:active { transform: scale(0.96); transition-duration: 0.1s; }
+.trigger .ico { color: var(--text-muted); transition: transform 0.45s var(--spring); }
 .trigger[aria-expanded='true'] .ico { transform: rotate(180deg); }
-/* 头像：紫色淡底 + 紫色字母 */
-.avatar { width: 30px; height: 30px; border-radius: 7px; display: grid; place-items: center; background: var(--tint-soft); color: var(--tint); font-weight: 700; font-size: var(--fs-subhead); font-family: var(--font-display); }
-.menu { position: absolute; right: 0; top: calc(100% + 8px); min-width: 232px; padding: 4px; border-radius: 12px; z-index: 80; background: var(--surface); box-shadow: var(--shadow-float); transform-origin: top right; }
+/* 头像：墨蓝圆形，白色字母 */
+.avatar { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--brand-grad); color: var(--on-tint); font-weight: 800; font-size: var(--fs-footnote); font-family: var(--font-display); }
+.menu { position: absolute; right: 0; top: calc(100% + 8px); min-width: 240px; padding: 5px; border-radius: 16px; z-index: 80; transform-origin: top right; }
 .head { padding: 10px 12px; font-size: var(--fs-subhead); line-height: 1.45; }
-.strong { font-weight: 600; font-size: var(--fs-callout); font-family: var(--font-display); }
+.strong { font-weight: 800; font-size: var(--fs-callout); font-family: var(--font-display); }
 .sep { height: 1px; background: var(--divider); margin: 2px 8px 4px; }
-.mi { width: 100%; display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 12px; border: none; border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-size: var(--fs-subhead); cursor: pointer; text-align: left; transition: background var(--dur-fast), color var(--dur-fast); }
-.mi:hover, .mi:focus-visible { background: var(--tint-soft); color: var(--tint); outline: none; }
+.mi { width: 100%; display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 12px; border: none; border-radius: 10px; background: transparent; color: var(--text); font: inherit; font-size: var(--fs-subhead); cursor: pointer; text-align: left; transition: background var(--dur-fast), color var(--dur-fast); }
+.mi:hover, .mi:focus-visible { background: var(--tint); color: var(--on-tint); outline: none; }
 @media (pointer: coarse) { .mi { min-height: 44px; } .trigger { min-height: 44px; } }
-.menu-enter-active { transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease-out); }
-.menu-leave-active { transition: opacity 0.12s var(--ease), transform 0.12s var(--ease); }
-.menu-enter-from { opacity: 0; transform: translateY(-4px) scale(0.97); }
-.menu-leave-to { opacity: 0; transform: scale(0.98); }
+/* 菜单从按钮的右上角长出来，弹簧收尾；收起更快 */
+.menu-enter-active { transition: opacity 0.18s var(--ease), transform 0.42s var(--spring-soft); }
+.menu-leave-active { transition: opacity 0.14s var(--ease), transform 0.14s var(--ease-in); }
+.menu-enter-from { opacity: 0; transform: scale(0.85); }
+.menu-leave-to { opacity: 0; transform: scale(0.95); }
 @media (max-width: 560px) { .name { display: none; } }
 </style>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// ECharts 封装（DOC-04 6.3、DOC-07 4.0 第 5 节）：坐标轴、网格、图例与提示框的颜色取自设计令牌；
+// ECharts 封装（DOC-04 6.3、DOC-07 5.0 第 5 节）：坐标轴、网格、图例与提示框的颜色取自设计令牌；
 // 按需引入；每个图表提供文字说明（aria-label）
 import { BarChart, LineChart, RadarChart, ScatterChart } from 'echarts/charts'
 import { GridComponent, LegendComponent, MarkAreaComponent, MarkLineComponent, TooltipComponent } from 'echarts/components'

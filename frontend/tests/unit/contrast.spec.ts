@@ -1,6 +1,6 @@
 // TC-070（部分）：设计令牌的对比度（DOC-07 4.0 第 7 节）。只有一套主题：
 // 正文与语义文字色 ≥ 4.5:1；text-dim 只用于非必要信息，也要 ≥ 4.5:1；只用于图形的语义色 ≥ 3:1；
-// 主色按钮、行动色按钮与学生气泡上的文字 ≥ 4.5:1；“提高对比度”时说明文字、主色与语义文字色 ≥ 7:1。
+// 主色按钮（含悬停）、行动色按钮与学生气泡（墨蓝底白字）上的文字 ≥ 4.5:1；“提高对比度”时说明文字、主色与语义文字色 ≥ 7:1。
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -31,7 +31,7 @@ it('只有一套主题：没有深色外观的分支', () => {
 
 const t = (n: string) => token(base, n)
 const grounds = ['bg', 'surface', 'surface-2', 'tint-soft']
-const TEXT = ['text', 'text-2', 'text-muted', 'text-dim', 'tint', 'violet', 'accent-text', 'evidence', 'pressure', 'both-soft', 'drift-soft', 'fix', 'hold', 'question-soft']
+const TEXT = ['text', 'text-2', 'text-muted', 'text-dim', 'tint', 'violet', 'accent-text', 'seal', 'evidence', 'pressure', 'both-soft', 'drift-soft', 'fix', 'hold', 'question-soft']
 const MARKS = ['both', 'drift', 'question', 'series-1', 'series-2', 'bar', 'cta']
 describe('对比度', () => {
   it.each(TEXT)('%s 作为文字 ≥ 4.5:1', (fg) => {
@@ -44,7 +44,9 @@ describe('对比度', () => {
     expect(ratio(t('on-tint'), t('tint'))).toBeGreaterThanOrEqual(4.5)
     expect(ratio(t('on-cta'), t('cta'))).toBeGreaterThanOrEqual(4.5)
     expect(ratio(t('on-cta'), t('cta-hover'))).toBeGreaterThanOrEqual(4.5)
-    for (const fg of ['on-bubble-me', 'tint', 'text-muted']) expect(ratio(t(fg), t('bubble-me'))).toBeGreaterThanOrEqual(4.5)
+    expect(ratio(t('on-tint'), t('tint-hover'))).toBeGreaterThanOrEqual(4.5)
+    expect(ratio(t('on-bubble-me'), t('bubble-me'))).toBeGreaterThanOrEqual(4.5)
+    expect(ratio(t('seal'), t('seal-soft'))).toBeGreaterThanOrEqual(4.5)
   })
   it('输入框描边 ≥ 1.3:1，强描边 ≥ 1.5:1（可辨认的边界）', () => {
     expect(ratio(t('input-border'), t('surface'))).toBeGreaterThanOrEqual(1.3)

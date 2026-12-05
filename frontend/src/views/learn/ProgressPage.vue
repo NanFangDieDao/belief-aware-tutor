@@ -86,18 +86,18 @@ async function practice(sec: ProgressSection) {
 
 <style scoped>
 .prog { max-width: 960px; }
-.tiles .tile { position: relative; overflow: hidden; display: grid; gap: 4px; padding: 16px 18px; }
-.tiles .tile::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--c); }
+/* 与统计块同一套：类别色名称、细字重大数字 */
+.tiles .tile { position: relative; overflow: hidden; display: grid; gap: 6px; padding: 18px 20px; }
 .tile-skel { height: 88px; border-radius: var(--r-card); }
-.tk { font-size: var(--fs-subhead); font-weight: 600; color: var(--c, var(--text-muted)); }
-.tv { font-size: 2.125rem; font-weight: 700; line-height: 1.1; color: var(--text); }
+.tk { font-size: var(--fs-subhead); font-weight: 700; color: var(--c, var(--text-muted)); }
+.tv { font-size: 2.5rem; font-weight: 300; line-height: 1.05; letter-spacing: -0.04em; color: var(--text); }
 .all { --c: var(--tint); } .learned { --c: var(--evidence); } .practiced { --c: var(--fix); } .review { --c: var(--pressure); }
 .lec { margin-top: 16px; }
 .sec { display: flex; align-items: center; gap: 12px; min-height: 44px; }
-.n { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; background: var(--surface-2); color: var(--text-muted); font-family: var(--font-display); font-size: var(--fs-footnote); font-weight: 600; flex-shrink: 0; }
+.n { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: var(--surface-2); color: var(--text-muted); font-family: var(--font-display); font-size: var(--fs-footnote); font-weight: 600; flex-shrink: 0; }
 .sec-main { flex: 1; min-width: 0; }
 .sec-t { font-size: var(--fs-callout); }
-.state { font-size: var(--fs-footnote); font-weight: 600; padding: 2px 8px; border-radius: var(--r-tag); white-space: nowrap; color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); }
+.state { font-size: var(--fs-footnote); font-weight: 600; padding: 2px 9px; border-radius: var(--r-pill); white-space: nowrap; color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); }
 .state.new { --c: var(--question-soft); }
 .empty { display: grid; justify-items: center; gap: 6px; color: var(--text-muted); }
 .empty p { margin: 0; }

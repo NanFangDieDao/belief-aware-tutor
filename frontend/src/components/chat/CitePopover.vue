@@ -17,6 +17,8 @@ const q = window.matchMedia('(max-width: 600px)')
 const sheet = ref(q.matches)
 const onMq = (e: MediaQueryListEvent) => { sheet.value = e.matches }
 
+// 悬停打开后又被点击或回车：改为固定打开，焦点移入
+watch(popByKeyboard, (k) => { if (k && popCite.value) nextTick(() => el.value?.focus()) })
 watch(popCite, async (c) => {
   chunk.value = null
   failed.value = false
@@ -48,7 +50,14 @@ function onDown(e: PointerEvent) {
   closeCite()
 }
 function onKey(e: KeyboardEvent) { if (e.key === 'Escape' && popCite.value) { e.stopPropagation(); closeCite(true) } }
-const onScroll = () => { if (popCite.value && !sheet.value) closeCite() }
+// 滚动时弹出框跟着引用标记走；标记滚出可视区才收起
+function onScroll(e: Event) {
+  if (!popCite.value || sheet.value) return
+  if (el.value && e.target instanceof Node && el.value.contains(e.target)) return
+  const r = popAnchor.value?.getBoundingClientRect()
+  if (!r || r.bottom < 0 || r.top > window.innerHeight) closeCite()
+  else place()
+}
 onMounted(() => {
   document.addEventListener('pointerdown', onDown)
   document.addEventListener('keydown', onKey, true)
@@ -102,17 +111,22 @@ const where = computed(() => {
 .src-t { flex: 1; min-width: 0; line-height: 1.35; }
 .lec { font-family: var(--font-display); font-weight: 600; font-size: var(--fs-callout); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sec { font-size: var(--fs-footnote); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.x { width: 30px; height: 30px; display: grid; place-items: center; border: none; border-radius: 8px; background: var(--fill); color: var(--text-2); cursor: pointer; flex-shrink: 0; }
+.x { width: 30px; height: 30px; display: grid; place-items: center; border: none; border-radius: 50%; transition: background var(--dur-fast), transform 0.35s var(--spring); background: var(--fill); color: var(--text-2); cursor: pointer; flex-shrink: 0; }
 .x:hover { background: var(--fill-strong); }
-.body { margin-top: 12px; padding: 10px 12px; border-radius: var(--r-input); background: var(--surface-2); border-left: 3px solid var(--tint); }
+.x:active { transform: scale(0.88); transition-duration: 0.08s; }
+.body { margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); }
 /* 至多约 8 行，超出可滚动 */
 .text { margin: 0; max-height: calc(1.6em * 8); overflow-y: auto; white-space: pre-wrap; font-size: var(--fs-subhead); line-height: 1.6; color: var(--text-2); }
 .badge-ph { width: 32px; height: 32px; border-radius: 9px; flex-shrink: 0; }
 .skel-lines { display: grid; gap: 8px; } .skel-lines .skel { height: 12px; } .skel-lines .short { width: 60%; }
-.pop-enter-active { transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease-out); }
-.pop-leave-active { transition: opacity 0.12s var(--ease), transform 0.12s var(--ease); }
-.pop-enter-from, .pop-leave-to { opacity: 0; transform: translateY(-4px) scale(0.96); }
-.pop.above.pop-enter-from, .pop.above.pop-leave-to { transform: translateY(4px) scale(0.96); }
+/* 从被点的编号处长出来，弹簧收尾；收起更快 */
+.pop { transform-origin: top left; }
+.pop.above { transform-origin: bottom left; }
+.pop-enter-active { transition: opacity 0.18s var(--ease), transform 0.45s var(--spring-soft); }
+.pop-leave-active { transition: opacity 0.12s var(--ease), transform 0.14s var(--ease-in); }
+.pop-enter-from { opacity: 0; transform: translateY(-6px) scale(0.86); }
+.pop-leave-to { opacity: 0; transform: scale(0.96); }
+.pop.above.pop-enter-from { transform: translateY(6px) scale(0.86); }
 /* 手机宽度：底部面板 */
 .pop.sheet { left: 0; right: 0; bottom: 0; top: auto; width: auto; border-radius: var(--r-panel) var(--r-panel) 0 0; padding: 6px 18px calc(18px + env(safe-area-inset-bottom)); }
 .grabber { width: 36px; height: 5px; border-radius: 3px; background: var(--fill-strong); margin: 2px auto 10px; }

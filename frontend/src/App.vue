@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// 应用外壳（DOC-04 6.3、DOC-07 4.0 第 5.1 节；教师端为数据密集布局 pages/teach.md）：教师为“导航边栏 + 工具栏 + 内容”；学生为“对话列表边栏 + 工具栏 + 内容”
+// 应用外壳（DOC-04 6.3、DOC-07 5.0 第 5.1 节）：整个应用是一块浮起的面板（四周露出一圈窗框），
+// 教师为“导航边栏 + 工具栏 + 内容”；学生为“对话列表边栏 + 工具栏 + 内容”
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter, type RouteLocationNormalized } from 'vue-router'
 import AppSidebar from '@/components/AppSidebar.vue'
@@ -43,6 +44,7 @@ function onKey(e: KeyboardEvent) { if (e.key === 'Escape' && compact.value && si
   <RouterView v-if="bare" />
   <div v-else class="shell" :class="{ 'no-sidebar': !withSidebar || !sidebarOpen }" @keydown="onKey">
     <a class="skip" href="#main">跳到主要内容</a>
+    <div class="frame" aria-hidden="true" />
     <Transition name="sb">
       <ChatSidebar v-if="student && sidebarOpen" />
       <AppSidebar v-else-if="withSidebar && sidebarOpen" />
@@ -65,19 +67,32 @@ function onKey(e: KeyboardEvent) { if (e.key === 'Escape' && compact.value && si
 
 <style>
 #app { min-height: 100vh; }
-.skip { position: absolute; left: 8px; top: -60px; z-index: 100; padding: 8px 14px; border-radius: var(--r-btn); background: var(--tint); color: var(--on-tint); font-weight: 600; }
-.skip:focus { top: 8px; }
-.shell { display: flex; min-height: 100vh; }
+.skip { position: absolute; left: 20px; top: -60px; z-index: 100; padding: 8px 14px; border-radius: var(--r-btn); background: var(--tint); color: var(--on-tint); font-weight: 600; }
+.skip:focus { top: 20px; }
+/* 外壳：四周留出窗框宽度，边栏与工具栏都贴着窗框内沿吸住；页面随窗口滚动 */
+.shell { display: flex; min-height: 100vh; padding: var(--frame); }
+.shell > .col, .shell > .sb { transition: transform 0.5s var(--sheet), filter 0.4s var(--ease); }
+/* 窗框：固定在视口上的一圈瓷灰，内沿是 26px 圆角；滚过的内容被它遮住，像一扇窗。外沿投下一层墨色阴影，让面板浮起来 */
+.frame {
+  position: fixed; inset: var(--frame); z-index: 45; pointer-events: none; border-radius: var(--r-window);
+  box-shadow: 0 0 0 1px rgba(17, 26, 46, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 30px 70px -36px rgba(17, 26, 46, 0.45), 0 0 0 calc(var(--frame) + 40px) var(--outer);
+}
+@media (max-width: 900px) { .frame { display: none; } }
+/* 弹出对话框或抽屉时，后面的页面后退一点（深度靠后退与模糊表达，不只是变暗） */
+body.el-popup-parent--hidden .shell > .col { transform: scale(0.985); transform-origin: 50% 30vh; filter: saturate(0.9); }
+body.el-popup-parent--hidden .shell > .sb { filter: saturate(0.9); }
 .col { position: relative; flex: 1; min-width: 0; isolation: isolate; }
-/* 环境光属于内容层：只在页面顶部一段，随内容一起滚走（branding.md：品牌色放进内容层，克制使用） */
+/* 墨光属于内容层：只在页面右上角一团，随内容一起滚走 */
 .col::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 440px; z-index: -1; pointer-events: none; background: var(--wall); }
 main:focus { outline: none; }
-.scrim { position: fixed; inset: 0; z-index: 50; background: var(--scrim); }
-.sb-enter-active { transition: opacity 0.25s var(--ease), transform 0.5s var(--sheet), margin 0.45s var(--sheet); }
-.sb-leave-active { transition: opacity 0.2s var(--ease), transform 0.3s var(--sheet), margin 0.32s var(--sheet); }
-.sb-enter-from, .sb-leave-to { opacity: 0; transform: translateX(-20px); margin-left: -264px; }
-.scrim-enter-active, .scrim-leave-active { transition: opacity 0.2s; }
+.scrim { position: fixed; inset: 0; z-index: 50; background: var(--scrim); backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); }
+/* 边栏收起：宽度让给内容，同时淡出并略微左移（一个进度驱动三个属性） */
+.sb-enter-active { transition: opacity 0.3s var(--ease), transform 0.55s var(--sheet), margin 0.55s var(--sheet); }
+.sb-leave-active { transition: opacity 0.2s var(--ease), transform 0.4s var(--sheet), margin 0.42s var(--sheet); }
+.sb-enter-from, .sb-leave-to { opacity: 0; transform: translateX(-24px); margin-left: -268px; }
+.scrim-enter-active, .scrim-leave-active { transition: opacity 0.25s; }
 .scrim-enter-from, .scrim-leave-to { opacity: 0; }
-@media (max-width: 900px) { .sb-enter-from, .sb-leave-to { margin-left: 0; transform: translateX(-100%); } }
-@media print { .sb, .scrim { display: none !important; } }
+@media (max-width: 900px) { .sb-enter-from, .sb-leave-to { margin-left: 0; transform: translateX(-104%); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { body.el-popup-parent--hidden .shell > .col { transform: none; } }
+@media print { .sb, .scrim, .frame { display: none !important; } }
 </style>

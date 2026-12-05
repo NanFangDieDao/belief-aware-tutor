@@ -16,7 +16,8 @@ export function openCite(c: Cite, el: HTMLElement, focus = false) {
   popByKeyboard.value = focus
 }
 export function toggleCite(c: Cite, el: HTMLElement) {
-  if (popAnchor.value === el) closeCite()
+  // 悬停已经打开的弹出框，点击或回车时不收起，而是改为固定打开并把焦点移入
+  if (popAnchor.value === el && popByKeyboard.value) closeCite()
   else openCite(c, el, true)
 }
 export function hoverCite(c: Cite, el: HTMLElement) {

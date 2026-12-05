@@ -141,7 +141,7 @@ async function analyze(node: string, idx: number, text: string) {
 </template>
 
 <style scoped>
-.proc { display: grid; gap: 2px; padding: 4px 14px 10px; border-radius: var(--r-card); background: var(--surface); box-shadow: inset 0 0 0 1px var(--divider); font-size: var(--fs-subhead); }
+.proc { display: grid; gap: 2px; padding: 4px 16px 10px; border-radius: var(--r-card); background: var(--surface); box-shadow: inset 0 0 0 1px var(--divider); font-size: var(--fs-subhead); }
 .grp { padding: 10px 0; }
 .grp + .grp { border-top: 1px solid var(--divider); }
 h4 { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font-size: var(--fs-footnote); font-weight: 600; color: var(--text-muted); }
@@ -153,7 +153,7 @@ p { margin: 0 0 4px; color: var(--text-2); line-height: 1.6; }
 .r-n { font-weight: 700; color: var(--tint); }
 .r-src { color: var(--text); }
 .r-text { margin: 2px 0 0; color: var(--text-muted); font-size: var(--fs-footnote); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.chip { font-size: var(--fs-caption); font-weight: 600; padding: 1px 7px; border-radius: var(--r-tag); color: var(--text-2); background: var(--fill); white-space: nowrap; }
+.chip { font-size: var(--fs-caption); font-weight: 600; padding: 1px 8px; border-radius: var(--r-pill); color: var(--text-2); background: var(--fill); white-space: nowrap; }
 .chip.ok { color: var(--fix); background: color-mix(in srgb, var(--fix) 12%, transparent); }
 .chip.bad { color: var(--drift-soft); background: color-mix(in srgb, var(--drift) 10%, transparent); }
 .chip.pr { color: var(--pressure); background: color-mix(in srgb, var(--pressure) 12%, transparent); }
@@ -164,9 +164,10 @@ p { margin: 0 0 4px; color: var(--text-2); line-height: 1.6; }
 .run.bad pre { color: var(--drift-soft); }
 .ctx summary { cursor: pointer; font-size: var(--fs-footnote); color: var(--text-muted); margin-top: 4px; }
 .fails { margin: 4px 0 0; padding-left: 18px; color: var(--pressure); font-size: var(--fs-footnote); }
-.ver { margin-top: 8px; padding: 8px 12px; border-left: 3px solid var(--drift); border-radius: 0 var(--r-card) var(--r-card) 0; background: color-mix(in srgb, var(--drift) 5%, transparent); }
-.v-tag { font-weight: 600; font-size: var(--fs-footnote); color: var(--drift-soft); margin-bottom: 4px; }
-.v-text { white-space: pre-wrap; line-height: 1.6; color: var(--text-muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--drift) 55%, transparent); }
+/* 被拦下的草稿：朱笔划掉（与学生端更正同一种笔迹） */
+.ver { margin-top: 8px; padding: 10px 12px; border-radius: 12px; background: var(--seal-soft); }
+.v-tag { display: inline-block; font-weight: 700; font-size: var(--fs-caption); letter-spacing: 0.08em; color: var(--surface-raised); background: var(--seal); padding: 1px 8px; border-radius: 6px; margin-bottom: 6px; }
+.v-text { white-space: pre-wrap; line-height: 1.6; color: var(--text-muted); text-decoration: line-through 1.5px; text-decoration-color: color-mix(in srgb, var(--seal) 70%, transparent); }
 .issues { margin: 6px 0 0; padding-left: 18px; color: var(--drift-soft); }
 .chg { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .chg li { display: flex; gap: 10px; align-items: baseline; justify-content: space-between; flex-wrap: wrap; }

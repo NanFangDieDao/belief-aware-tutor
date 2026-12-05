@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 语义色标签（DOC-07 2.0 第 2.2 节）：同色文字 + 同色 14% 底的小胶囊；始终带文字，不只靠颜色
+// 语义色标签（DOC-07 5.0 第 2.2 节）：同色文字 + 同色 12% 底的胶囊；始终带文字，不只靠颜色
 const props = defineProps<{ kind: string; label?: string }>()
 const LABELS: Record<string, string> = {
   evidence: '证据', pressure: '压力', both: '兼有', question: '提问',
@@ -21,7 +21,7 @@ const tone = () => KIND[props.kind] || 'question'
 </template>
 
 <style scoped>
-.tag { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border-radius: var(--r-tag); font-size: var(--fs-footnote); font-weight: 600; white-space: nowrap; color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); }
+.tag { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 9px; border-radius: var(--r-pill); font-size: var(--fs-footnote); font-weight: 700; white-space: nowrap; color: var(--c); background: color-mix(in srgb, var(--c) 11%, transparent); }
 .evidence { --c: var(--evidence); }
 .pressure { --c: var(--pressure); }
 .both { --c: var(--both-soft); }
