@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 统计块（DOC-07 2.2 第 5 节）：仿“健康”App 的摘要卡。上方是同色的图标与名称，中间是圆体大数字，
+// 统计块（DOC-07 5.0 第 5.2 节）：KPI 卡片。类别色的图标与名称，细字重的大数字（苹果“健康”式），
 // 下面是说明；给了 spark 时右下角画一条走势小图，进入时描线。颜色只标出指标的类别，数字本身用正文色。
 import { computed, toRef } from 'vue'
 import Icon from './Icon.vue'
@@ -14,7 +14,7 @@ const TONE: Record<string, [string, string]> = {
   series: ['var(--series-1)', 'var(--series-1)'], drift: ['var(--drift)', 'var(--drift-soft)'], fix: ['var(--fix)', 'var(--fix)'],
   evidence: ['var(--evidence)', 'var(--evidence)'], pressure: ['var(--pressure)', 'var(--pressure)'], question: ['var(--question)', 'var(--question-soft)'],
 }
-const color = computed(() => TONE[props.tone || ''] || ['var(--violet)', 'var(--violet)'])
+const color = computed(() => TONE[props.tone || ''] || ['var(--tint)', 'var(--tint)'])
 // 走势小图：72×28 的折线与渐隐面积
 const W = 72, H = 28
 const path = computed(() => {
@@ -29,7 +29,7 @@ const gid = `sp-${Math.random().toString(36).slice(2, 8)}`
 </script>
 
 <template>
-  <section class="tile surface rise" :style="[stagger(index || 0), { '--c': color[0], '--c-text': color[1] }]" :aria-label="`${label}：${value ?? '无数据'}`">
+  <section class="tile surface stagger" :style="[stagger(index || 0), { '--c': color[0], '--c-text': color[1] }]" :aria-label="`${label}：${value ?? '无数据'}`">
     <div class="lbl"><span v-if="icon" class="chip"><Icon :name="icon" :size="13" /></span>{{ label }}</div>
     <div class="body">
       <div>
@@ -50,24 +50,24 @@ const gid = `sp-${Math.random().toString(36).slice(2, 8)}`
 </template>
 
 <style scoped>
-.tile { padding: 14px 18px 14px; display: grid; gap: 6px; align-content: start; }
-.lbl { display: flex; align-items: center; gap: 7px; font-size: var(--fs-subhead); font-weight: 600; color: var(--c-text); }
-.chip { width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; background: var(--c); color: var(--surface); }
+/* 统计块：类别色的小图标与名称，细字重的大数字，右下角走势小图描线出现 */
+.tile { position: relative; overflow: hidden; padding: 18px 20px 16px; display: grid; gap: 8px; align-content: start; transition: box-shadow var(--dur) var(--ease), transform 0.5s var(--spring-soft); }
+@media (hover: hover) { .tile:hover { box-shadow: var(--shadow-lift); transform: translateY(-2px); } }
+.lbl { display: flex; align-items: center; gap: 8px; font-size: var(--fs-subhead); font-weight: 700; color: var(--c-text); }
+.chip { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--c) 12%, var(--surface)); color: var(--c-text); }
 .chip :deep(.ico) { stroke-width: 2.2; }
 .body { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 4px 10px; }
-/* 窄卡片里说明文字先占满一行，走势小图换到下面，不把说明挤成一字一行 */
 .body > div { flex: 1 1 130px; min-width: 0; }
-.val { font-size: 2.375rem; font-weight: 700; line-height: 1.05; color: var(--text); }
-.unit { font-size: 1.125rem; font-weight: 600; margin-left: 2px; color: var(--text-2); }
-.foot { display: flex; gap: 8px; font-size: var(--fs-footnote); min-height: 18px; margin-top: 4px; }
-.delta { color: var(--text-muted); }
+.val { font-size: 2.75rem; font-weight: 300; line-height: 1; color: var(--text); letter-spacing: -0.04em; }
+.unit { font-size: 1rem; font-weight: 600; margin-left: 4px; color: var(--text-muted); letter-spacing: 0; }
+.foot { display: flex; gap: 8px; font-size: var(--fs-footnote); min-height: 18px; margin-top: 8px; }
+.delta { color: var(--text-muted); font-weight: 700; }
 .delta.up { color: var(--pressure); }
 .delta.down { color: var(--fix); }
 .spark { flex-shrink: 0; color: var(--c); overflow: visible; margin-bottom: 4px; }
-.line { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 0.9s var(--ease-out) forwards; animation-delay: calc(var(--i, 0) * 60ms + 200ms); }
-.area { opacity: 0; animation: fade 0.6s var(--ease) forwards; animation-delay: calc(var(--i, 0) * 60ms + 600ms); }
-.dot { fill: currentColor; opacity: 0; animation: pop 0.4s var(--spring) forwards; animation-delay: calc(var(--i, 0) * 60ms + 900ms); transform-box: fill-box; transform-origin: center; }
-@keyframes draw { to { stroke-dashoffset: 0; } }
-/* 减少动态效果时不描线，整条小图直接淡入 */
+.line { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw-line 1s var(--ease-out) forwards; animation-delay: calc(var(--i, 0) * 60ms + 220ms); }
+.area { opacity: 0; animation: fade 0.6s var(--ease) forwards; animation-delay: calc(var(--i, 0) * 60ms + 650ms); }
+.dot { fill: currentColor; opacity: 0; animation: pop 0.45s var(--spring) forwards; animation-delay: calc(var(--i, 0) * 60ms + 950ms); transform-box: fill-box; transform-origin: center; }
+@keyframes draw-line { to { stroke-dashoffset: 0; } }
 @media (prefers-reduced-motion: reduce) { .line { animation: fade 0.2s var(--ease) both; stroke-dashoffset: 0; } .dot { animation: fade 0.2s var(--ease) forwards; } }
 </style>

@@ -150,7 +150,7 @@ const chartLabel = computed(() => '误解持有程度的变化：' + shown.value
 .tag.pr { color: var(--pressure); background: color-mix(in srgb, var(--pressure) 12%, transparent); }
 .tag.ok { color: var(--fix); background: color-mix(in srgb, var(--fix) 12%, transparent); }
 .ex { display: flex; gap: 12px; align-items: center; }
-.ex-ico { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: var(--fill); color: var(--text-muted); flex-shrink: 0; }
+.ex-ico { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--fill); color: var(--text-muted); flex-shrink: 0; }
 .ex-ico.ok { background: color-mix(in srgb, var(--fix) 14%, transparent); color: var(--fix); }
 .ex-main { flex: 1; min-width: 0; }
 .ex-t { color: var(--text); font-weight: 600; }

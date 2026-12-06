@@ -1,6 +1,6 @@
 <script setup lang="ts" generic="T extends string | number">
-// 分段控件（DOC-07 2.2 第 5 节）：灰色槽内的等宽选项（segmented-controls.md：各段宽度一致），选中项是一块浮起的滑块，切换时带回弹地滑过去；
-// 按住时滑块略微收缩。默认 radiogroup 语义；tabs 为真时作为“标签视图”的标签条（tab-views.md），用 tablist 语义。方向键切换。
+// 分段控件（DOC-07 5.0 第 5.2 节）：浅灰槽内的等宽选项，选中项是一块近白滑块，切换时以弹簧滑过去，按住时微缩。
+// 默认 radiogroup 语义；tabs 为真时作为“标签视图”的标签条，用 tablist 语义。方向键切换。
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 const props = defineProps<{ options: { value: T; label: string }[]; modelValue: T; label: string; tabs?: boolean }>()
@@ -43,19 +43,14 @@ function key(e: KeyboardEvent, i: number) {
 </template>
 
 <style scoped>
-.seg { position: relative; display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 2px; border-radius: 10px; background: var(--fill); max-width: 100%; overflow-x: auto; isolation: isolate; }
-.thumb {
-  position: absolute; z-index: -1; top: 2px; bottom: 2px; left: 0; border-radius: 8px; background: var(--seg-on);
-  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.12), 0 1px 1px rgba(0, 0, 0, 0.04), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
-}
-.thumb.ready { transition: transform 0.5s var(--spring), width 0.4s var(--spring), scale 0.25s var(--ease); }
-.thumb.pressed { scale: 0.96; }
+.seg { position: relative; display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 3px; border-radius: 12px; background: var(--fill); max-width: 100%; overflow-x: auto; isolation: isolate; }
+.thumb { position: absolute; z-index: -1; top: 3px; bottom: 3px; left: 0; border-radius: 9px; background: var(--seg-on); box-shadow: 0 1px 2px rgba(17, 26, 46, 0.08), 0 3px 8px -2px rgba(17, 26, 46, 0.14), 0 0 0 0.5px rgba(17, 26, 46, 0.06); transition: scale 0.3s var(--spring); }
+.thumb.ready { transition: transform 0.5s var(--spring-soft), width 0.35s var(--ease-out), scale 0.3s var(--spring); }
+.thumb.pressed { scale: 0.95; }
 button {
-  position: relative; min-height: calc(var(--ctl-h) - 4px); padding: 0 14px; border-radius: 8px; border: none; background: transparent; color: var(--text);
-  font: inherit; font-size: var(--fs-subhead); font-weight: 500; cursor: pointer; white-space: nowrap; transition: color 0.2s, opacity 0.2s;
+  position: relative; min-height: calc(var(--ctl-h) - 6px); padding: 0 14px; border-radius: 9px; border: none; background: transparent; color: var(--text-muted);
+  font: inherit; font-size: var(--fs-subhead); font-weight: 600; cursor: pointer; white-space: nowrap; transition: color var(--dur-fast);
 }
-button + button::before { content: ''; position: absolute; left: 0; top: 25%; bottom: 25%; width: 1px; background: var(--divider); transition: opacity 0.2s; }
-button.on::before, button.on + button::before { opacity: 0; }
-button:not(.on):hover { opacity: 0.7; }
-button.on { font-weight: 600; }
+button:not(.on):hover { color: var(--text); }
+button.on { color: var(--text); font-weight: 700; }
 </style>

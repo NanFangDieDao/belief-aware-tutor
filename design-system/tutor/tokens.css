@@ -1,0 +1,188 @@
+/* finesse · register=product · design-language=apple · apple-mode=app · palette=porcelain+ink+seal · material=ink & water */
+/*
+ * 设计令牌（DOC-07 5.0 第 2–4 节，变更 C-019 “蓝黑墨水”）。
+ * 冷灰瓷面上的一滴蓝黑墨水：整个应用是一块浮起的面板，主色是蓝黑墨水，更正用朱笔。
+ * 结合苹果的设计语言：系统字体优先、功能层半透明、按压即时反馈、弹簧式动效。
+ * 只有一套主题，不随系统切换深色；另保留“提高对比度”与“降低透明度”两档。组件只用这些变量，不写死色值。
+ */
+:root {
+  color-scheme: light;
+
+  /* 窗框：应用面板四周露出的一圈更深的瓷灰（≤900px 时不留窗框） */
+  --outer: #d8dde6;
+  --frame: 12px;
+  --r-window: 26px;
+
+  /* 面板与层次：面板底（冷瓷灰）→ 卡片（近白）→ 卡片内分组 */
+  --bg: #f2f4f8;
+  --surface: #fbfcfd;
+  --surface-2: #eef1f5;
+  --surface-raised: #fdfdfe;
+  --code-bg: #f3f5f9;
+  /* 控件填充（分段控件槽、灰色按钮） */
+  --fill: #e7ebf1;
+  --fill-strong: #dce1e9;
+  --seg-on: #fdfdfe;
+  /* 分隔线与描边：带一点蓝，和底色同一色相 */
+  --border: #e0e4eb;
+  --border-strong: #b9c1ce;
+  --divider: #e7eaf0;
+  --input-border: #cbd2dc;
+
+  /* 文字：主（墨黑）、次、说明、辅助 */
+  --text: #111a2e;
+  --text-2: #354058;
+  --text-muted: #4d586e;
+  --text-dim: #5a6579;
+
+  /* 主色（蓝黑墨水）：可操作、已选中、链接、聚焦光圈、主按钮 */
+  --tint: #1f3a93;
+  --on-tint: #f5f7fc;
+  --tint-soft: #e6ebf7;
+  --tint-hover: #284aaf;
+  --cta: #1f3a93;
+  --cta-hover: #284aaf;
+  --on-cta: #f5f7fc;
+  /* 墨色作文字时用的深一档；墨滴的颜色 */
+  --accent-text: #1c3485;
+  --violet: #3a3f9a;
+  --ink-drop: #1a2f7a;
+  /* 朱笔：只用于更正（划掉旧说法）与需要老师处理的提示 */
+  --seal: #b23c28;
+  --seal-soft: #faece8;
+  /* 数据系列：主系列墨蓝，其次朱红；中性数据条为石板灰 */
+  --series-1: #1f3a93;
+  --series-2: #b23c28;
+  --bar: #7a8497;
+  /* 导师标识：一滴化开的墨 */
+  --brand-a: #3554b8;
+  --brand-b: #1a2f7a;
+  --brand-grad: radial-gradient(circle at 38% 34%, #4766c8 0%, #1f3a93 46%, #14256a 100%);
+  /* 学生消息：墨蓝气泡白字；导师回复是一张浮起的纸片 */
+  --bubble-me: #1f3a93;
+  --on-bubble-me: #f5f7fc;
+  --bubble-me-2: rgba(245, 247, 252, 0.78);
+  --bubble-tutor: #fbfcfd;
+
+  /* 语义色：X 用于图形与色块，X-soft 用于同色文字（都达到 4.5:1） */
+  --evidence: #1d5f8f;
+  --pressure: #9a4a0c;
+  --both: #d0561c;
+  --both-soft: #a1400f;
+  --question: #7a8497;
+  --question-soft: #4a5468;
+  --drift: #c8402b;
+  --drift-soft: #a8331f;
+  --fix: #1e6b46;
+  --hold: #53525a;
+
+  /* 字体（苹果设计语言：系统字体优先）：苹果设备上是 SF 与苹方；其余系统用随包的 Manrope 与思源黑体 */
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Manrope', 'PingFang SC', 'Noto Sans SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Manrope', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
+  /* 大数字：细字重 + 等宽数字 */
+  --font-rounded: var(--font-display);
+  --font-mono: 'SF Mono', ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace;
+
+  /* 字号阶梯（参照苹果的文字样式，正文 16px），用 rem 跟随浏览器文字大小 */
+  --fs-large-title: 2.125rem;
+  --fs-title-1: 1.75rem;
+  --fs-title-2: 1.375rem;
+  --fs-title-3: 1.25rem;
+  --fs-card-title: 1.0625rem;
+  --fs-headline: 1.0625rem;
+  --fs-body: 1rem;
+  --fs-callout: 0.9375rem;
+  --fs-subhead: 0.875rem;
+  --fs-footnote: 0.8125rem;
+  --fs-caption: 0.75rem;
+  --fs-code: 0.8125rem;
+
+  /* 圆角（一套嵌套关系：窗口 26 > 面板 22 > 卡片 18 > 控件 12；状态标签是胶囊形；内层总比外层小） */
+  --r-panel: 22px;
+  --r-card: 18px;
+  --r-input: 12px;
+  --r-btn: 12px;
+  --r-tag: 999px; /* 状态标签一律是胶囊形，与语义标签、讲义引用卡一致 */
+  --r-pill: 999px;
+  /* 间距 */
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+  --space-2xl: 48px;
+  --gutter: 36px;
+  --ctl-h: 2.5rem;
+
+  /* 动效：苹果式弹簧（不回弹的平稳收尾为主，按压与弹出用轻微回弹） */
+  --ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --spring: cubic-bezier(0.3, 1.32, 0.52, 1);
+  --spring-soft: cubic-bezier(0.25, 1.12, 0.5, 1);
+  --sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  --dur-fast: 140ms;
+  --dur: 240ms;
+  --dur-slow: 480ms;
+
+  /* 阴影：墨蓝色调，不用纯黑 */
+  --shadow-sm: 0 1px 2px rgba(17, 26, 46, 0.05);
+  --shadow-md: 0 1px 2px rgba(17, 26, 46, 0.04), 0 10px 28px -16px rgba(17, 26, 46, 0.22);
+  --shadow-lg: 0 2px 6px rgba(17, 26, 46, 0.04), 0 24px 48px -24px rgba(17, 26, 46, 0.32);
+  --shadow-xl: 0 4px 10px rgba(17, 26, 46, 0.05), 0 50px 100px -40px rgba(17, 26, 46, 0.45);
+  --shadow-card: 0 0 0 1px var(--border), var(--shadow-sm);
+  --shadow-lift: 0 0 0 1px var(--border-strong), var(--shadow-lg);
+  --shadow-float: 0 0 0 1px rgba(17, 26, 46, 0.06), var(--shadow-xl);
+  --shadow-ink: 0 10px 24px -12px rgba(31, 58, 147, 0.6);
+  --ring: 0 0 0 4px rgba(31, 58, 147, 0.18);
+
+  /* 功能层（工具栏、菜单、抽屉、对话框）：苹果式半透明材质，阅读面保持不透明 */
+  --glass: rgba(246, 248, 251, 0.72);
+  --glass-strong: rgba(251, 252, 253, 0.9);
+  --glass-edge: rgba(17, 26, 46, 0.08);
+  --glass-blur: blur(24px) saturate(1.8);
+  --glass-hi: rgba(255, 255, 255, 0.6);
+  --glass-shadow: var(--shadow-md);
+  /* 对话框遮罩：半透明墨色，后面的页面同时后退 */
+  --scrim: rgba(13, 20, 38, 0.32);
+  /* 内容层顶部的一团很淡的墨光，随内容滚走 */
+  --wall: radial-gradient(520px 320px at 92% -8%, rgba(31, 58, 147, 0.09), transparent 70%);
+}
+
+/* 提高对比度：说明文字、主色与语义文字色 ≥ 7:1，描边加深，半透明全部改为实色 */
+@media (prefers-contrast: more) {
+  :root {
+    --text-muted: #333d52;
+    --text-dim: #3a4458;
+    --border: #9aa4b5;
+    --border-strong: #6b7588;
+    --divider: #b9c1ce;
+    --input-border: #6b7588;
+    --tint: #172c75;
+    --violet: #2a2e7a;
+    --accent-text: #172c75;
+    --evidence: #123f62;
+    --pressure: #6c3307;
+    --drift-soft: #7f2414;
+    --fix: #134a30;
+    --series-1: #172c75;
+    --bar: #5a6579;
+    --glass: #f6f8fb;
+    --glass-strong: #fbfcfd;
+    --glass-edge: #9aa4b5;
+  }
+}
+/* 降低透明度：功能层改为不透明 */
+@media (prefers-reduced-transparency: reduce) {
+  :root { --glass: #f6f8fb; --glass-strong: #fbfcfd; --glass-blur: none; }
+}
+
+@media (max-width: 900px) {
+  :root { --frame: 0px; --r-window: 0px; }
+}
+@media (max-width: 720px) {
+  :root { --gutter: 16px; --fs-large-title: 1.75rem; }
+}
+@media (pointer: coarse) {
+  :root { --ctl-h: 2.75rem; }
+}

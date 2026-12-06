@@ -139,20 +139,22 @@ const rewritten = computed(() => r.value?.turns.filter((t) => t.n_rewrites > 0).
 .msg { display: flex; flex-direction: column; gap: 6px; }
 .msg.me { align-items: flex-end; }
 .msg.tutor { align-items: flex-start; }
-.bubble { max-width: 86%; padding: 9px 14px; border-radius: 18px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
-.me .bubble { background: linear-gradient(180deg, color-mix(in srgb, var(--bubble-me) 90%, #fff), var(--bubble-me)); color: var(--on-bubble-me); border-bottom-right-radius: 6px; }
-.tutor .bubble { background: var(--bubble-tutor); color: var(--text); border-bottom-left-radius: 6px; white-space: normal; }
-.bubble.failed { color: var(--drift-soft); }
-.sub-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: var(--r-pill); font-size: var(--fs-subhead); color: var(--tint); background: color-mix(in srgb, var(--tint) 13%, transparent); }
+.bubble { max-width: 86%; padding: 10px 16px; border-radius: var(--r-card); line-height: 1.7; white-space: pre-wrap; word-break: break-word; }
+/* 与学生端同一套：学生是墨蓝气泡，导师是浮起的纸片 */
+.me .bubble { background: var(--bubble-me); color: var(--on-bubble-me); border-radius: 20px 20px 6px 20px; box-shadow: var(--shadow-ink); }
+.tutor .bubble { padding: 14px 18px; background: var(--surface); color: var(--text); border-radius: 20px; box-shadow: var(--shadow-card), var(--shadow-sm); white-space: normal; }
+.tutor .bubble.failed { color: var(--drift-soft); background: var(--seal-soft); box-shadow: none; }
+.sub-chip { display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; border-radius: var(--r-pill); font-size: var(--fs-subhead); font-weight: 600; color: var(--on-tint); background: var(--tint); box-shadow: var(--shadow-ink); }
 .attached { margin-top: 8px; font-size: var(--fs-footnote); }
-.attached summary { cursor: pointer; opacity: 0.85; }
-.attached pre { background: rgba(0, 0, 0, 0.18); border-radius: 10px; padding: 8px 10px; margin: 6px 0 0; max-height: 180px; overflow: auto; white-space: pre-wrap; font-family: var(--font-mono); }
+.attached summary { cursor: pointer; color: var(--bubble-me-2); }
+.attached pre { background: rgba(245, 247, 252, 0.12); color: var(--on-bubble-me); border-radius: 8px; padding: 8px 10px; margin: 6px 0 0; max-height: 180px; overflow: auto; white-space: pre-wrap; font-family: var(--font-mono); }
 .code-d { font-size: var(--fs-footnote); max-width: 86%; }
 .code-d summary { cursor: pointer; color: var(--text-muted); }
 .code-d pre { margin: 6px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--code-bg); white-space: pre-wrap; font-family: var(--font-mono); font-size: var(--fs-code); max-height: 240px; overflow: auto; }
-.fix { margin: 2px 0 10px; padding: 6px 10px; border-left: 3px solid var(--drift); background: color-mix(in srgb, var(--drift) 9%, transparent); border-radius: 0 8px 8px 0; display: flex; gap: 10px; align-items: baseline; }
-.fix-tag { font-size: var(--fs-footnote); color: var(--drift-soft); font-weight: 700; white-space: nowrap; }
-.fix del { color: var(--text-muted); text-decoration-color: var(--drift); }
+/* 朱批式更正 */
+.fix { margin: 0 0 12px; padding: 0 0 12px; border-bottom: 1px dashed color-mix(in srgb, var(--seal) 40%, transparent); display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; }
+.fix-tag { padding: 1px 8px; border-radius: 6px; background: var(--seal); color: var(--surface-raised); font-size: var(--fs-caption); font-weight: 700; letter-spacing: 0.12em; white-space: nowrap; }
+.fix del { color: var(--seal); text-decoration: line-through 2px var(--seal); }
 .runs { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--divider); }
 .runs pre { margin: 6px 0 0; white-space: pre-wrap; font-family: var(--font-mono); font-size: var(--fs-code); }
 .runs .stderr { color: var(--drift-soft); }
@@ -161,7 +163,7 @@ const rewritten = computed(() => r.value?.turns.filter((t) => t.n_rewrites > 0).
 .ref:hover { text-decoration: underline; text-underline-offset: 3px; }
 .ex { max-width: 86%; padding: 12px 14px; border-radius: var(--r-card); display: grid; gap: 6px; }
 .ex-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.ex-ico { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: color-mix(in srgb, var(--tint) 13%, transparent); color: var(--tint); }
+.ex-ico { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--tint) 13%, transparent); color: var(--tint); }
 .ex-stmt { margin: 0; color: var(--text-2); font-size: var(--fs-subhead); white-space: pre-wrap; }
 .chip { font-size: var(--fs-caption); font-weight: 600; padding: 1px 7px; border-radius: var(--r-tag); color: var(--text-2); background: var(--fill); }
 .meta { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin-left: 4px; }
@@ -172,13 +174,16 @@ const rewritten = computed(() => r.value?.turns.filter((t) => t.n_rewrites > 0).
 .chev { transition: transform 0.3s var(--spring); }
 .chev.on { transform: rotate(90deg); }
 .msg.tutor > :deep(.proc) { width: min(100%, 760px); }
-/* 检查器：右侧浮层玻璃面板，四周留 8px */
-.insp { position: fixed; z-index: 70; top: 8px; right: 8px; bottom: 8px; width: min(480px, calc(100vw - 16px)); border-radius: 22px; padding: 18px 18px 18px; overflow-y: auto; background: color-mix(in srgb, var(--surface-raised) 90%, transparent); }
+/* 检查器：右侧白色浮层面板，四周留 8px */
+.insp { position: fixed; z-index: 70; top: 8px; right: 8px; bottom: 8px; width: min(480px, calc(100vw - 16px)); border-radius: var(--r-panel); padding: 18px 18px 18px; overflow-y: auto; background: var(--glass-strong); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--shadow-float), inset 0 0 0 1px var(--glass-edge); transform-origin: right center; }
 .close { position: absolute; top: 14px; right: 14px; width: 30px; height: 30px; border-radius: 50%; border: none; display: grid; place-items: center; background: var(--fill); color: var(--text-muted); cursor: pointer; z-index: 2; }
 .close:hover { background: var(--fill-strong); color: var(--text); }
-.insp-enter-active { transition: transform 0.45s var(--spring), opacity 0.2s var(--ease); }
-.insp-leave-active { transition: transform 0.25s var(--ease), opacity 0.2s var(--ease); }
-.insp-enter-from, .insp-leave-to { transform: translateX(24px); opacity: 0; }
+.close:active { transform: scale(0.88); }
+/* 检查器从右侧推入，弹簧收尾；收起更快 */
+.insp-enter-active { transition: transform 0.55s var(--spring-soft), opacity 0.2s var(--ease); }
+.insp-leave-active { transition: transform 0.22s var(--ease-in), opacity 0.18s var(--ease); }
+.insp-enter-from { transform: translateX(40px) scale(0.98); opacity: 0; }
+.insp-leave-to { transform: translateX(24px); opacity: 0; }
 @media (min-width: 1400px) { .conv.inspecting { margin-right: 500px; } }
 @media (max-width: 1000px) { .seq { display: none; } }
 @media (max-width: 720px) { .bubble, .ex, .refs, .code-d { max-width: 94%; } }

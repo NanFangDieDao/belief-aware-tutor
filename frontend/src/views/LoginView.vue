@@ -37,68 +37,106 @@ async function submit() {
 
 <template>
   <div class="wrap">
-    <div class="aurora" aria-hidden="true"><i class="a1" /><i class="a2" /><i class="a3" /></div>
-    <form class="card glass" :class="{ shake: shaking }" @submit.prevent="submit" @animationend.self="shaking = false">
-      <div class="icon pop"><LogoMark :size="76" label="标志" /></div>
-      <h1 class="rise" style="--i: 2">登录</h1>
-      <p class="lead rise" style="--i: 3">写代码、运行、提问。导师会先核对再回答。</p>
-      <div class="group rise" style="--i: 4">
-        <label class="cell">
-          <span>账号</span>
-          <input ref="first" v-model="login" class="num" autocomplete="username" placeholder="如 S017" required maxlength="20" autofocus />
-        </label>
-        <label class="cell">
-          <span>邀请码</span>
-          <input v-model="code" class="num code" autocomplete="current-password" placeholder="XXXX-XXXX" required maxlength="20" type="password" />
-        </label>
+    <!-- 左侧：一滴蓝黑墨水落进水里慢慢化开（DOC-07 5.0 第 5.4 节），文字压在墨迹旁 -->
+    <div class="art" aria-hidden="true">
+      <svg class="ink drop-in" viewBox="0 0 800 900" preserveAspectRatio="xMidYMid slice">
+        <defs>
+          <filter id="lg-bleed" x="-30%" y="-30%" width="160%" height="160%" color-interpolation-filters="sRGB">
+            <feTurbulence type="fractalNoise" baseFrequency="0.009" numOctaves="5" seed="11" result="n" />
+            <feDisplacementMap in="SourceGraphic" in2="n" scale="110" xChannelSelector="R" yChannelSelector="G" />
+            <feGaussianBlur stdDeviation="2.4" />
+          </filter>
+          <filter id="lg-fil" x="-30%" y="-30%" width="160%" height="160%" color-interpolation-filters="sRGB">
+            <feTurbulence type="turbulence" baseFrequency="0.018" numOctaves="3" seed="4" result="n" />
+            <feDisplacementMap in="SourceGraphic" in2="n" scale="70" xChannelSelector="R" yChannelSelector="B" />
+            <feGaussianBlur stdDeviation="0.7" />
+          </filter>
+          <radialGradient id="lg-g1" gradientUnits="userSpaceOnUse" cx="520" cy="250" r="230"><stop offset="0" stop-color="#1a2f7a" stop-opacity=".95" /><stop offset=".35" stop-color="#1a2f7a" stop-opacity=".5" /><stop offset=".8" stop-color="#1a2f7a" stop-opacity="0" /></radialGradient>
+          <radialGradient id="lg-g2" gradientUnits="userSpaceOnUse" cx="640" cy="470" r="130"><stop offset="0" stop-color="#1a2f7a" stop-opacity=".95" /><stop offset=".35" stop-color="#1a2f7a" stop-opacity=".5" /><stop offset=".8" stop-color="#1a2f7a" stop-opacity="0" /></radialGradient>
+          <radialGradient id="lg-g3" gradientUnits="userSpaceOnUse" cx="420" cy="420" r="80"><stop offset="0" stop-color="#1a2f7a" stop-opacity=".95" /><stop offset=".35" stop-color="#1a2f7a" stop-opacity=".5" /><stop offset=".8" stop-color="#1a2f7a" stop-opacity="0" /></radialGradient>
+        </defs>
+        <g filter="url(#lg-bleed)">
+          <rect x="-400" y="-400" width="1600" height="1700" fill="url(#lg-g1)" />
+          <rect x="-400" y="-400" width="1600" height="1700" fill="url(#lg-g2)" />
+          <rect x="-400" y="-400" width="1600" height="1700" fill="url(#lg-g3)" />
+        </g>
+        <g filter="url(#lg-fil)" opacity=".55">
+          <rect x="-400" y="-400" width="1600" height="1700" fill="url(#lg-g1)" />
+          <rect x="-400" y="-400" width="1600" height="1700" fill="url(#lg-g2)" />
+        </g>
+      </svg>
+      <div class="copy">
+        <p class="eyebrow rise" style="--i: 2">编程辅导</p>
+        <p class="line rise" style="--i: 3">从讲义出发，<br /><span class="hl">一问一答</span>把概念弄清楚。</p>
+        <p class="meta rise" style="--i: 4">导师先核对讲义和你的代码，再回答。</p>
       </div>
-      <p v-if="err" class="err" role="alert">{{ err }}</p>
-      <p v-else class="hint rise" style="--i: 5">使用发给你的账号和邀请码。</p>
-      <button class="btn btn-primary go rise" style="--i: 6" :disabled="busy || !login || !code" type="submit">
-        <span v-if="busy" class="spinner light" aria-hidden="true" />{{ busy ? '正在登录…' : '进入' }}
-      </button>
-      <ul class="points rise" style="--i: 7">
-        <li><span class="pi"><Icon name="play" :size="14" /></span>回答前先运行你的代码并核对</li>
-        <li><span class="pi"><Icon name="check" :size="14" /></span>说错了会明确更正</li>
-        <li><span class="pi"><Icon name="shield" :size="14" /></span>不会因为坚持而改口</li>
-      </ul>
-    </form>
+    </div>
+
+    <!-- 右侧：一张浮起的纸片表单 -->
+    <div class="side">
+      <form class="card" :class="{ shake: shaking }" @submit.prevent="submit" @animationend.self="shaking = false">
+        <LogoMark :size="44" label="标志" class="mark stagger" />
+        <h1 class="rise" style="--i: 1">欢迎回来</h1>
+        <p class="lead rise" style="--i: 2">用老师发给你的账号和邀请码登录。</p>
+        <label class="field rise" style="--i: 3">
+          <span>账号</span>
+          <input ref="first" v-model="login" class="input num" autocomplete="username" placeholder="如 S017" required maxlength="20" autofocus />
+        </label>
+        <label class="field rise" style="--i: 4">
+          <span>邀请码</span>
+          <input v-model="code" class="input num code" autocomplete="current-password" placeholder="XXXX-XXXX" required maxlength="20" type="password" />
+        </label>
+        <Transition name="expand"><p v-if="err" class="err" role="alert">{{ err }}</p></Transition>
+        <button class="btn btn-primary go rise" style="--i: 5" :disabled="busy || !login || !code" type="submit">
+          <span v-if="busy" class="spinner on-ink" aria-hidden="true" />{{ busy ? '正在登录…' : '进入' }}<Icon v-if="!busy" name="arrow" :size="16" class="arr" />
+        </button>
+        <ul class="points rise" style="--i: 6">
+          <li><span class="pi"><Icon name="play" :size="14" /></span>回答前先运行你的代码并核对</li>
+          <li><span class="pi seal"><Icon name="check" :size="14" /></span>说错了会用红笔明确更正</li>
+          <li><span class="pi"><Icon name="shield" :size="14" /></span>不会因为你坚持就改口</li>
+        </ul>
+      </form>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.wrap { position: relative; min-height: 100vh; display: grid; place-items: center; padding: 48px var(--gutter); overflow: hidden; isolation: isolate; }
-/* 登录页是唯一的“开场”：背后几团缓慢漂移的柔光，给玻璃面板一点可折射的颜色；减少动态效果时静止 */
-.aurora { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
-.aurora i { position: absolute; width: 54vmax; height: 54vmax; border-radius: 50%; filter: blur(110px); opacity: 0.38; animation: drift 26s var(--ease) infinite alternate; }
-.aurora .a1 { left: -12vmax; top: -16vmax; background: var(--brand-a); }
-.aurora .a2 { right: -14vmax; top: 4vmax; background: var(--brand-b); animation-duration: 32s; animation-direction: alternate-reverse; }
-.aurora .a3 { left: 22vw; bottom: -26vmax; background: #38bdf8; opacity: 0.32; animation-duration: 38s; }
-@keyframes drift { 0% { transform: translate(0, 0) scale(1); } 50% { transform: translate(6vmax, 4vmax) scale(1.08); } 100% { transform: translate(-4vmax, 7vmax) scale(0.96); } }
-@media (prefers-color-scheme: dark) { .aurora i { opacity: 0.26; } .aurora .a3 { opacity: 0.2; } }
-@media (prefers-reduced-motion: reduce) { .aurora i { animation: none; } }
-@media (prefers-reduced-transparency: reduce) { .aurora { display: none; } }
+/* 登录页（DOC-07 5.0 第 5.4 节）：左边墨滴在水里化开（只平移缩放整幅图层，不重算滤镜），右边一张浮起的纸片表单 */
+.wrap { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(420px, 520px); background: var(--bg); }
+.art { position: relative; overflow: hidden; background: #eef1f6; isolation: isolate; }
+.ink { position: absolute; inset: -6%; width: 112%; height: 112%; display: block; z-index: -1; will-change: transform; animation: ink-drop-in 1.2s var(--ease-out) backwards, ink-drift 28s var(--ease) 1.2s infinite alternate; }
+.copy { position: absolute; left: clamp(32px, 6vw, 80px); right: 32px; bottom: clamp(40px, 9vh, 88px); color: var(--text); }
+.eyebrow { margin: 0; font-size: var(--fs-subhead); font-weight: 700; letter-spacing: 0.04em; color: var(--tint); }
+.line { margin: 14px 0 0; max-width: 640px; font-family: var(--font-display); font-size: clamp(2.25rem, 4.2vw, 3.6rem); font-weight: 800; line-height: 1.18; letter-spacing: -0.03em; text-wrap: balance; }
+.line .hl { color: var(--tint); }
+.meta { margin: 18px 0 0; color: var(--text-muted); font-weight: 600; font-size: var(--fs-callout); }
 
-.card { width: 100%; max-width: 420px; display: grid; gap: 14px; justify-items: center; text-align: center; padding: 36px 32px 28px; border-radius: 30px; background: var(--glass); }
-@supports (corner-shape: superellipse(1.5)) { .card { border-radius: 38px; } }
-.icon { margin-bottom: 6px; border-radius: 18px; box-shadow: 0 14px 30px -12px color-mix(in srgb, var(--brand-b) 70%, transparent), 0 4px 10px -4px rgba(0, 0, 0, 0.2); }
-h1 { font-size: 1.875rem; }
-.lead { margin: -8px 0 8px; color: var(--text-muted); font-size: var(--fs-callout); }
-.group { width: 100%; background: var(--surface); border-radius: var(--r-card); box-shadow: var(--shadow-card); overflow: hidden; text-align: left; }
-.cell { display: grid; grid-template-columns: 64px 1fr; align-items: center; min-height: 50px; padding: 0 16px; gap: 12px; transition: background 0.2s; }
-.cell + .cell { border-top: 0.5px solid var(--border); }
-.cell span { font-size: var(--fs-body); color: var(--text); }
-.cell input { border: none; background: transparent; color: var(--text); font: inherit; font-size: var(--fs-body); padding: 13px 0; min-width: 0; }
-.cell input::placeholder { color: var(--text-dim); }
-.cell input:focus { outline: none; }
-.cell:focus-within { background: color-mix(in srgb, var(--tint) 7%, var(--surface)); }
+.side { display: grid; place-items: center; padding: 48px var(--gutter); background: var(--bg); box-shadow: -1px 0 0 var(--border); }
+.card { width: 100%; max-width: 380px; display: grid; gap: 14px; }
+.mark { margin-bottom: 6px; }
+h1 { font-size: var(--fs-title-1); }
+.lead { margin: -6px 0 10px; color: var(--text-muted); font-size: var(--fs-callout); }
+.field .input { background: var(--surface); }
 .code { letter-spacing: 2px; }
-.hint { margin: -6px 0 0; justify-self: start; padding-left: 16px; font-size: var(--fs-footnote); color: var(--text-muted); }
-.err { margin: -6px 0 0; justify-self: start; padding-left: 16px; color: var(--drift-soft); font-size: var(--fs-subhead); }
-.go { width: 100%; min-height: 46px; font-size: var(--fs-body); margin-top: 4px; }
-.spinner.light { border-color: color-mix(in srgb, var(--on-tint) 30%, transparent); border-top-color: var(--on-tint); }
-.points { list-style: none; padding: 18px 0 0; margin: 10px 0 0; width: 100%; border-top: 0.5px solid var(--border); display: grid; gap: 10px; color: var(--text-2); font-size: var(--fs-subhead); justify-items: start; }
+.err { display: flex; align-items: center; gap: 6px; margin: -2px 0 0; color: var(--drift-soft); font-size: var(--fs-subhead); font-weight: 600; }
+.go { width: 100%; min-height: 48px; font-size: var(--fs-body); margin-top: 6px; }
+.go .arr { transition: transform 0.4s var(--spring); }
+.go:not(:disabled):hover .arr { transform: translateX(3px); }
+.spinner.on-ink { border-color: rgba(245, 247, 252, 0.3); border-top-color: var(--on-cta); }
+.points { list-style: none; padding: 20px 0 0; margin: 10px 0 0; border-top: 1px solid var(--divider); display: grid; gap: 12px; color: var(--text-2); font-size: var(--fs-subhead); }
 .points li { display: flex; align-items: center; gap: 10px; }
-.pi { width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center; background: color-mix(in srgb, var(--tint) 14%, transparent); color: var(--tint); }
-@media (max-width: 480px) { .card { padding: 28px 20px 22px; } }
+.pi { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--tint-soft); color: var(--tint); }
+.pi.seal { background: var(--seal-soft); color: var(--seal); }
+
+/* 窄屏：墨迹缩成顶部一条，表单在下 */
+@media (max-width: 900px) {
+  .wrap { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .art { min-height: 300px; }
+  .copy { bottom: 28px; left: var(--gutter); }
+  .line { font-size: clamp(1.75rem, 7vw, 2.4rem); }
+  .meta { display: none; }
+  .side { box-shadow: 0 -1px 0 var(--border); place-items: start center; padding-top: 32px; }
+}
+@media (prefers-reduced-motion: reduce) { .ink { animation: fade 0.3s var(--ease) both; } }
+@media (prefers-reduced-transparency: reduce) { .ink { opacity: 0.7; } }
 </style>

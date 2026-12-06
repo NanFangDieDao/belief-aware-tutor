@@ -85,17 +85,18 @@ const LIMIT: Record<string, string> = { timeout: '超时', memory: '内存超限
 .cp { display: flex; flex-direction: column; height: 100%; min-height: 0; padding: 12px 14px 14px; gap: 10px; }
 .cp-head { display: flex; align-items: center; gap: 8px; }
 .cp-title { flex: 1; min-width: 0; line-height: 1.25; }
-.cp-title h2 { font-size: var(--fs-card-title); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-title h2 { font-size: var(--fs-card-title); font-weight: 600; letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .eyebrow-sm { font-size: var(--fs-caption); font-weight: 600; color: var(--tint); }
-.icon-x { width: 30px; height: 30px; display: grid; place-items: center; border: none; border-radius: 50%; background: var(--fill); color: var(--text-2); cursor: pointer; flex-shrink: 0; }
+.icon-x { width: 32px; height: 32px; display: grid; place-items: center; border: none; border-radius: 50%; transition: background var(--dur-fast), transform 0.35s var(--spring); background: var(--fill); color: var(--text-2); cursor: pointer; flex-shrink: 0; }
 .icon-x:hover { background: var(--fill-strong); }
+.icon-x:active { transform: scale(0.88); transition-duration: 0.08s; }
 .stmt-wrap { font-size: var(--fs-subhead); }
 .stmt-toggle { display: inline-flex; align-items: center; gap: 4px; border: none; background: none; padding: 2px 0; color: var(--text-muted); font: inherit; font-weight: 600; cursor: pointer; }
 .stmt-toggle .ico { transition: transform 0.3s var(--spring); }
 .stmt-toggle .ico.open { transform: rotate(90deg); }
 .stmt { margin: 4px 0 0; color: var(--text-2); white-space: pre-wrap; max-height: 9em; overflow-y: auto; }
-.ed { flex: 1; min-height: 200px; border-radius: var(--r-card); overflow: hidden; background: var(--code-bg); box-shadow: inset 0 0 0 0.5px var(--border); }
-.res { padding: 10px 14px; max-height: 34%; overflow: auto; border-radius: var(--r-card); background: var(--surface-2); flex-shrink: 0; }
+.ed { flex: 1; min-height: 200px; border-radius: 14px; overflow: hidden; background: var(--code-bg); box-shadow: inset 0 0 0 1px var(--border); }
+.res { padding: 12px 14px; max-height: 34%; overflow: auto; border-radius: 14px; background: var(--surface-2); flex-shrink: 0; animation: stagger-in 0.45s var(--spring-soft) backwards; }
 .res-head { display: flex; justify-content: space-between; align-items: center; font-size: var(--fs-subhead); font-weight: 600; }
 .res-head.ok { color: var(--fix); }
 .okc { color: var(--fix); } .bad { color: var(--drift-soft); }

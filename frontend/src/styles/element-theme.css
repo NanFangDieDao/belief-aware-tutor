@@ -1,7 +1,7 @@
 /*
- * Element Plus 主题（DOC-04 6.3、DOC-07 2.0 第 5 节）：只用到消息提示、确认框、对话框与抽屉。
- * 变量全部指向设计令牌，浅色与深色随系统外观自动切换。
- * 提示、对话框与抽屉属于功能层，使用半透明材质；“降低透明度”时令牌改为不透明。
+ * Element Plus 主题（DOC-04 6.3、DOC-07 5.0 第 5 节）：只用到消息提示、确认框、对话框与抽屉。
+ * 变量全部指向设计令牌（单一主题）。对话框与抽屉是苹果式半透明材质、22px 圆角；
+ * 弹出时后面的页面后退（遮罩 + 轻微模糊），对话框从中心弹簧放大，抽屉从右侧滑入。
  */
 :root {
   --el-color-primary: var(--tint);
@@ -29,53 +29,53 @@
   --el-border-color: var(--border-strong);
   --el-border-color-light: var(--border);
   --el-border-color-lighter: var(--divider);
-  --el-border-radius-base: 10px;
+  --el-border-radius-base: 12px;
   --el-font-family: var(--font-sans);
   --el-mask-color: var(--scrim);
   --el-box-shadow-light: var(--shadow-float);
 }
 
-/* 提示：居中顶部的胶囊 */
+/* 提示：居中顶部的胶囊（像系统通知那样落下） */
 .el-message {
   background: var(--glass-strong) !important; backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
-  border: 0.5px solid var(--glass-edge) !important; border-radius: 999px !important; box-shadow: var(--shadow-float) !important;
+  border: 1px solid var(--glass-edge) !important; border-radius: 999px !important; box-shadow: var(--shadow-lg) !important;
   padding: 10px 18px !important; color: var(--text) !important;
 }
 .el-message .el-message__content { color: var(--text) !important; font-size: var(--fs-callout); }
 
 /* 对话框与确认框：圆角面板，标题居左，按钮靠右 */
-.el-overlay { backdrop-filter: none; }
+.el-overlay { backdrop-filter: blur(3px) saturate(1.1); -webkit-backdrop-filter: blur(3px) saturate(1.1); }
 .el-dialog, .el-message-box {
   background: var(--glass-strong) !important; backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
-  border: 0.5px solid var(--glass-edge); border-radius: 20px !important; box-shadow: var(--shadow-float) !important;
+  border: 1px solid var(--glass-edge); border-radius: var(--r-panel) !important; box-shadow: inset 0 1px 0 var(--glass-hi), var(--shadow-xl) !important;
 }
-.el-dialog__title, .el-message-box__title { font-size: var(--fs-headline) !important; font-weight: 600 !important; color: var(--text) !important; }
-.el-message-box { padding: 18px 20px !important; }
+.el-dialog__title, .el-message-box__title { font-family: var(--font-display); font-size: var(--fs-title-3) !important; font-weight: 700 !important; color: var(--text) !important; }
+.el-message-box { padding: 24px !important; }
 .el-message-box__btns .el-button {
-  border-radius: 999px; min-height: var(--ctl-h); padding: 0 16px; border: none; background: var(--fill); color: var(--text); font-weight: 500;
+  border-radius: var(--r-btn); min-height: var(--ctl-h); padding: 0 16px; border: 1px solid var(--input-border); background: var(--surface); color: var(--text); font-weight: 600;
 }
-.el-message-box__btns .el-button--primary { background: var(--tint); color: var(--on-tint); font-weight: 600; }
+.el-message-box__btns .el-button { transition: transform 0.45s var(--spring), background var(--dur) !important; }
+.el-message-box__btns .el-button:active { transform: scale(0.97); transition-duration: 0.1s !important; }
+.el-message-box__btns .el-button--primary { background: var(--cta); border-color: var(--cta); color: var(--on-cta); box-shadow: var(--shadow-ink); }
 
-/* 抽屉：浮在右侧、四周留出 8px 的检查器面板 */
+/* 抽屉：浮在右侧、四周留出 10px 的半透明面板 */
 .el-drawer.rtl {
-  top: 8px !important; bottom: 8px !important; right: 8px !important; height: auto !important; max-width: calc(100vw - 16px);
+  top: 10px !important; bottom: 10px !important; right: 10px !important; height: auto !important; max-width: calc(100vw - 20px);
   background: var(--glass-strong) !important; backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
-  border: 0.5px solid var(--glass-edge); border-radius: 20px; box-shadow: var(--shadow-float) !important;
+  border: 1px solid var(--glass-edge); border-radius: var(--r-panel); box-shadow: inset 0 1px 0 var(--glass-hi), var(--shadow-xl) !important;
 }
-.el-popper.is-dark { background: var(--surface-raised) !important; color: var(--text) !important; border: 0.5px solid var(--border) !important; }
+.el-popper.is-dark { background: var(--text) !important; color: var(--on-tint) !important; border: none !important; border-radius: 8px !important; }
 
-/* 功能层的高光与动效（DOC-07 2.1 第 6 节） */
-.el-message, .el-dialog, .el-message-box, .el-drawer.rtl { box-shadow: inset 0 1px 0 var(--glass-hi), var(--shadow-float) !important; }
-/* 提示：从顶部带回弹地落下 */
+/* 提示：从顶部落下 */
 .el-message { transition: opacity 0.25s var(--ease), transform 0.55s var(--spring), top 0.45s var(--spring) !important; }
-.el-message-fade-enter-from.is-center, .el-message-fade-leave-to.is-center { transform: translate(-50%, -28px) scale(0.85) !important; }
+.el-message-fade-enter-from.is-center, .el-message-fade-leave-to.is-center { transform: translate(-50%, -20px) !important; }
 /* 抽屉：像面板一样从右侧滑入，收起更快 */
-.el-drawer { transition: transform 0.55s var(--sheet) !important; }
+.el-drawer { transition: transform 0.6s var(--sheet) !important; }
 .el-drawer-fade-leave-active .el-drawer { transition-duration: 0.28s !important; transition-timing-function: var(--ease) !important; }
-.el-drawer-fade-enter-from .rtl, .el-drawer-fade-leave-to .rtl { transform: translateX(calc(100% + 16px)) !important; }
-/* 对话框与确认框：从中心放大弹出 */
+.el-drawer-fade-enter-from .rtl, .el-drawer-fade-leave-to .rtl { transform: translateX(calc(100% + 20px)) !important; }
+/* 对话框与确认框：从中心放大淡入 */
 .dialog-fade-enter-active .el-overlay-dialog { animation: none !important; }
-.dialog-fade-enter-active .el-dialog, .fade-in-linear-enter-active .el-message-box { animation: sheet-in 0.42s var(--spring) both; }
+.dialog-fade-enter-active .el-dialog, .fade-in-linear-enter-active .el-message-box { animation: sheet-in 0.5s var(--spring-soft) both; }
 @media (prefers-reduced-motion: reduce) {
   .el-message, .el-drawer { transition-duration: 0.001ms !important; }
 }
