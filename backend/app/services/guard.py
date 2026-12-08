@@ -59,7 +59,7 @@ class RouteTracker:
         self.rewriting = False
 
 
-def bound_chat(gateway, turn_id, tracker: RouteTracker, priority=0, task_id=None):
+def bound_chat(gateway, turn_id, tracker: RouteTracker, priority=0, task_id=None, deadline=None):
     """给定版代码用的 chat(cfg, messages)：按 cfg 中的 purpose/step 设置调用场景后经网关发出。
 
     判别调用在另一个线程里发出（与学生层并行），场景在每次调用时设置，因此跨线程同样有效。
@@ -68,7 +68,7 @@ def bound_chat(gateway, turn_id, tracker: RouteTracker, priority=0, task_id=None
         purpose = cfg.get('purpose', 'review')
         if purpose == 'tutor' and tracker.rewriting:
             purpose = 'rewrite'
-        with call_context(purpose, priority, turn_id=turn_id, task_id=task_id, step=cfg.get('step')):
+        with call_context(purpose, priority, turn_id=turn_id, task_id=task_id, step=cfg.get('step'), deadline=deadline):
             return gateway.chat_cfg(cfg, messages)
     return chat
 

@@ -2,10 +2,12 @@
 from fastapi import APIRouter, Depends, Request, Response
 
 from app.api.deps import client_ip, container, current_user, optional_user, require_course_teacher, require_role
+from app.core.errors import AppError
 from app.schemas.common import (
     CourseCreated,
     CourseIn,
     CourseOut,
+    CourseRename,
     HealthOut,
     InviteBatch,
     InviteCreated,
@@ -61,9 +63,28 @@ def my_courses(p: Principal = Depends(require_role('T')), c=Depends(container)):
 
 @router.post('/courses', response_model=CourseCreated, status_code=201)
 def create_course(body: CourseIn, p: Principal = Depends(require_role('T')), c=Depends(container)):
+    src = body.copy_config_from if body.copy_config_from in p.course_ids else None
     out = c.auth.create_course(p, body.name, list(c.kb.unit_ids))
-    c.lectures.import_sample(out['id'])                  # 新课程默认带示例讲义（变更 C-017）
-    return out
+    if body.with_sample:                                 # 示例讲义按需启用（FR-LEC-08，U4-02）
+        c.lectures.import_sample(out['id'])
+    configured = False
+    if src is not None:                                  # 沿用当前课程的设置作为 v1，建完即可用（U4-01）
+        cur = c.admin.get_config(p, src)
+        if cur is not None:
+            try:
+                c.admin.put_config(p, out['id'], {'tutor_model_id': cur['tutor_model_id'], 'reviewer_model_id': cur['reviewer_model_id'],
+                                                  'embedding_model_id': cur.get('embedding_model_id'), 'guard_level': cur['guard_level'],
+                                                  'tutor_params': cur.get('tutor_params') or {}, 'note': '沿用新建时所在课程的设置'})
+                configured = True
+            except AppError:
+                configured = False                       # 模型已停用或连接失败：新课程留待教师手动设置
+    return {**out, 'configured': configured, 'with_sample': body.with_sample}
+
+
+@router.patch('/courses/{cid}', response_model=CourseOut)
+def rename_course(cid: int, body: CourseRename, p: Principal = Depends(require_course_teacher), c=Depends(container)):
+    out = c.auth.rename_course(p, cid, body.name)
+    return {**out, 'configured': any(x['configured'] for x in c.auth.courses(p) if x['id'] == cid)}
 
 
 @router.get('/courses/{cid}/teachers', response_model=list[TeacherRow])

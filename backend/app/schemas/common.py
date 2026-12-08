@@ -15,6 +15,7 @@ class UserOut(BaseModel):
 class CourseOut(BaseModel):
     id: int
     name: str
+    configured: bool = True         # 已保存过课程设置（导师模型等）；未保存时学生不能开始对话（U4-01）
 
 
 class LoginIn(BaseModel):
@@ -65,12 +66,20 @@ class InviteBatch(BaseModel):
 
 class CourseIn(BaseModel):
     name: str = Field(min_length=1, max_length=60)
+    with_sample: bool = False                  # 启用示例讲义（FR-LEC-08，U4-02；默认不启用）
+    copy_config_from: int | None = None        # 沿用这门课程当前的设置作为新课程的 v1（U4-01）
+
+
+class CourseRename(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
 
 
 class CourseCreated(BaseModel):
     id: int
     name: str
     created_at: str
+    configured: bool = False
+    with_sample: bool = False
 
 
 class TeacherRow(BaseModel):

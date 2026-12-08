@@ -16,6 +16,11 @@ export function confirmAction(message: string, title = '请确认', ok = '确定
   return ElMessageBox.confirm(message, title, { confirmButtonText: ok, cancelButtonText: cancel, type: 'warning' })
     .then(() => true).catch(() => false)
 }
+/** 两个动作加关闭（关闭或按 Esc 表示都不做）：返回 'ok'、'alt' 或 null。 */
+export function chooseAction(message: string, title: string, ok: string, alt: string) {
+  return ElMessageBox.confirm(message, title, { confirmButtonText: ok, cancelButtonText: alt, distinguishCancelAndClose: true, type: 'warning' })
+    .then(() => 'ok' as const).catch((a) => (a === 'cancel' ? 'alt' as const : null))
+}
 export const fmtTime = (ts?: string | null) => {
   if (!ts) return '—'
   const d = new Date(ts)

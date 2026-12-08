@@ -3,6 +3,7 @@
 // 薄弱章节；讲义未覆盖的提问。时间范围放在工具栏中部。只统计真实使用的对话，学生只以匿名账号出现。
 import { computed, onMounted, ref, watch } from 'vue'
 import DataBar from '@/components/DataBar.vue'
+import CourseNotReady from '@/components/teach/CourseNotReady.vue'
 import Icon from '@/components/Icon.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
 import StatTile from '@/components/StatTile.vue'
@@ -84,6 +85,7 @@ const where = (x: { lecture?: string; section?: string }) => (x.section ? `${x.l
       </ToolbarItems>
     </div>
 
+    <CourseNotReady />
     <p v-if="summary" class="summary rise">{{ summary }}</p>
     <div class="grid grid-4">
       <StatTile label="活跃学生" icon="person" :value="ov?.total.students" :spark="spark('students')" :hint="`${ov?.total.conversations ?? 0} 段对话 · ${ov?.total.turns ?? 0} 轮`" tone="series" :index="0" />

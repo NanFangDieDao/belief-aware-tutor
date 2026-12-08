@@ -43,9 +43,15 @@ def list_lectures(cid: int, p: Principal = Depends(require_course_teacher), c=De
 
 @router.post('/courses/{cid}/lectures', response_model=UploadOut, status_code=202)
 async def upload(cid: int, file: UploadFile = File(...), title: str | None = Form(None, max_length=80),
-                 note: str | None = Form(None, max_length=200), p: Principal = Depends(require_course_teacher), c=Depends(container)):
+                 note: str | None = Form(None, max_length=200), force: bool = Form(False),
+                 p: Principal = Depends(require_course_teacher), c=Depends(container)):
     data = await _read(file)
-    return c.lectures.upload(p, cid, file.filename or 'lecture', data, title, note)
+    return c.lectures.upload(p, cid, file.filename or 'lecture', data, title, note, force=force)
+
+
+@router.post('/courses/{cid}/lectures/sample', response_model=list[LectureOut])
+def enable_sample(cid: int, p: Principal = Depends(require_course_teacher), c=Depends(container)):
+    return c.lectures.enable_sample(p, cid)
 
 
 @router.post('/lectures/{lid}/versions', response_model=UploadOut, status_code=202)
