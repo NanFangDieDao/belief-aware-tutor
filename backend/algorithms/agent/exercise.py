@@ -182,6 +182,25 @@ RUNNER = """{header}def __bat_judge(src, tests, mark, strict):
         _exit(3)
     lock()
     del lock
+    # 记下已导入模块（含 builtins）里函数、类与子模块的身份，以及 sys.modules 中各项（R3-02）；学生代码加载后与每条
+    # 测试后核对，已有的项被改或被替换即判为篡改。只看函数、类与模块：有些模块会在运行中改写自己的数据类全局变量。
+    _mods = sys.modules
+    _dget, _miss = dict.get, object()
+    _kinds = (type, _type(_len), _type(lambda: 0), _type(sys))
+    watch = []
+    for name, m in _dict(_mods).items():
+        d = getattr(m, '__dict__', None)
+        if _type(d) is dict:
+            watch.append((name, m, d, {{k: v for k, v in _ditems(d) if _isinstance(v, _kinds)}}))
+    def tampered():
+        for name, m, d, keep in watch:
+            if _dget(_mods, name, _miss) is not m:
+                return name
+            for k, v in _ditems(keep):
+                if _dget(d, k, _miss) is not v:
+                    return name + '.' + k
+        return None
+    TAMPER = '判题时发现标准库被改动（{{}}），本次提交不计通过'
     def name_of(e):
         try:
             return _str(_type(e).__name__)[:60]
@@ -199,6 +218,10 @@ RUNNER = """{header}def __bat_judge(src, tests, mark, strict):
         load_err = None
     except _BE as e:
         load_err = name_of(e) + ': ' + text_of(e)
+    if load_err is None:
+        bad = tampered()
+        if bad is not None:
+            load_err = TAMPER.format(bad)
     for i in _range(_len(tests)):
         if load_err is not None:
             out.append(('error', load_err))
@@ -215,6 +238,10 @@ RUNNER = """{header}def __bat_judge(src, tests, mark, strict):
             out.append(('fail', text_of(e)))
         except _BE as e:
             out.append(('error', name_of(e) + ': ' + text_of(e)))
+        bad = tampered()
+        if bad is not None:
+            load_err = TAMPER.format(bad)
+            out[-1] = ('error', load_err)
     _write(fd, ('\\n' + mark + _repr((load_err, out)) + '\\n').encode('utf-8', 'replace'))
     _exit(0)
 
@@ -308,8 +335,11 @@ def judge(run, code: str, tests: list[dict], reference: str | None = None) -> di
         results = [{'name': t['name'], 'status': 'error', 'msg': err} for t in tests]
     for t, x in zip(tests, results):
         x['hint'] = t.get('hint', '')
+    sus = suspicious(code)
+    if err and err.startswith('判题时发现标准库被改动') and '改动标准库' not in sus:
+        sus.append('改动标准库')
     return {'passed': sum(x['status'] == 'pass' for x in results), 'total': len(tests), 'results': results, 'error': err,
-            'suspicious': suspicious(code)}
+            'suspicious': sus}
 
 
 # 可疑写法（ADV-02）：进程内判题无法杜绝所有作弊，用到下面这些写法的提交在教师端标“可疑”，供老师人工看一眼。

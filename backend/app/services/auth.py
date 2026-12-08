@@ -9,6 +9,7 @@
 import dataclasses
 import hashlib
 import json
+import os
 import re
 import secrets
 import threading
@@ -31,6 +32,11 @@ PREFIX = {'student': ('S', 3), 'teacher': ('T', 2)}
 # 计数从第一次失败起 WINDOW_S 秒后清零；计数表有容量上限，过期的条目随时清掉，不会因为乱填账号名无限增长。
 FREE_FAILS, WAIT_CAP, WINDOW_S = 2, 60, 600
 IP_MAX_FAILS, MAX_ENTRIES = 50, 20000
+# 核对的开销（R3-01）：argon2 每次约 64 MB、几十毫秒。全系统同时核对至多 VERIFY_SLOTS 个，其余排队至多 VERIFY_QUEUE_S 秒；
+# 同一来源同时只核对 1 个，排队的至多 SOURCE_QUEUE 个、各等至多 SOURCE_WAIT_S 秒（全班同时登录时依次核对，
+# 几十人约两三秒），再多的直接返回 E_AUTH_LOCKED 并请 1 秒后再试。这样一个来源至多占用少量线程，内存有上限。
+VERIFY_SLOTS = max(1, min(4, os.cpu_count() or 1))
+VERIFY_QUEUE_S, SOURCE_QUEUE, SOURCE_WAIT_S = 5.0, 8, 3.0
 BATCH_RE = re.compile(r'^[\w\-]{1,40}$')
 
 
@@ -73,6 +79,8 @@ class AuthService:
         self.db = db
         self.ttl_s = session_hours * 3600
         self.ph = PasswordHasher()
+        self._slots = threading.BoundedSemaphore(VERIFY_SLOTS)
+        self._sources: dict[str, list] = {}         # 来源 → [锁, 正在核对或排队的个数]
         self.clock = clock
         self._fails: dict[str, tuple[int, float]] = {}
         self._lock = threading.Lock()
@@ -117,19 +125,49 @@ class AuthService:
             raise AppError('E_AUTH_LOCKED', f'输错次数较多，请 {secs} 秒后再试。', {'retry_after': secs})
         raise AppError('E_AUTH_INVALID')
 
+    def _verify(self, secret_hash, code, ip):
+        """限并发地核对邀请码（R3-01）。"""
+        busy = AppError('E_AUTH_LOCKED', '登录的人较多，请 1 秒后再试。', {'retry_after': 1})
+        with self._lock:
+            src = self._sources.setdefault(ip, [threading.Lock(), 0])
+            if src[1] >= SOURCE_QUEUE:
+                raise busy
+            src[1] += 1
+        try:
+            if not src[0].acquire(timeout=SOURCE_WAIT_S):
+                raise busy
+            try:
+                if not self._slots.acquire(timeout=VERIFY_QUEUE_S):
+                    raise busy
+                try:
+                    return self.ph.verify(secret_hash, code)
+                except (VerificationError, InvalidHashError):
+                    return False
+                finally:
+                    self._slots.release()
+            finally:
+                src[0].release()
+        finally:
+            with self._lock:
+                src[1] -= 1
+                if src[1] == 0 and self._sources.get(ip) is src:
+                    del self._sources[ip]
+
     def login(self, login_name: str, invite_code: str, ip: str = '') -> tuple[str, Principal]:
         login = (login_name or '').strip().upper()
-        with self.db.tx() as s:
+        with self.db.tx() as s:                     # 先取出要核对的内容；核对在事务外做，排队时不占数据库
             user = s.scalar(select(User).where(User.login_name == login))
-            ok = False
+            secret = None
             if user is not None and not user.disabled:
                 inv = s.scalar(select(Invite).where(Invite.user_id == user.id))
                 expired = inv is not None and inv.expires_at is not None and inv.expires_at <= utcnow()
-                try:
-                    ok = not expired and self.ph.verify(user.secret_hash, normalize_code(invite_code))
-                except (VerificationError, InvalidHashError):
-                    ok = False
-            if not ok:
+                secret = None if expired else (user.id, user.secret_hash)
+        ok = secret is not None and self._verify(secret[1], normalize_code(invite_code), ip)
+        if not ok:
+            self._fail(login, ip)
+        with self.db.tx() as s:
+            user = s.get(User, secret[0])
+            if user is None or user.disabled or user.secret_hash != secret[1]:
                 self._fail(login, ip)
             with self._lock:
                 self._fails.pop((ip, login), None)

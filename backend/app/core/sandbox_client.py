@@ -7,7 +7,8 @@
    钩子只用常量，不依赖用户代码能改到的对象（ADV-01）；判题时另装严格钩子（ADV-02）。
 4. 非 root 身份：服务以 root 运行时，沙箱进程以 uid 65534 运行并限制进程数（RLIMIT_NPROC），
    这样即使第 3 层被绕过也不能大量派生进程。bubblewrap 由 root 启动、不建用户命名空间（R2-04），
-   只保留切换身份所需的两项能力，引导代码在执行用户代码前切换到 65534；这样不依赖系统是否允许非特权用户命名空间。
+   只保留切换身份所需的能力，由 setpriv（util-linux）切换到 65534、清空附加组、可继承集与能力边界集（R3-03）后
+   再启动 Python；没有 setpriv 时由引导代码在执行用户代码前切换。这样不依赖系统是否允许非特权用户命名空间。
    个别系统上这种方式启动失败时退回 root 运行，自检报告与 app.cli check 给出警告。
    环境变量 BAT_SANDBOX_UID 可改 uid，设为空则不切换。
 
@@ -290,13 +291,15 @@ class _suppress:
 class BwrapBackend(_ProcessBackend):
     name = 'bwrap'
 
+    # 以 root 启动时不建用户命名空间（root 在用户命名空间里不受进程数限制），只保留切换身份与清空能力边界集需要的三项能力
+    _NS_DROP = ('--unshare-ipc', '--unshare-pid', '--unshare-net', '--unshare-uts', '--unshare-cgroup-try',
+                '--cap-drop', 'ALL', '--cap-add', 'CAP_SETUID', '--cap-add', 'CAP_SETGID', '--cap-add', 'CAP_SETPCAP')
+
     def __init__(self, python=None, bwrap='bwrap', run_as=None):
         self.bwrap = shutil.which(bwrap) or bwrap
+        sp = shutil.which('setpriv', path='/usr/bin:/bin')
+        self.setpriv = os.path.realpath(sp) if sp else None      # 在 /usr 下，沙箱里可见
         super().__init__(python, run_as)
-
-    # 以 root 启动时不建用户命名空间（root 在用户命名空间里不受进程数限制），只保留切换身份需要的两项能力
-    _NS_DROP = ('--unshare-ipc', '--unshare-pid', '--unshare-net', '--unshare-uts', '--unshare-cgroup-try',
-                '--cap-drop', 'ALL', '--cap-add', 'CAP_SETUID', '--cap-add', 'CAP_SETGID')
 
     def _pick_uid(self):
         """以 root 运行时确认能以“root 启动、沙箱内降权”的方式运行；个别系统上不行时退回 root。"""
@@ -327,11 +330,17 @@ class BwrapBackend(_ProcessBackend):
 
     def argv(self, code, workdir):
         ns = list(self._NS_DROP) if self.run_as else ['--unshare-all']
-        drop = ['--setenv', 'BAT_SBX_UID', str(self.run_as)] if self.run_as else []
+        env, pre = [], []
+        if self.run_as and self.setpriv:
+            u = str(self.run_as)
+            pre = [self.setpriv, '--reuid', u, '--regid', u, '--clear-groups', '--inh-caps=-all', '--bounding-set=-all',
+                   '--no-new-privs', '--']
+        elif self.run_as:
+            env = ['--setenv', 'BAT_SBX_UID', str(self.run_as)]
         return [self.bwrap, *ns, '--die-with-parent', '--new-session', *self._mounts(),
                 '--proc', '/proc', '--dev', '/dev', '--perms', '1777', '--tmpfs', '/tmp', '--perms', '1777', '--tmpfs', '/work',
                 '--chdir', '/work', '--clearenv', '--setenv', 'PATH', '/usr/bin:/bin', '--setenv', 'LANG', 'C.UTF-8',
-                '--setenv', 'PYTHONHASHSEED', '0', *drop, '--', self.python, '-I', '-S', '-c', BOOT]
+                '--setenv', 'PYTHONHASHSEED', '0', *env, '--', *pre, self.python, '-I', '-S', '-c', BOOT]
 
 
 class SubprocessBackend(_ProcessBackend):
