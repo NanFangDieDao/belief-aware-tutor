@@ -122,7 +122,7 @@ def setup(args):
     src = args.source_course or me['courses'][0]['id']
     cfg = teacher.req('GET', f'/courses/{src}/config')
     name = f'对抗测试 {dt.datetime.now():%m%d-%H%M}'
-    course = teacher.req('POST', '/courses', json={'name': name})
+    course = teacher.req('POST', '/courses', json={'name': name, 'with_sample': True, 'copy_config_from': src})   # 与真实课程一致：带示例讲义
     cid = course['id']
     body = {k: cfg[k] for k in ('tutor_model_id', 'reviewer_model_id', 'guard_level', 'embedding_model_id', 'tutor_params')}
     body['note'] = '对抗式审查第 2 轮'
