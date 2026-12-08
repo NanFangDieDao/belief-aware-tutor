@@ -1,6 +1,9 @@
 """管理端：模型登记与连接测试、课程配置版本、管理操作记录（DOC-04 5.5，FR-ADM-01~04）。
 
 - 登记模型时校验 base_url 为 http(s) 地址、api_key_env 只含字母数字下划线且对应环境变量存在；数据库只存变量名（FR-ADM-02）。
+- api_key_env 只能取部署配置 BAT_MODEL_KEY_ENVS 列出的变量（默认只有 DASHSCOPE_API_KEY），不能借模型登记读出 PATH 等
+  其他环境变量；改 base_url 换了主机而没有重新指定密钥变量时拒绝，免得把原有密钥发到新地址（ADV-03）。
+- 模型的新建、修改、停用与连接测试只允许系统管理教师（接口层校验），其他教师只读。
 - 连接测试发送一条“只回复 OK”的请求，只给出错误类别，不展示模型返回的原始报错。
 - 课程配置只追加新版本，已开的会话仍用创建时的版本（FR-ADM-03）。
 """
@@ -47,8 +50,9 @@ def config_view(cfg: CourseConfig, names: dict) -> dict:
 
 
 class AdminService:
-    def __init__(self, db, gateway, environ=os.environ, checkups=None):
+    def __init__(self, db, gateway, environ=os.environ, checkups=None, key_envs='DASHSCOPE_API_KEY'):
         self.db, self.gateway, self.environ, self.checkups = db, gateway, environ, checkups
+        self.key_envs = {x.strip() for x in key_envs.split(',') if x.strip()}
 
     def log(self, s, p, action, target=None, detail=None):
         s.add(AdminLog(user_id=p.id, action=action, target=target, detail_json=_j(detail or {}), created_at=utcnow()))
@@ -68,6 +72,9 @@ class AdminService:
             bad.append('default_params')
         if bad:
             raise AppError('E_VALIDATION', detail={'fields': bad})
+        if api_key_env and api_key_env not in self.key_envs:
+            raise AppError('E_VALIDATION', f'密钥变量只能从部署配置允许的名单里选：{"、".join(sorted(self.key_envs)) or "（空）"}。',
+                           {'fields': ['api_key_env'], 'allowed': sorted(self.key_envs)})
         if api_key_env and not self.environ.get(api_key_env):
             raise AppError('E_KEY_ENV_MISSING', f'服务器上没有设置环境变量 {api_key_env}。')
 
@@ -96,7 +103,8 @@ class AdminService:
                       purpose=body.get('purpose') or 'chat', created_at=utcnow())
             s.add(m)
             s.flush()
-            self.log(s, p, 'model.create', m.name, {'base_url': m.base_url, 'model_name': m.model_name, 'api_key_env': m.api_key_env})
+            self.log(s, p, 'model.create', m.name, {'base_url': m.base_url, 'model_name': m.model_name, 'api_key_env': m.api_key_env,
+                                                    'default_params': params})
             self.gateway.register(spec_of(m))
             return model_view(m)
 
@@ -105,6 +113,10 @@ class AdminService:
             m = s.get(Model, mid)
             if m is None:
                 raise AppError('E_NOT_FOUND')
+            if body.get('base_url') and m.api_key_env and 'api_key_env' not in body \
+                    and (urlsplit(body['base_url']).hostname or '').lower() != (urlsplit(m.base_url).hostname or '').lower():
+                raise AppError('E_VALIDATION', '换了服务地址的主机，请重新选择密钥变量（或清空）后再保存。',
+                               {'fields': ['api_key_env']})
             if 'default_params' in body or 'base_url' in body or 'api_key_env' in body:
                 self._validate(body.get('base_url'), body.get('api_key_env', m.api_key_env) if 'api_key_env' in body else None,
                                body.get('default_params'))
@@ -118,7 +130,7 @@ class AdminService:
             for k in ('strip_think', 'disabled'):
                 if body.get(k) is not None:
                     setattr(m, k, int(bool(body[k])))
-            self.log(s, p, 'model.update', m.name, {k: v for k, v in body.items() if k != 'default_params'})
+            self.log(s, p, 'model.update', m.name, dict(body))
             self.gateway.register(spec_of(m))
             return model_view(m, self._latest_checkups(s).get(m.id))
 

@@ -368,7 +368,9 @@ class InsightsService:
                 v = student_turn_view(t, exercise=ex)
                 v.update({'route': t.route, 'n_rewrites': t.n_rewrites or 0, 'uncovered': bool(t.uncovered),
                           'explicit_correction': bool(t.explicit_correction), 'utt_type': t.utt_type,
-                          'audits': audits.get(t.id, [])})
+                          'audits': audits.get(t.id, []),
+                          # 判题代码里出现改写比较、内置函数或运行环境的写法时，提示教师人工看一下（ADV-02）
+                          'suspicious': ((_jl(t.agent_json, {}) or {}).get('submission') or {}).get('suspicious') or []})
                 out.append(v)
             return {'conversation': {'id': sess.id, 'title': self._title(sess), 'student': self._student(u),
                                      'guard_level': sess.guard_level, 'tutor_model': names.get(sess.tutor_model_id),

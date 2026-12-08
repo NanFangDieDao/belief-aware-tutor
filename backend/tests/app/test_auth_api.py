@@ -2,6 +2,9 @@
 import sqlite3
 
 from fastapi.testclient import TestClient
+from sqlalchemy import update
+
+from app.db.models import Invite
 
 API = '/api/v1'
 
@@ -16,36 +19,45 @@ def test_login_me_logout(lead):
     assert r.status_code == 401 and r.json()['error']['code'] == 'E_AUTH_REQUIRED'
 
 
-def test_login_failures_lock_account(lead):
-    client, _cid, login = lead
+def test_login_failures_slow_down_but_correct_code_works(lead):
+    """输错 3 次起要等待（R2-05）；等待期间输错返回 429 与剩余秒数，正确的邀请码照常登录。"""
+    client, cid, _login = lead
+    item = client.post(f'{API}/courses/{cid}/invites', json={'role': 'student', 'count': 1, 'batch': 's'}).json()['items'][0]
     client.post(f'{API}/auth/logout')
-    codes = [client.post(f'{API}/auth/login', json={'login_name': login, 'invite_code': 'AAAA-AAAA'}).json()['error']['code']
-             for _ in range(5)]
-    assert codes == ['E_AUTH_INVALID'] * 4 + ['E_AUTH_LOCKED']
-    r = client.post(f'{API}/auth/login', json={'login_name': login, 'invite_code': 'AAAA-AAAA'})
-    assert r.status_code == 429 and r.json()['error']['code'] == 'E_AUTH_LOCKED'
+    rs = [client.post(f'{API}/auth/login', json={'login_name': item['login_name'], 'invite_code': 'AAAA-AAAA'}) for _ in range(5)]
+    assert [r.json()['error']['code'] for r in rs] == ['E_AUTH_INVALID'] * 2 + ['E_AUTH_LOCKED'] * 3
+    assert rs[-1].status_code == 429 and 1 <= int(rs[-1].headers['Retry-After']) <= 60
+    assert rs[-1].json()['error']['detail']['retry_after'] == int(rs[-1].headers['Retry-After'])
+    r = client.post(f'{API}/auth/login', json={'login_name': item['login_name'], 'invite_code': item['invite_code']})
+    assert r.status_code == 200, r.text
 
 
-def test_lock_expires(container):
+def test_wait_grows_and_expires(container):
+    from app.core.errors import AppError
+    from app.services import auth as A
     auth = container.auth
     t = [0.0]
     auth.clock = lambda: t[0]
     with container.db.tx() as s:
         login, code = auth.create_user(s, 'student')
-    for _ in range(5):
+    waits = []
+    for _ in range(8):
         try:
             auth.login(login, 'XXXX-XXXX')
-        except Exception as e:  # noqa: BLE001
-            last = e.code
-    assert last == 'E_AUTH_LOCKED'
-    t[0] = 599
+        except AppError as e:
+            waits.append(e.detail.get('retry_after', 0))
+    assert waits == [0, 0, 8, 16, 32, 60, 60, 60]                 # 等待期间输错也计数，封顶 60 秒
+    t[0] = 61
     try:
-        auth.login(login, code)
-        raise AssertionError('应仍锁定')
-    except Exception as e:  # noqa: BLE001
-        assert e.code == 'E_AUTH_LOCKED'
-    t[0] = 601
-    token, p = auth.login(login, code.lower().replace('-', ''))       # 大小写与分隔符不敏感
+        auth.login(login, 'XXXX-XXXX')
+    except AppError as e:
+        assert e.detail['retry_after'] == 60
+    t[0] = 61 + A.WINDOW_S + 61                                    # 计数满 10 分钟且等待结束后清零
+    try:
+        auth.login(login, 'XXXX-XXXX')
+    except AppError as e:
+        assert e.code == 'E_AUTH_INVALID'
+    token, p = auth.login(login, code.lower().replace('-', ''))     # 大小写与分隔符不敏感
     assert p.login_name == login and token
 
 
@@ -93,8 +105,14 @@ def test_invite_other_course_forbidden(lead):
 
 def test_expired_invite_cannot_login(lead):
     client, cid, _ = lead
+    # 不能生成一出生就过期的邀请码（ADV-08）
+    r = client.post(f'{API}/courses/{cid}/invites', json={'role': 'teacher', 'count': 1, 'batch': 'old',
+                                                    'expires_at': '2020-01-01T00:00:00Z'})
+    assert r.status_code == 422 and r.json()['error']['detail']['fields'] == ['expires_at']
     items = client.post(f'{API}/courses/{cid}/invites', json={'role': 'teacher', 'count': 1, 'batch': 'old',
-                                                 'expires_at': '2020-01-01T00:00:00Z'}).json()['items']
+                                                 'expires_at': '2099-01-01T00:00:00Z'}).json()['items']
+    with client.container.db.tx() as s:                       # 模拟到期
+        s.execute(update(Invite).where(Invite.batch == 'old').values(expires_at='2020-01-01T00:00:00Z'))
     r = client.post(f'{API}/auth/login', json={'login_name': items[0]['login_name'], 'invite_code': items[0]['invite_code']})
     assert r.json()['error']['code'] == 'E_AUTH_INVALID'
 

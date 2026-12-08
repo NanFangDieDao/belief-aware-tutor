@@ -9,6 +9,7 @@
 import dataclasses
 import hashlib
 import json
+import os
 import re
 import secrets
 import threading
@@ -24,7 +25,18 @@ from app.db.models import AdminLog, AuthSession, Course, CourseMember, Invite, U
 
 ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 PREFIX = {'student': ('S', 3), 'teacher': ('T', 2)}
-MAX_FAILS, LOCK_S = 5, 600
+# 登录失败减速（ADV-05、R2-05）：正确的邀请码任何时候都能登录，不因别人（包括同一出口地址的同学）的失败被拒。
+# 失败按“来源地址 + 账号”计数，第 n 次（n ≥ FREE_FAILS + 1）失败后要等 2ⁿ 秒（封顶 WAIT_CAP 秒），等待期间输错的
+# 返回 E_AUTH_LOCKED 并给出剩余秒数；同一来源 WINDOW_S 内失败满 IP_MAX_FAILS 次后，该来源每次输错都要等 WAIT_CAP 秒。
+# 等待只拦输错的尝试：每次尝试都先核对邀请码（argon2，单次约几十毫秒），邀请码约 8.5×10¹¹ 种，逐个猜不现实。
+# 计数从第一次失败起 WINDOW_S 秒后清零；计数表有容量上限，过期的条目随时清掉，不会因为乱填账号名无限增长。
+FREE_FAILS, WAIT_CAP, WINDOW_S = 2, 60, 600
+IP_MAX_FAILS, MAX_ENTRIES = 50, 20000
+# 核对的开销（R3-01）：argon2 每次约 64 MB、几十毫秒。全系统同时核对至多 VERIFY_SLOTS 个，其余排队至多 VERIFY_QUEUE_S 秒；
+# 同一来源同时只核对 1 个，排队的至多 SOURCE_QUEUE 个、各等至多 SOURCE_WAIT_S 秒（全班同时登录时依次核对，
+# 几十人约两三秒），再多的直接返回 E_AUTH_LOCKED 并请 1 秒后再试。这样一个来源至多占用少量线程，内存有上限。
+VERIFY_SLOTS = max(1, min(4, os.cpu_count() or 1))
+VERIFY_QUEUE_S, SOURCE_QUEUE, SOURCE_WAIT_S = 5.0, 8, 3.0
 BATCH_RE = re.compile(r'^[\w\-]{1,40}$')
 
 
@@ -36,10 +48,16 @@ class Principal:
     role: str
     course_ids: list[int]
     token_hash: str = ''
+    is_admin: bool = False      # 系统管理教师：最早建立的教师账号（init 建的那个），唯一能改模型登记的人（ADV-03）
 
     @property
     def short_role(self):
         return {'student': 'S', 'teacher': 'T'}[self.role]
+
+
+def admin_teacher_id(s) -> int | None:
+    """系统管理教师的账号编号：最早建立的教师（ADV-03）。"""
+    return s.scalar(select(func.min(User.id)).where(User.role == 'teacher'))
 
 
 def new_code() -> str:
@@ -61,45 +79,98 @@ class AuthService:
         self.db = db
         self.ttl_s = session_hours * 3600
         self.ph = PasswordHasher()
+        self._slots = threading.BoundedSemaphore(VERIFY_SLOTS)
+        self._sources: dict[str, list] = {}         # 来源 → [锁, 正在核对或排队的个数]
         self.clock = clock
         self._fails: dict[str, tuple[int, float]] = {}
         self._lock = threading.Lock()
 
     # ---------------------------------------------------------------- 登录
-    def _check_lock(self, login):
-        with self._lock:
-            _n, until = self._fails.get(login, (0, 0.0))
-            if until and self.clock() < until:
-                raise AppError('E_AUTH_LOCKED')
-            if until:
-                self._fails.pop(login, None)
+    def _prune(self, now):
+        room = MAX_ENTRIES - 2                                     # 每次失败最多新增两条（账号一条、来源一条）
+        if len(self._fails) <= room:
+            return
+        for k in [k for k, (_n, first, until) in self._fails.items() if max(first + WINDOW_S, until) <= now]:
+            del self._fails[k]
+        while len(self._fails) > room:                             # 仍然太多：丢掉最久没动的
+            del self._fails[next(iter(self._fails))]
 
-    def _fail(self, login):
+    def _entry(self, key, now):
+        e = self._fails.get(key)
+        if e is not None and now - e[1] > WINDOW_S and now >= e[2]:
+            del self._fails[key]
+            return None
+        return e
+
+    def _wait(self, ip, login, now):
+        """这次尝试之前还要等的秒数（取账号与来源两者中较长的）。"""
+        return max([e[2] - now for e in (self._entry((ip, login), now), self._entry(('ip', ip), now)) if e] + [0.0])
+
+    def _bump(self, key, now, wait_of):
+        e = self._fails.pop(key, None) or (0, now, 0.0)
+        n = e[0] + 1
+        w = wait_of(n)
+        self._fails[key] = (n, e[1], max(e[2], now + w) if w else e[2])
+
+    def _fail(self, login, ip):
         with self._lock:
-            n, _ = self._fails.get(login, (0, 0.0))
-            n += 1
-            self._fails[login] = (n, self.clock() + LOCK_S if n >= MAX_FAILS else 0.0)
-            if n >= MAX_FAILS:
-                raise AppError('E_AUTH_LOCKED')
+            now = self.clock()
+            self._prune(now)
+            waiting = self._wait(ip, login, now) > 0
+            self._bump((ip, login), now, lambda n: min(WAIT_CAP, 2 ** n) if n > FREE_FAILS else 0)
+            self._bump(('ip', ip), now, lambda n: WAIT_CAP if n >= IP_MAX_FAILS else 0)
+            wait = self._wait(ip, login, now)
+        if waiting or wait > 0:
+            secs = max(1, int(wait + 0.999))
+            raise AppError('E_AUTH_LOCKED', f'输错次数较多，请 {secs} 秒后再试。', {'retry_after': secs})
         raise AppError('E_AUTH_INVALID')
 
-    def login(self, login_name: str, invite_code: str) -> tuple[str, Principal]:
+    def _verify(self, secret_hash, code, ip):
+        """限并发地核对邀请码（R3-01）。"""
+        busy = AppError('E_AUTH_LOCKED', '登录的人较多，请 1 秒后再试。', {'retry_after': 1})
+        with self._lock:
+            src = self._sources.setdefault(ip, [threading.Lock(), 0])
+            if src[1] >= SOURCE_QUEUE:
+                raise busy
+            src[1] += 1
+        try:
+            if not src[0].acquire(timeout=SOURCE_WAIT_S):
+                raise busy
+            try:
+                if not self._slots.acquire(timeout=VERIFY_QUEUE_S):
+                    raise busy
+                try:
+                    return self.ph.verify(secret_hash, code)
+                except (VerificationError, InvalidHashError):
+                    return False
+                finally:
+                    self._slots.release()
+            finally:
+                src[0].release()
+        finally:
+            with self._lock:
+                src[1] -= 1
+                if src[1] == 0 and self._sources.get(ip) is src:
+                    del self._sources[ip]
+
+    def login(self, login_name: str, invite_code: str, ip: str = '') -> tuple[str, Principal]:
         login = (login_name or '').strip().upper()
-        self._check_lock(login)
-        with self.db.tx() as s:
+        with self.db.tx() as s:                     # 先取出要核对的内容；核对在事务外做，排队时不占数据库
             user = s.scalar(select(User).where(User.login_name == login))
-            ok = False
+            secret = None
             if user is not None and not user.disabled:
                 inv = s.scalar(select(Invite).where(Invite.user_id == user.id))
                 expired = inv is not None and inv.expires_at is not None and inv.expires_at <= utcnow()
-                try:
-                    ok = not expired and self.ph.verify(user.secret_hash, normalize_code(invite_code))
-                except (VerificationError, InvalidHashError):
-                    ok = False
-            if not ok:
-                self._fail(login)
+                secret = None if expired else (user.id, user.secret_hash)
+        ok = secret is not None and self._verify(secret[1], normalize_code(invite_code), ip)
+        if not ok:
+            self._fail(login, ip)
+        with self.db.tx() as s:
+            user = s.get(User, secret[0])
+            if user is None or user.disabled or user.secret_hash != secret[1]:
+                self._fail(login, ip)
             with self._lock:
-                self._fails.pop(login, None)
+                self._fails.pop((ip, login), None)
             token = secrets.token_urlsafe(32)
             now = utcnow()
             s.add(AuthSession(token_hash=token_hash(token), user_id=user.id, expires_at=after(self.ttl_s), created_at=now))
@@ -108,7 +179,8 @@ class AuthService:
 
     def _principal(self, s, user, th=''):
         cids = s.scalars(select(CourseMember.course_id).where(CourseMember.user_id == user.id).order_by(CourseMember.course_id)).all()
-        return Principal(user.id, user.login_name, user.display_name, user.role, list(cids), th)
+        return Principal(user.id, user.login_name, user.display_name, user.role, list(cids), th,
+                         user.role == 'teacher' and user.id == admin_teacher_id(s))
 
     def resolve(self, token: str | None) -> Principal:
         """由 Cookie 中的令牌得到当前用户；无效或过期抛 E_AUTH_REQUIRED。剩余有效期不足一半时滑动续期。"""
@@ -163,6 +235,8 @@ class AuthService:
         self.require_teacher(teacher, course_id)
         if role not in PREFIX or not 1 <= count <= 200 or not BATCH_RE.match(batch or ''):
             raise AppError('E_VALIDATION', detail={'fields': ['role', 'count', 'batch']})
+        if expires_at is not None and expires_at <= utcnow():                    # ADV-08：一出生就过期的邀请码没有意义
+            raise AppError('E_VALIDATION', '有效期不能早于现在。', {'fields': ['expires_at']})
         with self.db.tx() as s:
             if s.get(Course, course_id) is None:
                 raise AppError('E_NOT_FOUND')
@@ -180,21 +254,38 @@ class AuthService:
     def list_batch(self, teacher: Principal, course_id: int, batch: str) -> list[dict]:
         self.require_teacher(teacher, course_id)
         with self.db.tx() as s:
-            return [{'login_name': u.login_name, 'role': u.role, 'course_id': inv.course_id, 'disabled': bool(u.disabled),
+            members = set(s.scalars(select(CourseMember.user_id).where(CourseMember.course_id == course_id)))
+            return [{'login_name': u.login_name, 'role': u.role, 'course_id': inv.course_id,
+                     'disabled': bool(u.disabled) or u.id not in members,
                      'expires_at': inv.expires_at, 'last_login_at': u.last_login_at}
                     for u, inv in self._batch_rows(s, course_id, batch)]
 
+    def protected_teachers(self, s, course_id) -> set[int]:
+        """不能被同课程教师停用的人：系统管理教师与该课程的首位教师（ADV-08）。"""
+        first = s.scalar(select(CourseMember.user_id).where(CourseMember.course_id == course_id, CourseMember.role == 'teacher')
+                         .order_by(CourseMember.created_at, CourseMember.user_id).limit(1))
+        return {x for x in (admin_teacher_id(s), first) if x is not None}
+
     def revoke_batch(self, teacher: Principal, course_id: int, batch: str) -> int:
+        """作废一批邀请码。停用只作用于本课程（ADV-08）：还在别的课程任教的教师只移出本课程，账号照常可用；
+        只属于本课程的账号（学生，或只教这门课的教师）停用并注销登录。系统管理教师、本课程首位教师与本人不受影响。"""
         self.require_teacher(teacher, course_id)
         with self.db.tx() as s:
             rows = self._batch_rows(s, course_id, batch)
             if not rows:
                 raise AppError('E_NOT_FOUND')
-            ids = [u.id for u, _ in rows if u.id != teacher.id]
-            s.execute(update(User).where(User.id.in_(ids)).values(disabled=1))
-            s.execute(update(AuthSession).where(AuthSession.user_id.in_(ids)).values(revoked=1))
+            keep = self.protected_teachers(s, course_id) | {teacher.id}
+            ids = [u.id for u, _ in rows if u.id not in keep]
+            other = set(s.scalars(select(CourseMember.user_id).where(CourseMember.user_id.in_(ids), CourseMember.course_id != course_id)))
+            leave = [i for i in ids if i in other and s.get(User, i).role == 'teacher']
+            off = [i for i in ids if i not in leave]
+            if leave:
+                s.execute(CourseMember.__table__.delete().where(CourseMember.course_id == course_id, CourseMember.user_id.in_(leave)))
+            s.execute(update(User).where(User.id.in_(off)).values(disabled=1))
+            s.execute(update(AuthSession).where(AuthSession.user_id.in_(off)).values(revoked=1))
             s.add(AdminLog(user_id=teacher.id, action='invite.revoke', target=batch,
-                           detail_json=json.dumps({'course_id': course_id, 'n': len(ids)}), created_at=utcnow()))
+                           detail_json=json.dumps({'course_id': course_id, 'n': len(ids), 'removed_from_course': len(leave),
+                                                   'kept': len(rows) - len(ids)}), created_at=utcnow()))
             return len(ids)
 
     # ---------------------------------------------------------------- 课程与成员（FR-ADM-05、FR-AUTH-04）

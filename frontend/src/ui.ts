@@ -5,6 +5,9 @@ import { ApiError } from '@/api/client'
 export function toastError(e: unknown) {
   ElMessage({ type: 'error', message: e instanceof ApiError ? e.message : '操作没有完成，请再试一次。', grouping: true, duration: 0, showClose: true })
 }
+export function toastInfo(message: string) {
+  ElMessage({ type: 'info', message, grouping: true, duration: 6000, showClose: true })
+}
 export function toastOk(message: string) {
   ElMessage({ type: 'success', message, grouping: true })
 }

@@ -13,12 +13,12 @@ import CitePopover from '@/components/chat/CitePopover.vue'
 import CodePanel from '@/components/chat/CodePanel.vue'
 import ExerciseCard from '@/components/chat/ExerciseCard.vue'
 import RichReply from '@/components/chat/RichReply.vue'
-import { api } from '@/api/client'
+import { api, ApiError } from '@/api/client'
 import type { Suggestion, TurnView } from '@/api/types'
 import { openCite } from '@/composables/useCitePopover'
 import { isMac, pinnedTitle } from '@/composables/useShell'
 import { useConversation } from '@/stores/conversation'
-import { toastError } from '@/ui'
+import { toastError, toastInfo } from '@/ui'
 import type { Cite } from '@/utils/cite'
 
 const route = useRoute()
@@ -37,6 +37,29 @@ const turns = computed(() => cv.view?.turns || [])
 const empty = computed(() => !!cv.view && !turns.value.length && !cv.pending)
 const busy = computed(() => cv.busy || sending.value)
 const PANEL_KEY = isMac ? '⌘\\' : 'Ctrl+\\'
+// 发送太频繁时（E_RATE_LIMITED）倒数还要等几秒，期间发送键不可用（ADV-04）
+const cooldown = ref(0)
+// 别的对话还有回复没完成、到了同时处理的上限时，提示的是“等回复完成”，不是“发得太快”（R2-06）
+const pendingReplies = ref(0)
+let cooldownTimer: number | undefined
+function startCooldown(sec: number, pending = 0) {
+  pendingReplies.value = pending
+  cooldown.value = Math.max(1, Math.ceil(sec))
+  window.clearInterval(cooldownTimer)
+  cooldownTimer = window.setInterval(() => {
+    cooldown.value -= 1
+    if (cooldown.value <= 0) window.clearInterval(cooldownTimer)
+  }, 1000)
+}
+const coolText = computed(() => pendingReplies.value
+  ? `还有 ${pendingReplies.value} 条回复没完成，完成后就能再发`
+  : `发得有点快，${cooldown.value} 秒后可以再发`)
+function handleSendError(e: unknown) {
+  if (e instanceof ApiError && e.code === 'E_RATE_LIMITED' && Number(e.detail.retry_after) > 0) {
+    startCooldown(Number(e.detail.retry_after), e.detail.reason === 'inflight' ? Number(e.detail.busy) || 1 : 0)
+  }
+  else toastError(e)
+}
 // 打开页面时已有的回复不再播放进入动效，只有新到的回复从模糊中显现
 const initialIds = ref<Set<number>>(new Set())
 
@@ -57,7 +80,16 @@ async function load() {
     initialIds.value = new Set(turns.value.map((t) => t.turn_id))
     scrollDown(false)
     nextTick(() => input.value?.focus())
-  } catch (e) { toastError(e) } finally { loading.value = false }
+  } catch (e) {
+    // 对话不存在或不是自己的：回到新对话，而不是留一张空白页（UX-05）
+    if (e instanceof ApiError && (e.code === 'E_NOT_FOUND' || e.code === 'E_FORBIDDEN')) {
+      toastInfo('找不到这个对话，已为你打开新对话。')
+      cv.view = null
+      router.replace('/learn')
+      return
+    }
+    toastError(e)
+  } finally { loading.value = false }
 }
 onMounted(() => {
   load()
@@ -69,6 +101,7 @@ onBeforeUnmount(() => {
   pinnedTitle.value = ''
   wideQ.removeEventListener('change', onWide)
   window.removeEventListener('keydown', onGlobalKey)
+  window.clearInterval(cooldownTimer)
 })
 watch(() => route.params.cid, (n, o) => { if (n !== o) load() })
 watch(() => cv.title, (t) => { pinnedTitle.value = cv.view ? t : '' }, { immediate: true })
@@ -83,12 +116,12 @@ function scrollDown(smooth = true) {
 }
 async function send(t = text.value, withCode = attach.value) {
   const msg = t.trim()
-  if (!msg || busy.value) return
+  if (!msg || busy.value || cooldown.value > 0) return
   sending.value = true
   try {
     await cv.send(msg, withCode && cv.code.trim() ? cv.code : null)
     if (t === text.value) text.value = ''
-  } catch (e) { toastError(e) } finally { sending.value = false }
+  } catch (e) { handleSendError(e) } finally { sending.value = false }
 }
 const pick = (s: Suggestion) => send(s.text, false)
 function retry() {
@@ -104,9 +137,13 @@ async function rate(t: TurnView, v: number) {
     t.feedback = r.feedback
   } catch (e) { toastError(e) }
 }
+// 回车发送，Shift+回车换行；输入法正在组字时回车只是选字，不发送（UX-04）
 function onKey(e: KeyboardEvent) {
-  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send() }
+  if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229 || e.shiftKey || e.altKey) return
+  e.preventDefault()
+  send()
 }
+const SEND_HINT = isMac ? '⇧ + 回车 换行' : 'Shift + Enter 换行'
 function onGlobalKey(e: KeyboardEvent) {
   if (e.key === '\\' && (isMac ? e.metaKey : e.ctrlKey)) { e.preventDefault(); cv.openPanel() }
   else if (e.key === 'Escape' && cv.panelOpen && !e.defaultPrevented) cv.openPanel(false)
@@ -240,7 +277,8 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
         <div class="field-wrap">
           <textarea ref="input" v-model="text" :disabled="busy" rows="1" maxlength="4000" placeholder="问问题，或者让我出一道练习"
                     aria-label="消息" @keydown="onKey" />
-          <button class="send" type="submit" :disabled="busy || !text.trim()" aria-label="发送" :title="busy ? '正在回复' : '发送（Ctrl+Enter）'">
+          <button class="send" type="submit" :disabled="busy || !text.trim() || cooldown > 0" aria-label="发送"
+                  :title="busy ? '正在回复' : cooldown > 0 ? coolText : '发送（回车）'">
             <span v-if="busy" class="spinner" aria-hidden="true" /><Icon v-else name="arrow-up" :size="18" />
           </button>
         </div>
@@ -249,7 +287,8 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
             <input v-model="attach" class="switch" type="checkbox" role="switch" @change="attachTouched = true" /> 附上代码
           </label>
           <span class="spacer" />
-          <span class="dim"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> 发送</span>
+          <span v-if="cooldown > 0" class="cool" role="status">{{ coolText }}</span>
+          <span v-else class="dim">回车发送 · {{ SEND_HINT }}</span>
         </div>
       </form>
     </div>
@@ -360,6 +399,7 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
 .send:not(:disabled):active { transform: scale(0.88); transition-duration: 80ms; }
 .foot { min-height: 28px; padding: 0 8px; }
 .foot .switch-row { min-height: 28px; }
+.foot .cool { color: var(--text-2); font-size: var(--fs-footnote); font-weight: 600; font-variant-numeric: tabular-nums; }
 
 /* 代码面板与分隔线 */
 .code-btn.on { color: var(--on-tint); background: var(--tint); box-shadow: var(--shadow-ink); }

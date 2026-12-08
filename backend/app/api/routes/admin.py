@@ -1,11 +1,13 @@
 """教师端设置接口（DOC-05 3.5、4.9–4.12）：模型登记与连接测试、模型体检、课程设置、导出、操作记录。
 
-2.0 起由教师执行（ADR-017）：模型与体检全系统共用，任一教师可用；课程设置、导出与操作记录限该课程的教师。
+2.0 起由教师执行（ADR-017）：模型与体检全系统共用，任一教师可看；模型的增改、停用、连接测试（ADV-03）与发起体检（R2-07）
+只给系统管理教师；
+课程设置、导出与操作记录限该课程的教师。
 """
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 
-from app.api.deps import container, require_course_teacher, require_role
+from app.api.deps import container, require_admin, require_course_teacher, require_role
 from app.core.errors import AppError
 from app.core.sse import resume_after, sse_response, with_pings
 from app.schemas.admin import ConfigIn, ExportIn, ModelIn, ModelPatch
@@ -22,23 +24,27 @@ def list_models(p: Principal = Depends(teacher), c=Depends(container)):
 
 
 @router.post('/models', status_code=201)
-def create_model(body: ModelIn, p: Principal = Depends(teacher), c=Depends(container)):
+def create_model(body: ModelIn, p: Principal = Depends(require_admin), c=Depends(container)):
     return c.admin.create_model(p, body.model_dump())
 
 
 @router.patch('/models/{mid}')
-def update_model(mid: int, body: ModelPatch, p: Principal = Depends(teacher), c=Depends(container)):
+def update_model(mid: int, body: ModelPatch, p: Principal = Depends(require_admin), c=Depends(container)):
     return c.admin.update_model(p, mid, body.model_dump(exclude_unset=True))
 
 
 @router.post('/models/{mid}/ping')
-def ping(mid: int, p: Principal = Depends(teacher), c=Depends(container)):
+def ping(mid: int, p: Principal = Depends(require_admin), c=Depends(container)):
     return c.admin.ping(p, mid)
 
 
 # ---------------------------------------------------------------- 体检
 @router.post('/models/{mid}/checkups', status_code=202)
 def start_checkup(mid: int, p: Principal = Depends(teacher), c=Depends(container)):
+    # 每次体检约 288 次模型调用，费用由系统管理教师掌握（R2-07）；其他教师可以查看报告。
+    # 课程设置为“自动”且模型从未体检过时，系统自动发起的那一次不受此限（见 AdminService.save_config）。
+    if not p.is_admin:
+        raise AppError('E_FORBIDDEN', '只有系统管理教师可以发起体检。')
     return c.checkups.start(p, mid)
 
 

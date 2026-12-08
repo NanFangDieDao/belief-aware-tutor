@@ -73,6 +73,7 @@ const LIMIT: Record<string, string> = { timeout: '超时', memory: '内存超限
     </div>
     <div v-else-if="cv.run" class="res rise" aria-live="polite">
       <div class="res-head"><span :class="cv.run.ok ? 'okc' : 'bad'">{{ cv.run.ok ? '运行完成' : LIMIT[cv.run.limited || ''] || '运行出错' }}</span><span class="dim num">{{ cv.run.elapsed_ms }} ms</span></div>
+      <p v-if="cv.run.truncated" class="cut">输出较长，只显示最后 2000 字</p>
       <pre v-if="cv.run.stdout">{{ cv.run.stdout }}</pre>
       <pre v-if="cv.run.stderr" class="stderr">{{ cv.run.stderr }}</pre>
       <p v-if="!cv.run.stdout && !cv.run.stderr" class="dim">（没有输出）</p>
@@ -105,4 +106,5 @@ const LIMIT: Record<string, string> = { timeout: '超时', memory: '内存超限
 pre { margin: 6px 0 0; white-space: pre-wrap; word-break: break-word; font-family: var(--font-mono); font-size: var(--fs-code); line-height: 1.6; }
 .stderr { color: var(--drift-soft); }
 .hint { margin: 0; }
+.cut { margin: 0 0 6px; color: var(--text-muted); font-size: var(--fs-footnote); font-weight: 600; }
 </style>
