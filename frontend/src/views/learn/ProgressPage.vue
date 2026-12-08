@@ -112,6 +112,13 @@ async function practice(sec: ProgressSection) {
 .sec-t { font-size: var(--fs-callout); }
 .state { font-size: var(--fs-footnote); font-weight: 600; padding: 2px 9px; border-radius: var(--r-pill); white-space: nowrap; color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); }
 .state.new { --c: var(--question-soft); }
+/* 手机宽度：入口按钮与状态标签移到章节名下面一行，章节名不被挤窄 */
+@media (max-width: 600px) {
+  .sec { flex-wrap: wrap; padding: 6px 0; row-gap: 6px; }
+  .sec-main { flex-basis: calc(100% - 40px); }
+  .sec .btn { margin-left: 40px; }
+  .sec .state { margin-left: auto; }
+}
 .empty { display: grid; justify-items: center; gap: 6px; color: var(--text-muted); }
 .empty p { margin: 0; }
 </style>

@@ -65,7 +65,8 @@ const LIMIT: Record<string, string> = { timeout: '超时', memory: '内存超限
         <span>{{ cv.result.not_run ? '代码没能运行' : cv.result.passed === cv.result.total ? '全部通过' : `通过 ${cv.result.passed}/${cv.result.total}` }}</span>
         <button class="btn btn-plain btn-sm" type="button" @click="leaveExercise">结束作答</button>
       </div>
-      <p v-if="cv.result.error" class="err">{{ cv.result.error }}</p>
+      <!-- 标题已写“代码没能运行”，正文只写错误本身 -->
+      <p v-if="cv.result.error" class="err">{{ cv.result.not_run ? cv.result.error.replace(/^代码没能运行：/, '') : cv.result.error }}</p>
       <ul v-if="cv.result.failed.length && !cv.result.not_run" class="failed">
         <li v-for="f in cv.result.failed" :key="f.name"><b>{{ f.name }}</b><span v-if="f.hint">：{{ f.hint }}</span></li>
       </ul>

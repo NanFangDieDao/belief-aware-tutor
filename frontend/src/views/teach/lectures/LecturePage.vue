@@ -160,7 +160,7 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
 
     <div v-if="summary" class="grid grid-4 tiles">
       <StatTile label="知识点" :value="summary.topics" :hint="`来自 ${summary.sections} 节`" icon="book" tone="series" :index="0" />
-      <StatTile label="已生效条目" :value="effective" :hint="`代码验证 ${summary.verified_exec} · 讲义原文 ${summary.verified_source}`" icon="check" tone="fix" :index="1" />
+      <StatTile label="已生效条目" :value="effective" :hint="`代码验证 ${summary.verified_exec} · 讲义原文 ${summary.verified_source}${summary.confirmed ? ` · 你确认 ${summary.confirmed}` : ''}`" icon="check" tone="fix" :index="1" />
       <StatTile label="待确认" :value="pendingCount" :hint="pendingCount ? '需要你看一下' : '都已处理'" icon="question" tone="pressure" :index="2" />
       <StatTile v-if="minutes !== null" label="导入耗时" :value="minutes" hint="分钟" icon="bolt" tone="evidence" :index="3" />
       <StatTile v-else label="讲义片段" :value="summary.chunks" hint="供检索与引用" icon="bubble" tone="evidence" :index="3" />
