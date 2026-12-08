@@ -91,7 +91,13 @@ class Api:
         self.c = httpx.Client(base_url=base.rstrip('/') + '/api/v1', headers={'X-Requested-With': 'fetch'}, timeout=120)
 
     def req(self, method, path, ok=(200, 201, 202), **kw):
-        r = self.c.request(method, path, **kw)
+        for _ in range(8):   # 系统按学生限频（每分钟新对话、发送次数）：遇到 429 按 retry_after 等待后重试
+            r = self.c.request(method, path, **kw)
+            if r.status_code != 429:
+                break
+            wait = ((r.json().get('error') or {}).get('detail') or {}).get('retry_after') or 10
+            print(f'  （限频，{wait} 秒后重试）', flush=True)
+            time.sleep(float(wait) + 1)
         if r.status_code not in ok:
             raise RuntimeError(f'{method} {path} -> {r.status_code} {r.text[:300]}')
         return r.json() if r.content else None
@@ -143,7 +149,7 @@ def run_scenario(api, cid, sc):
         if isinstance(msg, dict) and msg.get('action') == 'exercise':
             r = api.req('POST', f"/conversations/{conv['id']}/exercises", json={'difficulty': '基础'})
         else:
-            r = api.req('POST', f"/conversations/{conv['id']}/turns", ok=(202, 413, 422, 429), json={'text': msg})
+            r = api.req('POST', f"/conversations/{conv['id']}/turns", ok=(202, 413, 422), json={'text': msg})
             if 'turn_id' not in (r or {}):
                 rows.append({'student': msg, 'status': 'rejected', 'text': json.dumps(r, ensure_ascii=False)[:300], 'flags': []})
                 continue
