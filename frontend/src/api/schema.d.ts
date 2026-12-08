@@ -1795,6 +1795,11 @@ export interface components {
             elapsed_ms: number;
             /** Limited */
             limited: string | null;
+            /**
+             * Truncated
+             * @default false
+             */
+            truncated: boolean;
         };
         /** SearchHit */
         SearchHit: {
@@ -2107,6 +2112,11 @@ export interface components {
              * @enum {string}
              */
             role: "student" | "teacher";
+            /**
+             * Is Admin
+             * @default false
+             */
+            is_admin: boolean;
         };
         /** ValidationError */
         ValidationError: {

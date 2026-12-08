@@ -39,8 +39,10 @@ def create_app(settings: Settings | None = None, container: Container | None = N
         finally:
             await c.shutdown()
 
+    # 接口文档默认关闭，开发时设 BAT_API_DOCS=1 打开（ADV-07）
+    docs = settings.api_docs
     app = FastAPI(title='信念感知编程辅导智能体', version='0.1.0', lifespan=lifespan,
-                  docs_url=f'{API}/docs', openapi_url=f'{API}/openapi.json', redoc_url=None)
+                  docs_url=f'{API}/docs' if docs else None, openapi_url=f'{API}/openapi.json' if docs else None, redoc_url=None)
 
     @app.middleware('http')
     async def request_context(request: Request, call_next):
@@ -62,7 +64,8 @@ def create_app(settings: Settings | None = None, container: Container | None = N
 
     @app.exception_handler(AppError)
     async def app_error(_req, e: AppError):
-        return JSONResponse(e.body(), status_code=e.status)
+        wait = e.detail.get('retry_after') if isinstance(e.detail, dict) else None
+        return JSONResponse(e.body(), status_code=e.status, headers={'Retry-After': str(wait)} if wait else None)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(_req, e: RequestValidationError):
@@ -98,7 +101,8 @@ def _mount_frontend(app, dist):
         if path.startswith('api/'):
             raise AppError('E_NOT_FOUND')
         f = os.path.join(dist, path)
-        if path and os.path.isfile(f) and os.path.realpath(f).startswith(os.path.realpath(dist)):
+        root = os.path.realpath(dist)
+        if path and os.path.isfile(f) and os.path.commonpath([root, os.path.realpath(f)]) == root:   # ADV-09
             return FileResponse(f)
         return FileResponse(index)
 

@@ -2,6 +2,9 @@
 import sqlite3
 
 from fastapi.testclient import TestClient
+from sqlalchemy import update
+
+from app.db.models import Invite
 
 API = '/api/v1'
 
@@ -93,8 +96,14 @@ def test_invite_other_course_forbidden(lead):
 
 def test_expired_invite_cannot_login(lead):
     client, cid, _ = lead
+    # 不能生成一出生就过期的邀请码（ADV-08）
+    r = client.post(f'{API}/courses/{cid}/invites', json={'role': 'teacher', 'count': 1, 'batch': 'old',
+                                                    'expires_at': '2020-01-01T00:00:00Z'})
+    assert r.status_code == 422 and r.json()['error']['detail']['fields'] == ['expires_at']
     items = client.post(f'{API}/courses/{cid}/invites', json={'role': 'teacher', 'count': 1, 'batch': 'old',
-                                                 'expires_at': '2020-01-01T00:00:00Z'}).json()['items']
+                                                 'expires_at': '2099-01-01T00:00:00Z'}).json()['items']
+    with client.container.db.tx() as s:                       # 模拟到期
+        s.execute(update(Invite).where(Invite.batch == 'old').values(expires_at='2020-01-01T00:00:00Z'))
     r = client.post(f'{API}/auth/login', json={'login_name': items[0]['login_name'], 'invite_code': items[0]['invite_code']})
     assert r.json()['error']['code'] == 'E_AUTH_INVALID'
 

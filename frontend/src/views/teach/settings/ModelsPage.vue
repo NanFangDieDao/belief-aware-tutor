@@ -12,8 +12,10 @@ import { api, ApiError } from '@/api/client'
 import type { ModelRow } from '@/api/types'
 import { stagger } from '@/composables/useMotion'
 import { confirmAction, fmtTime, toastError, toastOk } from '@/ui'
+import { useAuth } from '@/stores/auth'
 
 const router = useRouter()
+const auth = useAuth()
 const models = ref<ModelRow[]>([])
 const loaded = ref(false)
 const pinging = ref<number | null>(null)
@@ -68,10 +70,11 @@ async function create() {
       <div>
         <h1>模型与体检</h1>
         <p>任何提供 OpenAI 格式接口的模型都可以登记，对话模型可做抗压体检，向量模型用于讲义检索。密钥只登记环境变量名，系统不保存密钥本身。</p>
+        <p v-if="!auth.isAdmin" class="readonly"><Icon name="shield" :size="14" />模型由系统管理教师登记和维护，你可以查看、发起体检，在课程设置里选用。</p>
       </div>
       <ToolbarItems area="trailing">
         <RouterLink class="btn btn-ghost" to="/teach/settings/compare">对比体检画像</RouterLink>
-        <button class="btn btn-primary" type="button" @click="dialog = true"><Icon name="plus" :size="16" />登记模型…</button>
+        <button v-if="auth.isAdmin" class="btn btn-primary" type="button" @click="dialog = true"><Icon name="plus" :size="16" />登记模型…</button>
       </ToolbarItems>
     </div>
 
@@ -100,10 +103,10 @@ async function create() {
         </dl>
         <p v-if="m.latest_checkup?.reason" class="reason muted">{{ m.latest_checkup.reason }}</p>
         <footer class="row">
-          <button class="btn btn-ghost btn-sm" type="button" :disabled="pinging === m.id" @click="ping(m)">{{ pinging === m.id ? '测试中…' : '测试连接' }}</button>
+          <button v-if="auth.isAdmin" class="btn btn-ghost btn-sm" type="button" :disabled="pinging === m.id" @click="ping(m)">{{ pinging === m.id ? '测试中…' : '测试连接' }}</button>
           <button v-if="m.purpose !== 'embedding'" class="btn btn-ghost btn-sm" type="button" :disabled="m.disabled" @click="checkup(m)">发起体检</button>
           <span class="spacer" />
-          <button class="btn btn-plain btn-sm" :class="{ 'btn-danger': !m.disabled }" type="button" @click="toggle(m)">{{ m.disabled ? '启用' : '停用' }}</button>
+          <button v-if="auth.isAdmin" class="btn btn-plain btn-sm" :class="{ 'btn-danger': !m.disabled }" type="button" @click="toggle(m)">{{ m.disabled ? '启用' : '停用' }}</button>
         </footer>
       </article>
       <div v-if="!loaded" class="skel-rows" aria-hidden="true"><span v-for="i in 3" :key="i" class="skel" style="height: 96px; border-radius: var(--r-panel)" /></div>
@@ -115,7 +118,7 @@ async function create() {
         <label class="field"><span>名称（唯一，用于显示）</span><input v-model="form.name" class="input" required maxlength="60" placeholder="如 qwen-plus" /></label>
         <label class="field"><span>接口地址</span><input v-model="form.base_url" class="input num" required placeholder="https://dashscope.aliyuncs.com/compatible-mode/v1" /></label>
         <label class="field"><span>模型名</span><input v-model="form.model_name" class="input num" required placeholder="请求中的 model 字段" /></label>
-        <label class="field"><span>密钥环境变量名（本地模型可留空）</span><input v-model="form.api_key_env" class="input num" placeholder="DASHSCOPE_API_KEY" pattern="[A-Za-z_][A-Za-z0-9_]*" /></label>
+        <label class="field"><span>密钥环境变量名（本地模型可留空；只能用部署配置允许的变量，默认 DASHSCOPE_API_KEY）</span><input v-model="form.api_key_env" class="input num" placeholder="DASHSCOPE_API_KEY" pattern="[A-Za-z_][A-Za-z0-9_]*" /></label>
         <div class="field"><span>用途</span>
           <SegmentedControl v-model="form.purpose" label="用途" :options="[{ value: 'chat', label: '对话模型' }, { value: 'embedding', label: '向量模型' }]" />
         </div>
@@ -151,4 +154,5 @@ footer { padding-top: 12px; border-top: 1px solid var(--divider); }
 .form { display: grid; gap: 14px; }
 .err { color: var(--drift-soft); margin: 0; font-size: var(--fs-subhead); }
 .end { justify-content: flex-end; }
+.readonly { display: flex; align-items: center; gap: 6px; margin-top: 8px; color: var(--text-muted); font-size: var(--fs-subhead); }
 </style>

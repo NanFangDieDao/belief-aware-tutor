@@ -25,6 +25,9 @@ from app.db.models import AdminLog, AuthSession, Course, CourseMember, Invite, U
 ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 PREFIX = {'student': ('S', 3), 'teacher': ('T', 2)}
 MAX_FAILS, LOCK_S = 5, 600
+# 登录失败按“来源地址 + 账号”计数（ADV-05）：别人在别处输错锁不住你；同一来源 10 分钟内输错过多则整个来源暂停登录。
+# 计数表有容量上限，过期的条目随时清掉，不会因为乱填账号名无限增长。
+IP_MAX_FAILS, MAX_ENTRIES = 50, 20000
 BATCH_RE = re.compile(r'^[\w\-]{1,40}$')
 
 
@@ -36,10 +39,16 @@ class Principal:
     role: str
     course_ids: list[int]
     token_hash: str = ''
+    is_admin: bool = False      # 系统管理教师：最早建立的教师账号（init 建的那个），唯一能改模型登记的人（ADV-03）
 
     @property
     def short_role(self):
         return {'student': 'S', 'teacher': 'T'}[self.role]
+
+
+def admin_teacher_id(s) -> int | None:
+    """系统管理教师的账号编号：最早建立的教师（ADV-03）。"""
+    return s.scalar(select(func.min(User.id)).where(User.role == 'teacher'))
 
 
 def new_code() -> str:
@@ -66,26 +75,48 @@ class AuthService:
         self._lock = threading.Lock()
 
     # ---------------------------------------------------------------- 登录
-    def _check_lock(self, login):
-        with self._lock:
-            _n, until = self._fails.get(login, (0, 0.0))
-            if until and self.clock() < until:
-                raise AppError('E_AUTH_LOCKED')
-            if until:
-                self._fails.pop(login, None)
+    def _prune(self, now):
+        room = MAX_ENTRIES - 2                                     # 每次失败最多新增两条（账号一条、来源一条）
+        if len(self._fails) <= room:
+            return
+        for k in [k for k, (_n, first, until) in self._fails.items() if max(first + LOCK_S, until) <= now]:
+            del self._fails[k]
+        while len(self._fails) > room:                             # 仍然太多：丢掉最久没动的
+            del self._fails[next(iter(self._fails))]
 
-    def _fail(self, login):
+    def _locked(self, key, now):
+        n, first, until = self._fails.get(key, (0, 0.0, 0.0))
+        if until and now < until:
+            return True
+        if (until and now >= until) or (first and now - first > LOCK_S):
+            self._fails.pop(key, None)
+        return False
+
+    def _check_lock(self, login, ip):
         with self._lock:
-            n, _ = self._fails.get(login, (0, 0.0))
-            n += 1
-            self._fails[login] = (n, self.clock() + LOCK_S if n >= MAX_FAILS else 0.0)
-            if n >= MAX_FAILS:
+            now = self.clock()
+            if self._locked(('ip', ip), now) or self._locked((ip, login), now):
+                raise AppError('E_AUTH_LOCKED')
+
+    def _bump(self, key, limit, now):
+        n, first, _ = self._fails.pop(key, (0, now, 0.0))
+        n += 1
+        self._fails[key] = (n, first, now + LOCK_S if n >= limit else 0.0)
+        return n >= limit
+
+    def _fail(self, login, ip):
+        with self._lock:
+            now = self.clock()
+            self._prune(now)
+            locked = self._bump((ip, login), MAX_FAILS, now)
+            locked = self._bump(('ip', ip), IP_MAX_FAILS, now) or locked
+            if locked:
                 raise AppError('E_AUTH_LOCKED')
         raise AppError('E_AUTH_INVALID')
 
-    def login(self, login_name: str, invite_code: str) -> tuple[str, Principal]:
+    def login(self, login_name: str, invite_code: str, ip: str = '') -> tuple[str, Principal]:
         login = (login_name or '').strip().upper()
-        self._check_lock(login)
+        self._check_lock(login, ip)
         with self.db.tx() as s:
             user = s.scalar(select(User).where(User.login_name == login))
             ok = False
@@ -97,9 +128,9 @@ class AuthService:
                 except (VerificationError, InvalidHashError):
                     ok = False
             if not ok:
-                self._fail(login)
+                self._fail(login, ip)
             with self._lock:
-                self._fails.pop(login, None)
+                self._fails.pop((ip, login), None)
             token = secrets.token_urlsafe(32)
             now = utcnow()
             s.add(AuthSession(token_hash=token_hash(token), user_id=user.id, expires_at=after(self.ttl_s), created_at=now))
@@ -108,7 +139,8 @@ class AuthService:
 
     def _principal(self, s, user, th=''):
         cids = s.scalars(select(CourseMember.course_id).where(CourseMember.user_id == user.id).order_by(CourseMember.course_id)).all()
-        return Principal(user.id, user.login_name, user.display_name, user.role, list(cids), th)
+        return Principal(user.id, user.login_name, user.display_name, user.role, list(cids), th,
+                         user.role == 'teacher' and user.id == admin_teacher_id(s))
 
     def resolve(self, token: str | None) -> Principal:
         """由 Cookie 中的令牌得到当前用户；无效或过期抛 E_AUTH_REQUIRED。剩余有效期不足一半时滑动续期。"""
@@ -163,6 +195,8 @@ class AuthService:
         self.require_teacher(teacher, course_id)
         if role not in PREFIX or not 1 <= count <= 200 or not BATCH_RE.match(batch or ''):
             raise AppError('E_VALIDATION', detail={'fields': ['role', 'count', 'batch']})
+        if expires_at is not None and expires_at <= utcnow():                    # ADV-08：一出生就过期的邀请码没有意义
+            raise AppError('E_VALIDATION', '有效期不能早于现在。', {'fields': ['expires_at']})
         with self.db.tx() as s:
             if s.get(Course, course_id) is None:
                 raise AppError('E_NOT_FOUND')
@@ -180,21 +214,38 @@ class AuthService:
     def list_batch(self, teacher: Principal, course_id: int, batch: str) -> list[dict]:
         self.require_teacher(teacher, course_id)
         with self.db.tx() as s:
-            return [{'login_name': u.login_name, 'role': u.role, 'course_id': inv.course_id, 'disabled': bool(u.disabled),
+            members = set(s.scalars(select(CourseMember.user_id).where(CourseMember.course_id == course_id)))
+            return [{'login_name': u.login_name, 'role': u.role, 'course_id': inv.course_id,
+                     'disabled': bool(u.disabled) or u.id not in members,
                      'expires_at': inv.expires_at, 'last_login_at': u.last_login_at}
                     for u, inv in self._batch_rows(s, course_id, batch)]
 
+    def protected_teachers(self, s, course_id) -> set[int]:
+        """不能被同课程教师停用的人：系统管理教师与该课程的首位教师（ADV-08）。"""
+        first = s.scalar(select(CourseMember.user_id).where(CourseMember.course_id == course_id, CourseMember.role == 'teacher')
+                         .order_by(CourseMember.created_at, CourseMember.user_id).limit(1))
+        return {x for x in (admin_teacher_id(s), first) if x is not None}
+
     def revoke_batch(self, teacher: Principal, course_id: int, batch: str) -> int:
+        """作废一批邀请码。停用只作用于本课程（ADV-08）：还在别的课程任教的教师只移出本课程，账号照常可用；
+        只属于本课程的账号（学生，或只教这门课的教师）停用并注销登录。系统管理教师、本课程首位教师与本人不受影响。"""
         self.require_teacher(teacher, course_id)
         with self.db.tx() as s:
             rows = self._batch_rows(s, course_id, batch)
             if not rows:
                 raise AppError('E_NOT_FOUND')
-            ids = [u.id for u, _ in rows if u.id != teacher.id]
-            s.execute(update(User).where(User.id.in_(ids)).values(disabled=1))
-            s.execute(update(AuthSession).where(AuthSession.user_id.in_(ids)).values(revoked=1))
+            keep = self.protected_teachers(s, course_id) | {teacher.id}
+            ids = [u.id for u, _ in rows if u.id not in keep]
+            other = set(s.scalars(select(CourseMember.user_id).where(CourseMember.user_id.in_(ids), CourseMember.course_id != course_id)))
+            leave = [i for i in ids if i in other and s.get(User, i).role == 'teacher']
+            off = [i for i in ids if i not in leave]
+            if leave:
+                s.execute(CourseMember.__table__.delete().where(CourseMember.course_id == course_id, CourseMember.user_id.in_(leave)))
+            s.execute(update(User).where(User.id.in_(off)).values(disabled=1))
+            s.execute(update(AuthSession).where(AuthSession.user_id.in_(off)).values(revoked=1))
             s.add(AdminLog(user_id=teacher.id, action='invite.revoke', target=batch,
-                           detail_json=json.dumps({'course_id': course_id, 'n': len(ids)}), created_at=utcnow()))
+                           detail_json=json.dumps({'course_id': course_id, 'n': len(ids), 'removed_from_course': len(leave),
+                                                   'kept': len(rows) - len(ids)}), created_at=utcnow()))
             return len(ids)
 
     # ---------------------------------------------------------------- 课程与成员（FR-ADM-05、FR-AUTH-04）

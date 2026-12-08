@@ -9,6 +9,7 @@ class UserOut(BaseModel):
     login_name: str
     display_name: str
     role: Literal['student', 'teacher']
+    is_admin: bool = False          # 系统管理教师（ADV-03）
 
 
 class CourseOut(BaseModel):

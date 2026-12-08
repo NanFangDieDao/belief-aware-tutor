@@ -11,7 +11,7 @@ from sqlalchemy import func, select
 
 from app.container import Container
 from app.core.clock import utcnow
-from app.core.sandbox_client import RunResult
+from app.core.sandbox_client import BOOT, RunResult
 from app.db.models import Chunk, Claim, CourseConfig, KbVersion, LLMCall, Model, Section
 from tests.app.conftest import StubSandbox
 from tests.app.test_tutor_api import add_models, student_client
@@ -25,7 +25,7 @@ class ProbeSandbox(StubSandbox):
     def run(self, code, timeout_s):
         if 'HOLDS' not in code and 'raise' not in code:
             return super().run(code, timeout_s)
-        p = subprocess.run([sys.executable, '-I', '-c', code], capture_output=True, text=True, timeout=timeout_s, check=False)
+        p = subprocess.run([sys.executable, '-I', '-S', '-c', BOOT, code], capture_output=True, text=True, timeout=timeout_s, check=False)
         return RunResult(p.returncode == 0, p.stdout, p.stderr, False, 0, None)
 
 
@@ -307,6 +307,13 @@ def test_search_keyword_and_vector(kb):
     assert hits and 'append_to' in hits[0]['text']
     assert client.get(f'{API}/courses/{cid}/search', params={'q': '键'}).json()                  # 不足三个字时退化为 LIKE
     assert client.get(f'{API}/courses/{cid}/search', params={'q': '量子纠缠'}).json() == []
+    # 空格分开的两字词也能检索到，同时含两个词的片段排在前面（UX-03）
+    both = client.get(f'{API}/courses/{cid}/search', params={'q': '位置 名字'}).json()
+    assert both and '位置' in both[0]['text'] and '名字' in both[0]['text']
+    one = client.get(f'{API}/courses/{cid}/search', params={'q': '列表 课堂'}).json()      # 两个词分别在两节
+    assert {h['section'].split(' › ')[-1] for h in one} >= {'函数的默认参数', '前言【空】'}
+    mixed = client.get(f'{API}/courses/{cid}/search', params={'q': '默认参数 可变'}).json()      # 三字组与两字词同时用
+    assert mixed and '默认参数' in mixed[0]['text'] + mixed[0]['section']
 
     c = client.container
     base = _kv(c, cid)

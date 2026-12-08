@@ -28,7 +28,9 @@ def cache_dir(tmp_path_factory):
 
 @pytest.fixture
 def settings(tmp_path, cache_dir):
-    return Settings(data_dir=str(tmp_path), log_dir='-', frontend_dist=str(tmp_path / 'no-frontend'), cache_dir=cache_dir)
+    # 测试用的模拟模型服务读 BAT_TEST_MODEL_KEY；BAT_NO_SUCH_KEY_ENV 在名单内但没有设置，用来测“变量不存在”
+    return Settings(data_dir=str(tmp_path), log_dir='-', frontend_dist=str(tmp_path / 'no-frontend'), cache_dir=cache_dir,
+                    model_key_envs='DASHSCOPE_API_KEY,BAT_TEST_MODEL_KEY,BAT_NO_SUCH_KEY_ENV')
 
 
 @pytest.fixture

@@ -50,7 +50,7 @@ onBeforeUnmount(() => ro?.disconnect())
           <span class="role">{{ ROLE[auth.role || ''] }}</span>
         </span>
       </RouterLink>
-      <label v-if="courses.length > 1" class="switch">
+      <label v-if="courses.length > 1" class="course-switch">
         <span class="sr-only">切换课程</span>
         <select class="select" :value="auth.course?.id" @change="switchCourse">
           <option v-for="c in courses" :key="c.id" :value="c.id">{{ c.name }}</option>
@@ -80,8 +80,9 @@ onBeforeUnmount(() => ro?.disconnect())
 .ctx { display: grid; line-height: 1.3; min-width: 0; }
 .course { font-family: var(--font-display); font-size: var(--fs-callout); font-weight: 800; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .role { font-size: var(--fs-caption); color: var(--text-muted); }
-.switch { display: block; position: relative; padding: 0 0 14px; }
-.switch .select { width: 100%; min-height: 34px; font-size: var(--fs-subhead); }
+/* 类名不能叫 .switch：全局的 .switch 是开关控件（44×26 的胶囊），会把这里压成一小块（UX-01） */
+.course-switch { display: block; position: relative; padding: 0 0 14px; }
+.course-switch .select { width: 100%; min-height: 34px; font-size: var(--fs-subhead); }
 .group + .group { margin-top: 18px; }
 .g-title { font-size: var(--fs-caption); font-weight: 700; color: var(--text-muted); padding: 0 12px 6px; }
 .item {

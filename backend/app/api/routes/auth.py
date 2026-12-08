@@ -1,7 +1,7 @@
 """通用接口（DOC-05 3.1）与课程、协作教师、邀请码（3.5）。"""
 from fastapi import APIRouter, Depends, Request, Response
 
-from app.api.deps import container, current_user, optional_user, require_course_teacher, require_role
+from app.api.deps import client_ip, container, current_user, optional_user, require_course_teacher, require_role
 from app.schemas.common import (
     CourseCreated,
     CourseIn,
@@ -21,13 +21,14 @@ router = APIRouter()
 
 
 def _me(c, p: Principal) -> MeOut:
-    return MeOut(user={'id': p.id, 'login_name': p.login_name, 'display_name': p.display_name, 'role': p.role},
+    return MeOut(user={'id': p.id, 'login_name': p.login_name, 'display_name': p.display_name, 'role': p.role,
+                       'is_admin': p.is_admin},
                  courses=c.auth.courses(p))
 
 
 @router.post('/auth/login', response_model=MeOut)
-def login(body: LoginIn, response: Response, c=Depends(container)):
-    token, p = c.auth.login(body.login_name, body.invite_code)
+def login(body: LoginIn, request: Request, response: Response, c=Depends(container)):
+    token, p = c.auth.login(body.login_name, body.invite_code, client_ip(request))
     s = c.settings
     response.set_cookie(s.cookie_name, token, max_age=int(s.session_hours * 3600), httponly=True, samesite='lax',
                         secure=s.cookie_secure, path='/')

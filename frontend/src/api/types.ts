@@ -53,6 +53,7 @@ export interface AuditRef { id: number; node: string; version_idx: number; statu
 export interface RecordTurn extends Omit<TurnView, 'exercise'> {
   exercise: (ExerciseView & { tests: number; reference: string }) | null
   route: string | null; n_rewrites: number; uncovered: boolean; explicit_correction: boolean; utt_type: UttType | null; audits: AuditRef[]
+  suspicious?: string[]   // 判题代码里可疑的写法（ADV-02），只给教师
 }
 export interface ConvRecord {
   conversation: { id: number; title: string; student: StudentRef; guard_level: Level; tutor_model: string; reviewer_model: string; origin: string
