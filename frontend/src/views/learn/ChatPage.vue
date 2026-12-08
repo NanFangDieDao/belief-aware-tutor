@@ -39,8 +39,11 @@ const busy = computed(() => cv.busy || sending.value)
 const PANEL_KEY = isMac ? '⌘\\' : 'Ctrl+\\'
 // 发送太频繁时（E_RATE_LIMITED）倒数还要等几秒，期间发送键不可用（ADV-04）
 const cooldown = ref(0)
+// 别的对话还有回复没完成、到了同时处理的上限时，提示的是“等回复完成”，不是“发得太快”（R2-06）
+const pendingReplies = ref(0)
 let cooldownTimer: number | undefined
-function startCooldown(sec: number) {
+function startCooldown(sec: number, pending = 0) {
+  pendingReplies.value = pending
   cooldown.value = Math.max(1, Math.ceil(sec))
   window.clearInterval(cooldownTimer)
   cooldownTimer = window.setInterval(() => {
@@ -48,8 +51,13 @@ function startCooldown(sec: number) {
     if (cooldown.value <= 0) window.clearInterval(cooldownTimer)
   }, 1000)
 }
+const coolText = computed(() => pendingReplies.value
+  ? `还有 ${pendingReplies.value} 条回复没完成，完成后就能再发`
+  : `发得有点快，${cooldown.value} 秒后可以再发`)
 function handleSendError(e: unknown) {
-  if (e instanceof ApiError && e.code === 'E_RATE_LIMITED' && Number(e.detail.retry_after) > 0) startCooldown(Number(e.detail.retry_after))
+  if (e instanceof ApiError && e.code === 'E_RATE_LIMITED' && Number(e.detail.retry_after) > 0) {
+    startCooldown(Number(e.detail.retry_after), e.detail.reason === 'inflight' ? Number(e.detail.busy) || 1 : 0)
+  }
   else toastError(e)
 }
 // 打开页面时已有的回复不再播放进入动效，只有新到的回复从模糊中显现
@@ -270,7 +278,7 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
           <textarea ref="input" v-model="text" :disabled="busy" rows="1" maxlength="4000" placeholder="问问题，或者让我出一道练习"
                     aria-label="消息" @keydown="onKey" />
           <button class="send" type="submit" :disabled="busy || !text.trim() || cooldown > 0" aria-label="发送"
-                  :title="busy ? '正在回复' : cooldown > 0 ? `${cooldown} 秒后可以再发` : '发送（回车）'">
+                  :title="busy ? '正在回复' : cooldown > 0 ? coolText : '发送（回车）'">
             <span v-if="busy" class="spinner" aria-hidden="true" /><Icon v-else name="arrow-up" :size="18" />
           </button>
         </div>
@@ -279,7 +287,7 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
             <input v-model="attach" class="switch" type="checkbox" role="switch" @change="attachTouched = true" /> 附上代码
           </label>
           <span class="spacer" />
-          <span v-if="cooldown > 0" class="cool" role="status">发得有点快，{{ cooldown }} 秒后可以再发</span>
+          <span v-if="cooldown > 0" class="cool" role="status">{{ coolText }}</span>
           <span v-else class="dim">回车发送 · {{ SEND_HINT }}</span>
         </div>
       </form>

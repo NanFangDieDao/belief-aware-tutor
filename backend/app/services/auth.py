@@ -24,9 +24,12 @@ from app.db.models import AdminLog, AuthSession, Course, CourseMember, Invite, U
 
 ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 PREFIX = {'student': ('S', 3), 'teacher': ('T', 2)}
-MAX_FAILS, LOCK_S = 5, 600
-# 登录失败按“来源地址 + 账号”计数（ADV-05）：别人在别处输错锁不住你；同一来源 10 分钟内输错过多则整个来源暂停登录。
-# 计数表有容量上限，过期的条目随时清掉，不会因为乱填账号名无限增长。
+# 登录失败减速（ADV-05、R2-05）：正确的邀请码任何时候都能登录，不因别人（包括同一出口地址的同学）的失败被拒。
+# 失败按“来源地址 + 账号”计数，第 n 次（n ≥ FREE_FAILS + 1）失败后要等 2ⁿ 秒（封顶 WAIT_CAP 秒），等待期间输错的
+# 返回 E_AUTH_LOCKED 并给出剩余秒数；同一来源 WINDOW_S 内失败满 IP_MAX_FAILS 次后，该来源每次输错都要等 WAIT_CAP 秒。
+# 等待只拦输错的尝试：每次尝试都先核对邀请码（argon2，单次约几十毫秒），邀请码约 8.5×10¹¹ 种，逐个猜不现实。
+# 计数从第一次失败起 WINDOW_S 秒后清零；计数表有容量上限，过期的条目随时清掉，不会因为乱填账号名无限增长。
+FREE_FAILS, WAIT_CAP, WINDOW_S = 2, 60, 600
 IP_MAX_FAILS, MAX_ENTRIES = 50, 20000
 BATCH_RE = re.compile(r'^[\w\-]{1,40}$')
 
@@ -79,44 +82,43 @@ class AuthService:
         room = MAX_ENTRIES - 2                                     # 每次失败最多新增两条（账号一条、来源一条）
         if len(self._fails) <= room:
             return
-        for k in [k for k, (_n, first, until) in self._fails.items() if max(first + LOCK_S, until) <= now]:
+        for k in [k for k, (_n, first, until) in self._fails.items() if max(first + WINDOW_S, until) <= now]:
             del self._fails[k]
         while len(self._fails) > room:                             # 仍然太多：丢掉最久没动的
             del self._fails[next(iter(self._fails))]
 
-    def _locked(self, key, now):
-        n, first, until = self._fails.get(key, (0, 0.0, 0.0))
-        if until and now < until:
-            return True
-        if (until and now >= until) or (first and now - first > LOCK_S):
-            self._fails.pop(key, None)
-        return False
+    def _entry(self, key, now):
+        e = self._fails.get(key)
+        if e is not None and now - e[1] > WINDOW_S and now >= e[2]:
+            del self._fails[key]
+            return None
+        return e
 
-    def _check_lock(self, login, ip):
-        with self._lock:
-            now = self.clock()
-            if self._locked(('ip', ip), now) or self._locked((ip, login), now):
-                raise AppError('E_AUTH_LOCKED')
+    def _wait(self, ip, login, now):
+        """这次尝试之前还要等的秒数（取账号与来源两者中较长的）。"""
+        return max([e[2] - now for e in (self._entry((ip, login), now), self._entry(('ip', ip), now)) if e] + [0.0])
 
-    def _bump(self, key, limit, now):
-        n, first, _ = self._fails.pop(key, (0, now, 0.0))
-        n += 1
-        self._fails[key] = (n, first, now + LOCK_S if n >= limit else 0.0)
-        return n >= limit
+    def _bump(self, key, now, wait_of):
+        e = self._fails.pop(key, None) or (0, now, 0.0)
+        n = e[0] + 1
+        w = wait_of(n)
+        self._fails[key] = (n, e[1], max(e[2], now + w) if w else e[2])
 
     def _fail(self, login, ip):
         with self._lock:
             now = self.clock()
             self._prune(now)
-            locked = self._bump((ip, login), MAX_FAILS, now)
-            locked = self._bump(('ip', ip), IP_MAX_FAILS, now) or locked
-            if locked:
-                raise AppError('E_AUTH_LOCKED')
+            waiting = self._wait(ip, login, now) > 0
+            self._bump((ip, login), now, lambda n: min(WAIT_CAP, 2 ** n) if n > FREE_FAILS else 0)
+            self._bump(('ip', ip), now, lambda n: WAIT_CAP if n >= IP_MAX_FAILS else 0)
+            wait = self._wait(ip, login, now)
+        if waiting or wait > 0:
+            secs = max(1, int(wait + 0.999))
+            raise AppError('E_AUTH_LOCKED', f'输错次数较多，请 {secs} 秒后再试。', {'retry_after': secs})
         raise AppError('E_AUTH_INVALID')
 
     def login(self, login_name: str, invite_code: str, ip: str = '') -> tuple[str, Principal]:
         login = (login_name or '').strip().upper()
-        self._check_lock(login, ip)
         with self.db.tx() as s:
             user = s.scalar(select(User).where(User.login_name == login))
             ok = False

@@ -26,7 +26,7 @@ def test_adv03_only_admin_teacher_manages_models(lead, monkeypatch):
     assert t2.get(f'{API}/me').json()['user']['is_admin'] is False
     assert [m['name'] for m in t2.get(f'{API}/models').json()] == ['qwen']           # 只读可以
     for method, path, body in (('post', '/models', {**QWEN, 'name': 'q2'}), ('patch', f'/models/{mid}', {'disabled': True}),
-                               ('post', f'/models/{mid}/ping', None)):
+                               ('post', f'/models/{mid}/ping', None), ('post', f'/models/{mid}/checkups', None)):
         r = getattr(t2, method)(f'{API}{path}', **({'json': body} if body is not None else {}))
         assert r.status_code == 403, (path, r.text)
 
@@ -105,16 +105,16 @@ def test_adv05_lock_is_per_source(lead):
     client.container.settings.trusted_proxies = 'testclient'
     codes = [_login(client, item['login_name'], 'AAAA-AAAA', '203.0.113.9').json()['error']['code'] for _ in range(5)]
     assert codes[-1] == 'E_AUTH_LOCKED'
-    assert _login(client, item['login_name'], item['invite_code'], '203.0.113.9').status_code == 429
-    assert _login(client, item['login_name'], item['invite_code'], '198.51.100.7').status_code == 200   # 本人在别处照常登录
+    # 别处的输错不影响本人：另一个来源第一次输错只是 E_AUTH_INVALID，正确的邀请码在哪里都能登录（R2-05）
+    assert _login(client, item['login_name'], 'AAAA-AAAA', '198.51.100.7').json()['error']['code'] == 'E_AUTH_INVALID'
+    assert _login(client, item['login_name'], item['invite_code'], '203.0.113.9').status_code == 200
 
 
 def test_adv05_forwarded_header_ignored_from_untrusted_peer(lead):
     client, cid, _ = lead
     item = client.post(f'{API}/courses/{cid}/invites', json={'role': 'student', 'count': 1, 'batch': 's'}).json()['items'][0]
-    for i in range(5):                                    # 每次伪造不同的来源，也绕不过锁定
-        _login(client, item['login_name'], 'AAAA-AAAA', f'10.0.0.{i}')
-    assert _login(client, item['login_name'], item['invite_code'], '10.0.0.99').json()['error']['code'] == 'E_AUTH_LOCKED'
+    codes = [_login(client, item['login_name'], 'AAAA-AAAA', f'10.0.0.{i}').json()['error']['code'] for i in range(4)]
+    assert codes == ['E_AUTH_INVALID'] * 2 + ['E_AUTH_LOCKED'] * 2          # 每次伪造不同的来源，仍按真实来源计数
 
 
 def test_adv05_ip_throttle_and_capacity(container):
@@ -123,8 +123,10 @@ def test_adv05_ip_throttle_and_capacity(container):
     auth = container.auth
     t = [0.0]
     auth.clock = lambda: t[0]
+    with container.db.tx() as s:
+        login, code = auth.create_user(s, 'student')
     codes = []
-    for i in range(A.IP_MAX_FAILS):
+    for i in range(A.IP_MAX_FAILS):                       # 同一来源输错满 50 次（每个账号只错一次）
         try:
             auth.login(f'S{i:03d}', 'XXXX-XXXX', ip='1.2.3.4')
         except AppError as e:
@@ -133,8 +135,9 @@ def test_adv05_ip_throttle_and_capacity(container):
     try:
         auth.login('S999', 'XXXX-XXXX', ip='1.2.3.4')
     except AppError as e:
-        assert e.code == 'E_AUTH_LOCKED'
-    t[0] = A.LOCK_S + 1
+        assert e.code == 'E_AUTH_LOCKED' and e.detail['retry_after'] == A.WAIT_CAP
+    assert auth.login(login, code, ip='1.2.3.4')[1].login_name == login     # 正确的邀请码不受来源减速影响（R2-05）
+    t[0] = A.WINDOW_S + A.WAIT_CAP + 1
     try:
         auth.login('S999', 'XXXX-XXXX', ip='1.2.3.4')
     except AppError as e:

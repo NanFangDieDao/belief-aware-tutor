@@ -378,7 +378,8 @@ class TutorService:
         busy = s.scalar(select(func.count()).select_from(Session)
                         .where(Session.user_id == sess.user_id, Session.id != sess.id, Session.busy_turn_id.is_not(None)))
         if busy >= INFLIGHT_PER_USER:
-            raise AppError('E_RATE_LIMITED', f'你已经有 {busy} 个对话在等回答，等其中一个答完再发。', {'retry_after': 5})
+            raise AppError('E_RATE_LIMITED', f'还有 {busy} 条回复没完成，完成后就能再发。',
+                           {'retry_after': 5, 'reason': 'inflight', 'busy': busy})
         t = Turn(session_id=sess.id, seq=seq, status='queued', kind=kind, student_text=text.strip(), code_attached=code or None,
                  prompt_version=self._version(sess), agent_json=_j(agent) if agent else None, created_at=utcnow())
         s.add(t)
@@ -445,9 +446,9 @@ class TutorService:
                 raise AppError('E_EXERCISE_CLOSED')
             if sess.busy_turn_id is not None:
                 raise AppError('E_CONVERSATION_BUSY')
-            tests, title, cid, topic_id = _l(e.tests_json, []), e.title, sess.id, e.topic_id
+            tests, title, cid, topic_id, ref = _l(e.tests_json, []), e.title, sess.id, e.topic_id, e.reference
         self._rate(p.id)
-        j = EX.judge(self._sandbox_dict, code, tests)
+        j = EX.judge(self._sandbox_dict, code, tests, ref)
         text = EX.summary(title, j)
         sv = {'exercise_id': eid, 'passed': j['passed'], 'total': j['total'],
               'failed': [{'name': x['name'], 'hint': x.get('hint', '')} for x in j['results'] if x['status'] != 'pass'],

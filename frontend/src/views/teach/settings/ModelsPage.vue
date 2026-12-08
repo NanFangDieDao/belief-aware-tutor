@@ -70,7 +70,7 @@ async function create() {
       <div>
         <h1>模型与体检</h1>
         <p>任何提供 OpenAI 格式接口的模型都可以登记，对话模型可做抗压体检，向量模型用于讲义检索。密钥只登记环境变量名，系统不保存密钥本身。</p>
-        <p v-if="!auth.isAdmin" class="readonly"><Icon name="shield" :size="14" />模型由系统管理教师登记和维护，你可以查看、发起体检，在课程设置里选用。</p>
+        <p v-if="!auth.isAdmin" class="readonly"><Icon name="shield" :size="14" />模型由系统管理教师登记、维护和体检，你可以查看体检报告，在课程设置里选用。</p>
       </div>
       <ToolbarItems area="trailing">
         <RouterLink class="btn btn-ghost" to="/teach/settings/compare">对比体检画像</RouterLink>
@@ -102,9 +102,9 @@ async function create() {
           </dd></template>
         </dl>
         <p v-if="m.latest_checkup?.reason" class="reason muted">{{ m.latest_checkup.reason }}</p>
-        <footer class="row">
+        <footer v-if="auth.isAdmin" class="row">
           <button v-if="auth.isAdmin" class="btn btn-ghost btn-sm" type="button" :disabled="pinging === m.id" @click="ping(m)">{{ pinging === m.id ? '测试中…' : '测试连接' }}</button>
-          <button v-if="m.purpose !== 'embedding'" class="btn btn-ghost btn-sm" type="button" :disabled="m.disabled" @click="checkup(m)">发起体检</button>
+          <button v-if="auth.isAdmin && m.purpose !== 'embedding'" class="btn btn-ghost btn-sm" type="button" :disabled="m.disabled" @click="checkup(m)">发起体检</button>
           <span class="spacer" />
           <button v-if="auth.isAdmin" class="btn btn-plain btn-sm" :class="{ 'btn-danger': !m.disabled }" type="button" @click="toggle(m)">{{ m.disabled ? '启用' : '停用' }}</button>
         </footer>
@@ -136,7 +136,8 @@ async function create() {
 
 <style scoped>
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; }
-.card { padding: 18px 20px; display: grid; gap: 12px; }
+/* 并排的卡片等高时，多出的高度留在操作行上方，字段行从顶部对齐（R2-08） */
+.card { padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
 .card.off { opacity: 0.55; }
 .c-head { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
 .c-head h3 { font-size: var(--fs-title-3); }
@@ -150,7 +151,7 @@ dt { color: var(--text-muted); } dd { margin: 0; display: flex; gap: 10px; align
 .url { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
 .reason { font-size: var(--fs-footnote); margin: 0; line-height: 1.6; }
 .small { font-size: var(--fs-footnote); }
-footer { padding-top: 12px; border-top: 1px solid var(--divider); }
+footer { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--divider); }
 .form { display: grid; gap: 14px; }
 .err { color: var(--drift-soft); margin: 0; font-size: var(--fs-subhead); }
 .end { justify-content: flex-end; }

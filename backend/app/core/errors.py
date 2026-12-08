@@ -12,7 +12,7 @@ STATUS = {
 
 MESSAGES = {
     'E_AUTH_REQUIRED': '请先登录。', 'E_AUTH_INVALID': '账号或邀请码不正确。',
-    'E_AUTH_LOCKED': '连续登录失败次数过多，请 10 分钟后再试。', 'E_FORBIDDEN': '没有权限访问。',
+    'E_AUTH_LOCKED': '输错次数较多，请稍后再试。', 'E_FORBIDDEN': '没有权限访问。',
     'E_NOT_FOUND': '内容不存在。', 'E_VALIDATION': '参数不合法。', 'E_SESSION_BUSY': '上一条消息还在处理中。',
     'E_RATE_LIMITED': '操作过于频繁，请稍后再试。', 'E_SANDBOX_BUSY': '代码运行排队中，请稍后再试。',
     'E_SANDBOX_UNAVAILABLE': '代码运行环境暂不可用，请联系教师。', 'E_MODEL_TIMEOUT': '模型响应超时，可以重发。',

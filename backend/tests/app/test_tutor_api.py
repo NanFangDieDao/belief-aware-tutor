@@ -324,7 +324,7 @@ def test_busy_and_validation(ready):
     with client.container.db.tx() as s:
         s.get(Session, cid2).busy_turn_id = 998
     r = s1.post(f'{API}/conversations/{cid3}/turns', json={'text': '在吗'})
-    assert r.status_code == 429 and r.json()['error']['code'] == 'E_RATE_LIMITED' and '等其中一个答完' in r.json()['error']['message']
+    assert r.status_code == 429 and r.json()['error']['code'] == 'E_RATE_LIMITED' and '没完成' in r.json()['error']['message']
     with client.container.db.tx() as s:
         s.get(Session, cid2).busy_turn_id = None
     r = s1.post(f'{API}/conversations/{cid}/turns', json={'text': 'x' * 4001})

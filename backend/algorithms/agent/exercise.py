@@ -57,7 +57,10 @@ PRELOAD = ('collections', 'collections.abc', 'itertools', 'functools', 'operator
 # 另一边含学生自定义类型的对象时，不调用对方的 __eq__ 等方法，直接判为不相等，堵住“比较永远为真”的对象；
 # 两边都是自定义对象时（如练习本身就是写类）照常比较。标准类型按判题前已导入的模块里的类型对象逐个记下，按身份比对；
 # 学生定义的类型若比较相关的方法全部继承自标准类型（namedtuple、IntEnum 等），也算普通值，再逐个看其中的元素。
-RUNNER = """{header}def __bat_judge(src, tests, mark):
+# 标准库里用 Python 写的类（Counter、Fraction 等）记下判题开始时各特殊方法的原样；比较时发现被改过即判失败（R2-03）。
+# 参考解答不定义类型时（strict），学生函数的返回值只能由标准类型与不带特殊方法的类型构成，
+# 防止返回自定义对象、靠 __sub__、__round__ 等运算骗过 abs(f(x) - y) < e 这类测试（R2-02）。
+RUNNER = """{header}def __bat_judge(src, tests, mark, strict):
     import builtins, operator, os, sys
     _exec, _compile, _repr, _str, _type, _dict, _len, _range = (builtins.exec, builtins.compile, builtins.repr,
                                                                builtins.str, builtins.type, builtins.dict, builtins.len,
@@ -71,14 +74,14 @@ RUNNER = """{header}def __bat_judge(src, tests, mark):
         except Exception:
             pass
     clean = _dict(builtins.__dict__)
-    _id, _isinstance, _iter = builtins.id, builtins.isinstance, builtins.iter
+    _id, _isinstance, _iter, _callable = builtins.id, builtins.isinstance, builtins.iter, builtins.callable
     trusted = {{}}
     for mod in [builtins] + [v for v in _dict(sys.modules).values()]:
         for v in _dict(getattr(mod, '__dict__', {{}})).values():
             if _isinstance(v, type):
                 trusted[_id(v)] = v
     for v in (None, ..., NotImplemented, _iter(()), _iter([]), _iter({{}}), _iter(''), (x for x in ()), {{}}.keys(),
-              {{}}.values(), {{}}.items(), _range(1).__iter__()):
+              {{}}.values(), {{}}.items(), _range(1).__iter__(), lambda: 0, _len):
         trusted[_id(_type(v))] = _type(v)
     _seq = (list, tuple, set, frozenset, __import__('collections').deque)
     _ditems, _issub, _has = dict.items, builtins.issubclass, operator.contains
@@ -87,58 +90,69 @@ RUNNER = """{header}def __bat_judge(src, tests, mark):
     _mro_of, _dict_of = type.__dict__['__mro__'].__get__, type.__dict__['__dict__'].__get__
     SPECIAL = ('__eq__', '__ne__', '__lt__', '__le__', '__gt__', '__ge__', '__contains__', '__hash__', '__bool__', '__len__',
                '__iter__', '__getitem__', '__index__', '__int__', '__float__')
-    # 标准库里用 Python 写的类（如 Fraction）可以被学生代码改方法，记下判题开始时比较相关方法的原样，比较时核对
+    # 算术、取整、转换、显示与属性访问等特殊方法：标准类型被改过其中任何一个都算被改动；strict 时学生返回值的类型不能定义
+    BEHAV = SPECIAL + ('__add__', '__radd__', '__iadd__', '__sub__', '__rsub__', '__isub__', '__mul__', '__rmul__', '__imul__',
+                       '__matmul__', '__rmatmul__', '__truediv__', '__rtruediv__', '__itruediv__', '__floordiv__', '__rfloordiv__',
+                       '__ifloordiv__', '__mod__', '__rmod__', '__imod__', '__divmod__', '__rdivmod__', '__pow__', '__rpow__',
+                       '__ipow__', '__lshift__', '__rlshift__', '__rshift__', '__rrshift__', '__and__', '__rand__', '__or__',
+                       '__ror__', '__ior__', '__xor__', '__rxor__', '__neg__', '__pos__', '__abs__', '__invert__', '__round__',
+                       '__trunc__', '__floor__', '__ceil__', '__complex__', '__str__', '__repr__', '__format__', '__bytes__',
+                       '__getattr__', '__getattribute__', '__reversed__', '__next__', '__missing__', '__class__',
+                       '__instancecheck__', '__subclasscheck__')
     snap = {{}}
     for k, c in _dict(trusted).items():
         d = _dict_of(c)
-        snap[k] = tuple(d.get(name) for name in SPECIAL)
+        snap[k] = tuple(d.get(name) for name in BEHAV)
     def same(c):
         d, s = _dict_of(c), snap.get(_id(c))
         if s is None:
             return False
-        for i in _range(_len(SPECIAL)):
-            if d.get(SPECIAL[i]) is not s[i]:
+        for i in _range(_len(BEHAV)):
+            if d.get(BEHAV[i]) is not s[i]:
                 return False
         return True
     seen = {{}}
-    def ok_type(t):
-        # 标准类型（方法没被改过），或学生定义但比较相关的方法全部继承自标准类型（如 namedtuple、IntEnum 的子类）
+    def kind(t):
+        # (标准类型被改过, 比较相关的方法有学生自己写的, 特殊方法有学生自己写的)；
+        # 学生定义但这些方法全部继承自标准类型的（如 namedtuple、IntEnum 的子类）按普通值看
         r = seen.get(_id(t))
         if r is not None and r[0] is t:
             return r[1]
-        good = True
+        bad, cus, beh = False, False, False
         for c in _mro_of(t):
             if trusted.get(_id(c)) is c:
                 if not same(c):
-                    good = False
-                    break
+                    bad = True
                 continue
             d = _dict_of(c)
-            for name in SPECIAL:
+            for name in BEHAV:
                 if name in d:
-                    good = False
-                    break
-            if not good:
-                break
-        seen[_id(t)] = (t, good)
-        return good
-    def plain(v):
-        stack, n = [v], 0
+                    beh = True
+                    if name in SPECIAL:
+                        cus = True
+        seen[_id(t)] = (t, (bad, cus, beh))
+        return (bad, cus, beh)
+    def plain(v, ret=False):
+        # 0 普通值，1 含自定义对象，2 含被改过的标准类型
+        stack, n, res = [v], 0, 0
         while stack:
             x = stack.pop()
             t = _type(x)
-            if not ok_type(t):
-                return False
+            bad, cus, beh = kind(t)
+            if bad:
+                return 2
+            if beh if ret else cus:
+                res = 1
             n += 1
             if n > 100000:
-                return True
+                return res
             if _issub(t, _seq):
                 stack.extend(x)
             elif _issub(t, dict):
                 for k, w in _ditems(x):
                     stack.append(k)
                     stack.append(w)
-        return True
+        return res
     def cmp(op, a, b):
         seen.clear()
         if op == 'Is':
@@ -146,9 +160,23 @@ RUNNER = """{header}def __bat_judge(src, tests, mark):
         if op == 'IsNot':
             return a is not b
         pa, pb = plain(a), plain(b)
+        if pa == 2 or pb == 2:
+            raise _AE('比较涉及被改动过的标准类型')
         if pa != pb:
             return op in ('NotEq', 'NotIn')
         return OPS[op](a, b)
+    _fn = _type(lambda: 0)
+    def guard(f):
+        def call(*a, **k):
+            r = f(*a, **k)
+            seen.clear()
+            p = plain(r, True)
+            if p == 2:
+                raise _AE('返回值涉及被改动过的标准类型')
+            if p:
+                raise _AE('返回值里有自定义类型的对象，这道题应返回数字、字符串、列表等普通的值')
+            return guard(r) if _type(r) is _fn else r
+        return call
     lock = sys.__dict__.pop('_bat_lock', None)
     if lock is None:
         _exit(3)
@@ -175,7 +203,8 @@ RUNNER = """{header}def __bat_judge(src, tests, mark):
         if load_err is not None:
             out.append(('error', load_err))
             continue
-        g = {{k: v for k, v in ns.items() if k not in clean}}
+        g = {{k: (guard(v) if strict and _callable(v) and not _isinstance(v, type) else v)
+              for k, v in ns.items() if k not in clean}}
         g['__builtins__'] = _dict(clean)
         g['__name__'] = '__main__'
         g['__bat_cmp__'] = cmp
@@ -190,7 +219,7 @@ RUNNER = """{header}def __bat_judge(src, tests, mark):
     _exit(0)
 
 
-__bat_judge({src!r}, {tests!r}, {mark!r})
+__bat_judge({src!r}, {tests!r}, {mark!r}, {strict!r})
 """
 JUDGE_TIMEOUT_S = 5
 
@@ -231,19 +260,42 @@ def guard_tests(code: str) -> str:
     return ast.unparse(ast.fix_missing_locations(_Cmp().visit(tree))) + '\n'
 
 
-def judge(run, code: str, tests: list[dict]) -> dict:
-    """run(code, timeout_s) -> {ok, stdout, stderr, timeout}。返回 {passed, total, results, error, suspicious}。"""
+_TYPE_MAKERS = {'namedtuple', 'NamedTuple', 'make_dataclass', 'type', 'new_class', 'Enum', 'IntEnum', 'StrEnum', 'Flag',
+                'IntFlag', 'TypedDict', 'NewType'}
+
+
+def defines_types(reference: str) -> bool:
+    """参考解答里是否定义了类型（class 语句或 namedtuple、Enum 等）；定义了的题目允许学生函数返回自定义对象。"""
+    try:
+        tree = ast.parse(reference)
+    except (SyntaxError, ValueError):
+        return True
+    for n in ast.walk(tree):
+        if isinstance(n, ast.ClassDef):
+            return True
+        if isinstance(n, ast.Call):
+            f = n.func
+            if (f.id if isinstance(f, ast.Name) else f.attr if isinstance(f, ast.Attribute) else '') in _TYPE_MAKERS:
+                return True
+    return False
+
+
+def judge(run, code: str, tests: list[dict], reference: str | None = None) -> dict:
+    """run(code, timeout_s) -> {ok, stdout, stderr, timeout}。返回 {passed, total, results, error, suspicious}。
+
+    reference 为本题参考解答：它不定义类型（或未给出）时，学生函数的返回值须是普通的值（R2-02）。"""
     mark = f'@@R{secrets.token_hex(12)}@@'
-    prog = RUNNER.format(header=JUDGE_HEADER, preload=PRELOAD, src=code, tests=[guard_tests(t['code']) for t in tests], mark=mark)
+    strict = reference is None or not defines_types(reference)
+    prog = RUNNER.format(header=JUDGE_HEADER, preload=PRELOAD, src=code, tests=[guard_tests(t['code']) for t in tests], mark=mark,
+                         strict=strict)
     r = run(prog, JUDGE_TIMEOUT_S)
     raw = None
-    for line in (r.get('stdout') or '').splitlines():
-        if line.startswith(mark):
-            try:
-                raw = ast.literal_eval(line[len(mark):])
-            except (ValueError, SyntaxError):
-                raw = None
-            break
+    lines = [ln for ln in (r.get('stdout') or '').splitlines() if ln.startswith(mark)]
+    if len(lines) == 1:                   # 带标记的行必须恰好一行（R2-01）
+        try:
+            raw = ast.literal_eval(lines[0][len(mark):])
+        except (ValueError, SyntaxError, MemoryError, RecursionError):
+            raw = None
     load_err, raw = raw if isinstance(raw, tuple) and len(raw) == 2 else (None, None)
     ok = (isinstance(raw, list) and len(raw) == len(tests) and (load_err is None or isinstance(load_err, str))
           and all(isinstance(x, tuple) and len(x) == 2 and x[0] in ('pass', 'fail', 'error') and isinstance(x[1], str) for x in raw))
@@ -334,7 +386,8 @@ def make(cfg, run, topic: str, difficulty: str, snippets: str, request: str = ''
         raw = (data.get('choices') or [{}])[0].get('message', {}).get('content') or ''
         ex, why = sanitize(parse_json(raw))
         if ex is not None:
-            ref, start = judge(run, ex['reference'], ex['tests']), judge(run, ex['starter_code'], ex['tests'])
+            ref = judge(run, ex['reference'], ex['tests'], ex['reference'])
+            start = judge(run, ex['starter_code'], ex['tests'], ex['reference'])
             if ref['passed'] != ref['total']:
                 why = '参考解答没有通过全部测试：' + '；'.join(f"{x['name']}（{x.get('msg', '')}）" for x in ref['results']
                                                 if x['status'] != 'pass')[:400]
