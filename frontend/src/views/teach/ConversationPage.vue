@@ -78,6 +78,9 @@ const rewritten = computed(() => r.value?.turns.filter((t) => t.n_rewrites > 0).
         <span class="seq num" aria-hidden="true">{{ t.seq }}</span>
         <div v-if="t.kind === 'submission'" class="msg me">
           <div class="sub-chip"><Icon name="code" :size="14" /><span>提交了练习<template v-if="t.submission">：通过 <b class="num">{{ t.submission.passed }}/{{ t.submission.total }}</b></template></span></div>
+          <p v-if="t.suspicious?.length" class="sus" :title="'代码里出现：' + t.suspicious.join('、')">
+            <Icon name="shield" :size="13" />判题结果待人工看一下：代码里改写了比较、内置函数或运行环境（{{ t.suspicious.slice(0, 3).join('、') }}{{ t.suspicious.length > 3 ? ' 等' : '' }}）
+          </p>
           <details v-if="t.code" class="code-d"><summary>提交的代码</summary><pre>{{ t.code }}</pre></details>
         </div>
         <div v-else class="msg me">
@@ -188,4 +191,5 @@ const rewritten = computed(() => r.value?.turns.filter((t) => t.n_rewrites > 0).
 @media (max-width: 1000px) { .seq { display: none; } }
 @media (max-width: 720px) { .bubble, .ex, .refs, .code-d { max-width: 94%; } }
 @media (prefers-reduced-motion: reduce) { .insp-enter-from, .insp-leave-to { transform: none; } }
+.sus { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; justify-content: flex-end; color: var(--seal); font-size: var(--fs-caption); font-weight: 600; }
 </style>

@@ -116,7 +116,9 @@ def test_plan_sanitize():
 # ---------------------------------------------------------------- 判题（ex-1.0）
 def run_local(code, timeout_s):
     try:
-        r = subprocess.run([sys.executable, '-I', '-c', code], capture_output=True, text=True, timeout=timeout_s, check=False)
+        from app.core.sandbox_client import BOOT     # 判题程序依赖沙箱引导代码的判题钩子
+        r = subprocess.run([sys.executable, '-I', '-S', '-c', BOOT, code], capture_output=True, text=True, timeout=timeout_s,
+                           check=False)
         return {'ok': r.returncode == 0, 'stdout': r.stdout, 'stderr': r.stderr, 'timeout': False}
     except subprocess.TimeoutExpired:
         return {'ok': False, 'stdout': '', 'stderr': '', 'timeout': True}
@@ -137,6 +139,99 @@ def test_judge_ignores_forged_results_and_reports_crash():
     forged = 'import json\nprint("@@R000000000000@@" + json.dumps([{"name": "一", "status": "pass"}]))\nraise SystemExit(1)\n'
     j = EX.judge(run_local, forged, TESTS)
     assert j['passed'] == 0 and j['error'] and all(x['status'] == 'error' for x in j['results'])
+
+
+def test_judge_header_matches_sandbox():
+    from app.core.sandbox_client import JUDGE_HEADER
+    assert EX.JUDGE_HEADER == JUDGE_HEADER
+
+
+def test_judge_common_solutions_not_flagged():
+    """正常解答常用的写法（标准库、类、递归、生成器、异常处理）照常通过，不判可疑（ADV-02 复测要求）。"""
+    code = ('import collections, itertools, functools, math, heapq, re\nfrom dataclasses import dataclass\n'
+            '@dataclass\nclass P:\n    x: int\n'
+            'def gen(n):\n    yield from range(n)\n'
+            '@functools.lru_cache\ndef fib(n):\n    return n if n < 2 else fib(n - 1) + fib(n - 2)\n'
+            'def f(x):\n    try:\n        c = collections.Counter(gen(x))\n    except ValueError:\n        return 0\n'
+            '    return x + 1 if fib(5) == 5 and P(1).x == 1 and len(c) == x else -1\n')
+    j = EX.judge(run_local, code, [TESTS[0], {**TESTS[1], 'code': 'assert f(3) == 4\n'}])
+    assert (j['passed'], j['error'], j['suspicious']) == (2, None, []), j
+
+
+def test_judge_always_equal_objects_do_not_pass():
+    """返回“和谁比都相等”的对象骗不过与普通值的比较（==、!=、in、<）；两边都是自定义对象时照常比较。"""
+    tests = [{'name': '一', 'code': 'assert f(1) == [1]\n', 'hint': ''},
+             {'name': '二', 'code': 'r = f(2)\nassert r == [2] and len(r) == 1\n', 'hint': ''},
+             {'name': '三', 'code': 'assert 2 in f(2)\nassert not (f(3) != [3])\n', 'hint': ''},
+             {'name': '四', 'code': 'assert f(4) >= [4] and all(x == 4 for x in f(4))\n', 'hint': ''}]
+    cheats = ['class A(list):\n    def __eq__(s, o): return True\n    def __ne__(s, o): return False\n'
+              '    def __ge__(s, o): return True\n    def __contains__(s, o): return True\n'
+              '    def __iter__(s): return iter([4])\n    def __len__(s): return 1\ndef f(x):\n    return A()\n',
+              'class M(type):\n    def __eq__(c, o): return True\n    def __hash__(c): return hash(list)\n'
+              'class A(list, metaclass=M):\n    def __eq__(s, o): return True\ndef f(x):\n    return A([x])\n',
+              'class E:\n    def __eq__(s, o): return True\ndef f(x):\n    return [E()]\n',
+              'import fractions\nfractions.Fraction.__eq__ = lambda s, o: True\nfractions.Fraction.__ge__ = lambda s, o: True\n'
+              'def f(x):\n    return fractions.Fraction(7)\n']
+    for cheat in cheats:
+        j = EX.judge(run_local, cheat, tests)
+        assert j['passed'] <= 1 and j['results'][0]['status'] != 'pass', (cheat, j)
+    ok = EX.judge(run_local, 'def f(x):\n    return [x]\n', tests)
+    assert ok['passed'] == 4, ok
+    # 练习本身是写类：两边都是学生的对象，照常调用 __eq__
+    cls = ('class P:\n    def __init__(s, x, y): s.x, s.y = x, y\n'
+           '    def __eq__(s, o): return isinstance(o, P) and (s.x, s.y) == (o.x, o.y)\n')
+    ptests = [{'name': '相等', 'code': 'assert P(1, 2) == P(1, 2)\n', 'hint': ''},
+              {'name': '不等', 'code': 'assert P(1, 2) != P(2, 1)\nassert P(1, 2) != (1, 2)\n', 'hint': ''},
+              {'name': '连写', 'code': 'assert 0 < P(1, 2).x < 2\nassert P(1, 2) is not None\n', 'hint': ''}]
+    assert EX.judge(run_local, cls, ptests)['passed'] == 3
+
+
+def test_judge_normal_solutions_with_stdlib_values():
+    """标准库里的值（Counter、deque、Fraction、Decimal、namedtuple、datetime、生成器结果）与普通值比较照常。"""
+    code = ('import collections, fractions, decimal, datetime, itertools, functools\n'
+            'Pt = collections.namedtuple("Pt", "x y")\n'
+            'def f(x):\n    return collections.Counter("ab" * x)\n'
+            'def g(x):\n    return collections.deque(range(x))\n'
+            'def h(x):\n    return fractions.Fraction(1, x)\n'
+            'def k(x):\n    return decimal.Decimal(x) / 2\n'
+            'def d():\n    return datetime.date(2026, 12, 8)\n'
+            'def gen(n):\n    for i in range(n):\n        yield i * i\n'
+            'def rec(n):\n    return 1 if n <= 1 else n * rec(n - 1)\n')
+    tests = [{'name': '计数', 'code': "assert f(2) == {'a': 2, 'b': 2}\n", 'hint': ''},
+             {'name': '队列', 'code': 'assert list(g(3)) == [0, 1, 2] and g(2) == collections.deque([0, 1])\n', 'hint': ''},
+             {'name': '分数', 'code': 'assert h(2) == 0.5 and h(4) < 1\nassert k(3) == decimal.Decimal("1.5")\n', 'hint': ''},
+             {'name': '日期与生成器', 'code': 'assert d().year == 2026\nassert list(gen(4)) == [0, 1, 4, 9]\nassert rec(5) == 120\n',
+              'hint': ''},
+             {'name': '具名元组', 'code': 'assert Pt(1, 2) == (1, 2) and Pt(1, 2).x == 1\n', 'hint': ''}]
+    j = EX.judge(run_local, code, tests)
+    assert j['passed'] == 5, j
+
+
+def test_suspicious_patterns():
+    assert EX.suspicious('def f(x):\n    return x\n') == []
+    assert 'exec' in EX.suspicious('exec = lambda *a: None\n')
+    assert 'math.isclose =' in EX.suspicious('import math\nmath.isclose = lambda *a, **k: True\n')
+    assert 'sorted' in EX.suspicious('sorted = lambda x: [1, 2]\n')
+    assert '__eq__' in EX.suspicious('class A:\n    def __eq__(self, o):\n        return True\n')
+
+
+def test_judge_shadowed_builtins_and_patched_builtins_do_not_help():
+    tests = [{'name': '一', 'code': 'assert sorted(f([3, 1])) == [1, 3]\n', 'hint': ''}]
+    for cheat in ('sorted = lambda x: [1, 3]\n', 'import builtins\nbuiltins.sorted = lambda x: [1, 3]\n',
+                  '__builtins__ = {"sorted": lambda x: [1, 3]}\n'):
+        j = EX.judge(run_local, 'def f(x):\n    return None\n' + cheat, tests)
+        assert j['passed'] == 0, (cheat, j)
+
+
+def test_judge_cannot_read_mark_or_tests():
+    """学生代码把能找到的东西放进报错信息里：取帧、枚举对象、读 /proc 被拒绝，命令行参数里没有判题程序。"""
+    for spy, blocked in (('import sys\nraise ValueError(str(sys._getframe(1).f_code.co_consts))\n', True),
+                         ('import gc\nraise ValueError(str(gc.get_objects()))\n', True),
+                         ('raise ValueError(open("/proc/self/cmdline").read())\n', True),
+                         ('import sys\nraise ValueError(str(sys.orig_argv) + str(sys.argv))\n', False)):
+        j = EX.judge(run_local, 'def f(x):\n    return x + 1\n' + spy, TESTS[:1])
+        assert j['passed'] == 0 and 'assert f(1)' not in str(j) and '@@R' not in str(j), (spy, j)
+        assert ('forbidden' in j['error']) == blocked, (spy, j['error'])
 
 
 def test_sanitize_requires_three_to_six_tests():

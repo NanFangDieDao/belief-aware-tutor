@@ -10,6 +10,8 @@ export const useAuth = defineStore('auth', {
   state: () => ({ me: null as Me | null, loaded: false, courseId: null as number | null }),
   getters: {
     role: (s) => s.me?.user.role ?? null,
+    // 系统管理教师（最早建立的教师账号）：只有他能登记、修改、停用模型与测试连接（ADV-03）
+    isAdmin: (s) => !!s.me?.user.is_admin,
     course: (s) => s.me?.courses.find((c) => c.id === s.courseId) ?? s.me?.courses[0] ?? null,
   },
   actions: {

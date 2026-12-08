@@ -1,6 +1,7 @@
 """讲义片段检索（DOC-04 3.9，FR-KB-02、03）：关键词（FTS5 三元组 + bm25）与可选的向量检索，按排名融合。
 
-只取属于给定课程知识版本的讲义版本的片段（kb_version_lecture）。查询串去掉标点后取三字组；没有三个字以上的词时退化为 LIKE。
+只取属于给定课程知识版本的讲义版本的片段（kb_version_lecture）。查询串去掉标点后取三字组走全文索引；两个字的词（“列表 可变”）
+三字组索引查不到，另外逐词 LIKE，按命中的词数排序，再与全文索引的结果按排名融合（UX-03）。都没有时退化为整串 LIKE。
 向量矩阵按课程知识版本缓存在内存中。
 """
 import re
@@ -23,6 +24,11 @@ SELECT c.id FROM chunk c
 WHERE (c.text LIKE :q ESCAPE '\\' OR c.title LIKE :q ESCAPE '\\')
   AND c.version_id IN (SELECT lecture_version_id FROM kb_version_lecture WHERE kb_version_id = :kv)
 ORDER BY c.id LIMIT :n""")
+MAX_SHORT = 8
+SQL_SHORT = """
+SELECT c.id, ({score}) AS m FROM chunk c
+WHERE ({cond}) AND c.version_id IN (SELECT lecture_version_id FROM kb_version_lecture WHERE kb_version_id = :kv)
+ORDER BY m DESC, c.id LIMIT :n"""
 SQL_ROWS = """
 SELECT c.id, c.text, c.title, c.loc, c.section_id, s.n, s.topic_id, l.title AS lecture, l.id AS lecture_id
 FROM chunk c JOIN section s ON s.id = c.section_id JOIN lecture_version v ON v.id = c.version_id JOIN lecture l ON l.id = v.lecture_id
@@ -52,6 +58,15 @@ def fts_query(query: str) -> str | None:
     return ' OR '.join(f'"{g}"' for g in grams[:MAX_GRAMS])
 
 
+def short_terms(query: str) -> list[str]:
+    """两个字的词（三字组索引查不到它们）。"""
+    return list(dict.fromkeys(t.lower() for t in terms(query) if len(t) == 2))[:MAX_SHORT]
+
+
+def _like(t: str) -> str:
+    return '%' + t.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_') + '%'
+
+
 def to_blob(vec) -> bytes:
     return np.asarray(vec, dtype=np.float32).tobytes()
 
@@ -75,13 +90,25 @@ class RetrievalIndex:
 
     def keyword(self, s, kv: int, query: str, n: int = TOP_EACH) -> list[int]:
         q = fts_query(query)
+        fts = [r[0] for r in s.execute(SQL_FTS, {'q': q, 'kv': kv, 'n': n})] if q is not None else []
+        short = short_terms(query)
+        if short:
+            params = {'kv': kv, 'n': n}
+            conds = []
+            for i, w in enumerate(short):
+                params[f'w{i}'] = _like(w)
+                conds.append(f"(lower(c.text) LIKE :w{i} ESCAPE '\\' OR lower(c.title) LIKE :w{i} ESCAPE '\\')")
+            sql = SQL_SHORT.format(score=' + '.join(f'(CASE WHEN {c} THEN 1 ELSE 0 END)' for c in conds), cond=' OR '.join(conds))
+            words = [r[0] for r in s.execute(text(sql), params)]
+            if not fts:
+                return words
+            return [c for c, _s, _src in rrf(fts, words)][:n]
         if q is not None:
-            return [r[0] for r in s.execute(SQL_FTS, {'q': q, 'kv': kv, 'n': n})]
+            return fts
         t = ''.join(terms(query))
         if not t:
             return []
-        like = '%' + t.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_') + '%'
-        return [r[0] for r in s.execute(SQL_LIKE, {'q': like, 'kv': kv, 'n': n})]
+        return [r[0] for r in s.execute(SQL_LIKE, {'q': _like(t), 'kv': kv, 'n': n})]
 
     def _matrix(self, s, kv: int, model_id: int):
         key = (kv, model_id)

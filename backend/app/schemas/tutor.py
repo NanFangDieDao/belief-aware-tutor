@@ -130,6 +130,7 @@ class RunOut(Strict):
     stderr: str
     elapsed_ms: int
     limited: str | None
+    truncated: bool = False             # 输出较长，只显示最后 2000 字（UX-06）
 
 
 class TurnIn(BaseModel):

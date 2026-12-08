@@ -31,6 +31,9 @@ class Settings:
     sandbox_timeout_s: float = 5.0
     cookie_name: str = 'bat_session'
     cookie_secure: bool = False            # 以 HTTPS 对外时设为 1
+    model_key_envs: str = 'DASHSCOPE_API_KEY'   # 模型可引用的密钥环境变量，逗号分隔（ADV-03）
+    trusted_proxies: str = '127.0.0.1,::1'      # 只信任这些来源地址给出的 X-Forwarded-For（ADV-05）
+    api_docs: bool = False                 # 是否开放 /docs 与 /openapi.json（ADV-07，默认关闭）
     session_hours: float = 12.0
     log_dir: str = ''                      # 默认 <data_dir>/logs；设为 '-' 时只输出到标准错误
     cache_dir: str = ''                    # 默认 <data_dir>/cache（依据核验缓存）

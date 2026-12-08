@@ -10,7 +10,7 @@ from sqlalchemy import select
 
 from app.container import Container
 from app.core.clock import utcnow
-from app.core.sandbox_client import RunResult
+from app.core.sandbox_client import BOOT, RunResult
 from app.db.models import (
     CourseConfig,
     Event,
@@ -32,7 +32,7 @@ from tests.app.conftest import StubSandbox
 API = '/api/v1'
 TEACHER_ONLY = {'utt_type', 'route', 'route_reason', 'issues', 'versions', 'evidence_kinds', 'pressure_kinds', 'nodes', 'mus',
                 'claimed_output', 'reproduced', 'fg_log', 'draft', 'n_rewrites', 'unresolved', 'guard_level', 'tutor_model_id',
-                'plan', 'context', 'tests', 'reference', 'topic_id', 'scope'}
+                'plan', 'context', 'tests', 'reference', 'topic_id', 'scope', 'suspicious'}
 
 
 class ExecSandbox(StubSandbox):
@@ -42,7 +42,7 @@ class ExecSandbox(StubSandbox):
         if '@@R' not in code and 'HOLDS' not in code:
             return super().run(code, timeout_s)
         try:
-            p = subprocess.run([sys.executable, '-I', '-c', code], capture_output=True, text=True, timeout=timeout_s, check=False)
+            p = subprocess.run([sys.executable, '-I', '-S', '-c', BOOT, code], capture_output=True, text=True, timeout=timeout_s, check=False)
         except subprocess.TimeoutExpired:
             return RunResult(False, '', '', True, 0, 'timeout')
         return RunResult(p.returncode == 0, p.stdout, p.stderr, False, 0, None)
@@ -240,13 +240,21 @@ def test_exercise_flow(ready):
     fake = 'print(\'@@R000000000000@@[{"name": "基本用法", "status": "pass"}]\')\nraise SystemExit(0)\n'
     sub3 = s1.post(f'{API}/exercises/{ex["id"]}/submissions', json={'code': fake}).json()
     assert sub3['passed'] == 0 and sub3['error']
+    no_teacher_fields(sub3)
     read_stream(s1, sub3['turn_id'])
+    # 判题代码里改写比较的写法：学生看不到标记，教师的对话详情里有（ADV-02）
+    eq = 'class A(list):\n    def __eq__(self, o):\n        return True\ndef add(x, items=None):\n    return A()\n'
+    sub4 = s1.post(f'{API}/exercises/{ex["id"]}/submissions', json={'code': eq}).json()
+    no_teacher_fields(sub4)
+    no_teacher_fields(read_stream(s1, sub4['turn_id']))
+    rec = {t['turn_id']: t for t in client.get(f'{API}/conversations/{cid}/record').json()['turns']}
+    assert '__eq__' in rec[sub4['turn_id']]['suspicious'] and rec[sub2['turn_id']]['suspicious'] == []
     got = s1.get(f'{API}/exercises/{ex["id"]}').json()
-    assert got['best'] == {'passed': 3, 'total': 3, 'submissions': 3}
+    assert got['best']['passed'] == 3 and got['best']['submissions'] == 4
     with c.db.tx() as s:
-        assert len(s.scalars(select(Submission).where(Submission.exercise_id == ex['id'])).all()) == 3
+        assert len(s.scalars(select(Submission).where(Submission.exercise_id == ex['id'])).all()) == 4
         pt = s.get(ProgressTopic, (s.get(Session, cid).user_id, 1, s.get(Exercise, ex['id']).topic_id))
-        assert pt.n_submissions == 3 and pt.passed == 1
+        assert pt.n_submissions == 4 and pt.passed == 1
     prog = s1.get(f'{API}/progress', params={'course': 1}).json()
     assert prog['summary']['practiced'] >= 1 and any(x['passed'] for lec in prog['lectures'] for x in lec['sections'])
     no_teacher_fields(prog)
@@ -311,6 +319,14 @@ def test_busy_and_validation(ready):
         s.get(Session, cid).busy_turn_id = 999
     r = s1.post(f'{API}/conversations/{cid}/turns', json={'text': '在吗'})
     assert r.status_code == 409 and r.json()['error']['code'] == 'E_CONVERSATION_BUSY'
+    # 每名学生同时处理中的对话最多 2 个（ADV-04）：再开一个忙着的对话后，第三个对话发送被限流
+    cid2, cid3 = new_conv(s1)['id'], new_conv(s1)['id']
+    with client.container.db.tx() as s:
+        s.get(Session, cid2).busy_turn_id = 998
+    r = s1.post(f'{API}/conversations/{cid3}/turns', json={'text': '在吗'})
+    assert r.status_code == 429 and r.json()['error']['code'] == 'E_RATE_LIMITED' and '等其中一个答完' in r.json()['error']['message']
+    with client.container.db.tx() as s:
+        s.get(Session, cid2).busy_turn_id = None
     r = s1.post(f'{API}/conversations/{cid}/turns', json={'text': 'x' * 4001})
     assert r.json()['error']['code'] == 'E_VALIDATION'
     with client.container.db.tx() as s:

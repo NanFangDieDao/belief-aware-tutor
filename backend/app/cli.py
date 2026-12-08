@@ -63,6 +63,10 @@ def check(args, settings):
         results.append(ok)
         print(f'[{_mark(ok)}] {name}' + (f'：{note}' if note else ''))
 
+    def warn(name, ok, note=''):
+        """只提示、不计入是否通过的项目。"""
+        print(f'[{_mark(ok) if ok else "警告"}] {name}' + (f'：{note}' if note else ''))
+
     bad = check_frozen()
     item('定版代码与冻结清单一致', not bad, '、'.join(bad))
     os.makedirs(settings.data_dir, exist_ok=True)
@@ -85,8 +89,14 @@ def check(args, settings):
     item('前端构建结果', os.path.isfile(os.path.join(settings.frontend_dist, 'index.html')), settings.frontend_dist)
     rep = SandboxClient(make_backend(settings.sandbox_backend), timeout_s=settings.sandbox_timeout_s).self_test(BACKEND)
     names = {'network': '联网', 'read_project': '读项目文件', 'write_outside': '写系统目录', 'spawn': '派生进程',
-             'loop': '死循环超时', 'memory': '内存超限'}
-    item(f'沙箱自检（{rep.backend}）', rep.ok, '，'.join(f'{names[k]}{"已阻止" if v else "未阻止"}' for k, v in rep.checks.items()))
+             'tamper': '篡改钩子后派生进程', 'fork_exec': '绕过审计派生进程', 'loop': '死循环超时', 'memory': '内存超限'}
+    item(f'沙箱自检（{rep.backend}）', rep.ok, '，'.join(f'{names.get(k, k)}{"已阻止" if v else "未阻止"}' for k, v in rep.checks.items()))
+    if os.geteuid() == 0:
+        # ADV-01 第 4 层：以 root 运行时沙箱应以非 root 身份运行；退回 root 不影响使用，但少一层防护，明确警告
+        warn('沙箱以非 root 身份运行', rep.run_as is not None,
+             f'uid {rep.run_as}' if rep.run_as is not None else
+             '系统不允许非 root 启动 bubblewrap，沙箱以 root 运行（钩子与命名空间仍有效）。'
+             '可执行 sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 后重启服务')
     for name, base, env in models:
         if env:
             item(f'模型 {name} 的密钥变量 {env}', bool(os.environ.get(env)), '' if os.environ.get(env) else '未设置')

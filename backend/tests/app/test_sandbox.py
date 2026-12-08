@@ -31,9 +31,11 @@ def sbx():
 @needs_bwrap
 def test_stdout_stderr_and_truncation(sbx):
     r = sbx.run("print('hi')\nimport sys\nprint('e', file=sys.stderr)")
-    assert r.ok and r.stdout == 'hi\n' and r.stderr == 'e\n' and r.limited is None and r.elapsed_ms > 0
+    assert r.ok and r.stdout == 'hi\n' and r.stderr == 'e\n' and r.limited is None and r.elapsed_ms > 0 and not r.truncated
     r = sbx.run("print('x' * 5000, end='')")
-    assert r.stdout == 'x' * 2000
+    assert r.stdout == 'x' * 2000 and r.truncated                         # UX-06：界面据此提示只显示了末尾
+    r = sbx.run("print('中' * 2000, end='')")
+    assert r.stdout == '中' * 2000 and not r.truncated
     r = sbx.run("x = [1]\nx[3]")
     assert not r.ok and 'IndexError' in r.stderr and 'line 2' in r.stderr and 'x[3]' in r.stderr
     assert r.frozen_dict('c') == {'code': 'c', 'ok': False, 'stdout': '', 'stderr': r.stderr, 'timeout': False}
