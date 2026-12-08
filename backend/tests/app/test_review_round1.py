@@ -26,7 +26,7 @@ def test_adv03_only_admin_teacher_manages_models(lead, monkeypatch):
     assert t2.get(f'{API}/me').json()['user']['is_admin'] is False
     assert [m['name'] for m in t2.get(f'{API}/models').json()] == ['qwen']           # 只读可以
     for method, path, body in (('post', '/models', {**QWEN, 'name': 'q2'}), ('patch', f'/models/{mid}', {'disabled': True}),
-                               ('post', f'/models/{mid}/ping', None), ('post', f'/models/{mid}/checkups', None)):
+                               ('post', f'/models/{mid}/ping', None)):
         r = getattr(t2, method)(f'{API}{path}', **({'json': body} if body is not None else {}))
         assert r.status_code == 403, (path, r.text)
 

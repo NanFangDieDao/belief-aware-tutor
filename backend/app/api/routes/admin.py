@@ -1,7 +1,7 @@
 """教师端设置接口（DOC-05 3.5、4.9–4.12）：模型登记与连接测试、模型体检、课程设置、导出、操作记录。
 
-2.0 起由教师执行（ADR-017）：模型与体检全系统共用，任一教师可看；模型的增改、停用、连接测试（ADV-03）与发起体检（R2-07）
-只给系统管理教师；
+2.0 起由教师执行（ADR-017）：模型与体检全系统共用，任一教师可看；模型的增改、停用与连接测试只给系统管理教师（ADV-03）；
+任一教师都能发起体检（R2-07，用户决定）；
 课程设置、导出与操作记录限该课程的教师。
 """
 from fastapi import APIRouter, Depends, Query, Request
@@ -41,10 +41,7 @@ def ping(mid: int, p: Principal = Depends(require_admin), c=Depends(container)):
 # ---------------------------------------------------------------- 体检
 @router.post('/models/{mid}/checkups', status_code=202)
 def start_checkup(mid: int, p: Principal = Depends(teacher), c=Depends(container)):
-    # 每次体检约 288 次模型调用，费用由系统管理教师掌握（R2-07）；其他教师可以查看报告。
-    # 课程设置为“自动”且模型从未体检过时，系统自动发起的那一次不受此限（见 AdminService.save_config）。
-    if not p.is_admin:
-        raise AppError('E_FORBIDDEN', '只有系统管理教师可以发起体检。')
+    # 任一教师都能发起体检（R2-07：用户决定不限于系统管理教师）
     return c.checkups.start(p, mid)
 
 

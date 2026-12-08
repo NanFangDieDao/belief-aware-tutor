@@ -1,4 +1,4 @@
-// 对抗式审查第 2 轮界面问题的复核（R2-06 并发上限提示、R2-07 体检限系统管理教师、R2-08 模型卡片对齐）。
+// 对抗式审查第 2 轮界面问题的复核（R2-06 并发上限提示、R2-07 任一教师都能发起体检（用户决定）、R2-08 模型卡片对齐）。
 // 用法：node tests/e2e/review-round2.mjs <demo.json> <截图目录>。需要 tools/demo.py 灌好的演示数据。
 import { readFileSync, mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -71,10 +71,9 @@ for (const label of ['地址', '密钥变量', '体检建议']) {
   const ys = await tops(t2, label)
   ok(`R2-08 协作教师「${label}」行对齐`, ys.length >= 2 && new Set(ys.slice(0, 2)).size === 1, JSON.stringify(ys))
 }
-ok('R2-07 协作教师看不到发起体检', await t2.getByRole('button', { name: '发起体检' }).count() === 0)
-ok('R2-07 只读说明', await t2.getByText('你可以查看体检报告').count() > 0)
-const r = await api(t2, 'POST', '/models/1/checkups')
-ok('R2-07 协作教师发起体检被拒', r.status === 403, JSON.stringify(r))
+ok('R2-07 协作教师可以发起体检', await t2.getByRole('button', { name: '发起体检' }).count() > 0)
+ok('R2-07 协作教师看不到连接测试', await t2.getByRole('button', { name: '测试连接' }).count() === 0)
+ok('R2-07 只读说明', await t2.getByText('你可以查看、发起体检').count() > 0)
 await t2.screenshot({ path: `${outDir}/r2-08-models-readonly.png` })
 
 await browser.close()
