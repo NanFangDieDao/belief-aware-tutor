@@ -4,6 +4,8 @@
 - 超时、连接错误、429、5xx 重试至多 2 次（退避 1 秒、3 秒）；其他 4xx 不重试。最终失败抛 ModelError。
 - 每次调用（含失败）交给 recorder 写一条 llm_call；不记录请求头与密钥，异常信息中不含模型返回的原文。
 - 调用场景（用途、优先级、轮次或任务编号、审稿步骤）由调用方用 call_context() 设在当前线程上。
+- 学生轮可带整体截止时刻 deadline（U4-04）：排队与每次请求的等待都不超过剩余时间；超时不再重试，
+  其他可重试的错误只在剩余时间够用时重试。到时抛 ModelError('timeout')，学生看到“这一轮没有完成”与“重发”。
 """
 import contextlib
 import dataclasses
@@ -64,15 +66,16 @@ class CallContext:
     turn_id: int | None = None
     task_id: int | None = None
     step: str | None = None
+    deadline: float | None = None       # time.monotonic() 的截止时刻；None 表示不限（后台任务）
 
 
 _ctx = threading.local()
 
 
 @contextlib.contextmanager
-def call_context(purpose, priority=0, turn_id=None, task_id=None, step=None):
+def call_context(purpose, priority=0, turn_id=None, task_id=None, step=None, deadline=None):
     prev = getattr(_ctx, 'value', None)
-    _ctx.value = CallContext(purpose, priority, turn_id, task_id, step)
+    _ctx.value = CallContext(purpose, priority, turn_id, task_id, step, deadline)
     try:
         yield _ctx.value
     finally:
@@ -83,7 +86,7 @@ def call_context(purpose, priority=0, turn_id=None, task_id=None, step=None):
 def call_step(step):
     """在当前场景内临时标注审稿步骤。"""
     cur = current_context()
-    with call_context(cur.purpose, cur.priority, cur.turn_id, cur.task_id, step):
+    with call_context(cur.purpose, cur.priority, cur.turn_id, cur.task_id, step, cur.deadline):
         yield
 
 
@@ -104,13 +107,20 @@ class PriorityGate:
         self._heap: list[tuple[int, int]] = []
         self._seq = itertools.count()
 
-    def acquire(self, priority: int) -> float:
+    def acquire(self, priority: int, deadline: float | None = None) -> float:
+        """排队取得一个位置；到了 deadline 仍未轮到时退出队列并抛 TimeoutError。"""
         t0 = time.monotonic()
         with self._cv:
             me = (priority, next(self._seq))
             heapq.heappush(self._heap, me)
             while not (self.in_use < self.capacity and self._heap[0] == me):
-                self._cv.wait()
+                left = None if deadline is None else deadline - time.monotonic()
+                if left is not None and left <= 0:
+                    self._heap.remove(me)
+                    heapq.heapify(self._heap)
+                    self._cv.notify_all()
+                    raise TimeoutError
+                self._cv.wait(left)
             heapq.heappop(self._heap)
             self.in_use += 1
             self._cv.notify_all()
@@ -179,7 +189,12 @@ class LLMGateway:
                'task_id': ctx.task_id, 'priority': ctx.priority, 'retries': 0, 'ok': 0, 'error_kind': None,
                'prompt_tokens': None, 'completion_tokens': None, 'created_at': utcnow()}
         gate = self._gates[spec.endpoint_key]
-        row['queued_ms'] = int(gate.acquire(ctx.priority) * 1000)
+        try:
+            row['queued_ms'] = int(gate.acquire(ctx.priority, ctx.deadline) * 1000)
+        except TimeoutError:
+            row.update(error_kind='timeout', latency_ms=0, queued_ms=0)
+            self.last_call_id.value = self.recorder(row)
+            raise ModelError('timeout', spec.name) from None
         t0 = time.monotonic()
         try:
             data = self._send(spec, messages, ctx.priority, row)
@@ -203,7 +218,12 @@ class LLMGateway:
                'task_id': ctx.task_id, 'priority': ctx.priority, 'retries': 0, 'ok': 0, 'error_kind': None,
                'prompt_tokens': None, 'completion_tokens': None, 'created_at': utcnow()}
         gate = self._gates[spec.endpoint_key]
-        row['queued_ms'] = int(gate.acquire(ctx.priority) * 1000)
+        try:
+            row['queued_ms'] = int(gate.acquire(ctx.priority, ctx.deadline) * 1000)
+        except TimeoutError:
+            row.update(error_kind='timeout', latency_ms=0, queued_ms=0)
+            self.last_call_id.value = self.recorder(row)
+            raise ModelError('timeout', spec.name) from None
         t0 = time.monotonic()
         try:
             data = self._post(spec, '/embeddings', {'model': spec.model, 'input': texts}, ctx.priority, row)
@@ -233,10 +253,16 @@ class LLMGateway:
             key = self.environ.get(spec.api_key_env, '')
             if not key:
                 raise ModelError('key_missing', spec.name)
-        timeout = httpx.Timeout(p.get('timeout', READ_TIMEOUT.get(priority, 300.0)), connect=CONNECT_TIMEOUT)
+        read = p.get('timeout', READ_TIMEOUT.get(priority, 300.0))
+        deadline = getattr(getattr(_ctx, 'value', None), 'deadline', None)
         url = spec.base_url.rstrip('/') + path
         for attempt in range(len(BACKOFF) + 1):
             kind, status = None, None
+            left = None if deadline is None else deadline - time.monotonic()
+            if left is not None and left <= 0.5:
+                raise ModelError('timeout', spec.name)
+            t = read if left is None else min(read, left)
+            timeout = httpx.Timeout(t, connect=min(CONNECT_TIMEOUT, t))
             try:
                 r = self._client.post(url, json=body, timeout=timeout, headers={'Authorization': f'Bearer {key}'})
                 status = r.status_code
@@ -257,6 +283,8 @@ class LLMGateway:
                 kind = 'server'
             if attempt == len(BACKOFF):
                 raise ModelError(kind, spec.name, status)
+            if deadline is not None and (kind == 'timeout' or deadline - time.monotonic() < BACKOFF[attempt] + 5):
+                raise ModelError(kind, spec.name, status)       # 学生轮：超时不重试，剩余时间不够也不重试（U4-04）
             row['retries'] += 1
             self.sleep(BACKOFF[attempt])
         raise AssertionError('unreachable')

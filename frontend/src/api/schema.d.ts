@@ -86,6 +86,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/courses/{cid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Rename Course */
+        patch: operations["rename_course_api_v1_courses__cid__patch"];
+        trace?: never;
+    };
     "/api/v1/courses/{cid}/teachers": {
         parameters: {
             query?: never;
@@ -891,6 +908,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/courses/{cid}/lectures/sample": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enable Sample */
+        post: operations["enable_sample_api_v1_courses__cid__lectures_sample_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lectures/{lid}/versions": {
         parameters: {
             query?: never;
@@ -1184,6 +1218,11 @@ export interface components {
             title?: string | null;
             /** Note */
             note?: string | null;
+            /**
+             * Force
+             * @default false
+             */
+            force: boolean;
         };
         /** Body_upload_version_api_v1_lectures__lid__versions_post */
         Body_upload_version_api_v1_lectures__lid__versions_post: {
@@ -1375,6 +1414,11 @@ export interface components {
             present: boolean;
             /** Old Quote */
             old_quote: string | null;
+            /**
+             * Prior
+             * @default true
+             */
+            prior: boolean;
         };
         /** CourseCreated */
         CourseCreated: {
@@ -1384,16 +1428,43 @@ export interface components {
             name: string;
             /** Created At */
             created_at: string;
+            /**
+             * Configured
+             * @default false
+             */
+            configured: boolean;
+            /**
+             * With Sample
+             * @default false
+             */
+            with_sample: boolean;
         };
         /** CourseIn */
         CourseIn: {
             /** Name */
             name: string;
+            /**
+             * With Sample
+             * @default false
+             */
+            with_sample: boolean;
+            /** Copy Config From */
+            copy_config_from?: number | null;
         };
         /** CourseOut */
         CourseOut: {
             /** Id */
             id: number;
+            /** Name */
+            name: string;
+            /**
+             * Configured
+             * @default true
+             */
+            configured: boolean;
+        };
+        /** CourseRename */
+        CourseRename: {
             /** Name */
             name: string;
         };
@@ -1888,6 +1959,11 @@ export interface components {
             failed: components["schemas"]["FailedTest"][];
             /** Error */
             error: string | null;
+            /**
+             * Not Run
+             * @default false
+             */
+            not_run: boolean;
             /** Turn Id */
             turn_id: number;
             /** Stream */
@@ -1910,6 +1986,11 @@ export interface components {
             failed: components["schemas"]["FailedTest"][];
             /** Error */
             error: string | null;
+            /**
+             * Not Run
+             * @default false
+             */
+            not_run: boolean;
         };
         /** Suggestion */
         Suggestion: {
@@ -2303,6 +2384,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CourseCreated"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rename_course_api_v1_courses__cid__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CourseRename"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourseOut"];
                 };
             };
             /** @description Validation Error */
@@ -4023,6 +4139,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UploadOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    enable_sample_api_v1_courses__cid__lectures_sample_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LectureOut"][];
                 };
             };
             /** @description Validation Error */

@@ -23,10 +23,8 @@ async function submit() {
   submitting.value = true
   try { await cv.submit() } catch (e) { toastError(e) } finally { submitting.value = false }
 }
-function leaveExercise() {
-  cv.exercise = null
-  cv.result = null
-}
+// 结束作答：回到作答前自己写的代码（U4-05）
+const leaveExercise = () => cv.leaveExercise()
 const LIMIT: Record<string, string> = { timeout: '超时', memory: '内存超限', forbidden: '使用了不允许的操作' }
 </script>
 
@@ -54,6 +52,7 @@ const LIMIT: Record<string, string> = { timeout: '超时', memory: '内存超限
       <button class="stmt-toggle" type="button" :aria-expanded="showStmt" @click="showStmt = !showStmt">
         <Icon name="chevron-right" :size="13" :class="{ open: showStmt }" />题目
       </button>
+      <button v-if="!cv.result" class="btn btn-plain btn-sm leave" type="button" title="回到作答前编辑器里的代码；作答会保留" @click="leaveExercise">结束作答</button>
       <p v-if="showStmt" class="stmt">{{ cv.exercise.statement }}</p>
     </div>
 
@@ -63,11 +62,12 @@ const LIMIT: Record<string, string> = { timeout: '超时', memory: '内存超限
 
     <div v-if="cv.result && cv.exercise" class="res rise" aria-live="polite">
       <div class="res-head" :class="{ ok: cv.result.passed === cv.result.total }">
-        <span>{{ cv.result.passed === cv.result.total ? '全部通过' : `通过 ${cv.result.passed}/${cv.result.total}` }}</span>
+        <span>{{ cv.result.not_run ? '代码没能运行' : cv.result.passed === cv.result.total ? '全部通过' : `通过 ${cv.result.passed}/${cv.result.total}` }}</span>
         <button class="btn btn-plain btn-sm" type="button" @click="leaveExercise">结束作答</button>
       </div>
-      <p v-if="cv.result.error" class="err">{{ cv.result.error }}</p>
-      <ul v-if="cv.result.failed.length" class="failed">
+      <!-- 标题已写“代码没能运行”，正文只写错误本身 -->
+      <p v-if="cv.result.error" class="err">{{ cv.result.not_run ? cv.result.error.replace(/^代码没能运行：/, '') : cv.result.error }}</p>
+      <ul v-if="cv.result.failed.length && !cv.result.not_run" class="failed">
         <li v-for="f in cv.result.failed" :key="f.name"><b>{{ f.name }}</b><span v-if="f.hint">：{{ f.hint }}</span></li>
       </ul>
     </div>
@@ -92,6 +92,7 @@ const LIMIT: Record<string, string> = { timeout: '超时', memory: '内存超限
 .icon-x:hover { background: var(--fill-strong); }
 .icon-x:active { transform: scale(0.88); transition-duration: 0.08s; }
 .stmt-wrap { font-size: var(--fs-subhead); }
+.stmt-wrap .leave { float: right; }
 .stmt-toggle { display: inline-flex; align-items: center; gap: 4px; border: none; background: none; padding: 2px 0; color: var(--text-muted); font: inherit; font-weight: 600; cursor: pointer; }
 .stmt-toggle .ico { transition: transform 0.3s var(--spring); }
 .stmt-toggle .ico.open { transform: rotate(90deg); }

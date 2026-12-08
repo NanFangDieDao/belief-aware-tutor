@@ -10,13 +10,22 @@ import { useAuth } from '@/stores/auth'
 
 export type Stage = 'queued' | 'retrieving' | 'run_code' | 'checking' | 'rewriting' | 'exercise' | 'composing'
 export interface Pending {
-  turn_id: number; text: string; code: string | null; stages: Stage[]; attempt: number
+  turn_id: number; text: string; code: string | null; stages: Stage[]; attempt: number; since: number
   kind: 'message' | 'submission' | 'request'
 }
 export interface TurnErr { code: string; message: string; retryable: boolean; text: string; code_attached: string | null; kind: Pending['kind'] }
 
 const PANEL_KEY = 'bat.code-panel'
 const readPanel = () => { try { return Number(localStorage.getItem(PANEL_KEY)) || 0.42 } catch { return 0.42 } }
+// 编辑器草稿按对话存在本机（U4-05）：自己写的代码、各练习的作答、正在作答的练习。刷新或误关标签页后恢复
+const DRAFT_KEY = (cid: number) => `bat.draft.${cid}`
+interface Draft { code: string; own: string; ex: number | null; exCode: Record<number, string> }
+function readDraft(cid: number): Draft | null {
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFT_KEY(cid)) || 'null') as Draft | null
+    return d && typeof d.code === 'string' ? d : null
+  } catch { return null }
+}
 
 export const useConversation = defineStore('conversation', {
   state: () => ({
@@ -33,6 +42,8 @@ export const useConversation = defineStore('conversation', {
     panelEverOpened: false,
     panelWidth: readPanel(),
     code: '',
+    ownCode: '',                                // 作答练习期间，暂存学生自己原来的代码（U4-05）
+    exCode: {} as Record<number, string>,       // 各练习的作答，切换练习时保留
     exercise: null as ExerciseView | null,
     run: null as RunOut | null,
     result: null as SubmissionAccepted | null,
@@ -60,15 +71,24 @@ export const useConversation = defineStore('conversation', {
       if (empty) return empty.id
       const v = await api.post<ConversationView>('/conversations', { course_id: useAuth().course?.id })
       this.list.unshift({ id: v.id, course_id: v.course_id, title: v.title, n_turns: 0, started_at: v.started_at, last_active_at: v.last_active_at })
+      this.resetPanel()
       this.view = v
+      this.loadDraft(v.id)
       this.suggestions = v.suggestions || []
       return v.id
     },
     async open(cid: number) {
-      if (this.view?.id !== cid) this.resetPanel()
+      // 已在这个对话里发出、还在等待的一轮（如从学习进度页发起）继续跟随，不中断
+      if (this.view?.id === cid && this.pending) return
       this.stop()
       this.error = null
-      if (this.view?.id !== cid) this.view = await api.get<ConversationView>(`/conversations/${cid}`)
+      if (this.view?.id !== cid) {
+        const v = await api.get<ConversationView>(`/conversations/${cid}`)
+        // 换对话时一次性换掉面板与草稿，避免把上一个对话的代码存进这个对话
+        this.resetPanel()
+        this.view = v
+        this.loadDraft(cid)
+      }
       this.suggestions = []
       if (!this.view.turns.length) {
         this.suggestions = await api.get<Suggestion[]>(`/conversations/${cid}/suggestions`).catch(() => [])
@@ -80,6 +100,25 @@ export const useConversation = defineStore('conversation', {
       this.exercise = null
       this.run = null
       this.result = null
+    },
+    /** 恢复这个对话的草稿；没有草稿时保留编辑器里现有的代码。 */
+    loadDraft(cid: number) {
+      const d = readDraft(cid)
+      this.ownCode = ''
+      this.exCode = {}
+      if (!d) return
+      this.code = d.code
+      this.ownCode = d.own || ''
+      this.exCode = d.exCode || {}
+      const ex = d.ex ? this.view?.turns.find((t) => t.exercise?.id === d.ex)?.exercise : null
+      if (ex) this.exercise = ex
+      else if (d.ex) this.code = this.ownCode
+      if (this.code.trim()) this.panelEverOpened = true
+    },
+    saveDraft() {
+      if (!this.view) return
+      const d: Draft = { code: this.code, own: this.exercise ? this.ownCode : this.code, ex: this.exercise?.id ?? null, exCode: this.exCode }
+      try { localStorage.setItem(DRAFT_KEY(this.view.id), JSON.stringify(d)) } catch { /* 存储不可用时草稿只在本页保留 */ }
     },
     async send(text: string, code: string | null) {
       if (!this.view) return
@@ -97,14 +136,27 @@ export const useConversation = defineStore('conversation', {
       if (!this.view || !this.code.trim()) return
       this.run = await api.post<RunOut>(`/conversations/${this.view.id}/run`, { code: this.code })
     },
+    /** 开始作答：先把编辑器里原来的代码收好，结束作答时还原（U4-05）；再次打开同一道练习时接着上次的作答。 */
     startExercise(e: ExerciseView) {
       if (this.exercise?.id !== e.id) {
+        if (this.exercise) this.exCode[this.exercise.id] = this.code
+        else this.ownCode = this.code
         this.exercise = e
         this.result = null
         this.run = null
-        this.code = e.starter_code
+        this.code = this.exCode[e.id] ?? e.starter_code
       }
       this.openPanel(true)
+      this.saveDraft()
+    },
+    leaveExercise() {
+      if (!this.exercise) return
+      this.exCode[this.exercise.id] = this.code
+      this.code = this.ownCode
+      this.exercise = null
+      this.result = null
+      this.run = null
+      this.saveDraft()
     },
     async submit() {
       const e = this.exercise
@@ -117,7 +169,7 @@ export const useConversation = defineStore('conversation', {
       this.follow(r.turn_id, `提交了练习《${e.title}》`, this.code, 'submission')
     },
     follow(turn_id: number, text: string, code: string | null, kind: Pending['kind']) {
-      this.pending = { turn_id, text, code, stages: ['queued'], attempt: 0, kind }
+      this.pending = { turn_id, text, code, stages: ['queued'], attempt: 0, kind, since: Date.now() }
       const h = openStream(`/api/v1/turns/${turn_id}/stream`, {
         types: ['stage', 'final', 'error'],
         terminal: ['final', 'error'],

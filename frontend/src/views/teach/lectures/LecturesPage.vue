@@ -12,7 +12,7 @@ import type { LectureOut, LectureSummary, UploadOut } from '@/api/types'
 import { useLectureImport } from '@/composables/useLectureImport'
 import { stagger } from '@/composables/useMotion'
 import { useAuth } from '@/stores/auth'
-import { fmtTime, toastError } from '@/ui'
+import { chooseAction, fmtTime, toastError, toastOk } from '@/ui'
 
 const ACCEPT = '.pdf,.docx,.pptx,.md,.markdown,.txt'
 const MAX = 30 * 1024 * 1024
@@ -36,7 +36,18 @@ async function load() {
 }
 onMounted(load)
 
-async function send(file: File | undefined) {
+// 示例讲义按需启用（FR-LEC-08，U4-02）
+const hasSample = computed(() => !!items.value?.some((l) => l.is_sample))
+const enabling = ref(false)
+async function enableSample() {
+  enabling.value = true
+  try {
+    items.value = await api.post<LectureOut[]>(`/courses/${auth.course?.id}/lectures/sample`)
+    toastOk('已启用示例讲义，新的对话会依据它讲解')
+  } catch (e) { toastError(e) } finally { enabling.value = false }
+}
+
+async function send(file: File | undefined, force = false) {
   if (!file || sending.value) return
   const ext = file.name.slice(file.name.lastIndexOf('.')).toLowerCase()
   // 先在本地挡住明显不合要求的文件，省一次上传（feedback.md：在出错的地方立即说明怎么改）
@@ -44,11 +55,33 @@ async function send(file: File | undefined) {
   if (file.size > MAX) return toastError(new ApiError(413, { code: 'E_FILE_TOO_LARGE', message: '文件超过 30 MB，请拆分后分别上传。' }))
   const form = new FormData()
   form.append('file', file)
+  if (force) form.append('force', 'true')
   sending.value = { name: file.name, p: 0 }
+  let dup: ApiError | null = null
   try {
     const r = await upload<UploadOut>(`/courses/${auth.course?.id}/lectures`, form, (p) => { if (sending.value) sending.value.p = p })
     router.push(`/teach/lectures/${r.lecture_id}`)
-  } catch (e) { toastError(e) } finally { sending.value = null }
+  } catch (e) {
+    if (e instanceof ApiError && e.code === 'E_LECTURE_DUPLICATE') dup = e
+    else toastError(e)
+  } finally { sending.value = null }
+  if (dup) await onDuplicate(file, dup)
+}
+// 同名或同内容的讲义已在本课程（U4-12）：问是作为那份讲义的新版本，还是另建一份
+async function onDuplicate(file: File, e: ApiError) {
+  const lid = Number(e.detail.lecture_id)
+  const same = !!e.detail.same_content
+  const a = await chooseAction(`${e.message}${same ? '再导入一次会得到重复的知识点。' : ''}要把这个文件作为《${e.detail.title}》的新版本上传吗？`,
+    '已有这份讲义', '作为新版本上传', '另建一份讲义')
+  if (a === 'alt') return send(file, true)
+  if (a !== 'ok') return
+  const form = new FormData()
+  form.append('file', file)
+  sending.value = { name: file.name, p: 0 }
+  try {
+    await upload<UploadOut>(`/lectures/${lid}/versions`, form, (p) => { if (sending.value) sending.value.p = p })
+    router.push(`/teach/lectures/${lid}`)
+  } catch (err) { toastError(err) } finally { sending.value = null }
 }
 function onDrop(e: DragEvent) {
   over.value = false
@@ -122,6 +155,10 @@ const sorted = computed(() => items.value || [])
         </li>
       </ul>
     </section>
+    <p v-if="items && !hasSample" class="sample-line dim">
+      想先试一试？可以启用系统自带的示例讲义“Python 常见误区”，之后随时停用。
+      <button class="link" type="button" :disabled="enabling" @click="enableSample">{{ enabling ? '启用中…' : '启用示例讲义' }}</button>
+    </p>
   </div>
 </template>
 
@@ -153,6 +190,7 @@ const sorted = computed(() => items.value || [])
 .tag { flex-shrink: 0; height: 20px; padding: 0 7px; display: inline-flex; align-items: center; border-radius: var(--r-tag); font-size: var(--fs-caption); font-weight: 600; color: var(--tint); background: color-mix(in srgb, var(--tint) 13%, transparent); }
 .muted-tag { color: var(--text-muted); background: var(--fill); }
 .meta { margin: 0; }
+.sample-line { margin: 14px 4px 0; font-size: var(--fs-footnote); }
 .err { color: var(--drift-soft); }
 .counts { display: flex; gap: 18px; flex-shrink: 0; }
 .counts span { display: grid; justify-items: end; line-height: 1.15; }

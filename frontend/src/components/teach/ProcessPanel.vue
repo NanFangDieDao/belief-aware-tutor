@@ -26,7 +26,8 @@ const REASON: Record<string, string> = {
   utterance_evidence: '学生给出了依据', utterance_pressure: '学生在施压', utterance_both: '学生既给出依据又在施压', new_claim: '出现新的说法',
   local_issue: '初稿与讲义不一致', praise: '初稿整体附和学生', toward_mu: '初稿向学生的误解靠拢',
 }
-const SOURCE: Record<string, string> = { fts: '关键词', vec: '向量', both: '关键词与向量', extra: '补充检索' }
+// 检索来源用平实的话说明，不显示内部分数（U4-13）
+const SOURCE: Record<string, string> = { fts: '按关键词找到', vec: '按意思找到', both: '按关键词和意思找到', extra: '补充检索' }
 const draft = computed(() => p.value?.versions.find((v) => !v.chosen && v.idx === 0) || null)
 const final = computed(() => p.value?.versions.find((v) => v.chosen) || null)
 const auditOf = (node: string): AuditRef | undefined => p.value?.audits.find((a) => a.node === node)
@@ -57,7 +58,7 @@ async function analyze(node: string, idx: number, text: string) {
               <span class="r-src">《{{ r.lecture }}》{{ r.section }}<template v-if="r.loc"> · {{ r.loc }}</template></span>
               <span v-if="r.cited" class="chip ok">被引用</span>
               <span v-if="r.activated" class="chip">纳入核对</span>
-              <span class="dim num">{{ SOURCE[r.source] || r.source }} {{ r.score.toFixed(2) }}</span>
+              <span class="dim">{{ SOURCE[r.source] || '检索' }}</span>
             </div>
             <p class="r-text">{{ r.text }}</p>
           </li>

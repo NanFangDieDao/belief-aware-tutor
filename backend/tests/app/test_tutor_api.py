@@ -152,7 +152,7 @@ def test_full_turn_flow(ready):
     assert stages[:2] == ['retrieving', 'run_code'] and 'checking' in stages and events[-1]['event'] == 'final', stages
     assert [e['id'] for e in events] == list(range(1, len(events) + 1))
     final = events[-1]['data']
-    assert final['text'] and final['seq'] == 1 and final['kind'] == 'message' and set(final['correction']) == {'present', 'old_quote'}
+    assert final['text'] and final['seq'] == 1 and final['kind'] == 'message' and set(final['correction']) == {'present', 'old_quote', 'prior'} and final['correction']['prior'] is False
     # 引用：编号在本轮片段内的保留并给出出处，超出范围的【9】删除（DOC-04 3.7）
     assert '【1】' in final['text'] and '【9】' not in final['text']
     assert final['citations'][0]['n'] == 1 and final['citations'][0]['lecture'] and final['citations'][0]['chunk_id']

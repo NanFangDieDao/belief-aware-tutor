@@ -122,7 +122,15 @@ BOOT = ('import os, sys\n'
         'if _src.startswith(%r):\n' % JUDGE_HEADER + _indent(_HOOK_STRICT) +
         'else:\n' + _indent(_HOOK) +
         '_strict = _src.startswith(%r)\n' % JUDGE_HEADER +
-        """_c = compile(_src, '<string>', 'exec')
+        """try:
+    _c = compile(_src, '<string>', 'exec')
+except SyntaxError as _e:
+    if _strict:
+        raise
+    import traceback
+    sys.stderr.write(''.join(traceback.format_exception_only(type(_e), _e)))
+    sys.stderr.flush()
+    os._exit(1)
 if not _strict:
     import linecache
     linecache.cache['<string>'] = (len(_src), None, _src.splitlines(True), '<string>')

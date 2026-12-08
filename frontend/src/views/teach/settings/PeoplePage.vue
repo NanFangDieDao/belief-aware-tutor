@@ -5,13 +5,14 @@
 import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import Icon from '@/components/Icon.vue'
+import CourseNotReady from '@/components/teach/CourseNotReady.vue'
 import SettingsTabs from '@/components/teach/SettingsTabs.vue'
 import { api } from '@/api/client'
 import type { InviteBatch, InviteCreated, TeacherRow } from '@/api/types'
 import { useAuth } from '@/stores/auth'
 import { confirmAction, fmtTime, toastError, toastOk } from '@/ui'
 
-interface Made { data: InviteCreated; role: 'student' | 'teacher'; downloaded: boolean }
+interface Made { data: InviteCreated; role: 'student' | 'teacher'; downloaded: boolean; course: string }
 const auth = useAuth()
 const form = reactive({ role: 'student' as 'student' | 'teacher', count: 30, batch: '', expires: '' })
 const made = ref<Made[]>([])
@@ -27,14 +28,17 @@ async function loadTeachers() {
 onMounted(loadTeachers)
 
 async function create() {
+  // 课程还没保存设置时，学生拿到邀请码也用不了（U4-01）：先提醒
+  if (form.role === 'student' && auth.course?.configured === false
+    && !(await confirmAction(`《${auth.course.name}》还没有保存设置，学生登录后暂时不能开始对话。建议先到“设置 › 课程”保存设置。`, '仍要生成学生邀请码？', '仍然生成', '取消'))) return
   busy.value = true
   try {
     const data = await api.post<InviteCreated>(`${base()}/invites`, { role: form.role, count: form.count, batch: form.batch,
       expires_at: form.expires ? new Date(form.expires + 'T23:59:59+08:00').toISOString().replace(/\.\d{3}Z$/, 'Z') : null })
-    const m = reactive<Made>({ data, role: form.role, downloaded: false })
+    const m = reactive<Made>({ data, role: form.role, downloaded: false, course: auth.course?.name || '' })
     made.value.unshift(m)
     download(m)
-    toastOk(`已生成 ${data.items.length} 个${ROLE[m.role]}账号，并下载了 invites-${data.batch}.csv。邀请码只显示这一次，请妥善保存。`)
+    toastOk(`已为《${m.course}》生成 ${data.items.length} 个${ROLE[m.role]}账号，并下载了 invites-${data.batch}.csv。邀请码只显示这一次，请妥善保存。`)
     // 下一批要换新的批次名；右侧直接显示刚生成的这一批
     form.batch = ''
     lookup.value = data.batch
@@ -77,7 +81,7 @@ async function revoke() {
 <template>
   <div class="page">
     <SettingsTabs />
-    <div class="page-head"><div><h1>邀请与协作教师</h1><p>为本课程按批次生成学生或教师的匿名账号。教师账号登录后即为本课程的协作教师，与你权限相同。邀请码只在生成时显示一次，系统只保存其哈希。</p></div></div>
+    <div class="page-head"><div><span class="eyebrow">{{ auth.course?.name }}</span><h1>邀请与协作教师</h1><p>为《{{ auth.course?.name }}》按批次生成学生或教师的匿名账号。教师账号登录后即为这门课的协作教师，与你权限相同。邀请码只在生成时显示一次，系统只保存其哈希。</p></div></div>
     <section class="surface panel rise teachers">
       <h2>协作教师</h2>
       <ul class="t-list">
@@ -87,9 +91,10 @@ async function revoke() {
         </li>
       </ul>
     </section>
+    <CourseNotReady />
     <div class="grid grid-2">
       <form class="surface panel form rise" @submit.prevent="create">
-        <h2>生成一批账号</h2>
+        <h2>为《{{ auth.course?.name }}》生成一批账号</h2>
         <div class="grid grid-2">
           <label class="field"><span>角色</span><select v-model="form.role" class="select"><option value="student">学生</option><option value="teacher">协作教师</option></select></label>
           <label class="field"><span>数量</span><input v-model.number="form.count" class="input num" type="number" min="1" max="200" required /></label>
@@ -104,7 +109,7 @@ async function revoke() {
           <div v-for="m in made" :key="m.data.batch" class="created inset">
             <div class="row">
               <strong>批次 <span class="num">{{ m.data.batch }}</span></strong>
-              <span class="muted">{{ ROLE[m.role] }} {{ m.data.items.length }} 个</span>
+              <span class="muted">《{{ m.course }}》{{ ROLE[m.role] }} {{ m.data.items.length }} 个</span>
               <span class="spacer" />
               <span v-if="m.downloaded" class="ok"><Icon name="check" :size="14" />已下载</span>
               <button class="btn btn-ghost btn-sm" type="button" @click="download(m)"><Icon name="download" :size="15" />{{ m.downloaded ? '再次下载' : '下载 CSV' }}</button>

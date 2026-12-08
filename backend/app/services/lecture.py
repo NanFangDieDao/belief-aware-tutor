@@ -13,6 +13,7 @@ import json
 import logging
 import os
 import threading
+import time
 
 from sqlalchemy import delete, func, select
 
@@ -57,6 +58,7 @@ from app.services.guard import review_cfg, spec_of
 log = logging.getLogger('app.lecture')
 
 MAX_BYTES = 30 << 20
+QUERY_EMBED_S = 15.0         # 查询向量的等待上限；超时只用关键词检索
 EXT = {'.pdf': 'pdf', '.docx': 'docx', '.pptx': 'pptx', '.md': 'md', '.markdown': 'md', '.txt': 'txt'}
 ACTIVE = ('queued', 'running', 'paused')
 EMBED_BATCH = 32
@@ -169,7 +171,7 @@ class LectureService:
 
     # ================================================================ 上传
     def upload(self, p, cid: int, file_name: str, data: bytes, title: str | None = None, note: str | None = None,
-               lecture_id: int | None = None) -> dict:
+               lecture_id: int | None = None, force: bool = False) -> dict:
         self._teacher(p, cid)
         if len(data) > MAX_BYTES:
             raise AppError('E_FILE_TOO_LARGE')
@@ -182,8 +184,17 @@ class LectureService:
             if s.get(Course, cid) is None:
                 raise AppError('E_NOT_FOUND')
             if lecture_id is None:
-                lec = Lecture(course_id=cid, title=(title or os.path.splitext(os.path.basename(file_name))[0]).strip()[:80] or '讲义',
-                              created_by=p.id, created_at=now)
+                name = (title or os.path.splitext(os.path.basename(file_name))[0]).strip()[:80] or '讲义'
+                if not force:                    # 同内容或同名的讲义已在本课程：先问是否作为新版本（U4-12）
+                    same = s.scalar(select(Lecture).join(LectureVersion, LectureVersion.lecture_id == Lecture.id)
+                                    .where(Lecture.course_id == cid, Lecture.is_sample == 0, LectureVersion.file_sha256 == sha).limit(1))
+                    dup = same or s.scalar(select(Lecture).where(Lecture.course_id == cid, Lecture.is_sample == 0,
+                                                                 Lecture.title == name).limit(1))
+                    if dup is not None:
+                        why = '内容相同' if same is not None else '同名'
+                        raise AppError('E_LECTURE_DUPLICATE', f'这门课已有{why}的讲义《{dup.title}》。',
+                                       {'lecture_id': dup.id, 'title': dup.title, 'same_content': same is not None})
+                lec = Lecture(course_id=cid, title=name, created_by=p.id, created_at=now)
                 s.add(lec)
                 s.flush()
             else:
@@ -239,7 +250,7 @@ class LectureService:
         qvec = None
         if spec is not None:
             try:
-                with call_context('embedding', 0):
+                with call_context('embedding', 0, deadline=time.monotonic() + QUERY_EMBED_S):   # 学生轮里查询向量最多等 15 秒（U4-04）
                     qvec = self.gateway.embed(spec, [q])[0]
             except ModelError:
                 log.warning('查询向量生成失败，只用关键词检索')
@@ -430,6 +441,24 @@ class LectureService:
         out['chunks'] = s.scalar(select(func.count()).select_from(Chunk).where(Chunk.version_id == vid))
         return out
 
+    def _refresh_summary(self, s, t):
+        """确认、修改、停用条目后重算这份讲义版本的统计（U4-03）；统计原先只在导入完成时算一次。"""
+        sec = s.get(Section, t.section_id) if t.section_id else None
+        v = s.get(LectureVersion, sec.version_id) if sec else None
+        if v is not None and v.summary_json:
+            s.flush()
+            v.summary_json = _j(self._summary(s, v.id))
+
+    def enable_sample(self, p, cid):
+        """在本课程启用示例讲义（FR-LEC-08，U4-02）；已有则不重复导入。"""
+        if cid not in p.course_ids:
+            raise AppError('E_FORBIDDEN')
+        with self.db.tx() as s:
+            has = s.scalar(select(func.count()).select_from(Lecture).where(Lecture.course_id == cid, Lecture.is_sample == 1))
+        if not has:
+            self.import_sample(cid)
+        return self.list(p, cid)
+
     # ================================================================ 课程知识版本
     def _effective_topics(self, s, cid) -> tuple[list[dict], list[int]]:
         vids = s.scalars(select(Lecture.current_version_id).where(Lecture.course_id == cid, Lecture.status == 'active',
@@ -506,11 +535,14 @@ class LectureService:
 
     # ================================================================ 示例讲义
     def ensure_samples(self):
-        """为还没有示例讲义的课程导入示例讲义（首次启动、新建课程后调用）。"""
+        """启动时调用：系统里的第一门课程还没有示例讲义时导入（首次启动）。其他课程的示例讲义在新建课程时
+        或在讲义页按需启用（FR-LEC-08，U4-02），不再在启动时自动补上。"""
         with self.db.tx() as s:
-            cids = s.scalars(select(Course.id).where(~Course.id.in_(select(Lecture.course_id).where(Lecture.is_sample == 1)))).all()
-        for cid in cids:
-            self.import_sample(cid)
+            first = s.scalar(select(func.min(Course.id)))
+            has = first is not None and s.scalar(select(func.count()).select_from(Lecture)
+                                                 .where(Lecture.course_id == first, Lecture.is_sample == 1))
+        if first is not None and not has:
+            self.import_sample(first)
 
     def import_sample(self, cid):
         units = SM.load(self.kb.kb_dir)
@@ -776,6 +808,7 @@ class LectureService:
             else:
                 raise AppError('E_VALIDATION', detail={'fields': ['action']})
             self._log(s, p, f'claim.{action}', f'claim:{c.id}', {'code': c.code})
+            self._refresh_summary(s, t)
             self._new_kb_version(s, t.course_id, f'{c.code} {action}', p.id)
             return self._topic_view(s, t)
 
@@ -818,6 +851,7 @@ class LectureService:
         s.add(new)
         s.flush()
         self._log(s, p, 'claim.edit', f'claim:{new.id}', {'code': c.code, 'replaces': c.id, 'status': status})
+        self._refresh_summary(s, t)
         self._new_kb_version(s, t.course_id, f'{c.code} edit', p.id)
         return {**self._topic_view(s, t), 'new_id': new.id}
 
@@ -854,6 +888,7 @@ class LectureService:
             else:
                 raise AppError('E_VALIDATION', detail={'fields': ['action']})
             self._log(s, p, f'misconception.{action}', f'misconception:{m.id}', {'code': m.code})
+            self._refresh_summary(s, t)
             self._new_kb_version(s, t.course_id, f'{m.code} {action}', p.id)
             return {**self._topic_view(s, t), **({'new_id': out_id} if out_id else {})}
 
@@ -874,6 +909,7 @@ class LectureService:
             else:
                 raise AppError('E_VALIDATION', detail={'fields': ['action']})
             self._log(s, p, f'excerpt.{action}', f'excerpt:{e.id}', {'code': e.code})
+            self._refresh_summary(s, t)
             self._new_kb_version(s, t.course_id, f'{e.code} {action}', p.id)
             return self._topic_view(s, t)
 

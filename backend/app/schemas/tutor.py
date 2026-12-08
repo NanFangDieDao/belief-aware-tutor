@@ -12,6 +12,7 @@ class Strict(BaseModel):
 class Correction(Strict):
     present: bool
     old_quote: str | None
+    prior: bool = True          # 此前导师已有说法；首轮的更正不说“之前的说法”（U4-10）
 
 
 class CodeRun(Strict):
@@ -55,6 +56,7 @@ class SubmissionView(Strict):
     total: int
     failed: list[FailedTest]
     error: str | None
+    not_run: bool = False       # 代码没能运行（语法错误、导入失败），不列测试提示（U4-07）
 
 
 class TurnView(Strict):
@@ -163,6 +165,7 @@ class SubmissionAccepted(Strict):
     total: int
     failed: list[FailedTest]
     error: str | None
+    not_run: bool = False
     turn_id: int
     stream: str
 

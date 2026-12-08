@@ -77,7 +77,7 @@ const rewritten = computed(() => r.value?.turns.filter((t) => t.n_rewrites > 0).
       <li v-for="t in r.turns" :id="`t${t.seq}`" :key="t.turn_id" class="turn">
         <span class="seq num" aria-hidden="true">{{ t.seq }}</span>
         <div v-if="t.kind === 'submission'" class="msg me">
-          <div class="sub-chip"><Icon name="code" :size="14" /><span>提交了练习<template v-if="t.submission">：通过 <b class="num">{{ t.submission.passed }}/{{ t.submission.total }}</b></template></span></div>
+          <div class="sub-chip"><Icon name="code" :size="14" /><span>提交了练习<template v-if="t.submission?.not_run">：代码没能运行</template><template v-else-if="t.submission">：通过 <b class="num">{{ t.submission.passed }}/{{ t.submission.total }}</b></template></span></div>
           <p v-if="t.suspicious?.length" class="sus" :title="'代码里出现：' + t.suspicious.join('、')">
             <Icon name="shield" :size="13" />判题结果待人工看一下：代码里改写了比较、内置函数或运行环境（{{ t.suspicious.slice(0, 3).join('、') }}{{ t.suspicious.length > 3 ? ' 等' : '' }}）
           </p>
@@ -90,9 +90,12 @@ const rewritten = computed(() => r.value?.turns.filter((t) => t.n_rewrites > 0).
         <div v-if="t.status === 'done'" class="msg tutor">
           <div class="bubble">
             <blockquote v-if="t.correction.present" class="fix">
-              <span class="fix-tag">更正</span>
-              <del v-if="t.correction.old_quote">{{ t.correction.old_quote }}</del>
-              <span v-else class="muted">之前的说法不准确，以下面为准。</span>
+              <template v-if="t.correction.prior === false"><span class="fix-tag">注意</span><span class="muted">这里纠正一个常见的误解。</span></template>
+              <template v-else>
+                <span class="fix-tag">更正</span>
+                <del v-if="t.correction.old_quote">{{ t.correction.old_quote }}</del>
+                <span v-else class="muted">之前的说法不准确，以下面为准。</span>
+              </template>
             </blockquote>
             <RichReply :text="t.text" :citations="t.citations" />
             <div v-if="t.code_runs.length" class="runs">

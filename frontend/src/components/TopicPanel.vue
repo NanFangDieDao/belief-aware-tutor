@@ -39,6 +39,8 @@ const valueText = (c: ClaimOut) => (c.value === 1 ? '成立' : c.value === 0 ? '
 const relText = (r: Record<string, unknown>) => r.kind === 'exclusive'
   ? `“${short((r.nodes as string[])[0])}”与“${short((r.nodes as string[])[1])}”不能同时成立`
   : `“${short(r.from as string)}”成立时，“${short(r.to as string)}”也成立`
+// 验证代码的示例（U4-13）：用一句话加一个小例子说明写法，不在界面上出现内部格式说明
+const PROBE_EXAMPLE = "a = [1, 2]\nb = a\nb.append(3)\nprint('HOLDS=' + str(a == [1, 2, 3]))   # 说法成立时打印 HOLDS=True"
 const short = (code: string) => { const t = codeText.value[code] || code; return t.length > 28 ? t.slice(0, 27) + '…' : t }
 const impliesText = (m: MisconceptionOut) => Object.entries(m.implies).map(([k, v]) => `${v ? '认为' : '不认为'}“${short(k)}”`).join('；')
 </script>
@@ -50,7 +52,7 @@ const impliesText = (m: MisconceptionOut) => Object.entries(m.implies).map(([k, 
       <ul class="grouped">
         <li v-for="c in claims" :key="c.id" class="item">
           <div class="line">
-            <p class="txt"><span class="code num">{{ c.code }}</span>{{ c.text }}</p>
+            <p class="txt">{{ c.text }}</p>
             <span class="st" :class="STATUS[c.status]?.[1]">{{ STATUS[c.status]?.[0] || c.status }}<template v-if="valueText(c)"> · {{ valueText(c) }}</template></span>
           </div>
           <p v-if="c.status === 'pending' && c.reason" class="why">{{ c.reason }}</p>
@@ -58,7 +60,9 @@ const impliesText = (m: MisconceptionOut) => Object.entries(m.implies).map(([k, 
           <details v-if="c.probe" class="probe"><summary>验证代码</summary><pre>{{ c.probe }}</pre><pre v-if="c.evidence?.stdout || c.evidence?.stderr" class="out">{{ c.evidence?.stdout || c.evidence?.stderr }}</pre></details>
           <form v-if="editing === `claims:${c.id}`" class="edit" @submit.prevent="act('claims', c.id, 'edit', { text: draft.text, probe: draft.probe || null })">
             <label class="field"><span>说法</span><textarea v-model="draft.text" class="textarea" rows="2" maxlength="300" required /></label>
-            <label class="field"><span>验证代码（可选；最后打印一行 HOLDS=True 或 HOLDS=False）</span><textarea v-model="draft.probe" class="textarea code-in" rows="4" maxlength="4000" spellcheck="false" /></label>
+            <label class="field"><span>验证代码（可选）</span>
+              <textarea v-model="draft.probe" class="textarea code-in" rows="4" maxlength="4000" spellcheck="false" :placeholder="PROBE_EXAMPLE" />
+              <small class="hint">写一小段能运行的代码来检验这条说法，最后打印说法是否成立，系统据此自动核对。例如上面灰字的写法。</small></label>
             <div class="row"><button class="btn btn-primary btn-sm" type="submit" :disabled="busy !== null">保存并重新核对</button><button class="btn btn-plain btn-sm" type="button" @click="editing = null">取消</button></div>
           </form>
           <div v-else-if="!readonly" class="acts">
@@ -126,7 +130,7 @@ const impliesText = (m: MisconceptionOut) => Object.entries(m.implies).map(([k, 
 .line { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; }
 .txt { margin: 0; line-height: 1.6; min-width: 0; }
 .txt.small { font-size: var(--fs-subhead); color: var(--text-2); }
-.code { display: inline-block; margin-right: 8px; font-size: var(--fs-footnote); color: var(--text-muted); }
+.hint { color: var(--text-muted); font-size: var(--fs-footnote); }
 .st { flex-shrink: 0; height: 22px; display: inline-flex; align-items: center; padding: 0 8px; border-radius: var(--r-tag); font-size: var(--fs-footnote); font-weight: 600; white-space: nowrap; color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); }
 .ok { --c: var(--fix); } .src { --c: var(--evidence); } .accent { --c: var(--tint); } .warn { --c: var(--pressure); } .off { --c: var(--text-muted); }
 .why { margin: 0; font-size: var(--fs-footnote); color: var(--pressure); }
