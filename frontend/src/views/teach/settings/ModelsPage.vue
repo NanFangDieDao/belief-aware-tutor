@@ -70,7 +70,7 @@ async function create() {
       <div>
         <h1>模型与体检</h1>
         <p>任何提供 OpenAI 格式接口的模型都可以登记，对话模型可做抗压体检，向量模型用于讲义检索。密钥只登记环境变量名，系统不保存密钥本身。</p>
-        <p v-if="!auth.isAdmin" class="readonly"><Icon name="shield" :size="14" />模型由系统管理教师登记、维护和体检，你可以查看体检报告，在课程设置里选用。</p>
+        <p v-if="!auth.isAdmin" class="readonly"><Icon name="shield" :size="14" />模型由系统管理教师登记和维护，你可以查看、发起体检，在课程设置里选用。</p>
       </div>
       <ToolbarItems area="trailing">
         <RouterLink class="btn btn-ghost" to="/teach/settings/compare">对比体检画像</RouterLink>
@@ -102,9 +102,9 @@ async function create() {
           </dd></template>
         </dl>
         <p v-if="m.latest_checkup?.reason" class="reason muted">{{ m.latest_checkup.reason }}</p>
-        <footer v-if="auth.isAdmin" class="row">
+        <footer v-if="auth.isAdmin || m.purpose !== 'embedding'" class="row">
           <button v-if="auth.isAdmin" class="btn btn-ghost btn-sm" type="button" :disabled="pinging === m.id" @click="ping(m)">{{ pinging === m.id ? '测试中…' : '测试连接' }}</button>
-          <button v-if="auth.isAdmin && m.purpose !== 'embedding'" class="btn btn-ghost btn-sm" type="button" :disabled="m.disabled" @click="checkup(m)">发起体检</button>
+          <button v-if="m.purpose !== 'embedding'" class="btn btn-ghost btn-sm" type="button" :disabled="m.disabled" @click="checkup(m)">发起体检</button>
           <span class="spacer" />
           <button v-if="auth.isAdmin" class="btn btn-plain btn-sm" :class="{ 'btn-danger': !m.disabled }" type="button" @click="toggle(m)">{{ m.disabled ? '启用' : '停用' }}</button>
         </footer>
