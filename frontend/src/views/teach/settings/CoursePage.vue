@@ -3,6 +3,7 @@
 // 检查强度默认“自动（按体检建议）”：按导师模型最近一次体检的建议取完整或按需核对；导师模型还没有体检时，保存后自动发起一次（FR-CHK-09）。
 // “关闭”只在“高级”折叠区中出现，并注明仅用于对照实验。
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import Icon from '@/components/Icon.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
 import SemTag from '@/components/SemTag.vue'
 import SettingsTabs from '@/components/teach/SettingsTabs.vue'
@@ -10,7 +11,7 @@ import { api } from '@/api/client'
 import type { ConfigLevel, CourseConfigView, CourseCreated, ModelRow } from '@/api/types'
 import { stagger } from '@/composables/useMotion'
 import { useAuth } from '@/stores/auth'
-import { fmtTime, toastError, toastOk } from '@/ui'
+import { fmtTime, toastError, toastInfo, toastOk } from '@/ui'
 
 const auth = useAuth()
 const cid = computed(() => auth.course?.id)
@@ -20,25 +21,45 @@ const hist = ref<CourseConfigView[]>([])
 const form = reactive({ tutor_model_id: 0, reviewer_model_id: 0, embedding_model_id: null as number | null, guard_level: 'auto' as ConfigLevel, note: '', temperature: '' as string | number })
 const saving = ref(false)
 const advanced = ref(false)
-const newCourse = reactive({ open: false, name: '', busy: false })
+const newCourse = reactive({ open: false, name: '', busy: false, copy: true, sample: false })
+const rename = reactive({ open: false, name: '', busy: false })
 
+// 新建课程（U4-01、U4-02）：默认沿用当前课程的设置，建完即可给学生用；示例讲义按需勾选，默认不启用
 async function createCourse() {
   newCourse.busy = true
+  const from = cur.value && newCourse.copy ? cid.value : null
   try {
-    const c = await api.post<CourseCreated>('/courses', { name: newCourse.name.trim() })
+    const c = await api.post<CourseCreated>('/courses', { name: newCourse.name.trim(), with_sample: newCourse.sample, copy_config_from: from })
     await auth.load()
     auth.selectCourse(c.id)
-    toastOk(`已新建课程“${c.name}”，你是这门课程的教师`)
-    Object.assign(newCourse, { open: false, name: '' })
+    if (c.configured) toastOk(`已新建课程“${c.name}”，沿用了原课程的设置，可以导入讲义、邀请学生了`)
+    else toastInfo(`已新建课程“${c.name}”。请先选好模型并保存设置，学生才能开始使用`)
+    Object.assign(newCourse, { open: false, name: '', copy: true, sample: false })
     await load()
   } catch (e) { toastError(e) } finally { newCourse.busy = false }
 }
+// 修改课程名（U4-11）
+function startRename() {
+  Object.assign(rename, { open: true, name: auth.course?.name || '' })
+}
+async function saveRename() {
+  rename.busy = true
+  try {
+    await api.patch(`/courses/${cid.value}`, { name: rename.name.trim() })
+    await auth.load()
+    rename.open = false
+    toastOk('已改名')
+  } catch (e) { toastError(e) } finally { rename.busy = false }
+}
 
 let timer: number | undefined
+const loadingCfg = ref(true)
 async function load() {
+  loadingCfg.value = true
   models.value = await api.get<ModelRow[]>('/models')
   cur.value = await api.get<CourseConfigView>(`/courses/${cid.value}/config`).catch(() => null)
   hist.value = await api.get<CourseConfigView[]>(`/courses/${cid.value}/config/history`)
+  loadingCfg.value = false
   if (cur.value) {
     Object.assign(form, { tutor_model_id: cur.value.tutor_model_id, reviewer_model_id: cur.value.reviewer_model_id,
       embedding_model_id: cur.value.embedding_model_id ?? null, guard_level: cur.value.guard_level,
@@ -85,8 +106,10 @@ async function save() {
     if (form.temperature !== '' && form.temperature !== null) params.temperature = Number(form.temperature)
     const r = await api.put<CourseConfigView>(`/courses/${cid.value}/config`, { tutor_model_id: form.tutor_model_id, reviewer_model_id: form.reviewer_model_id,
       embedding_model_id: form.embedding_model_id, guard_level: form.guard_level, tutor_params: params, note: form.note || null })
-    toastOk(r.checkup_started ? '已保存为新版本，并为导师模型发起了体检；体检完成前按完整核对' : '已保存为新版本，只影响之后新建的对话')
-    await load()
+    const first = !cur.value
+    toastOk(r.checkup_started ? '已保存为新版本，并为导师模型发起了体检；体检完成前按完整核对'
+      : first ? '已保存，学生现在可以开始使用这门课了' : '已保存为新版本，只影响之后新建的对话')
+    await Promise.all([load(), first ? auth.load() : null])
   } catch (e) { toastError(e) } finally { saving.value = false }
 }
 </script>
@@ -95,15 +118,33 @@ async function save() {
   <div class="page">
     <SettingsTabs />
     <div class="page-head">
-      <div><h1>课程</h1><p>每次保存生成一个新版本；已开始的对话继续使用开始时的版本。</p></div>
-      <span v-if="cur" class="num muted">当前版本 v{{ cur.version }}</span>
+      <div>
+        <span class="eyebrow">课程<template v-if="cur"> · 当前设置 <span class="num">v{{ cur.version }}</span></template></span>
+        <h1 class="cname">{{ auth.course?.name }}
+          <button v-if="!rename.open" class="btn btn-ghost btn-sm" type="button" @click="startRename">改名</button>
+        </h1>
+        <p>每次保存生成一个新版本；已开始的对话继续使用开始时的版本。</p>
+      </div>
       <button class="btn btn-ghost btn-sm" type="button" :aria-expanded="newCourse.open" @click="newCourse.open = !newCourse.open">新建课程…</button>
     </div>
-    <form v-if="newCourse.open" class="surface panel row new-course rise" @submit.prevent="createCourse">
-      <label class="field grow"><span>课程名</span><input v-model="newCourse.name" class="input" maxlength="60" required placeholder="如：数据结构（2027 春）" /></label>
-      <button class="btn btn-primary" type="submit" :disabled="newCourse.busy || !newCourse.name.trim()">新建</button>
-      <button class="btn btn-ghost" type="button" @click="newCourse.open = false">取消</button>
+    <form v-if="rename.open" class="surface panel row new-course rise" @submit.prevent="saveRename">
+      <label class="field grow"><span>课程名</span><input v-model="rename.name" class="input" maxlength="60" required /></label>
+      <button class="btn btn-primary" type="submit" :disabled="rename.busy || !rename.name.trim()">保存</button>
+      <button class="btn btn-ghost" type="button" @click="rename.open = false">取消</button>
     </form>
+    <form v-if="newCourse.open" class="surface panel new-course nc rise" @submit.prevent="createCourse">
+      <div class="row nc-row">
+        <label class="field grow"><span>课程名</span><input v-model="newCourse.name" class="input" maxlength="60" required placeholder="如：数据结构（2027 春）" /></label>
+        <button class="btn btn-primary" type="submit" :disabled="newCourse.busy || !newCourse.name.trim()">新建</button>
+        <button class="btn btn-ghost" type="button" @click="newCourse.open = false">取消</button>
+      </div>
+      <label v-if="cur" class="sw-row"><input v-model="newCourse.copy" type="checkbox" class="switch" role="switch" />沿用《{{ auth.course?.name }}》的设置<span class="dim">模型与检查强度，建完即可使用</span></label>
+      <label class="sw-row"><input v-model="newCourse.sample" type="checkbox" class="switch" role="switch" />启用示例讲义<span class="dim">Python 常见误区，可在“讲义与知识”里随时停用</span></label>
+    </form>
+    <div v-if="hist.length === 0 && !loadingCfg" class="notice rise" role="alert">
+      <Icon name="alert" :size="18" />
+      <div><b>这门课还没有保存设置，学生暂时不能使用。</b><span>在下面选好导师模型和审稿模型，点“保存设置”后，学生就能开始对话。</span></div>
+    </div>
     <div class="grid grid-2">
       <form class="surface panel form rise" @submit.prevent="save">
         <label class="field"><span>导师模型</span>
@@ -152,7 +193,7 @@ async function save() {
             </div>
           </div>
         </details>
-        <button class="btn btn-primary" type="submit" :disabled="saving || !form.tutor_model_id">{{ saving ? '保存中…' : '保存为新版本' }}</button>
+        <button class="btn btn-primary" type="submit" :disabled="saving || !form.tutor_model_id">{{ saving ? '保存中…' : cur ? '保存为新版本' : '保存设置' }}</button>
       </form>
       <section class="surface panel rise" style="--i: 1">
         <div class="panel-head"><h2>版本历史</h2></div>
@@ -177,6 +218,16 @@ async function save() {
 .form { display: grid; gap: 16px; align-content: start; }
 .new-course { align-items: flex-end; margin-bottom: 16px; gap: 10px; }
 .grow { flex: 1; min-width: 200px; }
+.nc { display: grid; gap: 12px; }
+.nc-row { align-items: flex-end; gap: 10px; flex-wrap: wrap; }
+.nc .sw-row { display: flex; flex-wrap: wrap; }
+@media (max-width: 600px) { .nc .sw-row .dim { flex-basis: 100%; margin-left: 52px; } }
+.cname { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; overflow-wrap: anywhere; }
+.notice { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 16px; padding: 14px 16px; border-radius: var(--r-card);
+  background: color-mix(in srgb, var(--pressure) 10%, var(--surface)); color: var(--text); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pressure) 35%, transparent); }
+.notice > :first-child { color: var(--pressure); flex-shrink: 0; margin-top: 2px; }
+.notice div { display: grid; gap: 2px; }
+.notice span { color: var(--text-muted); font-size: var(--fs-subhead); }
 .rec-line { display: flex; gap: 10px; align-items: center; margin-top: -8px; }
 .small { font-size: var(--fs-footnote); margin: 0; }
 .warn { color: var(--pressure); }

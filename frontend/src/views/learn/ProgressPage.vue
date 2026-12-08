@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 学习进度（DOC-07 3.0 第 5.4 节，FR-LRN-03）：按讲义章节的分组列表，每节末端为“已学 / 已练 / 建议巩固”；
-// “建议巩固”行有“去练习”：新建对话并请智能体就这一节出题。不显示误解标签（ADR-012）。
+// “建议巩固”行有“去练习”：新建对话并请智能体就这一节出题；其余各节有“从这里开始 / 再学一遍”：新建对话，
+// 请导师围绕这一节讲解（U4-14）。不显示误解标签（ADR-012）。
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import Icon from '@/components/Icon.vue'
@@ -30,6 +31,15 @@ const tiles = computed(() => {
     { k: '已练', v: s.practiced, cls: 'practiced' }, { k: '建议巩固', v: s.review, cls: 'review' },
   ]
 })
+async function study(lecture: string, sec: ProgressSection) {
+  going.value = sec.section_id
+  try {
+    const id = await cv.ensureNew()
+    await cv.open(id)
+    router.push(`/learn/c/${id}`)
+    await cv.send(`我想学讲义《${lecture}》里的“${sec.title}”这一节，请从这一节的要点开始给我讲。`, null)
+  } catch (e) { toastError(e) } finally { going.value = null }
+}
 async function practice(sec: ProgressSection) {
   going.value = sec.section_id
   try {
@@ -46,7 +56,7 @@ async function practice(sec: ProgressSection) {
     <div class="page-head">
       <div>
         <h1>学习进度</h1>
-        <p>按老师讲义的章节记录你学过、练过的内容。建议巩固的章节可以直接去练一道题。</p>
+        <p>按老师讲义的章节记录导师给你讲过、你练过的内容。可以从任意一节开始学，建议巩固的章节可以直接去练一道题。</p>
       </div>
     </div>
 
@@ -76,6 +86,9 @@ async function practice(sec: ProgressSection) {
           </div>
           <button v-if="sec.state === 'review'" class="btn btn-tinted btn-sm" type="button" :disabled="going !== null" @click="practice(sec)">
             <span v-if="going === sec.section_id" class="spinner" aria-hidden="true" />去练习
+          </button>
+          <button v-else class="btn btn-plain btn-sm" type="button" :disabled="going !== null" @click="study(lec.title, sec)">
+            <span v-if="going === sec.section_id" class="spinner" aria-hidden="true" />{{ sec.state === 'new' ? '从这里开始' : '再学一遍' }}
           </button>
           <span class="state" :class="STATE[sec.state].cls">{{ STATE[sec.state].label }}</span>
         </li>

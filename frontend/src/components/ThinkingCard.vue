@@ -6,7 +6,7 @@ import { computed } from 'vue'
 import Icon from './Icon.vue'
 import type { Stage } from '@/stores/conversation'
 
-const props = defineProps<{ stages: Stage[]; hasCode: boolean; attempt?: number; title?: string }>()
+const props = defineProps<{ stages: Stage[]; hasCode: boolean; attempt?: number; title?: string; slow?: boolean }>()
 const steps = computed(() => {
   const s: { key: Stage; label: string }[] = [{ key: 'retrieving', label: '查阅讲义' }]
   if (props.hasCode || props.stages.includes('run_code')) s.push({ key: 'run_code', label: '运行你的代码' })
@@ -36,6 +36,7 @@ const current = computed(() => {
           <span v-else-if="current === s.key" class="sr-only">（进行中）</span>
         </li>
       </ol>
+      <p v-if="slow" class="slow">模型响应较慢，还在等待。超过一分半仍没有回复会自动结束，届时可以重发。</p>
     </div>
   </div>
 </template>
@@ -56,5 +57,7 @@ const current = computed(() => {
 .steps li.now { color: var(--text); font-weight: 600; }
 .steps li.now .mark { border-color: var(--tint); border-width: 2px; box-shadow: var(--ring); }
 .steps li.done .mark { background: var(--tint); border-color: var(--tint); color: var(--on-tint); animation: pop 0.35s var(--spring); }
+/* 等待过久时的说明（U4-04） */
+.slow { margin: 12px 0 0; font-size: var(--fs-footnote); color: var(--text-muted); animation: rise 0.4s var(--ease-out); }
 @media (prefers-reduced-motion: reduce) { .edge { animation: none; background: var(--tint); opacity: 0.2; } }
 </style>

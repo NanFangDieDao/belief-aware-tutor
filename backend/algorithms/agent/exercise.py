@@ -6,6 +6,7 @@
 """
 import ast
 import json
+import re
 import secrets
 
 from algorithms import llm_shim as llm
@@ -336,10 +337,24 @@ def judge(run, code: str, tests: list[dict], reference: str | None = None) -> di
     for t, x in zip(tests, results):
         x['hint'] = t.get('hint', '')
     sus = suspicious(code)
-    if err and err.startswith('判题时发现标准库被改动') and '改动标准库' not in sus:
+    tampered_ = bool(err and err.startswith('判题时发现标准库被改动'))
+    if tampered_ and '改动标准库' not in sus:
         sus.append('改动标准库')
-    return {'passed': sum(x['status'] == 'pass' for x in results), 'total': len(tests), 'results': results, 'error': err,
-            'suspicious': sus}
+    # 代码没能运行（语法错误、导入失败等，发生在任何测试之前）：测试提示与这次失败无关，只给出这个错误（U4-07）
+    not_run = bool(ok and load_err and not tampered_)
+    return {'passed': sum(x['status'] == 'pass' for x in results), 'total': len(tests), 'results': results,
+            'error': not_run_text(err) if not_run else err, 'not_run': not_run, 'suspicious': sus}
+
+
+_LINE = re.compile(r'\s*\(<string>, line (\d+)\)')
+
+
+def not_run_text(err: str) -> str:
+    """“代码没能运行：第 3 行，IndentationError: unexpected indent”。"""
+    m = _LINE.search(err)
+    if m:
+        return f'代码没能运行：第 {m.group(1)} 行，{_LINE.sub("", err)}'
+    return f'代码没能运行：{err}'
 
 
 # 可疑写法（ADV-02）：进程内判题无法杜绝所有作弊，用到下面这些写法的提交在教师端标“可疑”，供老师人工看一眼。
@@ -391,6 +406,8 @@ def suspicious(code: str) -> list[str]:
 
 def summary(title: str, j: dict) -> str:
     """判题摘要，作为本轮学生消息的开头（DOC-04 3.10）。"""
+    if j.get('not_run'):                     # 没能运行时点评围绕这个错误，不罗列测试（U4-07）
+        return f"（我提交了练习《{title}》，{j['error']}）"
     failed = [x['name'] for x in j['results'] if x['status'] != 'pass']
     s = f"（我提交了练习《{title}》：通过 {j['passed']}/{j['total']}"
     if failed:

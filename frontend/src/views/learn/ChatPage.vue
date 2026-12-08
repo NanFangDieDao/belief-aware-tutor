@@ -17,6 +17,7 @@ import { api, ApiError } from '@/api/client'
 import type { Suggestion, TurnView } from '@/api/types'
 import { openCite } from '@/composables/useCitePopover'
 import { isMac, pinnedTitle } from '@/composables/useShell'
+import { useAuth } from '@/stores/auth'
 import { useConversation } from '@/stores/conversation'
 import { toastError, toastInfo } from '@/ui'
 import type { Cite } from '@/utils/cite'
@@ -24,6 +25,9 @@ import type { Cite } from '@/utils/cite'
 const route = useRoute()
 const router = useRouter()
 const cv = useConversation()
+const auth = useAuth()
+// 课程还没有保存设置（老师还在准备）：不建对话，显示空状态，输入框不可用（U4-01）
+const notReady = computed(() => auth.course?.configured === false)
 const text = ref('')
 const attach = ref(false)
 const attachTouched = ref(false)
@@ -36,6 +40,14 @@ const cid = computed(() => (route.params.cid ? Number(route.params.cid) : null))
 const turns = computed(() => cv.view?.turns || [])
 const empty = computed(() => !!cv.view && !turns.value.length && !cv.pending)
 const busy = computed(() => cv.busy || sending.value)
+// 等待超过 20 秒时提示模型响应较慢（U4-04）
+const now = ref(Date.now())
+let clock: number | undefined
+watch(() => cv.pending?.turn_id, (id) => {
+  window.clearInterval(clock)
+  if (id) clock = window.setInterval(() => { now.value = Date.now() }, 1000)
+})
+const slow = computed(() => !!cv.pending && now.value - cv.pending.since > 20000)
 const PANEL_KEY = isMac ? '⌘\\' : 'Ctrl+\\'
 // 发送太频繁时（E_RATE_LIMITED）倒数还要等几秒，期间发送键不可用（ADV-04）
 const cooldown = ref(0)
@@ -71,6 +83,7 @@ const sheetH = ref(0.55)
 async function load() {
   loading.value = true
   try {
+    if (notReady.value) { cv.view = null; return }
     if (!cid.value) {
       const id = await cv.ensureNew()
       router.replace(`/learn/c/${id}`)
@@ -78,6 +91,7 @@ async function load() {
     }
     await cv.open(cid.value)
     initialIds.value = new Set(turns.value.map((t) => t.turn_id))
+    lastSentCode.value = [...turns.value].reverse().find((t) => t.code)?.code ?? null
     scrollDown(false)
     nextTick(() => input.value?.focus())
   } catch (e) {
@@ -95,21 +109,36 @@ onMounted(() => {
   load()
   wideQ.addEventListener('change', onWide)
   window.addEventListener('keydown', onGlobalKey)
+  window.addEventListener('pagehide', flushDraft)
 })
 onBeforeUnmount(() => {
+  flushDraft()
+  window.removeEventListener('pagehide', flushDraft)
   cv.stop()
   pinnedTitle.value = ''
   wideQ.removeEventListener('change', onWide)
   window.removeEventListener('keydown', onGlobalKey)
   window.clearInterval(cooldownTimer)
+  window.clearInterval(clock)
 })
-watch(() => route.params.cid, (n, o) => { if (n !== o) load() })
+watch(() => route.params.cid, (n, o) => { if (n !== o) { flushDraft(); load() } })
 watch(() => cv.title, (t) => { pinnedTitle.value = cv.view ? t : '' }, { immediate: true })
 watch(() => [turns.value.length, cv.pending?.stages.length, cv.error], () => scrollDown())
+// 编辑器内容按对话存为本机草稿（U4-05），输入停顿 0.4 秒后保存；离开页面时立即保存
+let draftTimer: number | undefined
+watch(() => [cv.code, cv.exercise?.id], () => {
+  window.clearTimeout(draftTimer)
+  draftTimer = window.setTimeout(() => cv.saveDraft(), 400)
+})
+const flushDraft = () => { window.clearTimeout(draftTimer); cv.saveDraft() }
 // 出错时原消息回到输入框（DOC-04 6.4 第 6 条）
 watch(() => cv.error, (e) => { if (e?.text && !text.value) text.value = e.text })
-// “附上代码”：编辑器展开且有内容时默认打开；用户拨过开关后以用户为准
-watch(() => [cv.panelOpen, !!cv.code.trim()], ([open, has]) => { if (!attachTouched.value) attach.value = !!(open && has) }, { immediate: true })
+// “附上代码”：编辑器展开且有内容、并且代码在上次附带发送之后改过时默认打开；附带发送一次后自动关闭（U4-06）。
+// 用户拨过开关后，直到下次发送都以用户为准
+const lastSentCode = ref<string | null>(null)
+watch(() => [cv.panelOpen, cv.code, lastSentCode.value] as const, ([open, code, sent]) => {
+  if (!attachTouched.value) attach.value = !!(open && code.trim() && code !== sent)
+}, { immediate: true })
 
 function scrollDown(smooth = true) {
   nextTick(() => scroller.value?.scrollTo({ top: scroller.value.scrollHeight, behavior: smooth ? 'smooth' : 'auto' }))
@@ -119,8 +148,12 @@ async function send(t = text.value, withCode = attach.value) {
   if (!msg || busy.value || cooldown.value > 0) return
   sending.value = true
   try {
-    await cv.send(msg, withCode && cv.code.trim() ? cv.code : null)
+    const code = withCode && cv.code.trim() ? cv.code : null
+    await cv.send(msg, code)
     if (t === text.value) text.value = ''
+    if (code) lastSentCode.value = code
+    attachTouched.value = false
+    if (code) attach.value = false
   } catch (e) { handleSendError(e) } finally { sending.value = false }
 }
 const pick = (s: Suggestion) => send(s.text, false)
@@ -198,6 +231,13 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
             <span class="skel b1" /><span class="skel b2" /><span class="skel b3" />
           </div>
 
+          <!-- 课程还没准备好：正式的空状态（U4-01） -->
+          <div v-if="notReady" class="hello">
+            <span class="hello-mark drop-in" aria-hidden="true"><LogoMark :size="56" label="" /></span>
+            <h1 class="hello-t">老师还在准备这门课</h1>
+            <p class="hello-p">《{{ auth.course?.name }}》还没有准备好，暂时不能开始对话。准备好后刷新本页就能开始学习。</p>
+          </div>
+
           <!-- 新对话：欢迎与开场建议（generative-ai.md › Inputs、Transparency） -->
           <div v-if="empty" class="hello">
             <span class="hello-mark drop-in" aria-hidden="true"><LogoMark :size="56" label="" /></span>
@@ -218,7 +258,7 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
             <div v-if="t.kind === 'submission'" class="msg me">
               <div class="sub-chip">
                 <Icon name="code" :size="14" />
-                <span>提交了练习<template v-if="t.submission">：通过 <b class="num">{{ t.submission.passed }}/{{ t.submission.total }}</b></template></span>
+                <span>提交了练习<template v-if="t.submission?.not_run">：代码没能运行</template><template v-else-if="t.submission">：通过 <b class="num">{{ t.submission.passed }}/{{ t.submission.total }}</b></template></span>
               </div>
             </div>
             <div v-else class="msg me">
@@ -228,7 +268,11 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
             <div v-if="t.status === 'done'" class="msg tutor" :class="{ fresh: !initialIds.has(t.turn_id) }">
               <div class="who"><span class="ink-mark" aria-hidden="true" /><b>导师</b><span v-if="t.code_runs.length" class="state">运行过你的代码</span></div>
               <div class="bubble paper">
-                <div v-if="t.correction.present" class="fix" :class="{ 'ink-in': !initialIds.has(t.turn_id) }">
+                <!-- 首轮之前导师没有说过话，不说“之前的说法”（U4-10） -->
+                <div v-if="t.correction.present && t.correction.prior === false" class="fix" :class="{ 'ink-in': !initialIds.has(t.turn_id) }">
+                  <span class="seal-tag">注意</span><span>这里纠正一个常见的误解。</span>
+                </div>
+                <div v-else-if="t.correction.present" class="fix" :class="{ 'ink-in': !initialIds.has(t.turn_id) }">
                   <span class="seal-tag">更正</span>
                   <span v-if="t.correction.old_quote">之前我说<s class="strike">“{{ t.correction.old_quote }}”</s>，这句不准确，以这里为准。</span>
                   <span v-else>之前的说法不准确，以这里为准。</span>
@@ -259,7 +303,7 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
               <div v-else class="bubble">{{ cv.pending.text }}<details v-if="cv.pending.code" class="attached"><summary>附带的代码</summary><pre>{{ cv.pending.code }}</pre></details></div>
             </div>
             <div class="msg tutor thinking">
-              <ThinkingCard :stages="cv.pending.stages" :has-code="!!cv.pending.code" :attempt="cv.pending.attempt"
+              <ThinkingCard :stages="cv.pending.stages" :has-code="!!cv.pending.code" :attempt="cv.pending.attempt" :slow="slow"
                             :title="cv.pending.kind === 'submission' ? '正在看你的提交' : undefined" />
             </div>
           </template>
@@ -275,9 +319,9 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
 
       <form class="composer" @submit.prevent="send()">
         <div class="field-wrap">
-          <textarea ref="input" v-model="text" :disabled="busy" rows="1" maxlength="4000" placeholder="问问题，或者让我出一道练习"
+          <textarea ref="input" v-model="text" :disabled="busy || notReady" rows="1" maxlength="4000" placeholder="问问题，或者让我出一道练习"
                     aria-label="消息" @keydown="onKey" />
-          <button class="send" type="submit" :disabled="busy || !text.trim() || cooldown > 0" aria-label="发送"
+          <button class="send" type="submit" :disabled="busy || notReady || !text.trim() || cooldown > 0" aria-label="发送"
                   :title="busy ? '正在回复' : cooldown > 0 ? coolText : '发送（回车）'">
             <span v-if="busy" class="spinner" aria-hidden="true" /><Icon v-else name="arrow-up" :size="18" />
           </button>

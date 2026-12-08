@@ -110,7 +110,8 @@ def student_turn_view(t: Turn, fg_log: dict | None = None, exercise: dict | None
     agent = _l(t.agent_json, {}) or {}
     return {'turn_id': t.id, 'seq': t.seq, 'kind': t.kind or 'message', 'status': t.status, 'student_text': t.student_text,
             'code': t.code_attached, 'text': t.final_text, 'feedback': t.feedback, 'error_code': t.error_code,
-            'correction': {'present': present, 'old_quote': (chosen.get('correction_quote') or None) if present else None},
+            'correction': {'present': present, 'old_quote': (chosen.get('correction_quote') or None) if present else None,
+                           'prior': (t.seq or 1) > 1},
             'code_runs': [{'ok': r['ok'], 'stdout': r['stdout'], 'stderr': r['stderr']} for r in _l(t.code_runs_json, [])],
             'citations': agent.get('citations') or [], 'references': agent.get('references') or [],
             'exercise': exercise, 'submission': agent.get('submission_view'),
@@ -134,9 +135,10 @@ def _first_line(s, n=TITLE_MAX):
 
 
 class TutorService:
-    def __init__(self, db, bus, kb, guard, sandbox, executor, lectures=None):
+    def __init__(self, db, bus, kb, guard, sandbox, executor, lectures=None, turn_limit_s=90.0):
         self.db, self.bus, self.kb, self.guard, self.sandbox, self.executor = db, bus, kb, guard, sandbox, executor
         self.lectures = lectures
+        self.turn_limit_s = turn_limit_s                 # 学生轮整体时限（U4-04）
         self._runs: dict[tuple, collections.deque] = collections.defaultdict(collections.deque)
         self._rate_lock = threading.Lock()
 
@@ -451,8 +453,8 @@ class TutorService:
         j = EX.judge(self._sandbox_dict, code, tests, ref)
         text = EX.summary(title, j)
         sv = {'exercise_id': eid, 'passed': j['passed'], 'total': j['total'],
-              'failed': [{'name': x['name'], 'hint': x.get('hint', '')} for x in j['results'] if x['status'] != 'pass'],
-              'error': j['error']}
+              'failed': [] if j.get('not_run') else [{'name': x['name'], 'hint': x.get('hint', '')} for x in j['results'] if x['status'] != 'pass'],
+              'error': j['error'], 'not_run': bool(j.get('not_run'))}
         with self.db.tx() as s:
             sess = self._owned(s, p, cid)
             sub = Submission(exercise_id=eid, user_id=p.id, code=code, passed=j['passed'], total=j['total'],
@@ -466,7 +468,7 @@ class TutorService:
             sub.turn_id = t.id
             sid, tid = sub.id, t.id
         self.executor.submit(self._process, tid)
-        return {'submission_id': sid, **{k: sv[k] for k in ('passed', 'total', 'failed', 'error')},
+        return {'submission_id': sid, **{k: sv[k] for k in ('passed', 'total', 'failed', 'error', 'not_run')},
                 'turn_id': tid, 'stream': f'/api/v1/turns/{tid}/stream'}
 
     def chunk(self, p, chunk_id):
@@ -540,7 +542,8 @@ class TutorService:
             fg = self.guard.build(tutor_m, rev_m, cfg.tutor_params_json, kv_id=ctx['kv'])
             tracker = RouteTracker()
             emit = self._emit(tid, tracker)
-            with llm_shim.use(bound_chat(self.guard.gateway, tid, tracker)):
+            # 整体截止时刻从受理时算起：模型没有响应时到时以 E_MODEL_TIMEOUT 结束，学生可重发（U4-04）
+            with llm_shim.use(bound_chat(self.guard.gateway, tid, tracker, deadline=t0 + self.turn_limit_s)):
                 if ctx['state']:
                     state = fg_step.SessionState.from_json(ctx['state'])
                 else:
@@ -635,6 +638,14 @@ class TutorService:
             events = [e for e in events if e['type'] != 'uncovered']
             if agent.get('uncovered'):
                 events.append({'type': 'uncovered', 'node_id': None, 'mu_id': None, 'detail': {'query': ctx['query'][:200]}})
+        # “学过”的口径（U4-09）：导师回复里引用了这一节的讲义、就这一节的说法表了态，或围绕它出了练习。
+        # 只被检索到或纳入检查范围的知识点不算学过；讲义没有覆盖的问题只计引用到的部分
+        cited = set(out.get('cited') or [])
+        learned = {h['topic'] for h in out.get('hits') or [] if h.get('n') in cited and h.get('topic')}
+        if (out.get('exercise') or {}).get('topic'):
+            learned.add(out['exercise']['topic'])
+        if not agent.get('uncovered'):
+            learned |= {node_topic[v] for v, x in (chosen.get('stances') or {}).items() if x and v in node_topic}
         with self.db.tx() as s:
             code_id = {t.code: t.id for t in s.scalars(select(Topic).where(Topic.course_id == ctx['course_id']))}
             t = s.get(Turn, tid)
@@ -692,8 +703,7 @@ class TutorService:
                                              updated_at=now))
             if ctx['origin'] == 'live':
                 sub = agent.get('submission')
-                self._progress(s, ctx, [code_id[c] for c in agent.get('topics_seen') or [] if c in code_id], now,
-                               sub=sub)
+                self._progress(s, ctx, [code_id[c] for c in sorted(learned) if c in code_id], now, sub=sub)
             first_active = (state.units or [''])[0]
             for e in events:
                 unit = node_topic.get(e.get('node_id')) or topic_of_mu(e.get('mu_id')) or first_active or ctx['unit'] or ''
@@ -705,7 +715,7 @@ class TutorService:
             return student_turn_view(t, rec['fg'], exercise=exercise_view(ex_row))
 
     def _progress(self, s, ctx, topic_ids, now, sub=None):
-        """学习进度增量（DOC-04 5.9）：本轮激活或被引用的知识点记“学过”；有提交时更新练习次数与是否通过。"""
+        """学习进度增量（DOC-04 5.9）：本轮导师讲到的知识点记“学过”（口径见 _commit，U4-09）；有提交时更新练习次数与是否通过。"""
         ids = list(dict.fromkeys(topic_ids + ([sub['topic_id']] if sub and sub.get('topic_id') else [])))
         for tid_ in ids:
             pt = s.get(ProgressTopic, (ctx['user_id'], ctx['course_id'], tid_))

@@ -21,7 +21,7 @@ from sqlalchemy import func, select, update
 
 from app.core.clock import after, parse, utcnow
 from app.core.errors import AppError
-from app.db.models import AdminLog, AuthSession, Course, CourseMember, Invite, User
+from app.db.models import AdminLog, AuthSession, Course, CourseConfig, CourseMember, Invite, User
 
 ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 PREFIX = {'student': ('S', 3), 'teacher': ('T', 2)}
@@ -206,7 +206,23 @@ class AuthService:
     def courses(self, principal: Principal) -> list[dict]:
         with self.db.tx() as s:
             rows = s.scalars(select(Course).where(Course.id.in_(principal.course_ids)).order_by(Course.id)).all()
-            return [{'id': c.id, 'name': c.name} for c in rows]
+            done = set(s.scalars(select(CourseConfig.course_id).where(CourseConfig.course_id.in_([c.id for c in rows]))).all())
+            return [{'id': c.id, 'name': c.name, 'configured': c.id in done} for c in rows]
+
+    def rename_course(self, teacher: Principal, cid: int, name: str) -> dict:
+        """修改课程名（U4-11），本课程教师可改。"""
+        self.require_teacher(teacher, cid)
+        name = (name or '').strip()
+        if not 1 <= len(name) <= 60:
+            raise AppError('E_VALIDATION', detail={'fields': ['name']})
+        with self.db.tx() as s:
+            c = s.get(Course, cid)
+            if c is None:
+                raise AppError('E_NOT_FOUND')
+            old, c.name = c.name, name
+            s.add(AdminLog(user_id=teacher.id, action='course.rename', target=f'course:{cid}',
+                           detail_json=json.dumps({'from': old, 'to': name}, ensure_ascii=False), created_at=utcnow()))
+            return {'id': c.id, 'name': c.name}
 
     # ---------------------------------------------------------------- 账号与邀请码
     def _next_logins(self, s, role, n):
@@ -296,7 +312,7 @@ class AuthService:
             raise AppError('E_FORBIDDEN')
 
     def create_course(self, teacher: Principal, name: str, unit_ids: list[str]) -> dict:
-        """新建课程，创建者成为该课程的教师；示例讲义（研究点二的 12 个单元）默认启用。"""
+        """新建课程，创建者成为该课程的教师。示例讲义与沿用设置由接口层按请求处理（U4-01、U4-02）。"""
         if teacher.role != 'teacher':
             raise AppError('E_FORBIDDEN')
         name = (name or '').strip()

@@ -337,10 +337,10 @@ def test_search_keyword_and_vector(kb):
 
 # ---------------------------------------------------------------- 示例讲义与权限
 def test_sample_lecture_on_new_course(kb):
-    """TC-083、114：新建课程自动成为教师并带示例讲义；示例讲义编号保留、全部生效、运行时视图与原单元相同。"""
+    """TC-083、114：新建课程成为教师；示例讲义按需启用（U4-02），编号保留、全部生效、运行时视图与原单元相同。"""
     client, _cid, _ = kb
-    r = client.post(f'{API}/courses', json={'name': '第二门课'})
-    assert r.status_code == 201
+    r = client.post(f'{API}/courses', json={'name': '第二门课', 'with_sample': True})
+    assert r.status_code == 201 and r.json()['with_sample'] is True
     cid2 = r.json()['id']
     lec = client.get(f'{API}/courses/{cid2}/lectures').json()
     assert len(lec) == 1 and lec[0]['is_sample'] and lec[0]['current']['summary']['sections'] == 12
