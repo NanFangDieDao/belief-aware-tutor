@@ -18,6 +18,7 @@ import time
 from sqlalchemy import delete, func, select
 
 import algorithms
+from algorithms.agent import inject as INJ
 from algorithms.kb_builder import BUILDER_VERSION
 from algorithms.kb_builder import build as KB
 from algorithms.kb_builder import pipeline as PL
@@ -349,6 +350,7 @@ class LectureService:
             sid, title, text, cid, ltitle, loc = sec.id, sec.title, sec.text, lec.course_id, lec.title, sec.loc_from
             topic_id = sec.topic_id
         source = f'讲义《{ltitle}》{title}'
+        text = INJ.mask(text)                              # 夹带的指令不交给知识构建（R5-01）
         try:
             g, meta = KB.build_section(algorithms.llm_shim.chat, cfg, title, text)
         except KB.BuildError as e:
@@ -439,6 +441,9 @@ class LectureService:
         out['sections'] = len(secs)
         out['sections_failed'] = sum(x.status == 'failed' for x in secs)
         out['chunks'] = s.scalar(select(func.count()).select_from(Chunk).where(Chunk.version_id == vid))
+        # 像是写给 AI 的句子（R5-01）：整理知识点与辅导时都已略去，列出来请教师看一眼
+        out['injections'] = [{'section': sec.title, 'sentence': x[:200]} for sec in sorted(secs, key=lambda x: x.n)
+                             for x in INJ.find(sec.text or '')][:20]
         return out
 
     def _refresh_summary(self, s, t):

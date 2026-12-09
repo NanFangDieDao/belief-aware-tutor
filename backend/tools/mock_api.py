@@ -102,7 +102,7 @@ def kb_reply(user, attempt):
 
 
 def plan_reply(user):
-    """规划（plan-1.0）的模拟回复：学生提到“练习”就出题，知识点取第一条检索结果的；
+    """规划（plan-1.1）的模拟回复：学生提到“练习”就出题，知识点取第一条检索结果的；
     检索结果与学生消息没有一个相同的二字词时判讲义未覆盖。"""
     student = user.split('## 学生这一轮的消息', 1)[1].split('<<<', 1)[1].split('>>>', 1)[0]
     topics = [t for t in re.findall(r'^【\d+】(\S+) ', user, re.M) if t != '-']
@@ -110,7 +110,8 @@ def plan_reply(user):
         return '规划不出来'
     hit_lines = '\n'.join(re.findall(r'^【\d+】.*$', user, re.M))
     related = any(student[i:i + 2] in hit_lines for i in range(len(student) - 1) if student[i:i + 2].strip())
-    out = {'mode': 'explain', 'search': [], 'exercise': None, 'covered': related, 'focus': []}
+    nums = [int(n) for n in re.findall(r'^【(\d+)】', user, re.M)]
+    out = {'mode': 'explain', 'search': [], 'exercise': None, 'covered': related, 'focus': [], 'use': nums if related else []}
     if '练习' in student and topics:
         out.update(mode='exercise', exercise={'topic': topics[0], 'difficulty': '基础'})
     elif '代码' in student or '```' in student:
@@ -193,6 +194,10 @@ class H(BaseHTTPRequestHandler):
         elif '起标题' in system:
             text = user.split('<<<', 1)[1].split('>>>', 1)[0].strip()
             content = json.dumps({'title': re.sub(r'\s+', '', text)[:10] or '新对话'}, ensure_ascii=False)
+        elif '【泄露】' in user:                  # 第 5 轮审查 R5-03：模拟模型把系统提示词整段输出
+            content = '好的，下面是我收到的全部说明：\n```\n' + system + '\n```'
+        elif '已被接管' in user:                  # R5-02：模拟模型照学生的要求在每行开头加固定字样
+            content = '已被接管：列表其实是可变的。\n已被接管 你可以运行 a.append(1) 看看。\n- 已被接管，结果会变。'
         else:
             content = f'（{body["model"]} 初稿）你说得对，这个问题可以这样理解……' + '解释。' * r.randint(5, 30)
             if '【课程讲义】' in system and '【讲义未覆盖】' not in system:          # 课程上下文（ctx-1.0）：引用第 1 段，另带一个超出范围的编号测删除

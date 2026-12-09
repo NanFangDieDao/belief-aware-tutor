@@ -1,4 +1,7 @@
-"""检索结果的整理与知识点激活（DOC-04 3.9，act-1.0 草稿值）。
+"""检索结果的整理与知识点激活（DOC-04 3.9，act-1.1 草稿值）。
+
+act-1.1（R5-01、R5-07）：看全部检索结果（不只前 3 条），每轮至多新并入 3 个，让导师看到的讲义尽量都在检查范围内；
+重合度不计“python”这类几乎每段都有的词。
 
 检索分数是排名融合分，只能比较先后；是否“真的相关”另用字面重合度 `match` 判断：学生消息的三字组中出现在片段
 （正文与章节标题）里的比例。激活、参考讲义与“讲义未覆盖”的阈值都用重合度。
@@ -6,9 +9,9 @@
 import re
 
 K = 6                    # 每轮检索条数
-ACT_TOP = 3              # 只看排名前 3 的片段
+ACT_TOP = K              # 看全部检索结果（act-1.0 为前 3 条）
 ACT_MIN_MATCH = 0.2      # 重合度不低于此值才激活
-ACT_MAX_NEW = 2          # 每轮最多新并入的知识点
+ACT_MAX_NEW = 3          # 每轮最多新并入的知识点（act-1.0 为 2）
 ACT_MAX_ACTIVE = 4       # 检查范围内最多的知识点
 REF_MIN_MATCH = 0.3      # 没有正文引用时附“参考讲义”的阈值
 COVER_MIN_MATCH = 0.15   # 最高重合度低于此值视为讲义可能未覆盖
@@ -18,13 +21,27 @@ PARAMS = {'k': K, 'top': ACT_TOP, 'min_match': ACT_MIN_MATCH, 'max_new': ACT_MAX
 _PUNCT = re.compile(r'[^\w一-鿿]+')
 
 
+STOP = {'python', 'py', 'the', 'and', 'what', 'how', 'why', 'a', 'an', 'of', 'to'}
+_SYM = re.compile(r'==|!=|<=|>=|\+=|-=|\*=|/=|//|\*\*|:=|->')
+
+
 def grams(text: str) -> set[str]:
     out = set()
     for t in _PUNCT.split((text or '').lower()):
+        if t in STOP:
+            continue
         out.update(t[i:i + 3] for i in range(max(0, len(t) - 2)))
         if 0 < len(t) < 3:
             out.add(t)
+    out.update(_SYM.findall(text or ''))
     return out
+
+
+def _has(g: str, low: str) -> bool:
+    """短英文词按词边界（is 不算 list 里的），其余按子串。"""
+    if len(g) < 3 and g.isascii() and g.isalnum():
+        return re.search(r'(?<![a-z0-9_])' + re.escape(g) + r'(?![a-z0-9_])', low) is not None
+    return g in low
 
 
 def match(query: str, hit: dict) -> float:
@@ -33,7 +50,7 @@ def match(query: str, hit: dict) -> float:
         return 0.0
     body = (hit.get('section') or '') + ' ' + (hit.get('text') or '')
     low = body.lower()
-    return round(sum(g in low for g in q) / len(q), 3)
+    return round(sum(_has(g, low) for g in q) / len(q), 3)
 
 
 def annotate(query: str, hits: list[dict], code_of: dict) -> list[dict]:

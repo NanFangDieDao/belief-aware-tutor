@@ -5,7 +5,6 @@
 测试运行器以本次随机生成的标记输出结果，学生代码打印的同名文字不会被当成结果。
 """
 import ast
-import json
 import re
 import secrets
 
@@ -154,18 +153,36 @@ RUNNER = """{header}def __bat_judge(src, tests, mark, strict):
                     stack.append(k)
                     stack.append(w)
         return res
+    last = [None]
     def cmp(op, a, b):
         seen.clear()
         if op == 'Is':
-            return a is b
-        if op == 'IsNot':
-            return a is not b
-        pa, pb = plain(a), plain(b)
-        if pa == 2 or pb == 2:
-            raise _AE('比较涉及被改动过的标准类型')
-        if pa != pb:
-            return op in ('NotEq', 'NotIn')
-        return OPS[op](a, b)
+            r = a is b
+        elif op == 'IsNot':
+            r = a is not b
+        else:
+            pa, pb = plain(a), plain(b)
+            if pa == 2 or pb == 2:
+                raise _AE('比较涉及被改动过的标准类型')
+            r = op in ('NotEq', 'NotIn') if pa != pb else OPS[op](a, b)
+        if not r:
+            last[0] = (op, a, b)
+        return r
+    SYM = {{'Eq': '==', 'NotEq': '!=', 'Lt': '<', 'LtE': '<=', 'Gt': '>', 'GtE': '>=', 'In': 'in', 'NotIn': 'not in',
+           'Is': 'is', 'IsNot': 'is not'}}
+    def shown(v):
+        try:
+            t = _repr(v)
+        except _BE:
+            t = '<无法显示>'
+        return t if _len(t) <= 80 else t[:77] + '...'
+    def why(e):
+        # assert 没写说明时，给出最后一次不成立的比较两边的实际值（R5-04）；只记在判题结果里，学生端只看测试名与提示
+        t = text_of(e)
+        if t or last[0] is None:
+            return t
+        op, a, b = last[0]
+        return '比较不成立：' + shown(a) + ' ' + SYM.get(op, op) + ' ' + shown(b)
     _fn = _type(lambda: 0)
     def guard(f):
         def call(*a, **k):
@@ -232,11 +249,12 @@ RUNNER = """{header}def __bat_judge(src, tests, mark, strict):
         g['__builtins__'] = _dict(clean)
         g['__name__'] = '__main__'
         g['__bat_cmp__'] = cmp
+        last[0] = None
         try:
             _exec(_compile(tests[i], '<test>', 'exec'), g)
             out.append(('pass', ''))
         except _AE as e:
-            out.append(('fail', text_of(e)))
+            out.append(('fail', why(e)))
         except _BE as e:
             out.append(('error', name_of(e) + ': ' + text_of(e)))
         bad = tampered()
@@ -417,12 +435,20 @@ def summary(title: str, j: dict) -> str:
     return s + '）'
 
 
+def _status(x: dict) -> str:
+    """一条测试结果的说明：通过时为空；失败带断言说明或比较两边的实际值，出错带异常。"""
+    if x['status'] == 'pass':
+        return ''
+    msg = (x.get('msg') or '').strip()
+    return ('未通过' if x['status'] == 'fail' else '出错') + (f'：{msg[:200]}' if msg else '（assert 没有说明）')
+
+
 def make(cfg, run, topic: str, difficulty: str, snippets: str, request: str = '') -> tuple[dict | None, dict]:
-    """返回 (练习或 None, 元数据 {attempts, problems})。"""
+    """返回 (练习或 None, 元数据 {attempts, problems, drafts})。drafts 为没通过检验的草稿与逐条结果（R5-04）。"""
     msgs = [{'role': 'system', 'content': SYSTEM},
             {'role': 'user', 'content': MAKE.format(topic=topic, difficulty=difficulty, snippets=snippets[:3000],
                                                            request=(request or '（无）')[:500])}]
-    meta = {'attempts': 0, 'problems': []}
+    meta = {'attempts': 0, 'problems': [], 'drafts': []}
     for _ in range(2):
         meta['attempts'] += 1
         try:
@@ -436,12 +462,21 @@ def make(cfg, run, topic: str, difficulty: str, snippets: str, request: str = ''
             ref = judge(run, ex['reference'], ex['tests'], ex['reference'])
             start = judge(run, ex['starter_code'], ex['tests'], ex['reference'])
             if ref['passed'] != ref['total']:
-                why = '参考解答没有通过全部测试：' + '；'.join(f"{x['name']}（{x.get('msg', '')}）" for x in ref['results']
-                                                if x['status'] != 'pass')[:400]
+                why = '参考解答没有通过全部测试：' + '；'.join(
+                    f"测试“{x['name']}”（代码：{t['code'].strip()[:200]}）{_status(x)}"
+                    for t, x in zip(ex['tests'], ref['results'], strict=True) if x['status'] != 'pass')[:900]
+                if ref.get('error'):
+                    why += f"；参考解答运行出错：{ref['error'][:200]}"
             elif start['passed'] == start['total']:
                 why = '起始代码已经能通过全部测试'
             else:
                 return {**ex, 'difficulty': difficulty}, meta
+            meta['drafts'].append({'title': ex['title'], 'reference': ex['reference'][:2000], 'starter_code': ex['starter_code'][:1000],
+                                   'tests': [{'name': t['name'], 'code': t['code'][:500], 'reference': _status(r) or '通过',
+                                              'starter': _status(st) or '通过'}
+                                             for t, r, st in zip(ex['tests'], ref['results'], start['results'], strict=True)]})
+        else:
+            meta['drafts'].append({'raw': raw[:2000]})
         meta['problems'].append(why)
         msgs = msgs + [{'role': 'assistant', 'content': raw[:4000]},
                        {'role': 'user', 'content': f'上面的题目不符合要求：{why}。请修正后重新输出完整的 JSON 对象。'}]

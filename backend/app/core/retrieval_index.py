@@ -2,6 +2,7 @@
 
 只取属于给定课程知识版本的讲义版本的片段（kb_version_lecture）。查询串去掉标点后取三字组走全文索引；两个字的词（“列表 可变”）
 三字组索引查不到，另外逐词 LIKE，按命中的词数排序，再与全文索引的结果按排名融合（UX-03）。都没有时退化为整串 LIKE。
+符号术语（==、+=、// 等）也按短词检索；短英文词（is、in）按词边界匹配，不算 list、this 里的子串；章节标题命中的词加倍计分（R5-07）。
 向量矩阵按课程知识版本缓存在内存中。
 """
 import re
@@ -25,10 +26,11 @@ WHERE (c.text LIKE :q ESCAPE '\\' OR c.title LIKE :q ESCAPE '\\')
   AND c.version_id IN (SELECT lecture_version_id FROM kb_version_lecture WHERE kb_version_id = :kv)
 ORDER BY c.id LIMIT :n""")
 MAX_SHORT = 8
+SHORT_POOL = 400
 SQL_SHORT = """
-SELECT c.id, ({score}) AS m FROM chunk c
+SELECT c.id, c.text, c.title FROM chunk c
 WHERE ({cond}) AND c.version_id IN (SELECT lecture_version_id FROM kb_version_lecture WHERE kb_version_id = :kv)
-ORDER BY m DESC, c.id LIMIT :n"""
+ORDER BY c.id LIMIT :n"""
 SQL_ROWS = """
 SELECT c.id, c.text, c.title, c.loc, c.section_id, s.n, s.topic_id, l.title AS lecture, l.id AS lecture_id
 FROM chunk c JOIN section s ON s.id = c.section_id JOIN lecture_version v ON v.id = c.version_id JOIN lecture l ON l.id = v.lecture_id
@@ -39,8 +41,33 @@ WHERE c.embedding IS NOT NULL AND c.embedding_model_id = :mid
   AND c.version_id IN (SELECT lecture_version_id FROM kb_version_lecture WHERE kb_version_id = :kv)""")
 
 
+# Python 里有含义的符号（R5-07）；单个字符的符号（=、<、%）太常见，不作检索词
+SYMBOLS = ('==', '!=', '<=', '>=', '+=', '-=', '*=', '/=', '//', '**', ':=', '->')
+STOP = {'python', 'py'}                                  # 几乎每段都有，不作检索依据（R5-07）
+_SYM = re.compile('|'.join(re.escape(x) for x in SYMBOLS))
+_SPLIT = re.compile(r'[A-Za-z0-9_]+|[^\W\d_A-Za-z]+')   # 英文数字串与中文等其他文字分开（“is和”→ is、和）
+
+
 def terms(query: str) -> list[str]:
-    return [t for t in _PUNCT.split(query or '') if t]
+    out = []
+    for t in _PUNCT.split(query or ''):
+        out.extend(_SPLIT.findall(t))
+    return [t for t in out if t and t.lower() not in STOP]
+
+
+def symbols(query: str) -> list[str]:
+    return list(dict.fromkeys(_SYM.findall(query or '')))
+
+
+def _ascii(t: str) -> bool:
+    return t.isascii() and t.replace('_', '').isalnum()
+
+
+def has_term(t: str, body: str) -> bool:
+    """body 已转小写。英文数字词按词边界匹配，其余按子串。"""
+    if _ascii(t):
+        return re.search(r'(?<![a-z0-9_])' + re.escape(t) + r'(?![a-z0-9_])', body) is not None
+    return t in body
 
 
 def fts_query(query: str) -> str | None:
@@ -59,8 +86,9 @@ def fts_query(query: str) -> str | None:
 
 
 def short_terms(query: str) -> list[str]:
-    """两个字的词（三字组索引查不到它们）。"""
-    return list(dict.fromkeys(t.lower() for t in terms(query) if len(t) == 2))[:MAX_SHORT]
+    """三字组索引查不到的词：两个字的词（列表、is）与符号术语（==）。"""
+    words = [t.lower() for t in terms(query) if len(t) == 2]
+    return list(dict.fromkeys(symbols(query) + words))[:MAX_SHORT]
 
 
 def _like(t: str) -> str:
@@ -98,8 +126,14 @@ class RetrievalIndex:
             for i, w in enumerate(short):
                 params[f'w{i}'] = _like(w)
                 conds.append(f"(lower(c.text) LIKE :w{i} ESCAPE '\\' OR lower(c.title) LIKE :w{i} ESCAPE '\\')")
-            sql = SQL_SHORT.format(score=' + '.join(f'(CASE WHEN {c} THEN 1 ELSE 0 END)' for c in conds), cond=' OR '.join(conds))
-            words = [r[0] for r in s.execute(text(sql), params)]
+            params['n'] = SHORT_POOL
+            scored = []
+            for r in s.execute(text(SQL_SHORT.format(cond=' OR '.join(conds))), params):
+                body, title = (r.text or '').lower(), (r.title or '').lower()
+                m = sum(2 * has_term(w, title) + has_term(w, body) for w in short)
+                if m:
+                    scored.append((-m, r.id))
+            words = [cid for _m, cid in sorted(scored)][:n]
             if not fts:
                 return words
             return [c for c, _s, _src in rrf(fts, words)][:n]

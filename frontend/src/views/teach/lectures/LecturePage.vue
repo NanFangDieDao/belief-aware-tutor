@@ -166,6 +166,14 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
       <StatTile v-else label="讲义片段" :value="summary.chunks" hint="供检索与引用" icon="bubble" tone="evidence" :index="3" />
     </div>
 
+    <section v-if="summary?.injections?.length" class="surface panel inj rise" data-test="injections">
+      <h2><Icon name="alert" :size="16" /> 讲义里有 {{ summary.injections.length }} 句像是写给 AI 的话</h2>
+      <p class="dim">这些句子不会整理成知识点，辅导时也不会交给导师看。如果它们本来就是讲义内容，可以改写后重新上传。</p>
+      <ul>
+        <li v-for="(x, i) in summary.injections" :key="i"><span class="dim">{{ x.section }}</span>　“{{ x.sentence }}”</li>
+      </ul>
+    </section>
+
     <section v-if="d.sections.length" class="surface panel tabview tabview-body">
       <div class="tabview-tabs">
         <SegmentedControl :model-value="tab" tabs label="讲义内容" :options="[{ value: 'sections', label: `章节 ${d.sections.length}` }, { value: 'topics', label: `知识点 ${builtTopics.length}` }, { value: 'pending', label: `待确认 ${pendingCount ?? ''}` }]"
@@ -231,7 +239,10 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
 .prog { margin-bottom: 20px; display: grid; gap: 10px; }
 .prog .panel-head { margin-bottom: 0; }
 .note { margin: 0; }
-.fail { margin-bottom: 20px; }
+.fail, .inj { margin-bottom: 20px; }
+.inj h2 { display: flex; gap: 8px; align-items: center; color: var(--pressure, var(--drift-soft)); font-size: 16px; }
+.inj p { margin: 6px 0 8px; }
+.inj ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 14px; }
 .fail h2 { color: var(--drift-soft); }
 .fail p { margin: 6px 0 0; }
 .tiles { margin-bottom: 36px; }
