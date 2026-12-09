@@ -36,7 +36,7 @@ const current = computed(() => {
           <span v-else-if="current === s.key" class="sr-only">（进行中）</span>
         </li>
       </ol>
-      <p v-if="slow" class="slow">模型响应较慢，还在等待。超过一分半仍没有回复会自动结束，届时可以重发。</p>
+      <p v-if="slow" class="slow">有点慢，再等一下</p>
     </div>
   </div>
 </template>

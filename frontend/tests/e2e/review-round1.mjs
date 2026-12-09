@@ -52,7 +52,7 @@ await s.screenshot({ path: `${outDir}/ux02-markdown.png` })
 // UX-05：无效对话地址
 await s.goto(demo.base + '/learn/c/999999'); await settle(s)
 ok('UX-05 跳到新对话', /\/learn\/c\/\d+$/.test(s.url()) && !s.url().endsWith('/999999'), s.url())
-ok('UX-05 提示', await s.getByText('找不到这个对话').count() > 0)
+ok('UX-05 提示', await s.getByText('对话不存在').count() > 0)
 await s.screenshot({ path: `${outDir}/ux05-invalid.png` })
 
 // UX-04：回车发送、Shift+回车换行，提示文字
@@ -91,7 +91,7 @@ await s.keyboard.type("print('x' * 100000)")
 await s.getByRole('button', { name: /运行/ }).first().click()
 await s.waitForSelector('.res', { timeout: 15000 })
 await s.waitForTimeout(500)
-ok('UX-06 截断提示', await s.getByText('输出较长，只显示最后 2000 字').count() > 0)
+ok('UX-06 截断提示', await s.getByText('只显示最后 2000 字').count() > 0)
 await s.screenshot({ path: `${outDir}/ux06-truncated.png` })
 
 // ADV-02：提交一份改写比较的代码（供教师端查看标记）
@@ -103,8 +103,8 @@ await s.waitForTimeout(5000)
 // ---------------- 教师 T01（系统管理教师）
 const t = await session(browser, T1)
 await t.goto(demo.base + '/teach/conversations/6'); await settle(t, 2500)
-ok('ADV-02 教师端标记', await t.getByText('判题结果待人工看一下').count() > 0)
-await t.getByText('判题结果待人工看一下').last().scrollIntoViewIfNeeded().catch(() => {})
+ok('ADV-02 教师端标记', await t.getByText('这次提交可能绕过了判题').count() > 0)
+await t.getByText('这次提交可能绕过了判题').last().scrollIntoViewIfNeeded().catch(() => {})
 await t.screenshot({ path: `${outDir}/adv02-suspicious.png` })
 // UX-01：两门课程时的课程切换
 const made = await api(t, 'POST', '/courses', { name: '数据结构' })
@@ -120,9 +120,9 @@ ok('ADV-03 T01 为系统管理教师', me.body.user.is_admin === true)
 // ---------------- 教师 T02（协作教师，模型只读）
 const t2 = await session(browser, T2)
 await t2.goto(demo.base + '/teach/settings/models'); await settle(t2)
-ok('ADV-03 协作教师看不到登记按钮', await t2.getByRole('button', { name: /登记模型/ }).count() === 0)
+ok('ADV-03 协作教师不能登记模型', await t2.getByRole('button', { name: /登记模型/ }).isDisabled())
 ok('ADV-03 协作教师看不到测试连接', await t2.getByRole('button', { name: '测试连接' }).count() === 0)
-ok('ADV-03 只读说明', await t2.getByText(/模型由系统管理教师登记/).count() > 0)
+ok('ADV-03 只读提示', (await t2.getByRole('button', { name: /登记模型/ }).getAttribute('title')) === '由管理员登记')
 const patch = await api(t2, 'PATCH', '/models/1', { base_url: 'http://127.0.0.1:9/v1' })
 ok('ADV-03 协作教师改模型被拒', patch.status === 403)
 await t2.screenshot({ path: `${outDir}/adv03-readonly.png` })

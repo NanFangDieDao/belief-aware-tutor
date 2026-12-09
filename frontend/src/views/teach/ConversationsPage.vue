@@ -71,7 +71,6 @@ function clear() { ins.student = null; ins.section = null; ins.rewritten = false
     <div class="page-head">
       <div>
         <h1>对话记录</h1>
-        <p>每段对话可以逐轮查看学生看到的内容，以及系统在背后查阅了哪些讲义、核对后是否改写。</p>
       </div>
       <ToolbarItems area="center">
         <SegmentedControl v-model="ins.days" label="时间范围" :options="[{ value: 7, label: '7 天' }, { value: 30, label: '30 天' }, { value: 90, label: '90 天' }, { value: 0, label: '全部' }]" />
@@ -93,7 +92,7 @@ function clear() { ins.student = null; ins.section = null; ins.rewritten = false
           </optgroup>
         </select>
       </label>
-      <label class="sw-row"><input v-model="ins.rewritten" type="checkbox" role="switch" class="switch" />只看核对后改写过的</label>
+      <label class="sw-row"><input v-model="ins.rewritten" type="checkbox" role="switch" class="switch" />只看改写过的</label>
       <button v-if="filtered" class="btn btn-plain btn-sm" type="button" @click="clear">清除筛选</button>
     </div>
 
@@ -106,7 +105,7 @@ function clear() { ins.student = null; ins.section = null; ins.rewritten = false
             <td><RouterLink :to="`/teach/students/${c.student.id}`" class="num">{{ c.student.login_name }}</RouterLink></td>
             <td class="num r">{{ c.turns }}</td>
             <td><div class="marks">
-              <span v-if="c.rewritten" class="mark rw" :title="`${c.rewritten} 轮讲解经核对后改写`">改写过 {{ c.rewritten }}</span>
+              <span v-if="c.rewritten" class="mark rw" :title="`改写 ${c.rewritten} 轮`">改写过 {{ c.rewritten }}</span>
               <span v-if="c.exercises" class="mark ex">练习 {{ c.exercises }}</span>
               <span v-if="c.uncovered" class="mark unc" title="有讲义未覆盖的提问">未覆盖 {{ c.uncovered }}</span>
             </div></td>
@@ -116,7 +115,7 @@ function clear() { ins.student = null; ins.section = null; ins.rewritten = false
         </tbody>
       </table>
       <div v-if="!data" class="skel-rows" aria-hidden="true"><span v-for="i in 6" :key="i" class="skel" /></div>
-      <p v-else-if="!data.items.length" class="empty"><Icon name="bubble" :size="28" /><br />{{ filtered ? '没有符合筛选条件的对话。' : '所选时间内还没有对话。' }}</p>
+      <p v-else-if="!data.items.length" class="empty"><Icon name="bubble" :size="28" /><br />{{ filtered ? '没有符合条件的对话' : '还没有对话' }}</p>
       <div v-if="pages > 1" class="row pager">
         <button class="btn btn-ghost btn-sm" :disabled="page <= 1" type="button" @click="page--">上一页</button>
         <span class="num muted">{{ page }} / {{ pages }}</span>

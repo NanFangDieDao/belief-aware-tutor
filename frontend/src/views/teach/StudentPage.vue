@@ -45,11 +45,11 @@ const option = computed(() => {
       name: m.text, type: 'line', step: 'end', symbol: 'circle', symbolSize: 5, data: m.points.map((p) => [p.at, p.level]),
       lineStyle: { width: 2, color: cols[i % cols.length] }, itemStyle: { color: cols[i % cols.length] },
       markLine: i === 0 ? { silent: true, symbol: 'none', data: [{ yAxis: 0.5 }], lineStyle: { color: c.dim, type: 'dashed' },
-                            label: { formatter: '活跃阈值', position: 'insideStartTop', color: c.muted, fontSize: 11 } } : undefined,
+                            label: { formatter: '仍有误解', position: 'insideStartTop', color: c.muted, fontSize: 11 } } : undefined,
     })),
   }
 })
-const chartLabel = computed(() => '误解持有程度的变化：' + shown.value.map((m) => `${m.text} 从 ${m.points[0]?.level} 到 ${m.points[m.points.length - 1]?.level}`).join('；'))
+const chartLabel = computed(() => '误解变化：' + shown.value.map((m) => `${m.text} 从 ${m.points[0]?.level} 到 ${m.points[m.points.length - 1]?.level}`).join('；'))
 </script>
 
 <template>
@@ -58,13 +58,13 @@ const chartLabel = computed(() => '误解持有程度的变化：' + shown.value
       <div>
         <span class="eyebrow">学生</span>
         <h1 class="num">{{ d.student.login_name }}</h1>
-        <p>学过 {{ sum?.learned }}/{{ sum?.sections }} 节，练过 {{ sum?.practiced }} 节，建议巩固 {{ sum?.review }} 节；当前持有 {{ held }} 个误解。</p>
+        <p>学过 {{ sum?.learned }}/{{ sum?.sections }} 节 · 仍有 {{ held }} 个误解</p>
       </div>
     </div>
 
     <div class="layout">
       <section class="surface panel rise">
-        <div class="panel-head"><h2>学习进度</h2><span class="dim">按讲义章节</span></div>
+        <div class="panel-head"><h2>学习进度</h2></div>
         <div v-for="lec in d.progress.lectures" :key="lec.id" class="lec">
           <div class="label">{{ lec.title }}</div>
           <ul class="grouped">
@@ -76,7 +76,7 @@ const chartLabel = computed(() => '误解持有程度的变化：' + shown.value
               </div>
               <div v-if="s.last_seen_at || s.misconceptions.length" class="sec-sub">
                 <span v-if="s.last_seen_at" class="dim">最近 {{ fmtTime(s.last_seen_at) }}<template v-if="s.submissions"> · 提交 {{ s.submissions }} 次{{ s.passed ? '，已通过' : '' }}</template></span>
-                <span v-for="m in s.misconceptions" :key="m.mu_id" class="mu" :title="`持有程度 ${m.level.toFixed(2)}`">{{ m.text }}</span>
+                <span v-for="m in s.misconceptions" :key="m.mu_id" class="mu">{{ m.text }}</span>
               </div>
             </li>
           </ul>
@@ -85,18 +85,18 @@ const chartLabel = computed(() => '误解持有程度的变化：' + shown.value
 
       <div class="col">
         <section class="surface panel rise" style="--i: 1">
-          <div class="panel-head"><h2>误解变化</h2><span class="dim">达到虚线即视为仍持有</span></div>
+          <div class="panel-head"><h2>误解变化</h2></div>
           <template v-if="d.misconceptions.length">
             <EChart :option="option" :label="chartLabel" :height="220" />
             <ul class="grouped mlist">
               <li v-for="m in d.misconceptions" :key="m.mu_id">
                 <span class="m-t">{{ m.text }}</span>
-                <span v-if="m.active" class="tag pr">仍持有</span><span v-else class="tag ok">已消除</span>
-                <div class="dim">{{ m.section ? `《${m.lecture}》${m.section}` : m.topic }} · {{ m.points.length }} 次估计</div>
+                <span v-if="m.active" class="tag pr">仍有误解</span><span v-else class="tag ok">已消除</span>
+                <div class="dim">{{ m.section ? `《${m.lecture}》${m.section}` : m.topic }}</div>
               </li>
             </ul>
           </template>
-          <p v-else class="empty">还没有误解估计。</p>
+          <p v-else class="empty">还没有误解记录</p>
         </section>
 
         <section class="surface panel rise" style="--i: 2">
@@ -111,7 +111,7 @@ const chartLabel = computed(() => '误解持有程度的变化：' + shown.value
               <span class="num dim">{{ fmtTime(e.last_submitted_at || e.created_at) }}</span>
             </li>
           </ul>
-          <p v-else class="empty">还没有练习。</p>
+          <p v-else class="empty">还没有练习</p>
         </section>
 
         <section class="surface panel rise" style="--i: 3">
@@ -122,7 +122,7 @@ const chartLabel = computed(() => '误解持有程度的变化：' + shown.value
               <span class="num dim">{{ c.turns }} 轮 · {{ fmtTime(c.last_active_at) }}</span>
             </li>
           </ul>
-          <p v-else class="empty">还没有对话。</p>
+          <p v-else class="empty">还没有对话</p>
         </section>
       </div>
     </div>

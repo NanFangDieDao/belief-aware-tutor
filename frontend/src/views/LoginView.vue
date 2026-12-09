@@ -25,7 +25,7 @@ async function submit() {
     const next = route.query.next as string | undefined
     router.replace(next && next.startsWith('/') ? next : HOME[me.user.role])
   } catch (e) {
-    err.value = e instanceof ApiError ? e.message : '登录失败，请重试。'
+    err.value = e instanceof ApiError ? e.message : '登录失败，请重试'
     // 和系统登录窗口一样：输错时表单左右摇一下
     shaking.value = false
     requestAnimationFrame(() => { shaking.value = true })
@@ -67,8 +67,7 @@ async function submit() {
       </svg>
       <div class="copy">
         <p class="eyebrow rise" style="--i: 2">编程辅导</p>
-        <p class="line rise" style="--i: 3">从讲义出发，<br /><span class="hl">一问一答</span>把概念弄清楚。</p>
-        <p class="meta rise" style="--i: 4">导师先核对讲义和你的代码，再回答。</p>
+        <p class="line rise" style="--i: 3">上课讲的，<br /><span class="hl">这里接着问</span></p>
       </div>
     </div>
 
@@ -76,8 +75,8 @@ async function submit() {
     <div class="side">
       <form class="card" :class="{ shake: shaking }" @submit.prevent="submit" @animationend.self="shaking = false">
         <LogoMark :size="44" label="标志" class="mark stagger" />
-        <h1 class="rise" style="--i: 1">欢迎回来</h1>
-        <p class="lead rise" style="--i: 2">用老师发给你的账号和邀请码登录。</p>
+        <h1 class="rise" style="--i: 1">登录</h1>
+        <p class="lead rise" style="--i: 2">账号和邀请码由老师提供</p>
         <label class="field rise" style="--i: 3">
           <span>账号</span>
           <input ref="first" v-model="login" class="input num" autocomplete="username" placeholder="如 S017" required maxlength="20" autofocus />
@@ -90,11 +89,6 @@ async function submit() {
         <button class="btn btn-primary go rise" style="--i: 5" :disabled="busy || !login || !code" type="submit">
           <span v-if="busy" class="spinner on-ink" aria-hidden="true" />{{ busy ? '正在登录…' : '进入' }}<Icon v-if="!busy" name="arrow" :size="16" class="arr" />
         </button>
-        <ul class="points rise" style="--i: 6">
-          <li><span class="pi"><Icon name="play" :size="14" /></span>回答前先运行你的代码并核对</li>
-          <li><span class="pi seal"><Icon name="check" :size="14" /></span>说错了会用红笔明确更正</li>
-          <li><span class="pi"><Icon name="shield" :size="14" /></span>不会因为你坚持就改口</li>
-        </ul>
       </form>
     </div>
   </div>
@@ -109,7 +103,6 @@ async function submit() {
 .eyebrow { margin: 0; font-size: var(--fs-subhead); font-weight: 700; letter-spacing: 0.04em; color: var(--tint); }
 .line { margin: 14px 0 0; max-width: 640px; font-family: var(--font-display); font-size: clamp(2.25rem, 4.2vw, 3.6rem); font-weight: 800; line-height: 1.18; letter-spacing: -0.03em; text-wrap: balance; }
 .line .hl { color: var(--tint); }
-.meta { margin: 18px 0 0; color: var(--text-muted); font-weight: 600; font-size: var(--fs-callout); }
 
 .side { display: grid; place-items: center; padding: 48px var(--gutter); background: var(--bg); box-shadow: -1px 0 0 var(--border); }
 .card { width: 100%; max-width: 380px; display: grid; gap: 14px; }
@@ -123,10 +116,6 @@ h1 { font-size: var(--fs-title-1); }
 .go .arr { transition: transform 0.4s var(--spring); }
 .go:not(:disabled):hover .arr { transform: translateX(3px); }
 .spinner.on-ink { border-color: rgba(245, 247, 252, 0.3); border-top-color: var(--on-cta); }
-.points { list-style: none; padding: 20px 0 0; margin: 10px 0 0; border-top: 1px solid var(--divider); display: grid; gap: 12px; color: var(--text-2); font-size: var(--fs-subhead); }
-.points li { display: flex; align-items: center; gap: 10px; }
-.pi { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--tint-soft); color: var(--tint); }
-.pi.seal { background: var(--seal-soft); color: var(--seal); }
 
 /* 窄屏：墨迹缩成顶部一条，表单在下 */
 @media (max-width: 900px) {
@@ -134,7 +123,6 @@ h1 { font-size: var(--fs-title-1); }
   .art { min-height: 300px; }
   .copy { bottom: 28px; left: var(--gutter); }
   .line { font-size: clamp(1.75rem, 7vw, 2.4rem); }
-  .meta { display: none; }
   .side { box-shadow: 0 -1px 0 var(--border); place-items: start center; padding-top: 32px; }
 }
 @media (prefers-reduced-motion: reduce) { .ink { animation: fade 0.3s var(--ease) both; } }

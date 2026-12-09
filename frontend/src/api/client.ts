@@ -4,8 +4,8 @@ export const API = '/api/v1'
 export interface ApiErrorBody { code: string; message: string; detail?: Record<string, unknown> }
 
 const HINTS: Record<string, string> = {
-  E_AUTH_REQUIRED: '登录已过期，请重新登录。',
-  E_NETWORK: '网络连接中断，请检查网络后重试。',
+  E_AUTH_REQUIRED: '请重新登录',
+  E_NETWORK: '网络断了，检查后再试',
 }
 
 export class ApiError extends Error {
@@ -13,7 +13,7 @@ export class ApiError extends Error {
   status: number
   detail: Record<string, unknown>
   constructor(status: number, body: ApiErrorBody) {
-    super(HINTS[body.code] || body.message || '请求失败。')
+    super(HINTS[body.code] || body.message || '请求失败')
     this.code = body.code
     this.status = status
     this.detail = body.detail || {}
@@ -45,7 +45,7 @@ export async function request<T>(method: string, path: string, body?: unknown, q
   const type = res.headers.get('content-type') || ''
   const data = type.includes('json') ? await res.json() : await res.text()
   if (!res.ok) {
-    const err = new ApiError(res.status, (data && data.error) || { code: 'E_INTERNAL', message: '服务内部错误，可以重试。' })
+    const err = new ApiError(res.status, (data && data.error) || { code: 'E_INTERNAL', message: '出错了，可以重试' })
     if (err.code === 'E_AUTH_REQUIRED' && onAuthLost) onAuthLost()
     throw err
   }
@@ -65,7 +65,7 @@ export function upload<T>(path: string, form: FormData, onProgress?: (p: number)
     xhr.onload = () => {
       const data = xhr.response
       if (xhr.status >= 200 && xhr.status < 300) return resolve(data as T)
-      const err = new ApiError(xhr.status, (data && data.error) || { code: 'E_INTERNAL', message: '服务内部错误，可以重试。' })
+      const err = new ApiError(xhr.status, (data && data.error) || { code: 'E_INTERNAL', message: '出错了，可以重试' })
       if (err.code === 'E_AUTH_REQUIRED' && onAuthLost) onAuthLost()
       reject(err)
     }

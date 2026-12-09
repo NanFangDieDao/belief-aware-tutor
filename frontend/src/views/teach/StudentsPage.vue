@@ -21,7 +21,6 @@ async function load() {
 onMounted(load)
 watch(() => ins.days, load)
 const pct = (x: number | null) => (x === null ? '—' : `${Math.round(x * 100)}%`)
-const active = computed(() => (rows.value || []).filter((r) => r.turns > 0).length)
 </script>
 
 <template>
@@ -29,7 +28,7 @@ const active = computed(() => (rows.value || []).filter((r) => r.turns > 0).leng
     <div class="page-head">
       <div>
         <h1>学生</h1>
-        <p>{{ rows ? `共 ${rows.length} 名学生，所选时间内 ${active} 人有对话。学生只以匿名账号显示。` : '学生只以匿名账号显示。' }}</p>
+        <p>{{ rows ? `${rows.length} 名学生` : '\u00a0' }}</p>
       </div>
       <ToolbarItems area="center">
         <SegmentedControl v-model="ins.days" label="时间范围" :options="[{ value: 7, label: '7 天' }, { value: 30, label: '30 天' }, { value: 90, label: '90 天' }, { value: 0, label: '全部' }]" />
@@ -37,7 +36,7 @@ const active = computed(() => (rows.value || []).filter((r) => r.turns > 0).leng
     </div>
     <section class="surface panel table-wrap rise">
       <table class="data">
-        <thead><tr><th>学生</th><th>最近活动</th><th class="r">对话</th><th class="r">轮数</th><th class="r">练习提交</th><th class="r">通过率</th><th class="r">持有误解</th><th /></tr></thead>
+        <thead><tr><th>学生</th><th>最近活动</th><th class="r">对话</th><th class="r">轮数</th><th class="r">练习提交</th><th class="r">通过率</th><th class="r">仍有误解</th><th /></tr></thead>
         <tbody>
           <tr v-for="(s, i) in rows || []" :key="s.id" class="rise" :style="stagger(i % 10)">
             <td><RouterLink :to="`/teach/students/${s.id}`" class="num strong">{{ s.login_name }}</RouterLink></td>
@@ -52,7 +51,7 @@ const active = computed(() => (rows.value || []).filter((r) => r.turns > 0).leng
         </tbody>
       </table>
       <div v-if="!rows" class="skel-rows" aria-hidden="true"><span v-for="i in 6" :key="i" class="skel" /></div>
-      <p v-else-if="!rows.length" class="empty"><Icon name="people" :size="28" /><br />还没有学生。在“设置”中生成学生邀请码。</p>
+      <p v-else-if="!rows.length" class="empty"><Icon name="people" :size="28" /><br />还没有学生　<RouterLink to="/teach/settings/people">生成邀请码</RouterLink></p>
     </section>
   </div>
 </template>

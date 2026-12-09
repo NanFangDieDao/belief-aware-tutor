@@ -43,7 +43,7 @@ async function enableSample() {
   enabling.value = true
   try {
     items.value = await api.post<LectureOut[]>(`/courses/${auth.course?.id}/lectures/sample`)
-    toastOk('已启用示例讲义，新的对话会依据它讲解')
+    toastOk('已启用')
   } catch (e) { toastError(e) } finally { enabling.value = false }
 }
 
@@ -51,8 +51,8 @@ async function send(file: File | undefined, force = false) {
   if (!file || sending.value) return
   const ext = file.name.slice(file.name.lastIndexOf('.')).toLowerCase()
   // 先在本地挡住明显不合要求的文件，省一次上传（feedback.md：在出错的地方立即说明怎么改）
-  if (!ACCEPT.split(',').includes(ext)) return toastError(new ApiError(415, { code: 'E_FILE_TYPE', message: '不支持这种文件，请上传 PDF、Word（.docx）、PowerPoint（.pptx）、Markdown 或文本文件。' }))
-  if (file.size > MAX) return toastError(new ApiError(413, { code: 'E_FILE_TOO_LARGE', message: '文件超过 30 MB，请拆分后分别上传。' }))
+  if (!ACCEPT.split(',').includes(ext)) return toastError(new ApiError(415, { code: 'E_FILE_TYPE', message: '只支持 PDF、Word、PPT、Markdown 和文本文件' }))
+  if (file.size > MAX) return toastError(new ApiError(413, { code: 'E_FILE_TOO_LARGE', message: '文件超过 30 MB' }))
   const form = new FormData()
   form.append('file', file)
   if (force) form.append('force', 'true')
@@ -70,8 +70,7 @@ async function send(file: File | undefined, force = false) {
 // 同名或同内容的讲义已在本课程（U4-12）：问是作为那份讲义的新版本，还是另建一份
 async function onDuplicate(file: File, e: ApiError) {
   const lid = Number(e.detail.lecture_id)
-  const same = !!e.detail.same_content
-  const a = await chooseAction(`${e.message}${same ? '再导入一次会得到重复的知识点。' : ''}要把这个文件作为《${e.detail.title}》的新版本上传吗？`,
+  const a = await chooseAction(`要把这个文件作为《${e.detail.title}》的新版本上传吗？`,
     '已有这份讲义', '作为新版本上传', '另建一份讲义')
   if (a === 'alt') return send(file, true)
   if (a !== 'ok') return
@@ -106,7 +105,6 @@ const sorted = computed(() => items.value || [])
     <div class="page-head">
       <div>
         <h1>讲义与知识</h1>
-        <p>上传自己的讲义后，系统把每一节整理成知识点并逐条核对；辅导时依据这些讲义讲解、引用原文和检查讲解。</p>
       </div>
       <ToolbarItems area="trailing">
         <button class="btn btn-primary" type="button" :disabled="!!sending" @click="choose"><Icon name="plus" :size="16" />上传讲义…</button>
@@ -121,13 +119,13 @@ const sorted = computed(() => items.value || [])
       <template v-else>
         <span class="drop-ico"><Icon name="download" :size="22" /></span>
         <p class="drop-main">把讲义文件拖到这里，或 <button class="link" type="button" @click="choose">选择文件…</button></p>
-        <p class="dim">支持 PDF、Word（.docx）、PowerPoint（.pptx）、Markdown 与文本文件，单个不超过 30 MB。扫描版 PDF 需先转成带文字的版本。</p>
+        <p class="dim">PDF、Word、PPT、Markdown，30 MB 以内</p>
       </template>
     </section>
 
     <section class="surface list-panel">
       <div v-if="items === null" class="skel-rows panel"><span v-for="i in 3" :key="i" class="skel" /></div>
-      <p v-else-if="!sorted.length" class="empty">还没有讲义。上传一份讲义，辅导就会依据它来讲解。</p>
+      <p v-else-if="!sorted.length" class="empty">还没有讲义</p>
       <ul v-else class="grouped rows">
         <li v-for="(l, i) in sorted" :key="l.id" class="rise" :style="stagger(i)">
           <RouterLink class="lrow" :class="{ off: l.status === 'disabled' }" :to="`/teach/lectures/${l.id}`">
@@ -139,7 +137,7 @@ const sorted = computed(() => items.value || [])
                 <span v-if="l.status === 'disabled'" class="tag muted-tag">已停用</span>
               </div>
               <ImportProgress v-if="inflight(l)" compact :done="states[inflight(l)!.id]?.done || 0" :total="states[inflight(l)!.id]?.total || 0"
-                              :step="states[inflight(l)!.id]?.step || '正在排队，马上开始'" />
+                              :step="states[inflight(l)!.id]?.step || '排队中'" />
               <p v-else class="dim meta">
                 <template v-if="l.current">第 {{ l.current.version_no }} 版 · 导入于 {{ fmtTime(l.current.finished_at || l.current.created_at) }}</template>
                 <template v-if="failedLatest(l)"><span class="err"> · 第 {{ failedLatest(l)!.version_no }} 版{{ failedLatest(l)!.status === 'cancelled' ? '已取消' : '导入失败' }}</span></template>
@@ -156,8 +154,7 @@ const sorted = computed(() => items.value || [])
       </ul>
     </section>
     <p v-if="items && !hasSample" class="sample-line dim">
-      想先试一试？可以启用系统自带的示例讲义“Python 常见误区”，之后随时停用。
-      <button class="link" type="button" :disabled="enabling" @click="enableSample">{{ enabling ? '启用中…' : '启用示例讲义' }}</button>
+      <button class="link" type="button" :disabled="enabling" @click="enableSample">{{ enabling ? '启用中…' : '使用示例讲义' }}</button>
     </p>
   </div>
 </template>

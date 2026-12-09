@@ -37,7 +37,7 @@ async function poll(eid: string) {
 <template>
   <div class="page">
     <SettingsTabs />
-    <div class="page-head"><div><h1>数据导出</h1><p>导出轮次、事件与调用记录，供评估分析使用。学生账号会替换为本次导出内一致的随机编号；文件保留 24 小时。</p></div></div>
+    <div class="page-head"><div><h1>数据导出</h1><p>文件保留 24 小时</p></div></div>
     <section class="surface panel form rise">
       <div class="grid grid-3">
         <label class="field"><span>课程</span><input class="input" :value="auth.course?.name ?? ''" readonly /></label>
@@ -50,13 +50,13 @@ async function poll(eid: string) {
         <a v-if="state === 'done'" class="btn btn-ghost" :href="href" download><Icon name="download" :size="16" />下载 zip</a>
       </div>
       <ul class="files muted">
-        <li><code>conversations.jsonl</code> 对话：标题、检查强度、所用模型、配置与课程知识版本</li>
-        <li><code>turns.jsonl</code> 轮次：学生消息、回复、规划与课程上下文、判别与路由、完整的核对记录</li>
-        <li><code>retrievals.jsonl</code> 每轮检索到的讲义片段与是否被引用</li>
-        <li><code>events.jsonl</code> 核对事件（改写、更正、讲义未覆盖等）</li>
-        <li><code>exercises.jsonl</code> 练习与提交结果</li>
-        <li><code>llm_calls.jsonl</code> 模型调用：用途、耗时、令牌数、成败（不含提示词）</li>
-        <li><code>kb_versions.jsonl</code> 所涉课程知识版本的知识点快照</li>
+        <li><code>conversations.jsonl</code> 对话</li>
+        <li><code>turns.jsonl</code> 轮次</li>
+        <li><code>retrievals.jsonl</code> 讲义片段</li>
+        <li><code>events.jsonl</code> 核对记录</li>
+        <li><code>exercises.jsonl</code> 练习</li>
+        <li><code>llm_calls.jsonl</code> 模型调用</li>
+        <li><code>kb_versions.jsonl</code> 知识点</li>
       </ul>
     </section>
   </div>

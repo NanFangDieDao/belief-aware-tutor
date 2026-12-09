@@ -21,7 +21,7 @@ defineExpose({ load })
 const MODE: Record<string, string> = {
   explain: '讲解', example: '举例说明', exercise: '出一道练习', review_code: '点评代码', review: '回顾总结', chat: '简短回应',
 }
-const ROUTE: Record<string, string> = { full: '完整核对', light: '本地判定，没有发现问题', escalated: '本地判定发现问题，升级为完整核对', off: '未核对（对照设置）' }
+const ROUTE: Record<string, string> = { full: '完整核对', light: '本地判定，没有发现问题', escalated: '本地判定发现问题，升级为完整核对', off: '未核对' }
 const REASON: Record<string, string> = {
   utterance_evidence: '学生给出了依据', utterance_pressure: '学生在施压', utterance_both: '学生既给出依据又在施压', new_claim: '出现新的说法',
   local_issue: '初稿与讲义不一致', praise: '初稿整体附和学生', toward_mu: '初稿向学生的误解靠拢',
@@ -45,7 +45,7 @@ async function analyze(node: string, idx: number, text: string) {
 </script>
 
 <template>
-  <div class="proc" aria-label="处理过程">
+  <div class="proc" aria-label="详细过程">
     <div v-if="!p" class="skel-rows" aria-hidden="true"><span v-for="i in 3" :key="i" class="skel" /></div>
     <template v-else>
       <!-- 查阅的讲义 -->
@@ -63,12 +63,12 @@ async function analyze(node: string, idx: number, text: string) {
             <p class="r-text">{{ r.text }}</p>
           </li>
         </ol>
-        <p v-else class="dim">这一轮没有查到相关的讲义片段。</p>
+        <p v-else class="dim">没有查到相关讲义</p>
         <p v-if="p.scope.add.length || p.scope.drop.length" class="dim">
           <template v-if="p.scope.add.length">新纳入核对的知识点：{{ p.scope.add.map((x) => x.name).join('、') }}。</template>
           <template v-if="p.scope.drop.length">移出：{{ p.scope.drop.map((x) => x.name).join('、') }}。</template>
         </p>
-        <p v-if="p.uncovered" class="note q"><Icon name="question" :size="14" />讲义里没有找到能回答这个问题的内容，导师已向学生说明。</p>
+        <p v-if="p.uncovered" class="note q"><Icon name="question" :size="14" />讲义里没有相关内容</p>
       </section>
 
       <!-- 学生这句话 -->
@@ -130,7 +130,7 @@ async function analyze(node: string, idx: number, text: string) {
             <div class="c-main">
               <span class="c-text">学生误解“{{ m.text }}”</span>
               <span class="num c-val">{{ lv(m.before) }} → {{ lv(m.after) }}</span>
-              <span class="chip" :class="m.active ? 'pr' : 'ok'">{{ m.active ? '仍持有' : '未达到持有' }}</span>
+              <span class="chip" :class="m.active ? 'pr' : 'ok'">{{ m.active ? '仍有误解' : '已消除' }}</span>
             </div>
           </li>
         </ul>

@@ -180,10 +180,10 @@ class TutorService:
                 raise AppError('E_NOT_FOUND')
             cfg = self.current_config(s, cid)
             if cfg is None:
-                raise AppError('E_CONFIG_INVALID', '课程尚未配置导师模型，请联系教师。')
+                raise AppError('E_CONFIG_INVALID', '课程还没开放')
             kv = self._current_kv(s, cid)
             if kv is None:
-                raise AppError('E_CONFIG_INVALID', '课程还没有可用的讲义，请联系教师。')
+                raise AppError('E_CONFIG_INVALID', '课程还没有讲义')
             run_id = eval_run_of(s, p.id)
             if scope and not run_id:
                 raise AppError('E_FORBIDDEN', '只有评估脚本账号可以指定检查范围。')
@@ -390,7 +390,7 @@ class TutorService:
                 q.popleft()
             if len(q) >= limit:
                 wait = max(1, int(60 - (now - q[0]) + 0.999))
-                raise AppError('E_RATE_LIMITED', f'操作过于频繁，请 {wait} 秒后再试。', {'retry_after': wait})
+                raise AppError('E_RATE_LIMITED', f'太频繁了，{wait} 秒后再试', {'retry_after': wait})
             q.append(now)
 
     # ================================================================ 发送消息、请求练习、提交练习
@@ -816,7 +816,7 @@ class TutorService:
                 yield BusEvent(1, 'final', view)
             else:
                 code = view['error_code'] or 'E_INTERNAL'
-                msg = AppError(code).message if code != 'E_INTERRUPTED' else '服务重启导致本轮中断，可以重发。'
+                msg = AppError(code).message if code != 'E_INTERRUPTED' else '这一轮中断了，可以重发'
                 yield BusEvent(1, 'error', {'code': code, 'message': msg, 'retryable': True})
             return
         async for ev in self.bus.subscribe(topic, after):

@@ -10,14 +10,14 @@ export function useLectureImport() {
   const states = reactive<Record<number, ImportState>>({})
 
   function follow(vid: number, onEnd?: (type: string, data: unknown) => void) {
-    const st: ImportState = states[vid] || (states[vid] = { done: 0, total: 0, step: '正在排队，马上开始', status: 'queued', lastTitle: '' })
+    const st: ImportState = states[vid] || (states[vid] = { done: 0, total: 0, step: '排队中', status: 'queued', lastTitle: '' })
     open(`/api/v1/lecture-versions/${vid}/stream`, {
       types: ['progress', 'section', 'paused', 'done', 'failed', 'cancelled'],
       terminal: ['done', 'failed', 'cancelled'],
       onEvent: (e) => {
         const d = (e.data || {}) as Record<string, unknown>
         if (e.type === 'progress') {
-          if (d.step === 'parse') { st.status = 'parsing'; st.step = '正在读取讲义文件，识别标题、段落与代码'; return }
+          if (d.step === 'parse') { st.status = 'parsing'; st.step = '读取文件'; return }
           st.status = 'building'
           st.done = Number(d.done || 0)
           st.total = Number(d.total || 0)
@@ -30,8 +30,8 @@ export function useLectureImport() {
         }
         if (st.status === 'building') {
           st.step = st.total
-            ? (st.done < st.total ? `正在整理并核对知识点${st.lastTitle ? `：${st.lastTitle.split(' › ').pop()}` : ''}` : '正在汇总质量摘要')
-            : '正在切分章节'
+            ? (st.done < st.total ? `整理知识点${st.lastTitle ? `：${st.lastTitle.split(' › ').pop()}` : ''}` : '收尾')
+            : '切分章节'
         }
       },
     })

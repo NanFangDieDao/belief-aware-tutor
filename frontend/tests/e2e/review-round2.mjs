@@ -47,7 +47,7 @@ const box = s.getByRole('textbox', { name: '消息' })
 await box.fill('再问一个')
 await box.press('Enter')
 await s.waitForTimeout(600)
-ok('R2-06 并发上限提示', await s.getByText('还有 2 条回复没完成，完成后就能再发').count() > 0)
+ok('R2-06 并发上限提示', await s.getByText('等这条回复完再发').count() > 0)
 ok('R2-06 不说发得太快', await s.getByText(/发得有点快/).count() === 0)
 ok('R2-06 原文保留', (await box.inputValue()) === '再问一个')
 await s.locator('.composer').screenshot({ path: `${outDir}/r2-06-inflight.png` })
@@ -73,7 +73,7 @@ for (const label of ['地址', '密钥变量', '体检建议']) {
 }
 ok('R2-07 协作教师可以发起体检', await t2.getByRole('button', { name: '发起体检' }).count() > 0)
 ok('R2-07 协作教师看不到连接测试', await t2.getByRole('button', { name: '测试连接' }).count() === 0)
-ok('R2-07 只读说明', await t2.getByText('你可以查看、发起体检').count() > 0)
+ok('R2-07 登记按钮不可用', await t2.getByRole('button', { name: '登记模型…' }).isDisabled() && (await t2.getByRole('button', { name: '登记模型…' }).getAttribute('title')) === '由管理员登记')
 await t2.screenshot({ path: `${outDir}/r2-08-models-readonly.png` })
 
 await browser.close()

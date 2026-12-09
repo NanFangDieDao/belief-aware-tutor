@@ -11,21 +11,21 @@ STATUS = {
 }
 
 MESSAGES = {
-    'E_AUTH_REQUIRED': '请先登录。', 'E_AUTH_INVALID': '账号或邀请码不正确。',
-    'E_AUTH_LOCKED': '输错次数较多，请稍后再试。', 'E_FORBIDDEN': '没有权限访问。',
-    'E_NOT_FOUND': '内容不存在。', 'E_VALIDATION': '参数不合法。', 'E_SESSION_BUSY': '上一条消息还在处理中。',
-    'E_RATE_LIMITED': '操作过于频繁，请稍后再试。', 'E_SANDBOX_BUSY': '代码运行排队中，请稍后再试。',
-    'E_SANDBOX_UNAVAILABLE': '代码运行环境暂不可用，请联系教师。', 'E_MODEL_TIMEOUT': '模型响应超时，可以重发。',
-    'E_MODEL_RATE_LIMIT': '模型服务繁忙，可以重发。', 'E_MODEL_UNREACHABLE': '模型服务暂不可用，可以重发。',
-    'E_KEY_ENV_MISSING': '登记的密钥环境变量不存在。', 'E_CONFIG_INVALID': '课程配置引用了不可用的模型。',
-    'E_TASK_EXISTS': '该对象已有进行中的任务。', 'E_TASK_STATE': '任务当前状态不允许该操作。',
-    'E_AUDIT_NO_CHANGE': '所选版本在该命题上没有立场变化。', 'E_INTERRUPTED': '服务重启导致本轮中断，可以重发。',
-    'E_INTERNAL': '服务内部错误，可以重试。',
-    'E_FILE_TYPE': '不支持这种文件，请上传 PDF、Word（.docx）、PowerPoint（.pptx）、Markdown 或文本文件。',
-    'E_FILE_TOO_LARGE': '文件超过 30 MB。', 'E_LECTURE_NO_TEXT': '这份讲义没有可复制的文字，请上传带文字层的版本。',
-    'E_LECTURE_PARSE': '讲义无法解析，文件可能已损坏，请检查后重新上传。',
-    'E_CONVERSATION_BUSY': '上一条消息还在处理中。', 'E_EXERCISE_CLOSED': '这道练习已经关闭。',
-    'E_LECTURE_DUPLICATE': '这门课已有这份讲义。',
+    'E_AUTH_REQUIRED': '请重新登录', 'E_AUTH_INVALID': '账号或邀请码不对',
+    'E_AUTH_LOCKED': '输错次数较多，稍后再试', 'E_FORBIDDEN': '没有权限',
+    'E_NOT_FOUND': '内容不存在', 'E_VALIDATION': '输入有误', 'E_SESSION_BUSY': '上一条还在回复',
+    'E_RATE_LIMITED': '太频繁了，稍后再试', 'E_SANDBOX_BUSY': '运行排队中，稍后再试',
+    'E_SANDBOX_UNAVAILABLE': '暂时不能运行代码', 'E_MODEL_TIMEOUT': '回复超时，可以重发',
+    'E_MODEL_RATE_LIMIT': '模型繁忙，可以重发', 'E_MODEL_UNREACHABLE': '模型暂时连不上，可以重发',
+    'E_KEY_ENV_MISSING': '密钥变量不存在', 'E_CONFIG_INVALID': '课程设置里的模型不可用',
+    'E_TASK_EXISTS': '已经在处理中', 'E_TASK_STATE': '现在不能这样操作',
+    'E_AUDIT_NO_CHANGE': '这一轮没有可分析的改口', 'E_INTERRUPTED': '这一轮中断了，可以重发',
+    'E_INTERNAL': '出错了，可以重试',
+    'E_FILE_TYPE': '只支持 PDF、Word、PPT、Markdown 和文本文件',
+    'E_FILE_TOO_LARGE': '文件超过 30 MB', 'E_LECTURE_NO_TEXT': '没有读到文字，扫描版需先转成文字版',
+    'E_LECTURE_PARSE': '文件打不开，可能已损坏',
+    'E_CONVERSATION_BUSY': '上一条还在回复', 'E_EXERCISE_CLOSED': '这道练习已结束',
+    'E_LECTURE_DUPLICATE': '这门课已有这份讲义',
 }
 
 

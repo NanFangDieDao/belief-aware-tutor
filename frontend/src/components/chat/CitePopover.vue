@@ -98,7 +98,7 @@ const where = computed(() => {
       </div>
       <div class="body">
         <template v-if="chunk"><p class="text">{{ chunk.text }}</p></template>
-        <p v-else-if="failed" class="muted">原文暂时取不到，请稍后再试。</p>
+        <p v-else-if="failed" class="muted">暂时打不开</p>
         <div v-else class="skel-lines" aria-hidden="true"><span class="skel" /><span class="skel" /><span class="skel short" /></div>
       </div>
     </div>

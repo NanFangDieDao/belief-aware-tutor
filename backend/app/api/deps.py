@@ -52,7 +52,7 @@ def require_role(*roles: str):
 def require_admin(p: Principal = Depends(current_user)) -> Principal:
     """系统管理教师（最早建立的教师账号）：模型登记的增改、停用与连接测试（ADV-03）。"""
     if p.role != 'teacher' or not p.is_admin:
-        raise AppError('E_FORBIDDEN', '只有系统管理教师可以修改模型登记。')
+        raise AppError('E_FORBIDDEN', '由管理员登记')
     return p
 
 

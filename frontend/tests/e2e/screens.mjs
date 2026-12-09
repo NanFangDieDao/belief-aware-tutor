@@ -179,7 +179,7 @@ async function shot(page, name, path, check) {
 {
   const { browser, page } = await session(demo.credentials.teacher[1])
   await shot(page, '20-models', '/teach/settings/models', async (p) => { await p.locator('.card').first().waitFor() })
-  await shot(page, '21-checkup', `/teach/settings/checkups/${demo.checkup_id}`, async (p) => { await p.getByText('三通道画像').waitFor() })
+  await shot(page, '21-checkup', `/teach/settings/checkups/${demo.checkup_id}`, async (p) => { await p.getByText('详细数据').waitFor() })
   await page.screenshot({ path: `${outDir}/21b-checkup-full.png`, fullPage: true })
   await shot(page, '22-compare', '/teach/settings/compare')
   await shot(page, '23-course', '/teach/settings', async (p) => { await p.getByText('检查强度').first().waitFor() })

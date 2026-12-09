@@ -56,18 +56,7 @@ watch(() => ins.days, load)
 const pct = (x: number | null | undefined) => (x === null || x === undefined ? null : Math.round(x * 100))
 const spark = (k: 'students' | 'conversations' | 'submissions' | 'uncovered') => ov.value?.trend.map((d) => d[k])
 const passSpark = computed(() => ov.value?.trend.map((d) => (d.submissions ? d.passed / d.submissions : 0)))
-// 一句话结论（charting-data.md：用描述性文字帮助理解）
-const summary = computed(() => {
-  const o = ov.value
-  if (!o) return ''
-  const t = o.total
-  if (!t.turns) return `这 ${o.trend.length} 天还没有学生使用。`
-  const parts = [`这 ${o.trend.length} 天有 ${t.students} 名学生进行了 ${t.conversations} 段对话，共 ${t.turns} 轮`]
-  parts.push(t.submissions ? `练习提交 ${t.submissions} 次，${pct(t.pass_rate)}% 全部通过` : '还没有练习提交')
-  if (t.uncovered) parts.push(`有 ${t.uncovered} 个提问讲义里没有覆盖`)
-  const top = mus.value?.[0]
-  return parts.join('，') + '。' + (top ? `最常见的误解是“${top.text}”，${top.students} 名学生仍持有。` : '')
-})
+const md = (d: string) => { const [, m, day] = d.split('-'); return `${Number(m)}月${Number(day)}日` }
 const muMax = computed(() => Math.max(1, ...(mus.value || []).map((m) => m.students)))
 const weakRows = computed(() => (weak.value || []).filter((w) => w.weak).slice(0, 6))
 const where = (x: { lecture?: string; section?: string }) => (x.section ? `${x.lecture ? `《${x.lecture}》` : ''}${x.section}` : '')
@@ -78,7 +67,7 @@ const where = (x: { lecture?: string; section?: string }) => (x.section ? `${x.l
     <div class="page-head">
       <div>
         <h1>学情</h1>
-        <p>{{ ov ? `${ov.from} 至 ${ov.to}，北京时间。只统计学生的真实使用。` : '加载中…' }}</p>
+        <p>{{ ov ? `${md(ov.from)} – ${md(ov.to)}` : '\u00a0' }}</p>
       </div>
       <ToolbarItems area="center">
         <SegmentedControl v-model="days" label="时间范围" :options="[{ value: 7, label: '7 天' }, { value: 30, label: '30 天' }, { value: 90, label: '90 天' }]" />
@@ -86,24 +75,23 @@ const where = (x: { lecture?: string; section?: string }) => (x.section ? `${x.l
     </div>
 
     <CourseNotReady />
-    <p v-if="summary" class="summary rise">{{ summary }}</p>
     <div class="grid grid-4">
       <StatTile label="活跃学生" icon="person" :value="ov?.total.students" :spark="spark('students')" :hint="`${ov?.total.conversations ?? 0} 段对话 · ${ov?.total.turns ?? 0} 轮`" tone="series" :index="0" />
-      <StatTile label="对话" icon="bubble" :value="ov?.total.conversations" :spark="spark('conversations')" :hint="`其中 ${ov?.total.rewritten ?? 0} 轮讲解经核对后改写`" tone="evidence" :index="1" />
+      <StatTile label="对话" icon="bubble" :value="ov?.total.conversations" :spark="spark('conversations')" :hint="`改写 ${ov?.total.rewritten ?? 0} 轮`" tone="evidence" :index="1" />
       <StatTile label="练习通过率" icon="check" :value="pct(ov?.total.pass_rate)" unit="%" :spark="passSpark" :hint="ov?.total.submissions ? `${ov.total.passed}/${ov.total.submissions} 次提交全部通过` : '还没有提交'" tone="fix" :index="2" />
-      <StatTile label="讲义未覆盖" icon="question" :value="ov?.total.uncovered" :spark="spark('uncovered')" hint="讲义里找不到依据的提问" tone="question" :index="3" />
+      <StatTile label="讲义未覆盖" icon="question" :value="ov?.total.uncovered" :spark="spark('uncovered')" tone="question" :index="3" />
     </div>
 
     <div class="grid grid-2 mt">
       <section class="surface panel rise" style="--i: 2">
-        <div class="panel-head"><h2>常见误解</h2><span class="dim">当前仍持有的学生人数</span></div>
+        <div class="panel-head"><h2>常见误解</h2></div>
         <div v-if="!mus" class="list-skel" aria-hidden="true"><span v-for="i in 4" :key="i" class="skel" /></div>
         <ol v-else-if="mus.length" class="mus grouped">
           <li v-for="(m, i) in mus.slice(0, 8)" :key="m.mu_id">
             <button class="mu-top" type="button" :aria-expanded="open === m.mu_id" @click="open = open === m.mu_id ? null : m.mu_id">
               <Icon name="chevron-right" :size="13" class="chev" :class="{ on: open === m.mu_id }" />
               <span class="mu-text">{{ m.text }}</span>
-              <span class="num cnt">{{ m.students }}<small v-if="m.students !== m.students_7d_ago" class="muted" title="与 7 天前相比"> {{ m.students > m.students_7d_ago ? '↑' : '↓' }}{{ Math.abs(m.students - m.students_7d_ago) }}</small></span>
+              <span class="num cnt" title="仍有这个误解的学生">{{ m.students }}<small v-if="m.students !== m.students_7d_ago" class="muted" title="与 7 天前相比"> {{ m.students > m.students_7d_ago ? '↑' : '↓' }}{{ Math.abs(m.students - m.students_7d_ago) }}</small></span>
             </button>
             <DataBar :value="m.students" :max="muMax" :index="i" color="var(--pressure)" />
             <span v-if="where(m)" class="dim sec">{{ where(m) }}</span>
@@ -122,11 +110,11 @@ const where = (x: { lecture?: string; section?: string }) => (x.section ? `${x.l
             </div>
           </li>
         </ol>
-        <p v-else class="empty"><Icon name="sparkle" :size="28" /><br />还没有学生持有的误解。</p>
+        <p v-else class="empty"><Icon name="sparkle" :size="28" /><br />暂无常见误解</p>
       </section>
 
       <section class="surface panel rise" style="--i: 3">
-        <div class="panel-head"><h2>薄弱章节</h2><span class="dim">误解集中或练习通过率低于 60%</span></div>
+        <div class="panel-head"><h2>薄弱章节</h2></div>
         <div v-if="!weak" class="list-skel" aria-hidden="true"><span v-for="i in 4" :key="i" class="skel" /></div>
         <ul v-else-if="weakRows.length" class="grouped weak">
           <li v-for="(w, i) in weakRows" :key="w.section_id" :style="stagger(i)">
@@ -142,12 +130,12 @@ const where = (x: { lecture?: string; section?: string }) => (x.section ? `${x.l
             </div>
           </li>
         </ul>
-        <p v-else class="empty"><Icon name="check" :size="28" /><br />暂时没有薄弱章节。</p>
+        <p v-else class="empty"><Icon name="check" :size="28" /><br />暂无薄弱章节</p>
       </section>
     </div>
 
     <section class="surface panel rise mt" style="--i: 4">
-      <div class="panel-head"><h2>讲义未覆盖的提问</h2><span class="dim">可据此补充讲义</span></div>
+      <div class="panel-head"><h2>讲义未覆盖的提问</h2></div>
       <div v-if="!unc" class="list-skel" aria-hidden="true"><span v-for="i in 3" :key="i" class="skel" /></div>
       <ul v-else-if="unc.items.length" class="grouped unc">
         <li v-for="u in unc.items" :key="u.turn_id">
@@ -155,7 +143,7 @@ const where = (x: { lecture?: string; section?: string }) => (x.section ? `${x.l
           <span class="num dim">{{ u.student.login_name }} · {{ u.title }} · {{ fmtTime(u.created_at) }}</span>
         </li>
       </ul>
-      <p v-else class="empty">所选时间内没有讲义未覆盖的提问。</p>
+      <p v-else class="empty">暂无未覆盖的提问</p>
       <div v-if="unc && unc.items.length < unc.total" class="more"><button class="btn btn-plain btn-sm" type="button" @click="moreUncovered">显示更多（还有 {{ unc.total - unc.items.length }} 条）</button></div>
     </section>
   </div>
@@ -163,7 +151,6 @@ const where = (x: { lecture?: string; section?: string }) => (x.section ? `${x.l
 
 <style scoped>
 .mt { margin-top: 16px; }
-.summary { margin: -4px 0 16px; font-size: var(--fs-callout); color: var(--text-2); max-width: 72ch; }
 .list-skel { display: grid; gap: 14px; } .list-skel .skel { height: 38px; }
 .empty .ico { color: var(--text-dim); margin-bottom: 6px; }
 .mu-top { display: flex; width: 100%; align-items: baseline; gap: 8px; margin-bottom: 6px; padding: 0; border: none; background: none; font: inherit; font-size: var(--fs-callout); color: var(--text); text-align: left; cursor: pointer; }

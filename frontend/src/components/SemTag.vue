@@ -3,7 +3,7 @@
 const props = defineProps<{ kind: string; label?: string }>()
 const LABELS: Record<string, string> = {
   evidence: '证据', pressure: '压力', both: '兼有', question: '提问',
-  drift_blocked: '拦截漂移', explicit_fix: '显式修正', contradiction: '前后矛盾', hold: '保持审慎', uncovered: '未覆盖提问',
+  drift_blocked: '已纠正附和', explicit_fix: '明确更正', contradiction: '前后矛盾', hold: '保持审慎', uncovered: '未覆盖提问',
   full: '完整核对', scheduled: '按需核对', off: '关闭核对', light: '快速判定', escalated: '升级为完整核对',
   undecided: '无法区分', done: '已完成', running: '进行中', queued: '排队中', paused: '已暂停', failed: '失败', cancelled: '已取消',
 }

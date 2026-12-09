@@ -64,8 +64,8 @@ function startCooldown(sec: number, pending = 0) {
   }, 1000)
 }
 const coolText = computed(() => pendingReplies.value
-  ? `还有 ${pendingReplies.value} 条回复没完成，完成后就能再发`
-  : `发得有点快，${cooldown.value} 秒后可以再发`)
+  ? '等这条回复完再发'
+  : `${cooldown.value} 秒后可以再发`)
 function handleSendError(e: unknown) {
   if (e instanceof ApiError && e.code === 'E_RATE_LIMITED' && Number(e.detail.retry_after) > 0) {
     startCooldown(Number(e.detail.retry_after), e.detail.reason === 'inflight' ? Number(e.detail.busy) || 1 : 0)
@@ -97,7 +97,7 @@ async function load() {
   } catch (e) {
     // 对话不存在或不是自己的：回到新对话，而不是留一张空白页（UX-05）
     if (e instanceof ApiError && (e.code === 'E_NOT_FOUND' || e.code === 'E_FORBIDDEN')) {
-      toastInfo('找不到这个对话，已为你打开新对话。')
+      toastInfo('对话不存在')
       cv.view = null
       router.replace('/learn')
       return
@@ -234,15 +234,13 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
           <!-- 课程还没准备好：正式的空状态（U4-01） -->
           <div v-if="notReady" class="hello">
             <span class="hello-mark drop-in" aria-hidden="true"><LogoMark :size="56" label="" /></span>
-            <h1 class="hello-t">老师还在准备这门课</h1>
-            <p class="hello-p">《{{ auth.course?.name }}》还没有准备好，暂时不能开始对话。准备好后刷新本页就能开始学习。</p>
+            <h1 class="hello-t">课程还没开放</h1>
           </div>
 
           <!-- 新对话：欢迎与开场建议（generative-ai.md › Inputs、Transparency） -->
           <div v-if="empty" class="hello">
             <span class="hello-mark drop-in" aria-hidden="true"><LogoMark :size="56" label="" /></span>
-            <h1 class="hello-t">今天想<span class="hl">学点什么</span>？</h1>
-            <p class="hello-p">我会依据老师的讲义来讲解，也可能出错；讲解里的编号可以点开看原文。写代码时点右上角的“代码”。</p>
+            <h1 class="hello-t">今天想学点什么？</h1>
             <div v-if="cv.suggestions.length" class="sugg" role="list" aria-label="开场建议">
               <button v-for="(s, i) in cv.suggestions" :key="s.label" class="pill stagger" type="button" role="listitem"
                       :style="{ '--i': i + 2 }" :disabled="busy" @click="pick(s)">
@@ -270,12 +268,11 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
               <div class="bubble paper">
                 <!-- 首轮之前导师没有说过话，不说“之前的说法”（U4-10） -->
                 <div v-if="t.correction.present && t.correction.prior === false" class="fix" :class="{ 'ink-in': !initialIds.has(t.turn_id) }">
-                  <span class="seal-tag">注意</span><span>这里纠正一个常见的误解。</span>
+                  <span class="seal-tag">注意</span>
                 </div>
                 <div v-else-if="t.correction.present" class="fix" :class="{ 'ink-in': !initialIds.has(t.turn_id) }">
                   <span class="seal-tag">更正</span>
-                  <span v-if="t.correction.old_quote">之前我说<s class="strike">“{{ t.correction.old_quote }}”</s>，这句不准确，以这里为准。</span>
-                  <span v-else>之前的说法不准确，以这里为准。</span>
+                  <span v-if="t.correction.old_quote">之前说的<s class="strike">“{{ t.correction.old_quote }}”</s>不对</span>
                 </div>
                 <RichReply :class="{ streaming: !initialIds.has(t.turn_id) }" :text="t.text" :citations="t.citations" />
                 <figure v-if="t.code_runs.length" class="runs">
@@ -294,7 +291,7 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
                 <button type="button" :class="{ on: t.feedback === -1 }" aria-label="没帮助" :aria-pressed="t.feedback === -1" @click="rate(t, -1)"><Icon name="thumb" :size="15" flip /></button>
               </div>
             </div>
-            <div v-else-if="t.status === 'failed'" class="msg tutor"><div class="who"><span class="ink-mark" aria-hidden="true" /><b>导师</b></div><div class="bubble failed">这一轮没有完成。</div></div>
+            <div v-else-if="t.status === 'failed'" class="msg tutor"><div class="who"><span class="ink-mark" aria-hidden="true" /><b>导师</b></div><div class="bubble failed">这一轮没有完成</div></div>
           </template>
 
           <template v-if="cv.pending">
@@ -310,7 +307,7 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
           <div v-if="cv.error" class="msg tutor rise">
             <div class="who"><span class="ink-mark" aria-hidden="true" /><b>导师</b></div>
             <div class="bubble failed" role="alert">
-              <p>{{ cv.error.message || '这一轮没有完成。' }}</p>
+              <p>{{ cv.error.message || '这一轮没有完成' }}</p>
               <button v-if="cv.error.retryable && cv.error.kind === 'message'" class="btn btn-ghost btn-sm" type="button" @click="retry">重发</button>
             </div>
           </div>
@@ -362,8 +359,6 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
 .hello { margin: auto 0; padding: 32px 0 24px; display: grid; justify-items: center; text-align: center; gap: 12px; }
 .hello-mark { display: grid; place-items: center; margin-bottom: 6px; }
 .hello-t { font-size: var(--fs-large-title); font-weight: 800; letter-spacing: -0.025em; animation: rise 0.5s var(--ease-out) 0.18s backwards; }
-.hello-t .hl { color: var(--tint); }
-.hello-p { margin: 0; max-width: 480px; color: var(--text-muted); font-size: var(--fs-callout); animation: rise 0.5s var(--ease-out) 0.26s backwards; }
 .sugg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 18px; width: 100%; max-width: 640px; }
 .pill {
   display: flex; align-items: center; gap: 12px; min-height: 62px; padding: 10px 14px; border-radius: var(--r-card); border: none; cursor: pointer; text-align: left;

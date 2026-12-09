@@ -18,13 +18,18 @@ import App from './App.vue'
 import { setAuthLostHandler } from './api/client'
 import { router } from './router'
 import { useAuth } from './stores/auth'
+import { toastInfo } from './ui'
 
 const app = createApp(App)
 app.use(createPinia())
 app.use(router)
 setAuthLostHandler(() => {
   const auth = useAuth()
+  if (auth.leaving) return                       // 主动退出途中的 401 不算过期（U6-01）
+  const was = !!auth.me
   auth.me = null
-  if (router.currentRoute.value.path !== '/login') router.push({ path: '/login', query: { next: router.currentRoute.value.fullPath } })
+  if (router.currentRoute.value.path === '/login') return
+  router.push({ path: '/login', query: { next: router.currentRoute.value.fullPath } })
+  if (was) toastInfo('请重新登录')                 // 真的过期（如账号被作废）才提示一次
 })
 app.mount('#app')
