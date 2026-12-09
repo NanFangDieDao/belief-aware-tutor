@@ -9,6 +9,7 @@ from app.schemas.lecture import (
     ChunkOut,
     ClaimPatch,
     ExcerptPatch,
+    InjectionOk,
     KbVersionRow,
     LectureDetail,
     LectureOut,
@@ -86,6 +87,12 @@ async def version_stream(vid: int, request: Request, p: Principal = Depends(teac
 @router.post('/lecture-versions/{vid}/sections/{n}/retry', response_model=RetryOut, status_code=202)
 def retry_section(vid: int, n: int, p: Principal = Depends(teacher), c=Depends(container)):
     return c.lectures.retry_section(p, vid, n)
+
+
+@router.post('/lecture-versions/{vid}/sections/{n}/injection-ok', response_model=RetryOut, status_code=202)
+def injection_ok(vid: int, n: int, body: InjectionOk, p: Principal = Depends(teacher), c=Depends(container)):
+    """把一句误判的“像是写给 AI 的话”标为正常内容，并重新整理这一节（R5-12）。"""
+    return c.lectures.injection_ok(p, vid, n, body.sentence)
 
 
 @router.get('/lecture-versions/{vid}/file')

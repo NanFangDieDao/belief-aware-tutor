@@ -504,6 +504,7 @@ class Section(Base):
     status: Mapped[str] = nn(default='pending', server_default='pending')
     error: Mapped[str | None] = mapped_column(Text)
     topic_id: Mapped[int | None] = mapped_column(Integer, ForeignKey('topic.id', use_alter=True))
+    injection_ok_json: Mapped[str | None] = mapped_column(Text)     # 教师标为正常内容的句子（迁移 0006，R5-12）
 
 
 class Chunk(Base):

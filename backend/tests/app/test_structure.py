@@ -174,3 +174,16 @@ def test_migration_0005_config_auto(tmp_path):
         c.exec_driver_sql("UPDATE course_config SET guard_level = 'auto'")
         assert c.exec_driver_sql('SELECT guard_level FROM course_config').scalar() == 'auto'
     eng.dispose()
+
+
+def test_migration_0006_section_injection_ok(tmp_path):
+    """TC-130（迁移部分）：章节记录教师标为正常内容的句子；回退到 0005 时去掉该列，再升回。"""
+    from app.db.database import make_engine, migrate
+    eng = make_engine(str(tmp_path / 'd.db'))
+    migrate(eng, 'head')
+    assert 'injection_ok_json' in {col['name'] for col in inspect(eng).get_columns('section')}
+    migrate(eng, '0005', True)
+    assert 'injection_ok_json' not in {col['name'] for col in inspect(eng).get_columns('section')}
+    migrate(eng, 'head')
+    assert 'injection_ok_json' in {col['name'] for col in inspect(eng).get_columns('section')}
+    eng.dispose()

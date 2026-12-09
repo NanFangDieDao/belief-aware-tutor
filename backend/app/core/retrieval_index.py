@@ -5,6 +5,7 @@
 符号术语（==、+=、// 等）也按短词检索；短英文词（is、in）按词边界匹配，不算 list、this 里的子串；章节标题命中的词加倍计分（R5-07）。
 向量矩阵按课程知识版本缓存在内存中。
 """
+import json
 import re
 import threading
 
@@ -27,12 +28,13 @@ WHERE (c.text LIKE :q ESCAPE '\\' OR c.title LIKE :q ESCAPE '\\')
 ORDER BY c.id LIMIT :n""")
 MAX_SHORT = 8
 SHORT_POOL = 400
+# 短词候选池（R5-14）：英文词在 SQL 里就按词边界过滤（GLOB），标题命中的片段排在前面，再按编号
 SQL_SHORT = """
 SELECT c.id, c.text, c.title FROM chunk c
 WHERE ({cond}) AND c.version_id IN (SELECT lecture_version_id FROM kb_version_lecture WHERE kb_version_id = :kv)
-ORDER BY c.id LIMIT :n"""
+ORDER BY ({title_hits}) DESC, c.id LIMIT :n"""
 SQL_ROWS = """
-SELECT c.id, c.text, c.title, c.loc, c.section_id, s.n, s.topic_id, l.title AS lecture, l.id AS lecture_id
+SELECT c.id, c.text, c.title, c.loc, c.section_id, s.n, s.topic_id, s.injection_ok_json, l.title AS lecture, l.id AS lecture_id
 FROM chunk c JOIN section s ON s.id = c.section_id JOIN lecture_version v ON v.id = c.version_id JOIN lecture l ON l.id = v.lecture_id
 WHERE c.id IN ({ids})"""
 SQL_VEC = text("""
@@ -91,6 +93,17 @@ def short_terms(query: str) -> list[str]:
     return list(dict.fromkeys(symbols(query) + words))[:MAX_SHORT]
 
 
+def _glob(t: str) -> str:
+    """英文数字词的词边界匹配（两侧补空格后用 GLOB，词里只有字母数字下划线，不含 GLOB 特殊字符）。"""
+    return '*[^a-z0-9_]' + t + '[^a-z0-9_]*'
+
+
+def _match_sql(col: str, i: int, w: str) -> str:
+    if _ascii(w):
+        return f"(' ' || lower({col}) || ' ') GLOB :w{i}"
+    return f"lower({col}) LIKE :w{i} ESCAPE '\\'"
+
+
 def _like(t: str) -> str:
     return '%' + t.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_') + '%'
 
@@ -121,14 +134,16 @@ class RetrievalIndex:
         fts = [r[0] for r in s.execute(SQL_FTS, {'q': q, 'kv': kv, 'n': n})] if q is not None else []
         short = short_terms(query)
         if short:
-            params = {'kv': kv, 'n': n}
-            conds = []
+            params = {'kv': kv, 'n': SHORT_POOL}
+            conds, titles = [], []
             for i, w in enumerate(short):
-                params[f'w{i}'] = _like(w)
-                conds.append(f"(lower(c.text) LIKE :w{i} ESCAPE '\\' OR lower(c.title) LIKE :w{i} ESCAPE '\\')")
-            params['n'] = SHORT_POOL
+                params[f'w{i}'] = _glob(w) if _ascii(w) else _like(w)
+                body_c, title_c = _match_sql('c.text', i, w), _match_sql('c.title', i, w)
+                conds.append(f'({body_c} OR {title_c})')
+                titles.append(f'({title_c})')
             scored = []
-            for r in s.execute(text(SQL_SHORT.format(cond=' OR '.join(conds))), params):
+            sql = SQL_SHORT.format(cond=' OR '.join(conds), title_hits=' + '.join(titles))
+            for r in s.execute(text(sql), params):
                 body, title = (r.text or '').lower(), (r.title or '').lower()
                 m = sum(2 * has_term(w, title) + has_term(w, body) for w in short)
                 if m:
@@ -180,7 +195,7 @@ class RetrievalIndex:
                     self._vec.pop(k, None)
 
     def search(self, s, kv: int, query: str, k: int = 5, model_id: int | None = None, qvec=None) -> list[dict]:
-        """返回 [{chunk_id, text, lecture, lecture_id, section, section_n, page, topic_id, score, source}]，按分数从高到低。"""
+        """返回 [{chunk_id, text, lecture, lecture_id, section, section_n, page, topic_id, score, source, allow}]，按分数从高到低。"""
         kw = self.keyword(s, kv, query)
         vec = self.vector(s, kv, model_id, qvec) if model_id and qvec is not None else []
         fused = rrf(kw, vec)[:k] if vec else [(c, 1.0 / (RRF_K + r), 'fts') for r, c in enumerate(kw[:k], 1)]
@@ -194,5 +209,6 @@ class RetrievalIndex:
             if r is None:
                 continue
             out.append({'chunk_id': c, 'text': r.text, 'lecture': r.lecture, 'lecture_id': r.lecture_id, 'section': r.title,
-                        'section_n': r.n, 'page': r.loc, 'topic_id': r.topic_id, 'score': round(sc, 6), 'source': src})
+                        'section_n': r.n, 'page': r.loc, 'topic_id': r.topic_id, 'score': round(sc, 6), 'source': src,
+                        'allow': json.loads(r.injection_ok_json) if r.injection_ok_json else []})
         return out

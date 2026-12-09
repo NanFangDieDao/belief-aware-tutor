@@ -196,6 +196,11 @@ class RetryOut(BaseModel):
     stream: str
 
 
+class InjectionOk(BaseModel):
+    """把识别为“像是写给 AI 的话”的一句标为正常讲义内容（R5-12）。"""
+    sentence: str = Field(min_length=1, max_length=500)
+
+
 class KbVersionRow(BaseModel):
     n: int
     id: int

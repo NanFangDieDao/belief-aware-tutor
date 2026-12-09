@@ -82,8 +82,8 @@ def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps:
     agent = {'version': AGENT_VERSION, 'failures': []}
     raw_search = deps.search
 
-    def search(q, k):                                  # 片段里夹带的指令先略去（R5-01）
-        return [{**h, 'text': INJ.mask(h.get('text') or '')} for h in raw_search(q, k)]
+    def search(q, k):                                  # 片段里夹带的指令先略去（R5-01），教师标为正常的句子保留（R5-12）
+        return [{**h, 'text': INJ.mask(h.get('text') or '', h.get('allow') or ())} for h in raw_search(q, k)]
     scope = state.scope if state.scope is not None else {}
     state.scope = scope
     hits = []

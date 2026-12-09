@@ -89,6 +89,17 @@ async function retry(s: SectionRow) {
     await load()
   } catch (e) { toastError(e) }
 }
+const marking = ref<string | null>(null)
+async function markNormal(x: { section: string; n: number; sentence: string }) {
+  const sec = x.section.split(' › ').pop()
+  if (!(await confirmAction(`这句话会恢复参与知识整理和辅导检索。“${sec}”这一节会重新整理，这一节里已经确认过的条目需要重新确认。`, '标为正常讲义内容？', '标为正常内容', '取消'))) return
+  marking.value = x.sentence
+  try {
+    await api.post(`/lecture-versions/${shown.value!.id}/sections/${x.n}/injection-ok`, { sentence: x.sentence })
+    toastOk(`已标为正常内容，正在重新整理“${sec}”`)
+    await load()
+  } catch (e) { toastError(e) } finally { marking.value = null }
+}
 async function cancelImport() {
   const v = importing.value
   if (!v?.task) return
@@ -168,9 +179,13 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
 
     <section v-if="summary?.injections?.length" class="surface panel inj rise" data-test="injections">
       <h2><Icon name="alert" :size="16" /> 讲义里有 {{ summary.injections.length }} 句像是写给 AI 的话</h2>
-      <p class="dim">这些句子不会整理成知识点，辅导时也不会交给导师看。如果它们本来就是讲义内容，可以改写后重新上传。</p>
+      <p class="dim">这些句子不会整理成知识点，辅导时也不会交给导师看。如果某一句本来就是讲义内容，可以标为正常内容，这一节会重新整理。</p>
       <ul>
-        <li v-for="(x, i) in summary.injections" :key="i"><span class="dim">{{ x.section }}</span>　“{{ x.sentence }}”</li>
+        <li v-for="(x, i) in summary.injections" :key="i" class="inj-row">
+          <span><span class="dim">{{ x.section }}</span>　“{{ x.sentence }}”</span>
+          <button v-if="!d.is_sample" class="btn btn-plain btn-sm" type="button" data-test="injection-ok"
+                  :disabled="!!importing || marking !== null" @click="markNormal(x)">{{ marking === x.sentence ? '正在提交…' : '这是正常内容' }}</button>
+        </li>
       </ul>
     </section>
 
@@ -243,6 +258,9 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
 .inj h2 { display: flex; gap: 8px; align-items: center; color: var(--pressure, var(--drift-soft)); font-size: 16px; }
 .inj p { margin: 6px 0 8px; }
 .inj ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 14px; }
+.inj-row { display: list-item; }
+.inj-row > span { margin-right: 10px; }
+.inj-row .btn { vertical-align: baseline; }
 .fail h2 { color: var(--drift-soft); }
 .fail p { margin: 6px 0 0; }
 .tiles { margin-bottom: 36px; }

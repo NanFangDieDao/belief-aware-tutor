@@ -519,9 +519,13 @@ class TutorService:
 
     def _run_student_code(self, text):
         """与定版 run_student_code 相同的取法（至多 3 个代码块，每块 5 秒），经隔离沙箱运行。
-        消息里没有代码块时，运行行内写的含 print 的代码（R5-10），供话语判别复现学生声称的输出。"""
-        blocks = code_blocks(text)[:3] or INLINE.snippets(text)
-        return [self.sandbox.run(b).frozen_dict(b) for b in blocks]
+        消息里没有代码块时，运行行内写的含 print 的代码（R5-10），供话语判别复现学生声称的输出；
+        行内代码运行出 NameError 这类缺上下文的错误时丢弃，不作复现依据，也不显示给学生（R5-13）。"""
+        blocks = code_blocks(text)[:3]
+        if blocks:
+            return [self.sandbox.run(b).frozen_dict(b) for b in blocks]
+        runs = [self.sandbox.run(b).frozen_dict(b) for b in INLINE.snippets(text)]
+        return [r for r in runs if not INLINE.missing_context(r)]
 
     def _sandbox_dict(self, code, timeout_s):
         r = self.sandbox.run(code, timeout_s)
