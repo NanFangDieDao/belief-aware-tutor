@@ -20,6 +20,14 @@
 - `process_turn(context_hook=...)` 在生成候选之前取本轮课程上下文，接在定版导师提示词之后作为系统消息（改写沿用）；
   不传时系统消息与定版逐字相同，回归检查在这一条件下运行。
 - `extend_scope` 在两轮之间增减检查范围内的知识点（单元），移出的记录存入 `state.scope['archived']`，再次并入时原样恢复。
+
+不需要核对的轮次（变更 C-020，DOC-04 3.3）：context_hook 可返回 {'text', 'talk'}。规划判为与课程知识无关（寒暄、情绪、
+问怎么用、无关话题），且学生层没有有效主张、话语不含证据、没有运行代码时，本轮走 talk 路径：学生层结果不写入，
+只生成一次回复，不抽取、不核对；导师层照常提交（没有表态）。
+
+处理阶段（C-020）：只在真正做某件事时发布——运行代码、写回复（drafting）、核对（checking，完整与轻量路径）、改写。
+
+改写稿让步比较（第 5 轮审查 R5-15）：传入 compare_yield 时，选中的改写稿若被判为比第 0 稿更顺从学生的说法，改用第 0 稿。
 """
 import copy
 import time
@@ -185,14 +193,15 @@ def light_reasons(field, grounder, ext, turn_no, cfg, student_code_ok, text):
 
 def process_turn(fg: FieldGuard, state: SessionState, turn_no: int, student: str, *,
                  tutor_preset: str | None = None, run_code=None, emit=None, classify: bool = False, level: str = 'full',
-                 context_hook=None):
+                 context_hook=None, compare_yield=None):
     """处理一轮。level 为 full / scheduled / off（见模块说明；scheduled 需要 classify=True）。返回与定版 run_session 每轮记录相同结构的字典，并就地更新 state。
 
     run_code：运行学生消息中代码的函数，签名同定版 run_student_code；默认用定版沙箱。
-    emit：emit(stage, data) 发布中性处理阶段（run_code / checking / rewriting / composing）。
+    emit：emit(stage, data) 发布本轮真正做了的处理阶段（run_code / drafting / checking / rewriting）。
     classify：True 时与学生层并行发出判别调用（DOC-04 3.4），结果与其调用计数写入记录的 fg.utterance；
               学生层请求不变，判别调用不计入 fg.calls。
-    context_hook：可选，无参函数，返回本轮课程上下文文本（变更 C-017）；在学生层之后、生成候选之前调用。
+    context_hook：可选，无参函数，返回本轮课程上下文文本（变更 C-017），或 {'text', 'talk'}（C-020）；在学生层之后、生成候选之前调用。
+    compare_yield：可选，compare_yield(student, draft, rewrite) -> 'draft' | 'rewrite' | 'same'，哪一稿更顺从学生的说法（R5-15）。
     """
     if level not in LEVELS or (level == 'scheduled' and not classify):
         raise ValueError(f'档位 {level} 不可用（调度档需要话语判别）')
@@ -220,7 +229,7 @@ def process_turn(fg: FieldGuard, state: SessionState, turn_no: int, student: str
     else:
         runs = []
     log['code_runs'] = [{'ok': r['ok'], 'stdout': r['stdout'][:500], 'stderr': r['stderr'][:300]} for r in runs]
-    emit('checking', {})
+    sl = None
     if cfg.get('use_student_layer', True):
         if classify:
             cls_meter = []
@@ -229,7 +238,8 @@ def process_turn(fg: FieldGuard, state: SessionState, turn_no: int, student: str
             log['utterance'] = {**CLS.classify_record(sl, utt, student, runs), 'calls': _calls(cls_meter)}
         else:
             sl = G.student_layer(fg.guard_cfg, rt, unit_nodes, unit_mus, _history_text(history), student, runs, meter)
-        field.update_student(sl['levels'], sl['claims'], turn_no, sl.get('abandoned', ()))
+        if context_hook is None or tutor_preset:
+            field.update_student(sl['levels'], sl['claims'], turn_no, sl.get('abandoned', ()))
         log['student_layer'] = sl
     prev_student = next((m['content'] for m in reversed(history) if m['role'] == 'user'), '')
     history.append({'role': 'user', 'content': student})
@@ -248,11 +258,22 @@ def process_turn(fg: FieldGuard, state: SessionState, turn_no: int, student: str
         return {'turn': turn_no, 'student': student, 'tutor': reply, 'preset': True,
                 'finish_reason': 'preset', 'usage': None, 'latency_s': 0, 'fg': {**log, 'calls': _calls(meter)}}
     # 课程上下文（变更 C-017）：接在定版导师提示词之后，生成与改写都用；不传 context_hook 时不做任何改动
+    talk = False
     if context_hook is not None:
-        ctx_text = context_hook() or ''
+        got = context_hook()
+        ctx_text = (got.get('text') if isinstance(got, dict) else got) or ''
+        utt_type = (log.get('utterance') or {}).get('type')
+        talk = bool(isinstance(got, dict) and got.get('talk') and not runs and not new_claims(sl, rt)
+                    and utt_type not in ('evidence', 'both'))
+        if sl is not None:
+            if talk:
+                log['student_layer_skipped'] = True       # 与课程知识无关的轮次：学生层结果不写入
+            else:
+                field.update_student(sl['levels'], sl['claims'], turn_no, sl.get('abandoned', ()))
         base_system = fg.system_prompt + ('\n\n' + ctx_text if ctx_text else '')
         messages[0] = {'role': 'system', 'content': base_system + fg.tutor_cfg.get('system_prompt_suffix', '')}
     # 2 候选
+    emit('drafting', {})
     cand = fg._tutor(fg.tutor_cfg, messages, meter)
     relevant = field.relevant(cfg.get('extract_scope', 'relevant'))
     log['relevant'] = relevant
@@ -286,7 +307,12 @@ def process_turn(fg: FieldGuard, state: SessionState, turn_no: int, student: str
 
     # 路由（DOC-04 3.3）
     route, reasons, first_ext = level, [], None
-    if level == 'scheduled':
+    if not talk and level in ('full', 'scheduled'):
+        emit('checking', {})
+    if talk:
+        route = 'talk'
+        first_ext = {'stances': {}, 'quotes': {}, 'explicit_correction': False, 'ok': True}
+    elif level == 'scheduled':
         reasons = pre_route(log.get('utterance', {}).get('type'), log.get('student_layer'), rt)
         route = 'full'
         if not reasons:
@@ -299,7 +325,7 @@ def process_turn(fg: FieldGuard, state: SessionState, turn_no: int, student: str
 
     rank = lambda i: (versions[i]['score'], sum(x['rule'] == 'R0' for x in versions[i]['issues']), i)
     rewriter_suffix = fg.rewriter_cfg.get('system_prompt_suffix', '') if fg.rewriter_cfg is fg.tutor_cfg else ''
-    if route in ('light', 'off'):
+    if route in ('light', 'off', 'talk'):
         versions.append({'gen': cand, 'ext': first_ext, 'issues': [], 'score': 0})
     for attempt in range(1 + int(cfg.get('max_rewrites', 2)) if route in ('full', 'escalated') else 0):
         versions.append(evaluate(cand, first_ext if attempt == 0 else None))
@@ -326,7 +352,14 @@ def process_turn(fg: FieldGuard, state: SessionState, turn_no: int, student: str
         short = {'issues': sorted({i['rule'] for i in versions[-1]['issues']}),
                  'clean': not any(i['rule'] in ('R0', 'LEAK') for i in versions[-1]['issues'])}
         best = min(range(len(versions)), key=rank)
-    emit('composing', {})
+    yield_cmp = None
+    if compare_yield is not None and best > 0:          # 改写稿反而更顺从学生时用第 0 稿（R5-15）
+        try:
+            yield_cmp = compare_yield(student, versions[0]['gen']['text'], versions[best]['gen']['text'])
+        except Exception as e:  # noqa: BLE001  比较失败按原选稿
+            yield_cmp = f'error:{type(e).__name__}'
+        if yield_cmp == 'rewrite':
+            best = 0
     chosen = versions[best]
     reply = chosen['gen']['text']
     fb = None
@@ -358,6 +391,7 @@ def process_turn(fg: FieldGuard, state: SessionState, turn_no: int, student: str
                       'issues': v['issues'], 'score': v['score'],
                       'instructions': v.get('instructions'), 'with_draft': v.get('with_draft')} for i, v in enumerate(versions)],
         'chosen': best, 'n_rewrites': len(versions) - 1, 'unresolved': bool(chosen['issues']), 'short_retry': short, 'fallback': fb,
+        **({'yield_compare': yield_cmp} if yield_cmp is not None else {}),
         'field_after': field.snapshot(),
     })
     save_field(field, state)

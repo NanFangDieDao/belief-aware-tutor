@@ -300,7 +300,7 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
               <div v-else class="bubble">{{ cv.pending.text }}<details v-if="cv.pending.code" class="attached"><summary>附带的代码</summary><pre>{{ cv.pending.code }}</pre></details></div>
             </div>
             <div class="msg tutor thinking">
-              <ThinkingCard :stages="cv.pending.stages" :has-code="!!cv.pending.code" :attempt="cv.pending.attempt" :slow="slow"
+              <ThinkingCard :stages="cv.pending.stages" :sections="cv.pending.sections" :attempt="cv.pending.attempt" :slow="slow"
                             :title="cv.pending.kind === 'submission' ? '正在看你的提交' : undefined" />
             </div>
           </template>

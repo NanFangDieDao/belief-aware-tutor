@@ -34,6 +34,8 @@ export function openStream(url: string, opts: StreamOptions) {
     for (const t of opts.types) {
       es.addEventListener(t, (raw: Event) => {
         const m = raw as MessageEvent
+        // 断线时浏览器自己也派发名为 error 的事件（不带 data），与服务端的 error 事件同名，交给 onerror 重连
+        if (m.data === undefined) return
         const id = Number(m.lastEventId || 0)
         if (id && id <= lastId) return
         if (id) lastId = id

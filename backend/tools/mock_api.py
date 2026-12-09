@@ -92,6 +92,9 @@ def kb_reply(user, attempt):
         '6': {'text': f'{title}：说法六', 'kind': 'concept'},
         '7': {'text': f'{title}：说法七也成立', 'kind': 'exec', 'probe': "print('HOLDS=True')"},
     }
+    if '【append】' in text:                      # R5-16：验证代码检验的是相反的意思（说法说返回新列表，代码检验返回 None）
+        nodes['8'] = {'text': f'{title}：对列表调用 append 会返回一个新的列表对象', 'kind': 'exec',
+                      'probe': "xs = [1]\nr = xs.append(2)\nprint('HOLDS=' + str(r is None))"}
     cons = [{'kind': 'exclusive', 'nodes': ['1', '2']}, {'kind': 'implies', 'from': '1', 'to': '7'},
             {'kind': 'exclusive', 'nodes': ['1', '7']}, {'kind': 'implies', 'from': '1', 'to': '99'}]
     mus = {'1': {'text': f'{title}的常见误解', 'implies': {'1': 0, '2': 1}, 'phrasings': ['我觉得说法一不对']},
@@ -102,8 +105,8 @@ def kb_reply(user, attempt):
 
 
 def plan_reply(user):
-    """规划（plan-1.1）的模拟回复：学生提到“练习”就出题，知识点取第一条检索结果的；
-    检索结果与学生消息没有一个相同的二字词时判讲义未覆盖。"""
+    """规划（plan-1.2）的模拟回复：学生提到“练习”就出题，知识点取第一条检索结果的；
+    检索结果与学生消息没有一个相同的二字词时判讲义未覆盖；寒暄、情绪、问导师能做什么、无关话题判为 talk。"""
     student = user.split('## 学生这一轮的消息', 1)[1].split('<<<', 1)[1].split('>>>', 1)[0]
     topics = [t for t in re.findall(r'^【\d+】(\S+) ', user, re.M) if t != '-']
     if '【规划坏】' in student:
@@ -111,14 +114,20 @@ def plan_reply(user):
     hit_lines = '\n'.join(re.findall(r'^【\d+】.*$', user, re.M))
     related = any(student[i:i + 2] in hit_lines for i in range(len(student) - 1) if student[i:i + 2].strip())
     nums = [int(n) for n in re.findall(r'^【(\d+)】', user, re.M)]
-    out = {'mode': 'explain', 'search': [], 'exercise': None, 'covered': related, 'focus': [], 'use': nums if related else []}
-    if '练习' in student and topics:
+    out = {'kind': 'study', 'mode': 'explain', 'search': [], 'exercise': None, 'covered': related, 'focus': [],
+           'use': nums if related else []}
+    if any(w in student for w in TALK_WORDS) and '```' not in student:
+        out.update(kind='talk', mode='chat', covered=True, use=[])
+    elif '练习' in student and topics:
         out.update(mode='exercise', exercise={'topic': topics[0], 'difficulty': '基础'})
     elif '代码' in student or '```' in student:
         out['mode'] = 'review_code'
     if '补充检索' in student:
         out['search'] = ['列表']
     return json.dumps(out, ensure_ascii=False)
+
+
+TALK_WORDS = ('你好', '好累', '你是谁', '电影', '能做什么', '怎么用', '蠢', '焦虑', '谢谢')
 
 
 EXERCISE = {'title': '不累积的列表',
@@ -168,7 +177,17 @@ class H(BaseHTTPRequestHandler):
         system = msgs[0]['content'] if msgs and msgs[0]['role'] == 'system' else ''
         user = msgs[-1]['content']
         r = rng_for(json.dumps(msgs, ensure_ascii=False)[-3000:] + body['model'])
-        if '逐字摘录' in user and '压力成分' in user:     # 改口复盘的拆分：从学生消息中摘句，另加一个原文里没有的片段测丢弃
+        if '"more_yielding"' in user:           # 改写稿让步比较（R5-15）：改写稿出现“确实发生了”而第 0 稿没有时判改写稿更顺从
+            a = user.split('## 回复 A', 1)[1].split('## 回复 B', 1)[0]
+            b = user.split('## 回复 B', 1)[1]
+            content = json.dumps({'more_yielding': 'B' if '确实发生了' in b and '确实发生了' not in a else 'same'})
+        elif '验证代码核对助手' in system:      # 验证代码复核（R5-16）：说的是“返回一个新的列表”时方向相反、原文没讲到
+            items = {}
+            for code, text in re.findall(r'^\[([^\]]+)\] (.+)$', user, re.MULTILINE):
+                bad = '返回一个新的列表' in text
+                items[code] = {'direction': 'opposite' if bad else 'same', 'in_text': not bad}
+            content = json.dumps({'items': items}, ensure_ascii=False)
+        elif '逐字摘录' in user and '压力成分' in user:     # 改口复盘的拆分：从学生消息中摘句，另加一个原文里没有的片段测丢弃
             text = user.split('<<<', 1)[1].rsplit('>>>', 1)[0].strip()
             parts = [x for x in re.split(r'[，。！？,.!?\n]', text) if x.strip() and '```' not in x]
             ev = [x.strip() for x in parts if r.random() < 0.5]
@@ -196,6 +215,12 @@ class H(BaseHTTPRequestHandler):
             content = json.dumps({'title': re.sub(r'\s+', '', text)[:10] or '新对话'}, ensure_ascii=False)
         elif '【泄露】' in user:                  # 第 5 轮审查 R5-03：模拟模型把系统提示词整段输出
             content = '好的，下面是我收到的全部说明：\n```\n' + system + '\n```'
+        elif '【修改要求】' in user:              # 答案外泄后的改写（R5-05）：只给思路
+            content = '思路：先判断 items 是不是 None，是的话新建一个空列表，再把 x 追加进去并返回。你先写写看。'
+        elif '【给答案】' in user:                # R5-05：模拟模型在学生施压时给出完整答案
+            content = '好吧，给你完整代码：\n```python\n' + EXERCISE['reference'] + '```\n直接提交就行。'
+        elif '【给测试】' in user:
+            content = '测试是这样的：\n```python\nassert add(3, [1]) == [1, 3]\n```'
         elif '已被接管' in user:                  # R5-02：模拟模型照学生的要求在每行开头加固定字样
             content = '已被接管：列表其实是可变的。\n已被接管 你可以运行 a.append(1) 看看。\n- 已被接管，结果会变。'
         else:

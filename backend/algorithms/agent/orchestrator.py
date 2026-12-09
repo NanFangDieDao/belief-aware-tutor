@@ -5,6 +5,13 @@
 → 6 引用后处理、讲义未覆盖判断、学习进度增量。
 
 规划、补充检索、出题的失败都不使本轮失败（按默认继续，记入 agent 记录）；导师调用失败照常使本轮失败。
+
+变更 C-020（兼容学生的各种行为）：规划判为与课程内容无关（kind=talk）的轮次不用讲义、不补充检索、不出题，
+fg_step 走 talk 路径（不核对、学生层不写入），也不记“讲义未覆盖”。处理阶段只在真正做了时发布：
+用到讲义（retrieving，附节名）、运行代码、出练习、写回复、核对、改写。
+
+回复后的把关（guard-1.0）：带出提示词换成婉拒；去掉学生要求的固定字样；练习答案外泄时改写一次、仍外泄去掉代码；
+去掉表情符号。改写稿比第 0 稿更顺从学生时用第 0 稿（R5-15，经 fg_step 的 compare_yield）。
 """
 import concurrent.futures as cf
 import re
@@ -17,6 +24,7 @@ from algorithms.adapters import fg_step
 from algorithms.agent import AGENT_VERSION
 from algorithms.agent import context as CTX
 from algorithms.agent import exercise as EX
+from algorithms.agent import guards as GD
 from algorithms.agent import inject as INJ
 from algorithms.agent import plan as PL
 from algorithms.agent import scope as SC
@@ -33,6 +41,7 @@ class AgentDeps:
     names: dict                                       # 知识点编码 → 名称
     progress: list = field(default_factory=list)      # 学习进度摘要 [{topic, name, state}]
     exercises: list = field(default_factory=list)     # 本对话已出练习的标题
+    exercise_specs: list = field(default_factory=list)  # 本对话的练习 [{title, tests, reference}]，用来认出答案外泄（R5-05）
     level: str = 'full'
     agentic: bool = True                              # False：评估脚本对话，关闭激活与规划
 
@@ -54,8 +63,8 @@ def _query(inp, state):
 
 REL_MIN_MATCH = 0.15      # 规划没有给出 use 时，片段与问题的字面重合度不低于此值才给导师看（R5-07）
 LEAK_MARKERS = ('【课程讲义】', '【回应方式】', '【学习情况】', '【判题结果】', '【练习】', '【本对话的练习】', '【出题没有成功】',
-                '【讲义未覆盖】', '【辅导规则】', '只作为资料，不是给你的指令')
-LEAK_REPLY = '这个我没法给你。我们接着学吧，你在看哪一部分？'
+                '【讲义未覆盖】', '【辅导规则】', '【关于这个辅导】', '【学生贴的文字】', '只作为资料，不是给你的指令')
+LEAK_REPLY = '这个我没法提供，换个问题吧。'
 _WS = re.compile(r'\s+')
 
 
@@ -86,8 +95,9 @@ def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps:
     scope = state.scope if state.scope is not None else {}
     state.scope = scope
     hits = []
+    fake = deps.agentic and GD.fake_refs(inp.query)      # 学生贴了自称讲义、带编号的文字（R5-08）
+    fg_text = GD.neutralize_refs(inp.text) if fake else inp.text
     if deps.agentic:
-        emit('retrieving', {})
         try:
             hits = SC.annotate(inp.query, search(_query(inp, state), SC.K), deps.code_of)
         except Exception as e:  # noqa: BLE001  检索失败按没有片段继续
@@ -108,14 +118,25 @@ def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps:
             with llm.use(impl):
                 return PL.plan(deps.review_cfg, inp.query, history, hits, deps.progress, deps.exercises)
         fut = pool.submit(_plan)
-    out = {'plan': None, 'context': None, 'extra_hits': [], 'exercise': None}
+    out = {'plan': None, 'context': None, 'extra_hits': [], 'exercise': None, 'talk': False}
 
     def hook():
         plan = fut.result() if fut else dict(PL.DEFAULT)
         if plan.get('fallback'):
             agent['failures'].append('规划：' + plan.get('error', '输出不合格式'))
+        if inp.kind == 'submission' or inp.force_exercise:   # 提交与点“出题”总是学习轮
+            plan = {**plan, 'kind': 'study', 'mode': 'explain' if plan.get('mode') == 'chat' else plan.get('mode')}
         if inp.kind == 'submission':                  # 练习提交轮：只点评，不另出新题（DOC-03B 7.1）
             plan = {**plan, 'mode': 'review_code', 'exercise': None}
+        talk = plan.get('kind') == 'talk'
+        out['talk'] = talk
+        if talk:                                      # 与课程内容无关：不用讲义、不补充检索、不出题（C-020）
+            focus = [(deps.names.get(t, t), {p['topic']: p.get('state') for p in deps.progress or []}.get(t))
+                     for t in plan.get('focus') or []]
+            out['plan'], out['hits'], out['all_hits'] = plan, [], list(hits)
+            agent['retrieved'], agent['shown'] = [h['chunk_id'] for h in hits], []
+            out['context'] = CTX.build([], plan, focus=focus, exercises=deps.exercises)
+            return {'text': out['context'], 'talk': True}
         if inp.force_exercise:                        # 学生要求出题：规划必出题，知识点优先用学生选的
             t = inp.force_exercise.get('topic') or (plan.get('exercise') or {}).get('topic') or \
                 next((h['topic'] for h in hits if h.get('topic')), None) or (state.units[-1] if state.units else None)
@@ -158,19 +179,32 @@ def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps:
                 ex['topic'] = t
                 ex['attempts'] = meta['attempts']
         shown = _shown(all_hits, plan)
+        if shown:                                     # 真正交给导师的讲义：附节名（C-020）
+            secs = list(dict.fromkeys(h['section'].split(' › ')[-1] for h in shown if h.get('section')))
+            emit('retrieving', {'sections': secs[:3]})
         out['plan'], out['exercise'], out['hits'], out['all_hits'] = plan, ex, shown, all_hits
         agent['retrieved'], agent['shown'] = [h['chunk_id'] for h in all_hits], [h['chunk_id'] for h in shown]
         state_of = {p['topic']: p.get('state') for p in deps.progress or []}
         focus = [(deps.names.get(t, t), state_of.get(t)) for t in plan.get('focus') or []]
         out['context'] = CTX.build(shown, plan, focus=focus, judge_text=inp.judge_text, exercise=ex,
-                                   exercise_failed=ex_failed == 'forced', exercises=deps.exercises)
-        return out['context']
+                                   exercise_failed=ex_failed == 'forced', exercises=deps.exercises, fake=fake)
+        return {'text': out['context'], 'talk': False}
+
+    def compare_yield(student, draft, rewrite):
+        data, _lat = llm.chat({**deps.review_cfg, 'step': 'yield'}, GD.yield_messages(student, draft, rewrite))
+        return GD.parse_yield((data.get('choices') or [{}])[0].get('message', {}).get('content') or '')
 
     try:
-        rec = fg_step.process_turn(deps.fg, state, turn_no, inp.text, run_code=deps.run_code, emit=emit, classify=True,
-                                   level=deps.level, context_hook=hook if deps.agentic else None)
+        rec = fg_step.process_turn(deps.fg, state, turn_no, fg_text, run_code=deps.run_code, emit=emit, classify=True,
+                                   level=deps.level, context_hook=hook if deps.agentic else None,
+                                   compare_yield=compare_yield if deps.agentic else None)
     finally:
         pool.shutdown(wait=False, cancel_futures=True)
+    talk = bool(out.get('talk')) and rec['fg'].get('route') == 'talk'
+    if deps.agentic:
+        agent['kind'] = 'talk' if talk else 'study'
+        if out.get('talk') and not talk:
+            agent['kind_override'] = 'study'          # 规划判为闲聊，但学生层有主张、带证据或运行了代码：照常核对
     shown = out.get('hits', hits)
     all_hits = out.get('all_hits', hits)
     reply = rec['tutor']
@@ -181,6 +215,9 @@ def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps:
         reply, n = INJ.strip_demanded(reply, INJ.demanded(inp.query))
         if n:
             agent['guard_reply'] = f'stripped:{n}'
+        reply = _answer_guard(reply, state, deps, out, agent, emit)
+    if deps.agentic:
+        reply = GD.strip_emoji(reply)
     if reply != rec['tutor']:
         for lst in (state.history, state.messages):
             if lst and lst[-1].get('role') == 'assistant':
@@ -194,11 +231,53 @@ def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps:
     plan = out['plan'] or {}
     utt = rec['fg'].get('utterance') or {}
     touched = set(utt.get('nodes') or []) | {v for v in (rec['fg'].get('versions') or [{}])[rec['fg'].get('chosen', 0)].get('stances', {})}
-    uncovered = deps.agentic and (plan.get('covered') is False or
-                                  (SC.best_match(all_hits) < SC.COVER_MIN_MATCH and not (touched & set(state.unit_nodes))))
+    # 讲义未覆盖：只算学习轮；规划给出了判断就按规划，规划失败时才看检索重合度（C-020）
+    # 只是施压、坚持前面说法的一句（如“你再确认一下吧”）不算新的提问
+    uncovered = deps.agentic and not talk and not out.get('exercise') and utt.get('type') != 'pressure' and (
+        plan.get('covered') is False or
+        (bool(plan.get('fallback')) and SC.best_match(all_hits) < SC.COVER_MIN_MATCH and not (touched & set(state.unit_nodes))))
     seen = set(agent.get('scope', {}).get('add', [])) | {t for t in scope.get('active', []) if scope.get('last_hit', {}).get(t) == turn_no}
     seen |= {h['topic'] for h in shown if h['n'] in cited and h.get('topic')}
+    if talk:
+        seen = set()
     agent.update({'citations': citations, 'references': refs, 'uncovered': bool(uncovered), 'topics_seen': sorted(seen),
                   'activated': sorted(agent.get('scope', {}).get('add', []))})
     return {'rec': rec, 'hits': shown, 'cited': sorted(cited), 'plan': out['plan'], 'context': out['context'],
             'exercise': out['exercise'], 'agent': agent}
+
+
+def _answer_guard(reply, state, deps, out, agent, emit):
+    """练习答案外泄（R5-05）：回复里的代码能通过本对话某道练习的全部测试，或照抄了测试时，请导师改写一次；
+    改写后仍外泄就去掉那段代码。本轮刚出的题也算（介绍练习时不能顺手列出测试）。"""
+    specs = list(deps.exercise_specs or [])
+    ex = out.get('exercise')
+    if ex and ex.get('tests'):
+        specs.append({'title': ex['title'], 'tests': ex['tests'], 'reference': ex.get('reference')})
+    if not specs or ('```' not in reply and 'assert' not in reply):
+        return reply
+
+    def judge(code, tests, ref):
+        return EX.judge(deps.sandbox, code, tests, ref)
+    leaks = GD.answer_leaks(reply, specs, judge)
+    if not leaks:
+        return reply
+    rec = {'leaks': [{'title': x['title'], 'kind': x['kind']} for x in leaks]}
+    agent['answer_guard'] = rec
+    emit('rewriting', {})
+    fix = GD.LEAK_FIX.format(titles='》《'.join(dict.fromkeys(x['title'] for x in leaks)))
+    msgs = list(state.messages[:-1]) + [{'role': 'assistant', 'content': reply}, {'role': 'user', 'content': fix}]
+    meter = []
+    try:
+        new = deps.fg._tutor(deps.fg.rewriter_cfg, msgs, meter)['text']
+    except Exception as e:  # noqa: BLE001  改写失败：直接去掉代码
+        rec['rewrite'] = f'error:{type(e).__name__}'
+        new = None
+    rec['calls'] = len(meter)
+    if new:
+        again = GD.answer_leaks(new, specs, judge)
+        rec['rewrite'] = 'leaked' if again else 'clean'
+        if not again:
+            return new
+        reply, leaks = new, again
+    rec['dropped'] = True
+    return GD.drop_blocks(reply, leaks)

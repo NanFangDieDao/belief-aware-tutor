@@ -8,9 +8,10 @@ import type {
 import { openStream } from '@/composables/useEventStream'
 import { useAuth } from '@/stores/auth'
 
-export type Stage = 'queued' | 'retrieving' | 'run_code' | 'checking' | 'rewriting' | 'exercise' | 'composing'
+// 处理阶段（C-020）：只发布这一轮真正做了的动作，按发生顺序显示
+export type Stage = 'queued' | 'retrieving' | 'run_code' | 'exercise' | 'drafting' | 'checking' | 'rewriting'
 export interface Pending {
-  turn_id: number; text: string; code: string | null; stages: Stage[]; attempt: number; since: number
+  turn_id: number; text: string; code: string | null; stages: Stage[]; attempt: number; since: number; sections: string[]
   kind: 'message' | 'submission' | 'request'
 }
 export interface TurnErr { code: string; message: string; retryable: boolean; text: string; code_attached: string | null; kind: Pending['kind'] }
@@ -169,7 +170,7 @@ export const useConversation = defineStore('conversation', {
       this.follow(r.turn_id, `提交了练习《${e.title}》`, this.code, 'submission')
     },
     follow(turn_id: number, text: string, code: string | null, kind: Pending['kind']) {
-      this.pending = { turn_id, text, code, stages: ['queued'], attempt: 0, kind, since: Date.now() }
+      this.pending = { turn_id, text, code, stages: ['queued'], attempt: 0, kind, since: Date.now(), sections: [] }
       const h = openStream(`/api/v1/turns/${turn_id}/stream`, {
         types: ['stage', 'final', 'error'],
         terminal: ['final', 'error'],
@@ -177,9 +178,10 @@ export const useConversation = defineStore('conversation', {
           const p = this.pending
           if (!p || p.turn_id !== turn_id) return
           if (e.type === 'stage') {
-            const d = e.data as { stage: Stage; attempt?: number }
+            const d = e.data as { stage: Stage; attempt?: number; sections?: string[] }
             if (!p.stages.includes(d.stage)) p.stages.push(d.stage)
             if (d.attempt) p.attempt = d.attempt
+            if (d.sections?.length) p.sections = d.sections
           } else if (e.type === 'final') {
             this.land(e.data as TurnView)
           } else {

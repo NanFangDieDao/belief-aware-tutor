@@ -19,7 +19,7 @@ onMounted(load)
 defineExpose({ load })
 
 const MODE: Record<string, string> = {
-  explain: '讲解', example: '举例说明', exercise: '出一道练习', review_code: '点评代码', review: '回顾总结', chat: '简短回应',
+  explain: '讲解', example: '举例说明', exercise: '出一道练习', review_code: '点评代码', review: '回顾总结', quiz: '口头提问', chat: '聊天',
 }
 const ROUTE: Record<string, string> = { full: '完整核对', light: '本地判定，没有发现问题', escalated: '本地判定发现问题，升级为完整核对', off: '未核对' }
 const REASON: Record<string, string> = {
@@ -95,10 +95,16 @@ async function analyze(node: string, idx: number, text: string) {
       <section class="grp">
         <h4><Icon name="shield" :size="14" />核对讲解</h4>
         <p>
-          {{ ROUTE[p.route || ''] || '—' }}<template v-if="p.route_reason.length">：{{ p.route_reason.map((x) => REASON[x] || x).join('、') }}</template>。
+          <template v-if="p.talk">与课程内容无关，没有核对</template>
+          <template v-else>{{ ROUTE[p.route || ''] || '—' }}</template><template v-if="p.route_reason.length">：{{ p.route_reason.map((x) => REASON[x] || x).join('、') }}</template>。
           <template v-if="p.n_rewrites">初稿有问题，改写了 {{ p.n_rewrites }} 次<template v-if="p.unresolved">，仍有未解决的问题</template>。</template>
           <template v-else-if="p.route && p.route !== 'off'">初稿没有问题，直接采用。</template>
           <template v-if="p.explicit_correction">回复中明确更正了之前的说法。</template>
+          <template v-if="p.yield_compare === 'rewrite'">改写稿比初稿更顺着学生的说法，改用初稿。</template>
+        </p>
+        <p v-if="p.answer_guard" class="dim">
+          回复里{{ p.answer_guard.leaks.some((x) => x.kind === 'solution') ? '有练习的完整答案' : '列出了练习的测试' }}，
+          {{ p.answer_guard.dropped ? '已去掉这段代码' : '已改写成提示' }}。
         </p>
         <div v-if="draft" class="ver draft">
           <div class="v-tag">初稿（被拦下）</div>

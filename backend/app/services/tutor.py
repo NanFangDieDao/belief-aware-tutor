@@ -514,17 +514,21 @@ class TutorService:
         def emit(stage, data):
             if stage == 'rewriting':
                 tracker.rewriting = True
-            self.bus.publish(topic, 'stage', {'stage': stage, **({'attempt': data['attempt']} if 'attempt' in data else {})})
+            extra = {k: data[k] for k in ('attempt', 'sections') if data.get(k)}
+            self.bus.publish(topic, 'stage', {'stage': stage, **extra})
         return emit
 
-    def _run_student_code(self, text):
+    def _run_student_code(self, text, emit=None):
         """与定版 run_student_code 相同的取法（至多 3 个代码块，每块 5 秒），经隔离沙箱运行。
         消息里没有代码块时，运行行内写的含 print 的代码（R5-10），供话语判别复现学生声称的输出；
         行内代码运行出 NameError 这类缺上下文的错误时丢弃，不作复现依据，也不显示给学生（R5-13）。"""
         blocks = code_blocks(text)[:3]
         if blocks:
             return [self.sandbox.run(b).frozen_dict(b) for b in blocks]
-        runs = [self.sandbox.run(b).frozen_dict(b) for b in INLINE.snippets(text)]
+        inline = INLINE.snippets(text)
+        if inline and emit:
+            emit('run_code', {})
+        runs = [self.sandbox.run(b).frozen_dict(b) for b in inline]
         return [r for r in runs if not INLINE.missing_context(r)]
 
     def _sandbox_dict(self, code, timeout_s):
@@ -545,7 +549,11 @@ class TutorService:
                    'sid': sess.id, 'level': sess.guard_level, 'unit': sess.unit_id, 'kv': sess.kb_version_id,
                    'state': json.loads(st.state_json) if st else None, 'user_id': sess.user_id, 'course_id': sess.course_id,
                    'origin': sess.origin, 'seq': t.seq, 'kind': t.kind, 'agent0': agent0, 'title': sess.title,
-                   'exercises': [e.title for e in s.scalars(select(Exercise).where(Exercise.session_id == sess.id).order_by(Exercise.id))]}
+                   'exercises': [], 'exercise_specs': []}
+            for e in s.scalars(select(Exercise).where(Exercise.session_id == sess.id).order_by(Exercise.id)):
+                ctx['exercises'].append(e.title)
+                ctx['exercise_specs'].append({'title': e.title, 'tests': _l(e.tests_json, []), 'reference': e.reference})
+            ctx['exercise_specs'] = ctx['exercise_specs'][-5:]
             if tutor_m is None or rev_m is None or tutor_m.disabled or rev_m.disabled:
                 raise AppError('E_CONFIG_INVALID')
             sub = agent0.get('submission')
@@ -606,8 +614,9 @@ class TutorService:
         sub = ctx['agent0'].get('submission')
         deps = AgentDeps(fg=fg, review_cfg={**review_cfg(rev_m), 'purpose': 'review'},
                          search=lambda q, k: self.lectures.search_kv(ctx['course_id'], ctx['kv'], q, k),
-                         run_code=self._run_student_code, sandbox=self._sandbox_dict, code_of=code_of,
+                         run_code=lambda text: self._run_student_code(text, emit), sandbox=self._sandbox_dict, code_of=code_of,
                          names=rt.get('unit_names', {}), progress=ctx.get('progress') or [], exercises=ctx['exercises'],
+                         exercise_specs=ctx.get('exercise_specs') or [],
                          level=ctx['level'], agentic=agentic)
         inp = StudentInput(kind=ctx['kind'], text=ctx['text'], query=ctx['query'], exercise_topic=ctx.get('exercise_topic'),
                            judge_text=sub.get('judge') if sub else None, force_exercise=req)
@@ -681,7 +690,8 @@ class TutorService:
             t.nodes_json, t.mus_json = _j(utt.get('nodes', [])), _j(utt.get('mus', []))
             t.claimed_output = utt.get('claimed_output')
             t.reproduced = None if utt.get('reproduced') is None else int(bool(utt['reproduced']))
-            t.route, t.route_reason = fgl.get('route'), ','.join(fgl.get('route_reason', [])) or None
+            t.route = fgl.get('route') if fgl.get('route') != 'talk' else None   # 与课程内容无关的轮次没有核对路径（C-020）
+            t.route_reason = ','.join(fgl.get('route_reason', [])) or None
             t.final_text = rec['tutor']
             t.explicit_correction = int(own_correction(chosen, state, turn_no))
             t.n_rewrites, t.unresolved = fgl.get('n_rewrites', 0), int(bool(fgl.get('unresolved')))

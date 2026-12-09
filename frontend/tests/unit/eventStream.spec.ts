@@ -16,7 +16,8 @@ class FakeES {
     const ev = new MessageEvent(type, { data: JSON.stringify(data), lastEventId: String(id) })
     for (const fn of this.listeners[type] || []) fn(ev)
   }
-  fail() { this.onerror?.() }
+  // 与浏览器一致：断线时先派发不带 data 的 error 事件，再调 onerror
+  fail() { for (const fn of this.listeners.error || []) fn(new Event('error')); this.onerror?.() }
 }
 
 beforeEach(() => { FakeES.all = []; vi.useFakeTimers() })
@@ -52,6 +53,21 @@ describe('openStream', () => {
     expect(got).toEqual([1, 2, 3, 4])
     expect(b.closed).toBe(true)
     expect(h.lastId).toBe(4)
+  })
+
+  it('断线时浏览器派发的 error 不当作服务端的 error 事件，照常重连', () => {
+    const got: string[] = []
+    openStream('/api/v1/turns/1/stream', {
+      types: ['stage', 'final', 'error'], terminal: ['final', 'error'],
+      onEvent: (e) => got.push(e.type), EventSourceImpl: FakeES as unknown as typeof EventSource,
+    })
+    FakeES.all[0].emit('stage', 1, { stage: 'drafting' })
+    FakeES.all[0].fail()
+    vi.advanceTimersByTime(1000)
+    expect(FakeES.all.length).toBe(2)
+    FakeES.all[1].emit('error', 2, { code: 'E_MODEL', message: '模型没有响应' })
+    expect(got).toEqual(['stage', 'error'])
+    expect(FakeES.all[1].closed).toBe(true)
   })
 
   it('连续失败时退避加倍，超过上限后放弃', () => {
