@@ -166,7 +166,7 @@ def test_full_turn_flow(ready):
     with c.db.tx() as s:
         t = s.get(Turn, acc['turn_id'])
         assert t.status == 'done' and t.final_text == final['text'] and t.route == 'full' and t.utt_type
-        assert t.code_attached and json.loads(t.code_runs_json) and t.prompt_version.startswith('fg-v5@') and 'plan-1.2' in t.prompt_version and 'guard-1.0' in t.prompt_version
+        assert t.code_attached and json.loads(t.code_runs_json) and t.prompt_version.startswith('fg-v5@') and 'plan-1.2' in t.prompt_version and 'guard-1.1' in t.prompt_version
         assert json.loads(t.plan_json)['mode'] in ('explain', 'review_code') and '【课程讲义】' in t.context_text
         agent = json.loads(t.agent_json)
         assert agent['citations'] and agent['scope']['active'] and not agent['failures']

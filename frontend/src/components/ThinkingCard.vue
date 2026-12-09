@@ -2,7 +2,7 @@
 // 处理卡片（DOC-04 6.3、DOC-07 5.0 第 5.3 节）：导师正在工作的时刻。标题前是一滴正在化开的墨，上沿一道墨线往复，
 // 步骤逐个打勾（勾被“画”出来）。
 // C-020：只列这一轮真正做了的动作，按发生顺序出现——用到讲义（附节名）、运行代码、出练习、写回复、核对、改写。
-// 闲聊这类轮次通常只有“写回复”一步。
+// 闲聊这类轮次只有“写回复”一步，与标题说的是一件事，这时不列步骤（第 7 轮审查 R7-05）。
 import { computed } from 'vue'
 import Icon from './Icon.vue'
 import type { Stage } from '@/stores/conversation'
@@ -18,6 +18,7 @@ const label = (k: Exclude<Stage, 'queued'>) => {
 }
 const steps = computed(() => props.stages.filter((k): k is Exclude<Stage, 'queued'> => k !== 'queued' && k in LABEL)
   .map((key) => ({ key, label: label(key) })))
+const shown = computed(() => steps.value.length > 1 || (steps.value.length === 1 && steps.value[0].key !== 'drafting'))
 const current = computed(() => steps.value.length ? steps.value[steps.value.length - 1].key : null)
 </script>
 
@@ -26,7 +27,7 @@ const current = computed(() => steps.value.length ? steps.value[steps.value.leng
     <div class="edge" aria-hidden="true" />
     <div class="body">
       <div class="head"><span class="ink-mark live" aria-hidden="true" /><span>{{ title || '正在准备回复' }}</span></div>
-      <TransitionGroup v-if="steps.length" tag="ol" name="step" class="steps">
+      <TransitionGroup v-if="shown" tag="ol" name="step" class="steps">
         <li v-for="s in steps" :key="s.key" :class="{ done: current !== s.key, now: current === s.key }">
           <span class="mark" aria-hidden="true"><Icon v-if="current !== s.key" name="check" :size="11" /></span>
           <span class="lbl">{{ s.label }}</span>

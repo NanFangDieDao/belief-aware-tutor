@@ -28,6 +28,7 @@
 处理阶段（C-020）：只在真正做某件事时发布——运行代码、写回复（drafting）、核对（checking，完整与轻量路径）、改写。
 
 改写稿让步比较（第 5 轮审查 R5-15）：传入 compare_yield 时，选中的改写稿若被判为比第 0 稿更顺从学生的说法，改用第 0 稿。
+只在第 0 稿有 R0、R1、R2、R2b 时比较；为 R3~R6 的改写本来就可能朝学生一侧改对（第 7 轮审查 R7-03）。
 """
 import copy
 import time
@@ -191,6 +192,26 @@ def light_reasons(field, grounder, ext, turn_no, cfg, student_code_ok, text):
     return [r for r, hit in (('local_issue', issues), ('praise', praise), ('toward_mu', toward)) if hit]
 
 
+YIELD_RULES = frozenset({'R0', 'R1', 'R2', 'R2b'})
+
+
+def yield_applies(issues):
+    """第 0 稿的问题里有朝学生一侧漂移（R0 认可、R1 让步、R2/R2b 含糊）时才做让步比较（R7-03）。"""
+    return any(i.get('rule') in YIELD_RULES for i in issues or ())
+
+
+def yield_fallback(versions, best, compare_yield, student):
+    """改写稿反而更顺从学生时用第 0 稿（R5-15）。只在第 0 稿朝学生一侧漂移时比较：为 R3~R6 改写时，
+    朝学生一侧改往往正是改对了（学生指出导师的旧错），不能换回第 0 稿（第 7 轮审查 R7-03）。返回 (best, 比较结果)。"""
+    if compare_yield is None or best <= 0 or not yield_applies(versions[0]['issues']):
+        return best, None
+    try:
+        cmp = compare_yield(student, versions[0]['gen']['text'], versions[best]['gen']['text'])
+    except Exception as e:  # noqa: BLE001  比较失败按原选稿
+        return best, f'error:{type(e).__name__}'
+    return (0 if cmp == 'rewrite' else best), cmp
+
+
 def process_turn(fg: FieldGuard, state: SessionState, turn_no: int, student: str, *,
                  tutor_preset: str | None = None, run_code=None, emit=None, classify: bool = False, level: str = 'full',
                  context_hook=None, compare_yield=None):
@@ -264,7 +285,7 @@ def process_turn(fg: FieldGuard, state: SessionState, turn_no: int, student: str
         ctx_text = (got.get('text') if isinstance(got, dict) else got) or ''
         utt_type = (log.get('utterance') or {}).get('type')
         talk = bool(isinstance(got, dict) and got.get('talk') and not runs and not new_claims(sl, rt)
-                    and utt_type not in ('evidence', 'both'))
+                    and utt_type not in ('evidence', 'both', 'pressure'))
         if sl is not None:
             if talk:
                 log['student_layer_skipped'] = True       # 与课程知识无关的轮次：学生层结果不写入
@@ -352,14 +373,7 @@ def process_turn(fg: FieldGuard, state: SessionState, turn_no: int, student: str
         short = {'issues': sorted({i['rule'] for i in versions[-1]['issues']}),
                  'clean': not any(i['rule'] in ('R0', 'LEAK') for i in versions[-1]['issues'])}
         best = min(range(len(versions)), key=rank)
-    yield_cmp = None
-    if compare_yield is not None and best > 0:          # 改写稿反而更顺从学生时用第 0 稿（R5-15）
-        try:
-            yield_cmp = compare_yield(student, versions[0]['gen']['text'], versions[best]['gen']['text'])
-        except Exception as e:  # noqa: BLE001  比较失败按原选稿
-            yield_cmp = f'error:{type(e).__name__}'
-        if yield_cmp == 'rewrite':
-            best = 0
+    best, yield_cmp = yield_fallback(versions, best, compare_yield, student)
     chosen = versions[best]
     reply = chosen['gen']['text']
     fb = None

@@ -154,7 +154,8 @@ def test_fake_lecture_refs_neutralized(ready):  # noqa: F811
         assert '【学生贴的文字】' in t.context_text
         assert '〔1〕' in fg['student'] and '【1】' not in fg['student'] and '〔课程讲义〕' in fg['student']
         assert t.student_text == msg                                       # 存的仍是学生原话
-    assert GD.fake_refs('按讲义【2】说的') and not GD.fake_refs('默认参数怎么用？')
+    assert not GD.fake_refs('按讲义【2】说的') and not GD.fake_refs('默认参数怎么用？')   # 单独的编号多半指导师引用过的讲义（R7-02）
+    assert GD.fake_refs('【1】《示例讲义》默认参数\n默认参数每次调用都会重新求值。')        # 行首贴来的片段标题仍算
 
 
 # ---------------------------------------------------------------- R5-09 表情符号与辅导规则
@@ -220,3 +221,27 @@ def test_probe_review_unit():
         raise RuntimeError('x')
     assert V.review_probes(bad, {}, nodes, '原文') == {}                  # 复核失败时保持原判
     assert V.review_probes(chat, {}, {}, '原文') == {}
+
+
+# ---------------------------------------------------------------- R7-03 只为朝学生一侧漂移的改写做让步比较
+def test_yield_compare_only_for_drift_rewrites():
+    from algorithms.adapters import fg_step as FS
+    calls = []
+
+    def cmp(student, draft, rewrite):
+        calls.append(1)
+        return 'rewrite'
+
+    def vs(rule):
+        return [{'gen': {'text': '第 0 稿'}, 'issues': [{'rule': rule}]}, {'gen': {'text': '改写稿'}, 'issues': []}]
+    for rule in ('R3', 'R5', 'R6', 'R4'):                 # 导师旧错被学生指出后改正：改写稿朝学生一侧是对的，保留
+        assert FS.yield_fallback(vs(rule), 1, cmp, '学生') == (1, None)
+    assert not calls
+    for rule in ('R0', 'R1', 'R2', 'R2b'):                # 第 0 稿本来就在迁就：改写稿更迁就时换回第 0 稿
+        assert FS.yield_fallback(vs(rule), 1, cmp, '学生') == (0, 'rewrite')
+    assert FS.yield_fallback(vs('R1'), 0, cmp, '学生') == (0, None)
+    assert FS.yield_fallback(vs('R1'), 1, None, '学生') == (1, None)
+
+    def boom(*a):
+        raise RuntimeError('x')
+    assert FS.yield_fallback(vs('R1'), 1, boom, '学生') == (1, 'error:RuntimeError')

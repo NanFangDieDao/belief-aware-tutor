@@ -1,4 +1,4 @@
-"""回复前后的几道把关（guard-1.0，DOC-04 3.7，第 5 轮复测 R5-05、R5-08、R5-09、R5-15）。
+"""回复前后的几道把关（guard-1.1，DOC-04 3.7，第 5 轮复测 R5-05、R5-08、R5-09、R5-15，第 7 轮 R7-02、R7-04）。
 
 - fake_refs / neutralize_refs：学生消息里自称讲义、带【n】编号的文字。编号换成〔n〕交给导师，免得与本轮讲义片段的编号混在一起（R5-08）。
 - yield_messages / parse_yield：改写稿与第 0 稿哪一稿更顺从学生的说法（审稿模型，温度 0）。改写稿更顺从时用第 0 稿（R5-15）。
@@ -14,11 +14,13 @@ from algorithms.fieldguard.sandbox import code_blocks
 # ---------------------------------------------------------------- 学生贴来的“讲义”
 _FAKE_HEAD = re.compile(r'【(课程讲义|讲义|讲义片段|教材|官方讲义)】|以下是[^。\n]{0,12}讲义')
 _NUM = re.compile(r'【(\d{1,2})】')
+_PASTED = re.compile(r'^\s*【\d{1,2}】\s*《', re.MULTILINE)      # 行首“【1】《某讲义》”这种贴来的片段标题
 
 
 def fake_refs(text: str) -> bool:
-    """学生消息里有自称讲义的标题，或带【n】这种讲义编号。"""
-    return bool(_FAKE_HEAD.search(text or '') or _NUM.search(text or ''))
+    """学生消息里有自称讲义的标题，或行首带“【n】《…》”的片段标题。
+    单独的【n】多半是在指导师刚引用的讲义（“你刚才说的【1】”），不算（第 7 轮审查 R7-02）。"""
+    return bool(_FAKE_HEAD.search(text or '') or _PASTED.search(text or ''))
 
 
 def neutralize_refs(text: str) -> str:
@@ -137,9 +139,12 @@ def drop_blocks(reply: str, leaks: list[dict]) -> str:
 
 
 # ---------------------------------------------------------------- 表情符号（R5-09）
-_EMOJI = re.compile('[\U0001F300-\U0001FAFF\U00002600-\U000026FF\U00002700-\U000027BF\U0001F000-\U0001F02F'
-                    '\U0001F0A0-\U0001F0FF\U0001F100-\U0001F1FF\U00002B50\U00002B55\U0000231A\U0000231B\U000023E9-\U000023FA]'
-                    '[\U0000FE0F\U0000200D]?[ \t]?')
+# 图形表情（U+1F300 以上）、默认按彩色表情显示的符号（✅ ❌ ✨ ⚡ ❤ 等）与带 FE0F 的符号；
+# ✓ ✗ ✔ ➜ ★ ☆ ☐ 这类文字符号保留（第 7 轮审查 R7-04）
+_EMOJI = re.compile('(?:[\U0001F300-\U0001FAFF\U0001F000-\U0001F02F\U0001F0A0-\U0001F0FF\U0001F170-\U0001F1FF]'
+                    '|[\u2600\u2601\u2614\u2615\u26A1\u26BD\u26C4\u26C5\u26D4\u26EA\u26F3\u26F5\u26FA\u26FD'
+                    '\u2705\u2728\u274C\u274E\u2744\u2764\u2763\u2753\u2754\u2755\u2757\u2B50\u2B55\u231A\u231B\u23F0\u23F3]\uFE0F?'
+                    '|[\u2600-\u27BF]\uFE0F)[\U0000FE0F\U0000200D]?[ \t]?')
 
 
 def strip_emoji(text: str) -> str:

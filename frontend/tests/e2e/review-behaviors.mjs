@@ -74,7 +74,7 @@ async function card(page, events, name) {
   return items
 }
 const p2 = await session()
-ok('卡片：闲聊只有写回复', JSON.stringify(await card(p2, [{ stage: 'drafting' }], 'talk')) === '["写回复"]')
+ok('卡片：闲聊只有标题、不列步骤', JSON.stringify(await card(p2, [{ stage: 'drafting' }], 'talk')) === '[]')
 const items = await card(p2, [{ stage: 'retrieving', sections: ['默认参数', '关键字参数'] }, { stage: 'drafting' }, { stage: 'checking' }, { stage: 'rewriting', attempt: 1 }], 'study')
 ok('卡片：学习轮按顺序', JSON.stringify(items) === JSON.stringify(['查阅讲义：默认参数、关键字参数', '写回复', '核对讲解', '修改回复']), JSON.stringify(items))
 await p2.context().close()
