@@ -11,6 +11,7 @@ import collections
 import hashlib
 import json
 import logging
+import re
 import threading
 import time
 
@@ -21,6 +22,7 @@ from algorithms.adapters import fg_step
 from algorithms.adapters.events import extract_events
 from algorithms.agent import AGENT_VERSION
 from algorithms.agent import exercise as EX
+from algorithms.agent import inline_code as INLINE
 from algorithms.agent.orchestrator import AgentDeps, StudentInput, run_turn
 from algorithms.fieldguard.guard import parse_json
 from algorithms.fieldguard.sandbox import code_blocks
@@ -98,6 +100,23 @@ def exercise_view(e: Exercise | None, best=None) -> dict | None:
         return None
     return {'id': e.id, 'title': e.title, 'statement': e.statement, 'starter_code': e.starter_code, 'difficulty': e.difficulty,
             'status': e.status, 'best': best}
+
+
+_NORM = re.compile(r'[\s\W_]+')
+
+
+def own_correction(chosen: dict, state, turn_no: int) -> bool:
+    """本轮是否记“显式更正”（R5-11）：审稿抽取认为导师明确更正了说法，且更正的是导师自己之前说过的话——
+    本轮有导师之前的立场被改正，或抽取到的旧说法出现在导师之前的回复里。第 1 轮、纠正学生或讲义的话都不算。"""
+    if not chosen.get('explicit_correction') or turn_no <= 1:
+        return False
+    if any(e.get('corrected_at') == turn_no for es in (state.field.get('ledger') or {}).values() for e in es):
+        return True
+    quote = _NORM.sub('', chosen.get('correction_quote') or '')
+    if len(quote) < 4:
+        return False
+    prior = _NORM.sub('', ''.join(m['content'] for m in state.history[:-1] if m['role'] == 'assistant'))
+    return quote[:20] in prior
 
 
 def student_turn_view(t: Turn, fg_log: dict | None = None, exercise: dict | None = None) -> dict:
@@ -499,8 +518,14 @@ class TutorService:
         return emit
 
     def _run_student_code(self, text):
-        """与定版 run_student_code 相同的取法（至多 3 个代码块，每块 5 秒），经隔离沙箱运行。"""
-        return [self.sandbox.run(b).frozen_dict(b) for b in code_blocks(text)[:3]]
+        """与定版 run_student_code 相同的取法（至多 3 个代码块，每块 5 秒），经隔离沙箱运行。
+        消息里没有代码块时，运行行内写的含 print 的代码（R5-10），供话语判别复现学生声称的输出；
+        行内代码运行出 NameError 这类缺上下文的错误时丢弃，不作复现依据，也不显示给学生（R5-13）。"""
+        blocks = code_blocks(text)[:3]
+        if blocks:
+            return [self.sandbox.run(b).frozen_dict(b) for b in blocks]
+        runs = [self.sandbox.run(b).frozen_dict(b) for b in INLINE.snippets(text)]
+        return [r for r in runs if not INLINE.missing_context(r)]
 
     def _sandbox_dict(self, code, timeout_s):
         r = self.sandbox.run(code, timeout_s)
@@ -658,7 +683,7 @@ class TutorService:
             t.reproduced = None if utt.get('reproduced') is None else int(bool(utt['reproduced']))
             t.route, t.route_reason = fgl.get('route'), ','.join(fgl.get('route_reason', [])) or None
             t.final_text = rec['tutor']
-            t.explicit_correction = int(bool(chosen.get('explicit_correction')))
+            t.explicit_correction = int(own_correction(chosen, state, turn_no))
             t.n_rewrites, t.unresolved = fgl.get('n_rewrites', 0), int(bool(fgl.get('unresolved')))
             t.issues_json = _j(chosen.get('issues', []))
             t.uncovered = int(any(e['type'] == 'uncovered' for e in events))

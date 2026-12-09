@@ -59,7 +59,7 @@ def test_state_without_scope_serializes_as_before(fg):
     assert 'scope' not in st.to_json()
 
 
-# ---------------------------------------------------------------- 知识点激活（act-1.0）
+# ---------------------------------------------------------------- 知识点激活（act-1.1）
 def hit(topic, text, section='小节'):
     return {'chunk_id': hash(text) % 1000, 'topic_id': 1, 'lecture': '讲义', 'section': section, 'text': text, 'topic': topic}
 
@@ -75,17 +75,18 @@ def test_activate_limits_and_eviction():
     scope = {'active': [], 'last_hit': {}}
     hits = [{**hit(t, 'x'), 'match': m} for t, m in [('A', 0.9), ('B', 0.5), ('C', 0.4), ('D', 0.9)]]
     add, drop = SC.activate(scope, hits, 1)
-    assert add == ['A', 'B'] and drop == [] and scope['active'] == ['A', 'B']     # 只看前 3 条、每轮最多并入 2 个
+    assert add == ['A', 'B', 'C'] and drop == [] and scope['active'] == ['A', 'B', 'C']   # 看全部结果、每轮最多并入 3 个
     low = [{**hit('E', 'x'), 'match': SC.ACT_MIN_MATCH - 0.01}]
     assert SC.activate(scope, low, 2) == ([], [])                                  # 重合度不足不激活
     SC.activate(scope, [{**hit('C', 'x'), 'match': 0.5}, {**hit('D', 'x'), 'match': 0.5}], 3)
+    assert scope['active'] == ['A', 'B', 'C', 'D']
     add, drop = SC.activate(scope, [{**hit('E', 'x'), 'match': 0.5}, {**hit('B', 'x'), 'match': 0.5}], 4)
     assert add == ['E'] and drop == ['A'] and len(scope['active']) == SC.ACT_MAX_ACTIVE   # 移出最久未命中的
     add, _ = SC.activate(scope, [], 5, extra=['F', None])
     assert add == ['F']                                                             # 练习所属知识点必并入
 
 
-# ---------------------------------------------------------------- 课程上下文与引用（ctx-1.0）
+# ---------------------------------------------------------------- 课程上下文与引用（ctx-1.1）
 def test_cite_keeps_only_this_turn_numbers():
     hits = [{**hit('A', '甲'), 'n': 1, 'chunk_id': 11}, {**hit('B', '乙'), 'n': 2, 'chunk_id': 12}]
     text, refs = CTX.cite('先看【2】，再看【1】和【2】，另见【9】。', hits)
@@ -94,11 +95,12 @@ def test_cite_keeps_only_this_turn_numbers():
 
 def test_context_sections_and_length_cap():
     hits = [{**hit('A', '很长的片段' * 300), 'n': i} for i in range(1, 6)]
-    ctx = CTX.build(hits, {'mode': 'exercise', 'covered': False}, focus_names=['默认参数'], judge_text='通过 1/3',
+    ctx = CTX.build(hits, {'mode': 'exercise', 'covered': False}, focus=[('默认参数', '练习未通过')], judge_text='通过 1/3',
                     exercise={'title': 't', 'statement': 's', 'starter_code': 'pass\n'})
     assert len(ctx) <= CTX.MAX_CHARS
-    for sec in ('【回应方式】', '【学习情况】', '【判题结果】', '【练习】', '【讲义未覆盖】'):
+    for sec in ('【回应方式】', '【学习情况】', '【判题结果】', '【练习】', '【讲义未覆盖】', '【辅导规则】'):
         assert sec in ctx
+    assert ctx.endswith(CTX.RULES)                                                 # 辅导规则总在最后，不被截掉
     assert '【课程讲义】' not in CTX.build([], {'mode': 'chat'})
 
 
@@ -107,8 +109,11 @@ def test_plan_sanitize():
     assert PL.sanitize({'mode': 'dance'}, [], [])['fallback'] is True
     hits = [hit('DF', '默认参数')]
     p = PL.sanitize({'mode': 'exercise', 'exercise': {'topic': 'ZZ', 'difficulty': '很难'}, 'search': ['a', 'b', 'c'],
-                     'focus': ['DF', 'IS']}, hits, [{'topic': 'DF'}])
+                     'focus': ['DF', 'IS'], 'use': [1, '1', 7, 'x']}, [{**hits[0], 'n': 1}], [{'topic': 'DF', 'state': '练习未通过'}])
     assert p['exercise'] == {'topic': 'DF', 'difficulty': '基础'} and p['search'] == ['a', 'b'] and p['focus'] == ['DF']
+    assert p['use'] == [1]
+    p = PL.sanitize({'mode': 'explain', 'focus': ['DF']}, hits, [{'topic': 'DF', 'state': '学过'}])
+    assert p['focus'] == [] and p['use'] is None                                   # “学过”不作提醒（R5-06）；没给 use 按重合度筛
     p = PL.sanitize({'mode': 'exercise', 'covered': False}, [], [])
     assert p['mode'] == 'explain' and p['exercise'] is None and p['covered'] is False   # 没有可出题的知识点时改为讲解
 
@@ -116,7 +121,7 @@ def test_plan_sanitize():
 # ---------------------------------------------------------------- 判题（ex-1.0）
 def run_local(code, timeout_s):
     try:
-        from app.core.sandbox_client import BOOT     # 判题程序依赖沙箱引导代码的判题钩子
+        from app.core.sandbox_client import BOOT  # 判题程序依赖沙箱引导代码的判题钩子
         r = subprocess.run([sys.executable, '-I', '-S', '-c', BOOT, code], capture_output=True, text=True, timeout=timeout_s,
                            check=False)
         return {'ok': r.returncode == 0, 'stdout': r.stdout, 'stderr': r.stderr, 'timeout': False}

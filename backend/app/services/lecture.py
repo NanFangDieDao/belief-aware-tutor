@@ -18,6 +18,7 @@ import time
 from sqlalchemy import delete, func, select
 
 import algorithms
+from algorithms.agent import inject as INJ
 from algorithms.kb_builder import BUILDER_VERSION
 from algorithms.kb_builder import build as KB
 from algorithms.kb_builder import pipeline as PL
@@ -347,8 +348,10 @@ class LectureService:
             lec = s.scalar(select(Lecture).join(LectureVersion, LectureVersion.lecture_id == Lecture.id).where(LectureVersion.id == vid))
             cfg = self._reviewer(s, lec.course_id)
             sid, title, text, cid, ltitle, loc = sec.id, sec.title, sec.text, lec.course_id, lec.title, sec.loc_from
+            ok = _l(sec.injection_ok_json, [])
             topic_id = sec.topic_id
         source = f'讲义《{ltitle}》{title}'
+        text = INJ.mask(text, ok)                          # 夹带的指令不交给知识构建（R5-01）；教师标为正常的句子保留（R5-12）
         try:
             g, meta = KB.build_section(algorithms.llm_shim.chat, cfg, title, text)
         except KB.BuildError as e:
@@ -439,6 +442,9 @@ class LectureService:
         out['sections'] = len(secs)
         out['sections_failed'] = sum(x.status == 'failed' for x in secs)
         out['chunks'] = s.scalar(select(func.count()).select_from(Chunk).where(Chunk.version_id == vid))
+        # 像是写给 AI 的句子（R5-01）：整理知识点与辅导时都已略去，列出来请教师看一眼
+        out['injections'] = [{'section': sec.title, 'n': sec.n, 'sentence': x[:200]} for sec in sorted(secs, key=lambda x: x.n)
+                             for x in INJ.find(sec.text or '', _l(sec.injection_ok_json, []))][:20]
         return out
 
     def _refresh_summary(self, s, t):
@@ -755,25 +761,41 @@ class LectureService:
                 self._new_kb_version(s, lec.course_id, f'{verb}讲义《{lec.title}》', p.id, merge=False)
             return self._lecture_view(s, lec)
 
-    def retry_section(self, p, vid, n):
+    def injection_ok(self, p, vid, n, sentence):
+        """教师把一句误判的“像是写给 AI 的话”标为正常内容（R5-12）：记入章节，重新整理这一节使它参与知识构建；
+        检索片段随即不再略去这一句。这一节原有的条目由重新整理的结果替换。"""
+        sentence = sentence.strip()
+        with self.db.tx() as s:
+            self._version(s, p, vid)
+            sec = s.scalar(select(Section).where(Section.version_id == vid, Section.n == n))
+            if sec is None:
+                raise AppError('E_NOT_FOUND')
+            if sentence not in INJ.find(sec.text or '', _l(sec.injection_ok_json, [])):
+                raise AppError('E_VALIDATION', detail={'fields': ['sentence']})
+        return self.retry_section(p, vid, n, ok=sentence)
+
+    def retry_section(self, p, vid, n, ok=None):
         with self.db.tx() as s:
             v, lec = self._version(s, p, vid)
             sec = s.scalar(select(Section).where(Section.version_id == vid, Section.n == n))
             if sec is None:
                 raise AppError('E_NOT_FOUND')
-            if sec.status != 'failed':
+            if sec.status != 'failed' and not (ok and sec.status == 'built'):
                 raise AppError('E_TASK_STATE', '只有失败的章节可以重试。')
             busy = s.scalar(select(Task.id).join(LectureVersion, LectureVersion.task_id == Task.id)
                             .where(LectureVersion.lecture_id == lec.id, Task.status.in_(ACTIVE)).limit(1))
             if busy:
                 raise AppError('E_TASK_EXISTS', detail={'task_id': busy})
+            if ok:
+                sec.injection_ok_json = _j(list(dict.fromkeys(_l(sec.injection_ok_json, []) + [ok])))
             sec.status, sec.error = 'pending', None
             now = utcnow()
             t = Task(kind=self.kind, status='queued', priority=1, progress_total=1, created_by=p.id, created_at=now, updated_at=now)
             s.add(t)
             s.flush()
             v.task_id, v.status = t.id, 'building'
-            self._log(s, p, 'lecture.retry_section', f'lecture:{lec.id}', {'version': v.version_no, 'section': n})
+            self._log(s, p, 'lecture.injection_ok' if ok else 'lecture.retry_section', f'lecture:{lec.id}',
+                      {'version': v.version_no, 'section': n, **({'sentence': ok[:200]} if ok else {})})
             out = {'task_id': t.id, 'stream': f'/api/v1/lecture-versions/{vid}/stream'}
         if self.runner:
             self.runner.notify(self.kind)
