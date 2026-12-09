@@ -42,7 +42,7 @@ const LIMIT: Record<string, string> = { timeout: '超时', memory: '内存超限
         <span v-if="running" class="spinner" aria-hidden="true" /><Icon v-else name="play" :size="14" />{{ running ? '运行中…' : '运行' }}
       </button>
       <button v-if="cv.exercise" class="btn btn-primary btn-sm" type="button" :disabled="submitting || cv.busy || !cv.code.trim()"
-              :title="cv.busy ? '等这一轮回复完成后再提交' : '提交并判题'" @click="submit">
+              :title="cv.busy ? '回复完成后可提交' : '提交并判题'" @click="submit">
         <span v-if="submitting" class="spinner" aria-hidden="true" />{{ submitting ? '判题中…' : '提交' }}
       </button>
       <button class="icon-x" type="button" aria-label="收起代码面板" title="收起（Esc）" @click="emit('close')"><Icon name="xmark" :size="16" /></button>
@@ -52,7 +52,7 @@ const LIMIT: Record<string, string> = { timeout: '超时', memory: '内存超限
       <button class="stmt-toggle" type="button" :aria-expanded="showStmt" @click="showStmt = !showStmt">
         <Icon name="chevron-right" :size="13" :class="{ open: showStmt }" />题目
       </button>
-      <button v-if="!cv.result" class="btn btn-plain btn-sm leave" type="button" title="回到作答前编辑器里的代码；作答会保留" @click="leaveExercise">结束作答</button>
+      <button v-if="!cv.result" class="btn btn-plain btn-sm leave" type="button" @click="leaveExercise">结束作答</button>
       <p v-if="showStmt" class="stmt">{{ cv.exercise.statement }}</p>
     </div>
 
@@ -73,12 +73,12 @@ const LIMIT: Record<string, string> = { timeout: '超时', memory: '内存超限
     </div>
     <div v-else-if="cv.run" class="res rise" aria-live="polite">
       <div class="res-head"><span :class="cv.run.ok ? 'okc' : 'bad'">{{ cv.run.ok ? '运行完成' : LIMIT[cv.run.limited || ''] || '运行出错' }}</span><span class="dim num">{{ cv.run.elapsed_ms }} ms</span></div>
-      <p v-if="cv.run.truncated" class="cut">输出较长，只显示最后 2000 字</p>
+      <p v-if="cv.run.truncated" class="cut">只显示最后 2000 字</p>
       <pre v-if="cv.run.stdout">{{ cv.run.stdout }}</pre>
       <pre v-if="cv.run.stderr" class="stderr">{{ cv.run.stderr }}</pre>
       <p v-if="!cv.run.stdout && !cv.run.stderr" class="dim">（没有输出）</p>
     </div>
-    <p v-else class="hint dim">在沙箱中运行，5 秒内、512 MB 内存。<kbd>Ctrl ↵</kbd> 运行</p>
+    <p v-else class="hint dim"><kbd>Ctrl ↵</kbd> 运行</p>
   </section>
 </template>
 

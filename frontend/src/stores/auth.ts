@@ -7,7 +7,7 @@ const KEY = 'bat.course'
 const remembered = () => { try { return Number(localStorage.getItem(KEY)) || null } catch { return null } }
 
 export const useAuth = defineStore('auth', {
-  state: () => ({ me: null as Me | null, loaded: false, courseId: null as number | null }),
+  state: () => ({ me: null as Me | null, loaded: false, courseId: null as number | null, leaving: false }),
   getters: {
     role: (s) => s.me?.user.role ?? null,
     // 系统管理教师（最早建立的教师账号）：只有他能登记、修改、停用模型与测试连接（ADV-03）
@@ -41,8 +41,16 @@ export const useAuth = defineStore('auth', {
       this.pickCourse()
       return this.me
     },
-    async logout() {
-      try { await api.post('/auth/logout') } finally { this.me = null }
+    /** 主动退出（U6-01）：先注销并离开当前页，再清空登录状态，免得还挂着的页面拿空课程号去取数、收到 401。 */
+    async logout(leave: () => Promise<unknown>) {
+      this.leaving = true
+      try {
+        try { await api.post('/auth/logout') } catch { /* 已经失效也照常退出 */ }
+        await leave()
+      } finally {
+        this.me = null
+        this.leaving = false
+      }
     },
   },
 })

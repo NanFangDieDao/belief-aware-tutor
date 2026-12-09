@@ -37,11 +37,6 @@ const importing = computed(() => (shown.value && ACTIVE.includes(shown.value.sta
 const summary = computed(() => (d.value?.current?.summary || null) as LectureSummary | null)
 const effective = computed(() => (summary.value ? summary.value.verified_exec + summary.value.verified_source + (summary.value.confirmed || 0) : null))
 const pendingCount = computed(() => (summary.value ? summary.value.pending + summary.value.misconceptions_pending : null))
-const minutes = computed(() => {
-  const v = d.value?.current
-  if (!v?.finished_at || d.value?.is_sample) return null
-  return Math.max(1, Math.round((Date.parse(v.finished_at) - Date.parse(v.created_at)) / 60000))
-})
 const builtTopics = computed(() => (d.value?.sections || []).filter((s) => s.topic))
 
 async function load() {
@@ -49,7 +44,7 @@ async function load() {
     d.value = await api.get<LectureDetail>(`/lectures/${lid}`)
     if (importing.value && !states[importing.value.id]) follow(importing.value.id, async (type) => {
       await load()
-      if (type === 'done') toastOk('导入完成，新的知识已生效')
+      if (type === 'done') toastOk('导入完成')
     })
     if (tab.value === 'pending') loadPending()
   } catch (e) { toastError(e) }
@@ -85,18 +80,18 @@ function setTab(t: typeof tab.value) {
 async function retry(s: SectionRow) {
   try {
     await api.post(`/lecture-versions/${shown.value!.id}/sections/${s.n}/retry`)
-    toastOk(`已重新整理“${s.title.split(' › ').pop()}”`)
+    toastOk('正在重新整理')
     await load()
   } catch (e) { toastError(e) }
 }
 const marking = ref<string | null>(null)
 async function markNormal(x: { section: string; n: number; sentence: string }) {
   const sec = x.section.split(' › ').pop()
-  if (!(await confirmAction(`这句话会恢复参与知识整理和辅导检索。“${sec}”这一节会重新整理，这一节里已经确认过的条目需要重新确认。`, '标为正常讲义内容？', '标为正常内容', '取消'))) return
+  if (!(await confirmAction(`“${sec}”这一节会重新整理，已确认的条目需要重新确认。`, '标为正常内容？', '标为正常内容', '取消'))) return
   marking.value = x.sentence
   try {
     await api.post(`/lecture-versions/${shown.value!.id}/sections/${x.n}/injection-ok`, { sentence: x.sentence })
-    toastOk(`已标为正常内容，正在重新整理“${sec}”`)
+    toastOk('已标记')
     await load()
   } catch (e) { toastError(e) } finally { marking.value = null }
 }
@@ -104,16 +99,16 @@ async function cancelImport() {
   const v = importing.value
   if (!v?.task) return
   // 取消会丢掉还没整理完的章节（progress-indicators.md：中止有代价时用提示框确认）
-  if (!(await confirmAction('还没整理完的章节会丢弃，这一版不会生效；之后可以重新上传。', '取消这次导入？', '取消导入', '继续导入'))) return
+  if (!(await confirmAction('已整理的部分也会丢弃。', '取消这次导入？', '取消导入', '继续导入'))) return
   try { await api.post(`/tasks/${v.task.id}/cancel`); await load() } catch (e) { toastError(e) }
 }
 async function toggleLecture() {
   if (!d.value) return
   const disabling = d.value.status === 'active'
-  if (disabling && !(await confirmAction('停用后，新的对话不再依据这份讲义讲解；已经开始的对话不受影响。之后可以随时启用。', '停用这份讲义？', '停用讲义', '取消'))) return
+  if (disabling && !(await confirmAction('新的对话将不再使用这份讲义。', '停用这份讲义？', '停用讲义', '取消'))) return
   try {
     await api.patch(`/lectures/${lid}`, { status: disabling ? 'disabled' : 'active' })
-    toastOk(disabling ? '已停用' : '已启用，新的对话会依据这份讲义')
+    toastOk(disabling ? '已停用' : '已启用')
     await load()
   } catch (e) { toastError(e) }
 }
@@ -130,7 +125,7 @@ async function onPick(e: Event) {
     await load()
   } catch (err) { toastError(err) } finally { sending.value = null }
 }
-const STEP: Record<string, string> = { queued: '正在排队，马上开始', parsing: '正在读取讲义文件，识别标题、段落与代码', building: '正在整理并核对知识点' }
+const STEP: Record<string, string> = { queued: '排队中', parsing: '读取文件', building: '整理知识点' }
 const reasons = computed(() => Object.entries(summary.value?.pending_reasons || {}).sort((a, b) => b[1] - a[1]))
 </script>
 
@@ -161,30 +156,28 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
       <ImportProgress v-if="sending !== null" :done="Math.round(sending * 100)" :total="100" step="正在上传文件" />
       <ImportProgress v-else :done="states[importing!.id]?.done || importing!.task?.done || 0" :total="states[importing!.id]?.total || 0"
                       :step="states[importing!.id]?.step || STEP[importing!.status] || STEP.queued" />
-      <p class="dim note">每一节会整理成一个知识点：能用代码验证的说法自动运行验证，其余说法到讲义原文中找依据；找不到依据的条目留给你确认。可以离开这个页面，导入会在后台继续。</p>
+      <p class="dim note">可以先离开这个页面</p>
     </section>
     <section v-else-if="d.latest && ['failed', 'cancelled'].includes(d.latest.status)" class="surface panel fail rise">
       <h2>第 {{ d.latest.version_no }} 版{{ d.latest.status === 'cancelled' ? '的导入已取消' : '没有导入成功' }}</h2>
-      <p>{{ d.latest.error || '导入中断了，可以重新上传。' }}</p>
-      <p v-if="d.current" class="dim">辅导仍在使用第 {{ d.current.version_no }} 版。</p>
+      <p>{{ d.latest.error || '导入中断' }}</p>
+      <p v-if="d.current" class="dim">辅导仍在使用第 {{ d.current.version_no }} 版</p>
     </section>
 
     <div v-if="summary" class="grid grid-4 tiles">
       <StatTile label="知识点" :value="summary.topics" :hint="`来自 ${summary.sections} 节`" icon="book" tone="series" :index="0" />
       <StatTile label="已生效条目" :value="effective" :hint="`代码验证 ${summary.verified_exec} · 讲义原文 ${summary.verified_source}${summary.confirmed ? ` · 你确认 ${summary.confirmed}` : ''}`" icon="check" tone="fix" :index="1" />
-      <StatTile label="待确认" :value="pendingCount" :hint="pendingCount ? '需要你看一下' : '都已处理'" icon="question" tone="pressure" :index="2" />
-      <StatTile v-if="minutes !== null" label="导入耗时" :value="minutes" hint="分钟" icon="bolt" tone="evidence" :index="3" />
-      <StatTile v-else label="讲义片段" :value="summary.chunks" hint="供检索与引用" icon="bubble" tone="evidence" :index="3" />
+      <StatTile label="待确认" :value="pendingCount" icon="question" tone="pressure" :index="2" />
+      <StatTile label="讲义片段" :value="summary.chunks" icon="bubble" tone="evidence" :index="3" />
     </div>
 
     <section v-if="summary?.injections?.length" class="surface panel inj rise" data-test="injections">
-      <h2><Icon name="alert" :size="16" /> 讲义里有 {{ summary.injections.length }} 句像是写给 AI 的话</h2>
-      <p class="dim">这些句子不会整理成知识点，辅导时也不会交给导师看。如果某一句本来就是讲义内容，可以标为正常内容，这一节会重新整理。</p>
+      <h2><Icon name="alert" :size="16" /> {{ summary.injections.length }} 句可疑内容已忽略</h2>
       <ul>
         <li v-for="(x, i) in summary.injections" :key="i" class="inj-row">
           <span><span class="dim">{{ x.section }}</span>　“{{ x.sentence }}”</span>
           <button v-if="!d.is_sample" class="btn btn-plain btn-sm" type="button" data-test="injection-ok"
-                  :disabled="!!importing || marking !== null" @click="markNormal(x)">{{ marking === x.sentence ? '正在提交…' : '这是正常内容' }}</button>
+                  :disabled="!!importing || marking !== null" @click="markNormal(x)">{{ marking === x.sentence ? '正在提交…' : '不是指令' }}</button>
         </li>
       </ul>
     </section>
@@ -234,7 +227,7 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
           <span v-for="[r, n] in reasons" :key="r" class="reason">{{ r }} <b class="num">{{ n }}</b></span>
         </div>
         <div v-if="pendingRows === null" class="skel-rows"><span v-for="i in 3" :key="i" class="skel" /></div>
-        <p v-else-if="!pendingRows.length" class="empty">没有待确认的条目。整理出的知识都已核对或由你确认过。</p>
+        <p v-else-if="!pendingRows.length" class="empty">没有待确认的条目</p>
         <ul v-else class="grouped">
           <li v-for="t in pendingRows" :key="t.id">
             <h3 class="ptitle">{{ t.name }} <span class="dim">第 {{ t.section.n }} 节</span></h3>
@@ -243,7 +236,7 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
         </ul>
       </div>
     </section>
-    <p v-else-if="!importing" class="empty">这份讲义还没有可用的内容。</p>
+    <p v-else-if="!importing" class="empty">还没有内容</p>
     <p v-if="d.versions.length > 1" class="dim versions">版本：<template v-for="(v, i) in d.versions" :key="v.id">{{ i ? '，' : '' }}第 {{ v.version_no }} 版（{{ fmtTime(v.created_at) }}{{ v.id === d.current?.id ? '，使用中' : '' }}）</template></p>
   </div>
   <div v-else class="page"><div class="skel-rows"><span v-for="i in 4" :key="i" class="skel" /></div></div>

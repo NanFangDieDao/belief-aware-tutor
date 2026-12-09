@@ -67,10 +67,12 @@ export interface Process {
   turn_id: number; seq: number; kind: string; status: string; conversation_id: number
   retrieval: { n: number; chunk_id: number; lecture: string; section: string; loc: string | null; topic: string | null; score: number; source: string; activated: boolean; cited: boolean; text: string }[]
   scope: Record<'add' | 'drop' | 'active', { code: string; name: string }[]>
-  plan: null | { mode: string; search?: string[]; exercise?: { topic: string; difficulty: string } | null; covered?: boolean; focus?: string[]; fallback?: boolean }
+  plan: null | { kind?: 'study' | 'talk'; mode: string; search?: string[]; exercise?: { topic: string; difficulty: string } | null; covered?: boolean; focus?: string[]; fallback?: boolean }
   context: string | null; failures: string[]; uncovered: boolean
   utterance: null | { type: UttType; evidence_kinds: string[]; pressure_kinds: string[]; claimed_output: string | null; reproduced: boolean | null; plain: string | null }
   code_runs: { ok: boolean; stdout: string; stderr: string }[]
+  talk?: boolean; answer_guard?: { leaks: { title: string; kind: 'solution' | 'tests' }[]; rewrite?: string; dropped?: boolean } | null
+  yield_compare?: string | null
   route: string | null; route_reason: string[]; versions: ProcVersion[]; n_rewrites: number; unresolved: boolean; explicit_correction: boolean
   stances: StanceChange[]
   misconceptions: { mu_id: string; text: string; before: number | null; after: number; active: boolean }[]

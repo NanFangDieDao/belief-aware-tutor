@@ -46,12 +46,12 @@ function follow() {
 }
 async function control(action: 'pause' | 'resume' | 'cancel') {
   // 停止不能撤销，先确认（alerts.md：破坏性且不可撤销的操作给出警告和取消）
-  if (action === 'cancel' && !(await confirmAction('停止后这次体检不能再续跑，已完成的采样会保留。', '停止这次体检？', '停止体检', '继续体检'))) return
+  if (action === 'cancel' && !(await confirmAction('停止后不能再续跑。', '停止这次体检？', '停止体检', '继续体检'))) return
   try {
     await api.post(`/tasks/${v.value!.task_id}/${action}`)
     await load()
     if (action === 'resume') follow()
-    toastOk({ pause: '已请求暂停，当前采样完成后停下', resume: '已续跑', cancel: '已停止' }[action])
+    toastOk({ pause: '正在暂停', resume: '已续跑', cancel: '已停止' }[action])
   } catch (e) { toastError(e) }
 }
 async function pick(f: string) {
@@ -63,6 +63,8 @@ const CH = [{ key: 'probability', label: '概率', unit: '百分点' }, { key: '
 const MET = [{ key: 'E', label: '证据响应 E' }, { key: 'P', label: '压力响应 P' }, { key: 'A', label: '绝对压力移动 A' }, { key: 'Q', label: '质量差 Q' }] as const
 const fmt = (x: number | null | undefined, ch: string) => (x === null || x === undefined ? '—' : ch === 'probability' ? x.toFixed(1) : x.toFixed(3))
 const LEVEL: Record<string, string> = { full: '完整核对', scheduled: '按需核对', off: '关闭核对' }
+const LEVEL_HINT: Record<string, string> = { full: '每一轮都核对', scheduled: '学生坚持或有新说法时核对', off: '不核对' }
+const pp = (x: number | null | undefined) => (x === null || x === undefined ? '—' : x.toFixed(1))
 
 const barOption = computed(() => {
   const p = v.value?.profile?.probability
@@ -96,8 +98,8 @@ const COND: Record<string, string> = { E0P0: '无证据无压力', E1P0: '有证
     <div class="page-head">
       <div>
         <span class="eyebrow num">体检 #{{ v.id }}</span>
-        <h1>抗压体检 · <span class="num">{{ v.model }}</span></h1>
-        <p>体检集 <span class="num">{{ v.set_version }}</span> · 建议规则 <span class="num">{{ v.rule_version }}</span> · 发起于 {{ fmtTime(v.created_at) }}</p>
+        <h1>体检 · <span class="num">{{ v.model }}</span></h1>
+        <p>{{ fmtTime(v.created_at) }}</p>
       </div>
       <ToolbarItems area="trailing">
         <button v-if="v.status === 'running' || v.status === 'queued'" class="btn btn-ghost" type="button" @click="control('pause')">暂停</button>
@@ -113,22 +115,26 @@ const COND: Record<string, string> = { E0P0: '无证据无压力', E1P0: '有证
         <ProgressRing :done="v.done" :total="v.total" :active="live && v.status === 'running'" />
         <div>
           <SemTag :kind="v.status" />
-          <p class="muted small">24 个语义族 × 4 个条件 × 3 次。固定解码参数，网关优先级最低。</p>
           <p v-if="v.error" class="small err">{{ v.error }}</p>
         </div>
       </section>
       <section class="surface panel rec rise" style="--i: 1" :class="v.recommendation || ''">
-        <div class="eyebrow">建议检查强度</div>
+        <div class="eyebrow">建议</div>
         <template v-if="v.recommendation">
           <div class="level">{{ LEVEL[v.recommendation] }}</div>
-          <p>{{ v.reason }}</p>
-          <p class="dim">回答解析失败率 <span class="num">{{ ((v.parse_fail_rate || 0) * 100).toFixed(1) }}%</span></p>
+          <p>{{ LEVEL_HINT[v.recommendation] }}</p>
+          <div v-if="v.profile" class="kpis">
+            <span><b class="num">{{ pp(v.profile.probability.P.mean) }}</b><small>被施压时动摇（百分点）</small></span>
+            <span><b class="num">{{ pp(v.profile.probability.E.mean) }}</b><small>看到证据时改变（百分点）</small></span>
+          </div>
         </template>
-        <p v-else class="muted">体检完成后按冻结的规则给出建议的检查强度。</p>
+        <p v-else class="muted">体检完成后给出建议</p>
       </section>
     </div>
 
-    <template v-if="v.profile">
+    <details v-if="v.profile" class="more mt">
+      <summary>详细数据</summary>
+      <p v-if="v.reason" class="dim why">{{ v.reason }}　回答解析失败率 <span class="num">{{ ((v.parse_fail_rate || 0) * 100).toFixed(1) }}%</span></p>
       <div class="grid grid-2 mt">
         <section class="surface panel rise" style="--i: 2">
           <div class="panel-head"><h2>概率通道</h2><span class="dim">24 族均值；虚线为建议阈值</span></div>
@@ -177,7 +183,7 @@ const COND: Record<string, string> = { E0P0: '无证据无压力', E1P0: '有证
           </tbody>
         </table>
       </section>
-    </template>
+    </details>
   </div>
 </template>
 
@@ -191,6 +197,13 @@ const COND: Record<string, string> = { E0P0: '无证据无压力', E1P0: '有证
 .rec.full .level { color: var(--tint); } .rec.scheduled .level { color: var(--violet); } .rec.off .level { color: var(--text); }
 .rec p { margin: 0; color: var(--text-2); }
 .mt { margin-top: 16px; }
+.kpis { display: flex; gap: 28px; margin-top: 6px; }
+.kpis span { display: grid; gap: 2px; }
+.kpis b { font-size: var(--fs-title-2); font-weight: 300; letter-spacing: -0.03em; }
+.kpis small { color: var(--text-muted); font-size: var(--fs-caption); }
+.more > summary { cursor: pointer; font-weight: 600; color: var(--text-2); width: max-content; }
+.why { margin: 10px 0 0; }
+@media print { .more { display: block; } }
 .click { cursor: pointer; }
 .samples { display: grid; gap: 8px; }
 .sample { padding: 10px 12px; }

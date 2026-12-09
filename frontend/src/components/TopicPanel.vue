@@ -27,7 +27,7 @@ async function act(kind: 'claims' | 'misconceptions' | 'excerpts', id: number, a
     const t = await api.patch<TopicOut>(`/${kind}/${id}`, { action, ...body })
     emit('changed', t)
     editing.value = null
-    toastOk({ confirm: '已确认，辅导中开始使用这一条', disable: '已停用，辅导中不再使用这一条', enable: '已恢复使用', edit: '已保存为新记录并重新核对' }[action] || '已保存')
+    toastOk({ confirm: '已确认', disable: '已停用', enable: '已恢复', edit: '已保存' }[action] || '已保存')
   } catch (e) { toastError(e) } finally { busy.value = null }
 }
 function startEdit(c: ClaimOut | MisconceptionOut, kind: 'claims' | 'misconceptions') {
@@ -62,8 +62,8 @@ const impliesText = (m: MisconceptionOut) => Object.entries(m.implies).map(([k, 
             <label class="field"><span>说法</span><textarea v-model="draft.text" class="textarea" rows="2" maxlength="300" required /></label>
             <label class="field"><span>验证代码（可选）</span>
               <textarea v-model="draft.probe" class="textarea code-in" rows="4" maxlength="4000" spellcheck="false" :placeholder="PROBE_EXAMPLE" />
-              <small class="hint">写一小段能运行的代码来检验这条说法，最后打印说法是否成立，系统据此自动核对。例如上面灰字的写法。</small></label>
-            <div class="row"><button class="btn btn-primary btn-sm" type="submit" :disabled="busy !== null">保存并重新核对</button><button class="btn btn-plain btn-sm" type="button" @click="editing = null">取消</button></div>
+</label>
+            <div class="row"><button class="btn btn-primary btn-sm" type="submit" :disabled="busy !== null">保存</button><button class="btn btn-plain btn-sm" type="button" @click="editing = null">取消</button></div>
           </form>
           <div v-else-if="!readonly" class="acts">
             <button v-if="c.status === 'pending' || c.status === 'disabled'" class="btn btn-plain btn-sm" type="button" :disabled="busy !== null" @click="act('claims', c.id, 'confirm')">确认</button>
@@ -119,7 +119,7 @@ const impliesText = (m: MisconceptionOut) => Object.entries(m.implies).map(([k, 
         </li>
       </ul>
     </section>
-    <p v-if="pendingOnly && !claims.length && !mus.length" class="dim">这个知识点没有待确认的条目了。</p>
+    <p v-if="pendingOnly && !claims.length && !mus.length" class="dim">没有待确认的条目</p>
   </div>
 </template>
 

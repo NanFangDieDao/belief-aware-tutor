@@ -87,7 +87,7 @@ const when = (ts: string) => {
       </div>
 
       <div v-if="!cv.listLoaded" class="skel-rows" aria-hidden="true"><span v-for="i in 5" :key="i" class="skel" /></div>
-      <p v-else-if="!rows.length" class="empty-note">{{ auth.course?.configured === false ? '老师还在准备这门课，准备好后就能在这里开始对话。' : '还没有对话。点“新对话”开始，问什么都可以。' }}</p>
+      <p v-else-if="!rows.length" class="empty-note">{{ auth.course?.configured === false ? '课程还没开放' : '还没有对话' }}</p>
       <section v-for="g in groups" :key="g.label" class="group" :aria-label="g.label">
         <div class="g-title">{{ g.label }}</div>
         <TransitionGroup tag="ul" name="list">
@@ -113,7 +113,7 @@ const when = (ts: string) => {
           <Icon name="chevron-right" :size="14" :class="{ open: showArchived }" />已归档
         </button>
         <ul v-if="showArchived">
-          <li v-if="!cv.archived.length" class="empty-note">没有归档的对话。</li>
+          <li v-if="!cv.archived.length" class="empty-note">没有归档的对话</li>
           <li v-for="c in cv.archived" :key="c.id" class="conv archived">
             <RouterLink :to="`/learn/c/${c.id}`" class="conv-link" @click="go"><span class="t">{{ c.title || '新对话' }}</span></RouterLink>
             <button class="more" type="button" :aria-label="`恢复：${c.title || '新对话'}`" :title="'恢复到对话列表'" @click="restore(c.id)"><Icon name="restore" :size="16" /></button>

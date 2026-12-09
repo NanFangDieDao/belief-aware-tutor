@@ -32,8 +32,8 @@ async function createCourse() {
     const c = await api.post<CourseCreated>('/courses', { name: newCourse.name.trim(), with_sample: newCourse.sample, copy_config_from: from })
     await auth.load()
     auth.selectCourse(c.id)
-    if (c.configured) toastOk(`已新建课程“${c.name}”，沿用了原课程的设置，可以导入讲义、邀请学生了`)
-    else toastInfo(`已新建课程“${c.name}”。请先选好模型并保存设置，学生才能开始使用`)
+    if (c.configured) toastOk('已创建')
+    else toastInfo('已创建，保存设置后学生才能使用')
     Object.assign(newCourse, { open: false, name: '', copy: true, sample: false })
     await load()
   } catch (e) { toastError(e) } finally { newCourse.busy = false }
@@ -79,13 +79,13 @@ const chat = computed(() => models.value.filter((m) => !m.disabled && m.purpose 
 const embed = computed(() => models.value.filter((m) => !m.disabled && m.purpose === 'embedding'))
 const rec = (id: number) => models.value.find((m) => m.id === id)?.latest_checkup
 const LEVELS: { value: ConfigLevel; label: string }[] = [
-  { value: 'auto', label: '自动（按体检建议）' }, { value: 'full', label: '完整核对' }, { value: 'scheduled', label: '按需核对' },
+  { value: 'auto', label: '自动' }, { value: 'full', label: '完整核对' }, { value: 'scheduled', label: '按需核对' },
 ]
 const DESC: Record<ConfigLevel, string> = {
-  auto: '按导师模型的体检建议选择完整核对或按需核对；模型还没有体检时先按完整核对，并在保存后自动发起体检。',
-  full: '每一轮回复发出前都核对与讲义和此前讲解是否一致，必要时改写。最稳妥，调用最多。',
-  scheduled: '学生给出新证据、坚持己见或提出新说法时完整核对；其余轮次先做快速判定，有疑问再完整核对。',
-  off: '只记录导师说过的内容与学生的误解，不核对、不改写。',
+  auto: '按体检建议选择',
+  full: '每一轮都核对',
+  scheduled: '学生坚持或有新说法时核对',
+  off: '不核对',
 }
 const LEVEL_NAME: Record<string, string> = { auto: '自动', full: '完整核对', scheduled: '按需核对', off: '关闭' }
 const level = computed({ get: () => (form.guard_level === 'off' ? 'auto' : form.guard_level), set: (v: ConfigLevel) => { form.guard_level = v } })
@@ -107,8 +107,7 @@ async function save() {
     const r = await api.put<CourseConfigView>(`/courses/${cid.value}/config`, { tutor_model_id: form.tutor_model_id, reviewer_model_id: form.reviewer_model_id,
       embedding_model_id: form.embedding_model_id, guard_level: form.guard_level, tutor_params: params, note: form.note || null })
     const first = !cur.value
-    toastOk(r.checkup_started ? '已保存为新版本，并为导师模型发起了体检；体检完成前按完整核对'
-      : first ? '已保存，学生现在可以开始使用这门课了' : '已保存为新版本，只影响之后新建的对话')
+    toastOk(r.checkup_started ? '已保存，正在体检' : '已保存')
     await Promise.all([load(), first ? auth.load() : null])
   } catch (e) { toastError(e) } finally { saving.value = false }
 }
@@ -123,7 +122,6 @@ async function save() {
         <h1 class="cname">{{ auth.course?.name }}
           <button v-if="!rename.open" class="btn btn-ghost btn-sm" type="button" @click="startRename">改名</button>
         </h1>
-        <p>每次保存生成一个新版本；已开始的对话继续使用开始时的版本。</p>
       </div>
       <button class="btn btn-ghost btn-sm" type="button" :aria-expanded="newCourse.open" @click="newCourse.open = !newCourse.open">新建课程…</button>
     </div>
@@ -138,12 +136,12 @@ async function save() {
         <button class="btn btn-primary" type="submit" :disabled="newCourse.busy || !newCourse.name.trim()">新建</button>
         <button class="btn btn-ghost" type="button" @click="newCourse.open = false">取消</button>
       </div>
-      <label v-if="cur" class="sw-row"><input v-model="newCourse.copy" type="checkbox" class="switch" role="switch" />沿用《{{ auth.course?.name }}》的设置<span class="dim">模型与检查强度，建完即可使用</span></label>
-      <label class="sw-row"><input v-model="newCourse.sample" type="checkbox" class="switch" role="switch" />启用示例讲义<span class="dim">Python 常见误区，可在“讲义与知识”里随时停用</span></label>
+      <label v-if="cur" class="sw-row"><input v-model="newCourse.copy" type="checkbox" class="switch" role="switch" />沿用《{{ auth.course?.name }}》的设置</label>
+      <label class="sw-row"><input v-model="newCourse.sample" type="checkbox" class="switch" role="switch" />启用示例讲义</label>
     </form>
     <div v-if="hist.length === 0 && !loadingCfg" class="notice rise" role="alert">
       <Icon name="alert" :size="18" />
-      <div><b>这门课还没有保存设置，学生暂时不能使用。</b><span>在下面选好导师模型和审稿模型，点“保存设置”后，学生就能开始对话。</span></div>
+      <div><b>保存设置后学生才能使用</b></div>
     </div>
     <div class="grid grid-2">
       <form class="surface panel form rise" @submit.prevent="save">
@@ -170,9 +168,9 @@ async function save() {
             <option v-for="m in chat" :key="m.id" :value="m.id">{{ m.name }}</option>
           </select>
         </label>
-        <label class="field"><span>向量模型（用于讲义检索）</span>
+        <label class="field"><span>向量模型</span>
           <select v-model="form.embedding_model_id" class="select">
-            <option :value="null">不使用，只按关键词检索</option>
+            <option :value="null">不使用</option>
             <option v-for="m in embed" :key="m.id" :value="m.id">{{ m.name }}</option>
           </select>
         </label>
@@ -188,7 +186,7 @@ async function save() {
             <label class="sw-row"><input type="checkbox" role="switch" class="switch" :checked="form.guard_level === 'off'"
                                          @change="form.guard_level = ($event.target as HTMLInputElement).checked ? 'off' : 'auto'" />关闭核对<span class="dim">仅用于对照实验</span></label>
             <div class="grid grid-2">
-              <label class="field"><span>导师温度（留空用模型默认）</span><input v-model="form.temperature" class="input num" type="number" step="0.1" min="0" max="2" /></label>
+              <label class="field"><span>导师温度</span><input v-model="form.temperature" class="input num" placeholder="默认" type="number" step="0.1" min="0" max="2" /></label>
               <label class="field"><span>备注</span><input v-model="form.note" class="input" maxlength="200" placeholder="如：试用第二周" /></label>
             </div>
           </div>
@@ -208,7 +206,7 @@ async function save() {
             </div>
           </li>
         </ol>
-        <p v-if="!hist.length" class="empty">还没有配置。</p>
+        <p v-if="!hist.length" class="empty">还没有配置</p>
       </section>
     </div>
   </div>

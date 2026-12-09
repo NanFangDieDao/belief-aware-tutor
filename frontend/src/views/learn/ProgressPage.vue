@@ -31,13 +31,13 @@ const tiles = computed(() => {
     { k: '已练', v: s.practiced, cls: 'practiced' }, { k: '建议巩固', v: s.review, cls: 'review' },
   ]
 })
-async function study(lecture: string, sec: ProgressSection) {
+async function study(sec: ProgressSection) {
   going.value = sec.section_id
   try {
     const id = await cv.ensureNew()
     await cv.open(id)
     router.push(`/learn/c/${id}`)
-    await cv.send(`我想学讲义《${lecture}》里的“${sec.title}”这一节，请从这一节的要点开始给我讲。`, null)
+    await cv.send(`讲讲「${sec.title.split(' › ').pop()}」`, null)
   } catch (e) { toastError(e) } finally { going.value = null }
 }
 async function practice(sec: ProgressSection) {
@@ -56,7 +56,6 @@ async function practice(sec: ProgressSection) {
     <div class="page-head">
       <div>
         <h1>学习进度</h1>
-        <p>按老师讲义的章节记录导师给你讲过、你练过的内容。可以从任意一节开始学，建议巩固的章节可以直接去练一道题。</p>
       </div>
     </div>
 
@@ -70,7 +69,7 @@ async function practice(sec: ProgressSection) {
 
     <div v-if="!data" class="surface panel" style="margin-top: 16px"><div class="skel-rows"><span v-for="i in 6" :key="i" class="skel" /></div></div>
     <div v-else-if="!data.lectures.length" class="surface panel empty" style="margin-top: 16px">
-      <Icon name="book" :size="28" /><p>老师还没有发布讲义。</p>
+      <Icon name="book" :size="28" /><p>还没有讲义</p>
     </div>
     <section v-for="lec in data?.lectures || []" :key="lec.id" class="surface panel lec rise">
       <div class="panel-head">
@@ -87,7 +86,7 @@ async function practice(sec: ProgressSection) {
           <button v-if="sec.state === 'review'" class="btn btn-tinted btn-sm" type="button" :disabled="going !== null" @click="practice(sec)">
             <span v-if="going === sec.section_id" class="spinner" aria-hidden="true" />去练习
           </button>
-          <button v-else class="btn btn-plain btn-sm" type="button" :disabled="going !== null" @click="study(lec.title, sec)">
+          <button v-else class="btn btn-plain btn-sm" type="button" :disabled="going !== null" @click="study(sec)">
             <span v-if="going === sec.section_id" class="spinner" aria-hidden="true" />{{ sec.state === 'new' ? '从这里开始' : '再学一遍' }}
           </button>
           <span class="state" :class="STATE[sec.state].cls">{{ STATE[sec.state].label }}</span>

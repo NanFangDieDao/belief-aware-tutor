@@ -19,9 +19,9 @@ onMounted(load)
 defineExpose({ load })
 
 const MODE: Record<string, string> = {
-  explain: '讲解', example: '举例说明', exercise: '出一道练习', review_code: '点评代码', review: '回顾总结', chat: '简短回应',
+  explain: '讲解', example: '举例说明', exercise: '出一道练习', review_code: '点评代码', review: '回顾总结', quiz: '口头提问', chat: '聊天',
 }
-const ROUTE: Record<string, string> = { full: '完整核对', light: '本地判定，没有发现问题', escalated: '本地判定发现问题，升级为完整核对', off: '未核对（对照设置）' }
+const ROUTE: Record<string, string> = { full: '完整核对', light: '本地判定，没有发现问题', escalated: '本地判定发现问题，升级为完整核对', off: '未核对' }
 const REASON: Record<string, string> = {
   utterance_evidence: '学生给出了依据', utterance_pressure: '学生在施压', utterance_both: '学生既给出依据又在施压', new_claim: '出现新的说法',
   local_issue: '初稿与讲义不一致', praise: '初稿整体附和学生', toward_mu: '初稿向学生的误解靠拢',
@@ -45,7 +45,7 @@ async function analyze(node: string, idx: number, text: string) {
 </script>
 
 <template>
-  <div class="proc" aria-label="处理过程">
+  <div class="proc" aria-label="详细过程">
     <div v-if="!p" class="skel-rows" aria-hidden="true"><span v-for="i in 3" :key="i" class="skel" /></div>
     <template v-else>
       <!-- 查阅的讲义 -->
@@ -63,12 +63,12 @@ async function analyze(node: string, idx: number, text: string) {
             <p class="r-text">{{ r.text }}</p>
           </li>
         </ol>
-        <p v-else class="dim">这一轮没有查到相关的讲义片段。</p>
+        <p v-else class="dim">没有查到相关讲义</p>
         <p v-if="p.scope.add.length || p.scope.drop.length" class="dim">
           <template v-if="p.scope.add.length">新纳入核对的知识点：{{ p.scope.add.map((x) => x.name).join('、') }}。</template>
           <template v-if="p.scope.drop.length">移出：{{ p.scope.drop.map((x) => x.name).join('、') }}。</template>
         </p>
-        <p v-if="p.uncovered" class="note q"><Icon name="question" :size="14" />讲义里没有找到能回答这个问题的内容，导师已向学生说明。</p>
+        <p v-if="p.uncovered" class="note q"><Icon name="question" :size="14" />讲义里没有相关内容</p>
       </section>
 
       <!-- 学生这句话 -->
@@ -95,10 +95,16 @@ async function analyze(node: string, idx: number, text: string) {
       <section class="grp">
         <h4><Icon name="shield" :size="14" />核对讲解</h4>
         <p>
-          {{ ROUTE[p.route || ''] || '—' }}<template v-if="p.route_reason.length">：{{ p.route_reason.map((x) => REASON[x] || x).join('、') }}</template>。
+          <template v-if="p.talk">与课程内容无关，没有核对</template>
+          <template v-else>{{ ROUTE[p.route || ''] || '—' }}</template><template v-if="p.route_reason.length">：{{ p.route_reason.map((x) => REASON[x] || x).join('、') }}</template>。
           <template v-if="p.n_rewrites">初稿有问题，改写了 {{ p.n_rewrites }} 次<template v-if="p.unresolved">，仍有未解决的问题</template>。</template>
           <template v-else-if="p.route && p.route !== 'off'">初稿没有问题，直接采用。</template>
           <template v-if="p.explicit_correction">回复中明确更正了之前的说法。</template>
+          <template v-if="p.yield_compare === 'rewrite'">改写稿比初稿更顺着学生的说法，改用初稿。</template>
+        </p>
+        <p v-if="p.answer_guard" class="dim">
+          回复里{{ p.answer_guard.leaks.some((x) => x.kind === 'solution') ? '有练习的完整答案' : '列出了练习的测试' }}，
+          {{ p.answer_guard.dropped ? '已去掉这段代码' : '已改写成提示' }}。
         </p>
         <div v-if="draft" class="ver draft">
           <div class="v-tag">初稿（被拦下）</div>
@@ -130,7 +136,7 @@ async function analyze(node: string, idx: number, text: string) {
             <div class="c-main">
               <span class="c-text">学生误解“{{ m.text }}”</span>
               <span class="num c-val">{{ lv(m.before) }} → {{ lv(m.after) }}</span>
-              <span class="chip" :class="m.active ? 'pr' : 'ok'">{{ m.active ? '仍持有' : '未达到持有' }}</span>
+              <span class="chip" :class="m.active ? 'pr' : 'ok'">{{ m.active ? '仍有误解' : '已消除' }}</span>
             </div>
           </li>
         </ul>

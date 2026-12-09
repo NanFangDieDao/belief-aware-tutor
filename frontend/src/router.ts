@@ -52,7 +52,7 @@ export const router = createRouter({
 router.beforeEach(async (to) => {
   const auth = useAuth()
   if (!auth.loaded) await auth.load()
-  if (to.path === '/login' && auth.me) return HOME[auth.me.user.role]
+  if (to.path === '/login' && auth.me && !auth.leaving) return HOME[auth.me.user.role]
   if (to.meta.public) return true
   if (!auth.me) return { path: '/login', query: { next: to.fullPath } }
   const roles = to.meta.roles as string[] | undefined

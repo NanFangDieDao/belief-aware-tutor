@@ -54,7 +54,7 @@ async function showAudit(a: { id: number; text: string }) {
 function closeInspector() { inspector.value = null; load().catch(() => undefined) }
 function showRef(c: Cite, e: MouseEvent) { openCite(c, e.currentTarget as HTMLElement, true) }
 
-const LEVEL: Record<string, string> = { full: '完整核对', scheduled: '按需核对', off: '不核对（对照）' }
+const LEVEL: Record<string, string> = { full: '完整核对', scheduled: '按需核对', off: '不核对' }
 const c = computed(() => r.value?.conversation)
 const rewritten = computed(() => r.value?.turns.filter((t) => t.n_rewrites > 0).length || 0)
 </script>
@@ -67,7 +67,7 @@ const rewritten = computed(() => r.value?.turns.filter((t) => t.n_rewrites > 0).
         <h1>{{ c.title }}</h1>
         <p>
           <RouterLink :to="`/teach/students/${c.student.id}`" class="num">{{ c.student.login_name }}</RouterLink>
-          · {{ r.turns.length }} 轮<template v-if="rewritten">，{{ rewritten }} 轮讲解经核对后改写</template>
+          · {{ r.turns.length }} 轮<template v-if="rewritten">，改写 {{ rewritten }} 轮</template>
           · 导师 <span class="num">{{ c.tutor_model }}</span> · {{ LEVEL[c.guard_level] || c.guard_level }} · {{ fmtTime(c.started_at) }}
         </p>
       </div>
@@ -79,7 +79,7 @@ const rewritten = computed(() => r.value?.turns.filter((t) => t.n_rewrites > 0).
         <div v-if="t.kind === 'submission'" class="msg me">
           <div class="sub-chip"><Icon name="code" :size="14" /><span>提交了练习<template v-if="t.submission?.not_run">：代码没能运行</template><template v-else-if="t.submission">：通过 <b class="num">{{ t.submission.passed }}/{{ t.submission.total }}</b></template></span></div>
           <p v-if="t.suspicious?.length" class="sus" :title="'代码里出现：' + t.suspicious.join('、')">
-            <Icon name="shield" :size="13" />判题结果待人工看一下：代码里改写了比较、内置函数或运行环境（{{ t.suspicious.slice(0, 3).join('、') }}{{ t.suspicious.length > 3 ? ' 等' : '' }}）
+            <Icon name="shield" :size="13" />这次提交可能绕过了判题，建议查看代码
           </p>
           <details v-if="t.code" class="code-d"><summary>提交的代码</summary><pre>{{ t.code }}</pre></details>
         </div>
@@ -90,11 +90,10 @@ const rewritten = computed(() => r.value?.turns.filter((t) => t.n_rewrites > 0).
         <div v-if="t.status === 'done'" class="msg tutor">
           <div class="bubble">
             <blockquote v-if="t.correction.present" class="fix">
-              <template v-if="t.correction.prior === false"><span class="fix-tag">注意</span><span class="muted">这里纠正一个常见的误解。</span></template>
+              <template v-if="t.correction.prior === false"><span class="fix-tag">注意</span></template>
               <template v-else>
                 <span class="fix-tag">更正</span>
                 <del v-if="t.correction.old_quote">{{ t.correction.old_quote }}</del>
-                <span v-else class="muted">之前的说法不准确，以下面为准。</span>
               </template>
             </blockquote>
             <RichReply :text="t.text" :citations="t.citations" />
@@ -109,20 +108,20 @@ const rewritten = computed(() => r.value?.turns.filter((t) => t.n_rewrites > 0).
             <div class="ex-head"><span class="ex-ico"><Icon name="code" :size="16" /></span><b>{{ t.exercise.title }}</b><span class="chip">{{ t.exercise.difficulty }}</span>
               <span class="dim num">{{ t.exercise.tests }} 个隐藏测试<template v-if="t.exercise.best"> · 最好 {{ t.exercise.best.passed }}/{{ t.exercise.best.total }}，提交 {{ t.exercise.best.submissions }} 次</template></span></div>
             <p class="ex-stmt">{{ t.exercise.statement }}</p>
-            <details class="code-d"><summary>参考解答（学生看不到）</summary><pre>{{ t.exercise.reference }}</pre></details>
+            <details class="code-d"><summary>参考解答</summary><pre>{{ t.exercise.reference }}</pre></details>
           </div>
           <div class="meta">
-            <span v-if="t.n_rewrites" class="mark rw">核对后改写 {{ t.n_rewrites }} 次</span>
+            <span v-if="t.n_rewrites" class="mark rw">改写 {{ t.n_rewrites }} 次</span>
             <span v-if="t.uncovered" class="mark unc">讲义未覆盖</span>
             <span v-if="t.feedback" class="mark" :class="t.feedback > 0 ? 'ok' : 'bad'">学生评价：{{ t.feedback > 0 ? '有帮助' : '没帮助' }}</span>
             <span v-for="a in t.audits" :key="a.id" class="mark au">已分析原因</span>
             <button class="disc" type="button" :aria-expanded="open.has(t.turn_id)" @click="toggle(t)">
-              <Icon name="chevron-right" :size="13" class="chev" :class="{ on: open.has(t.turn_id) }" />处理过程
+              <Icon name="chevron-right" :size="13" class="chev" :class="{ on: open.has(t.turn_id) }" />详细过程
             </button>
           </div>
           <ProcessPanel v-if="open.has(t.turn_id)" :turn-id="t.turn_id" class="rise" @audit="showAudit" />
         </div>
-        <div v-else class="msg tutor"><div class="bubble failed">这一轮没有完成（{{ t.error_code || t.status }}）。</div></div>
+        <div v-else class="msg tutor"><div class="bubble failed">这一轮没有完成（{{ t.error_code || t.status }}）</div></div>
       </li>
     </ol>
 

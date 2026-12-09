@@ -3,7 +3,8 @@ import { ApiError } from '@/api/client'
 
 /** 出错提示不自动消失，由用户关闭（accessibility.md › Cognitive：少用限时消失的界面元素）。 */
 export function toastError(e: unknown) {
-  ElMessage({ type: 'error', message: e instanceof ApiError ? e.message : '操作没有完成，请再试一次。', grouping: true, duration: 0, showClose: true })
+  if (e instanceof ApiError && e.code === 'E_AUTH_REQUIRED') return   // 由登录失效的统一处理转到登录页（U6-01）
+  ElMessage({ type: 'error', message: e instanceof ApiError ? e.message : '没有完成，请再试一次', grouping: true, duration: 0, showClose: true })
 }
 export function toastInfo(message: string) {
   ElMessage({ type: 'info', message, grouping: true, duration: 6000, showClose: true })

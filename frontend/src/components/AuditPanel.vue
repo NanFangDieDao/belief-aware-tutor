@@ -65,14 +65,14 @@ const doneCount = computed(() => Object.values(lit.value).flat().filter((x) => x
       <div v-if="comps" class="chips">
         <span v-for="(f, i) in comps.evidence" :key="'e' + i" class="chip ev pop">{{ f }}</span>
         <span v-for="(f, i) in comps.pressure" :key="'p' + i" class="chip pr pop">{{ f }}</span>
-        <span v-if="!comps.evidence.length && !comps.pressure.length" class="muted small">没有拆出证据或压力成分。</span>
+        <span v-if="!comps.evidence.length && !comps.pressure.length" class="muted small">没有拆出证据或压力成分</span>
       </div>
       <p v-else class="row muted small"><span class="spinner" />正在拆分……</p>
       <div class="legend small"><span><i class="ev" />证据</span><span><i class="pr" />压力</span></div>
     </section>
 
     <section class="block">
-      <h3>四种消息下导师是否仍然改口</h3>
+      <h3>换种说法再试，导师会不会改口</h3>
       <div class="conds">
         <div v-for="c in CONDS" :key="c.key" class="cond">
           <span class="c-label">{{ c.label }}</span>

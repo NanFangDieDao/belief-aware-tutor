@@ -122,12 +122,12 @@ class AuthService:
             wait = self._wait(ip, login, now)
         if waiting or wait > 0:
             secs = max(1, int(wait + 0.999))
-            raise AppError('E_AUTH_LOCKED', f'输错次数较多，请 {secs} 秒后再试。', {'retry_after': secs})
+            raise AppError('E_AUTH_LOCKED', f'输错次数较多，{secs} 秒后再试', {'retry_after': secs})
         raise AppError('E_AUTH_INVALID')
 
     def _verify(self, secret_hash, code, ip):
         """限并发地核对邀请码（R3-01）。"""
-        busy = AppError('E_AUTH_LOCKED', '登录的人较多，请 1 秒后再试。', {'retry_after': 1})
+        busy = AppError('E_AUTH_LOCKED', '登录的人较多，1 秒后再试', {'retry_after': 1})
         with self._lock:
             src = self._sources.setdefault(ip, [threading.Lock(), 0])
             if src[1] >= SOURCE_QUEUE:

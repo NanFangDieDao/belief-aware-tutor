@@ -29,8 +29,7 @@ function close(refocus = false) {
 onBeforeUnmount(() => document.removeEventListener('mousedown', onDoc))
 async function logout() {
   close()
-  await auth.logout()
-  router.push('/login')
+  await auth.logout(() => router.push('/login'))
 }
 </script>
 

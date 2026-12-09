@@ -10,9 +10,9 @@ const auth = useAuth()
   <div v-if="auth.course && auth.course.configured === false" class="not-ready rise" role="alert">
     <Icon name="alert" :size="18" />
     <div>
-      <b>《{{ auth.course.name }}》还没有保存设置，学生暂时不能使用。</b>
-      <span>到<RouterLink to="/teach/settings">设置 › 课程</RouterLink>选好导师模型和审稿模型并保存，学生就能开始对话。</span>
+      <b>《{{ auth.course.name }}》还没有保存设置</b>
     </div>
+    <RouterLink class="btn btn-ghost btn-sm go" to="/teach/settings">去设置</RouterLink>
   </div>
 </template>
 
@@ -20,6 +20,7 @@ const auth = useAuth()
 .not-ready { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 16px; padding: 14px 16px; border-radius: var(--r-card);
   background: color-mix(in srgb, var(--pressure) 10%, var(--surface)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pressure) 35%, transparent); }
 .not-ready > :first-child { color: var(--pressure); flex-shrink: 0; margin-top: 2px; }
-.not-ready div { display: grid; gap: 2px; }
+.not-ready div { display: grid; gap: 2px; flex: 1; }
+.not-ready .go { flex-shrink: 0; margin: -4px 0; }
 .not-ready span { color: var(--text-muted); font-size: var(--fs-subhead); }
 </style>

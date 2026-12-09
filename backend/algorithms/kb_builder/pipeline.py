@@ -1,4 +1,6 @@
-"""一个章节从原文到已验证知识点的完整步骤（DOC-04 3.8）：构建 → 摘录核对 → 验证代码 → 准备步骤 → 概念说法 → 关系 → 误解。"""
+"""一个章节从原文到已验证知识点的完整步骤（DOC-04 3.8）：构建 → 摘录核对 → 验证代码 → 验证代码复核（kb-1.1）→ 准备步骤 → 概念说法 → 关系 → 误解。"""
+from algorithms import llm_shim
+
 from . import build as B
 from . import prep as P
 from . import verify as V
@@ -26,6 +28,17 @@ def verify_topic(cfg, run, g: dict, section_text: str, source: str) -> dict:
                 reasons[v] = why
             else:
                 values[v] = val
+    # 验证代码复核（R5-16）：代码检验的方向与说法相反、或原文没有讲到这件事时，不算已验证
+    review = V.review_probes(llm_shim.chat, cfg, {v: g['nodes'][v] for v in values}, section_text)
+    for v, r in review.items():
+        if r['direction'] == 'opposite':
+            reasons[v] = '验证代码与说法的方向不一致'
+        elif not r['in_text']:
+            reasons[v] = '原文没有讲到这条说法'
+        else:
+            continue
+        values.pop(v, None)
+        probe_cache.pop(v, None)
     negs = P.negations(cfg, {v: {'text': n['text']} for v, n in g['nodes'].items()})
     concept = {v: n for v, n in g['nodes'].items() if n['kind'] == 'concept'}
     doc_j, doc_detail = P.doc_judgements(cfg, concept, docs, negs, source) if docs and concept else ({}, {})
@@ -48,7 +61,7 @@ def verify_topic(cfg, run, g: dict, section_text: str, source: str) -> dict:
             mus[k] = {**m2, 'status': st, 'reason': why}
     return {'name': g['name'], 'claims': claims, 'constraints': cons, 'dropped_constraints': dropped_cons,
             'misconceptions': mus, 'docs': docs, 'dropped_docs': dropped_docs,
-            'prep': {'negations': negs, 'doc_judgements': doc_j, 'doc_detail': doc_detail},
+            'prep': {'negations': negs, 'doc_judgements': doc_j, 'doc_detail': doc_detail, 'probe_review': review},
             'probe_cache': {v: c for v, c in probe_cache.items() if v in values}}
 
 

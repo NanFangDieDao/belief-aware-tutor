@@ -30,7 +30,7 @@ onMounted(loadTeachers)
 async function create() {
   // 课程还没保存设置时，学生拿到邀请码也用不了（U4-01）：先提醒
   if (form.role === 'student' && auth.course?.configured === false
-    && !(await confirmAction(`《${auth.course.name}》还没有保存设置，学生登录后暂时不能开始对话。建议先到“设置 › 课程”保存设置。`, '仍要生成学生邀请码？', '仍然生成', '取消'))) return
+    && !(await confirmAction('保存设置后学生才能开始对话。', '仍要生成学生邀请码？', '仍然生成', '取消'))) return
   busy.value = true
   try {
     const data = await api.post<InviteCreated>(`${base()}/invites`, { role: form.role, count: form.count, batch: form.batch,
@@ -38,7 +38,7 @@ async function create() {
     const m = reactive<Made>({ data, role: form.role, downloaded: false, course: auth.course?.name || '' })
     made.value.unshift(m)
     download(m)
-    toastOk(`已为《${m.course}》生成 ${data.items.length} 个${ROLE[m.role]}账号，并下载了 invites-${data.batch}.csv。邀请码只显示这一次，请妥善保存。`)
+    toastOk(`已生成 ${data.items.length} 个账号`)
     // 下一批要换新的批次名；右侧直接显示刚生成的这一批
     form.batch = ''
     lookup.value = data.batch
@@ -59,7 +59,7 @@ const pending = () => made.value.filter((m) => !m.downloaded)
 onBeforeRouteLeave(async () => {
   const p = pending()
   if (!p.length) return true
-  return confirmAction(`批次 ${p.map((m) => m.data.batch).join('、')} 的邀请码还没有下载。离开后无法再看到这些邀请码。`, '离开前下载邀请码？', '仍然离开', '留在本页')
+  return confirmAction('离开后就看不到这些邀请码了。', '离开前下载邀请码？', '仍然离开', '留在本页')
 })
 const onUnload = (e: BeforeUnloadEvent) => { if (pending().length) { e.preventDefault(); e.returnValue = '' } }
 onMounted(() => window.addEventListener('beforeunload', onUnload))
@@ -69,7 +69,7 @@ async function find() {
   try { batch.value = await api.get<InviteBatch>(`${base()}/invites`, { batch: lookup.value }) } catch (e) { toastError(e); batch.value = null }
 }
 async function revoke() {
-  if (!batch.value || !(await confirmAction(`作废批次 ${batch.value.batch} 的全部账号？已登录的会话会立即失效。`, '作废整批账号？', '作废整批'))) return
+  if (!batch.value || !(await confirmAction(`批次 ${batch.value.batch} 的账号会立即失效。`, '作废整批账号？', '作废整批'))) return
   try {
     const r = await api.post<{ revoked: number }>(`${base()}/invites/${encodeURIComponent(batch.value.batch)}/revoke`)
     toastOk(`已作废 ${r.revoked} 个账号`)
@@ -81,7 +81,7 @@ async function revoke() {
 <template>
   <div class="page">
     <SettingsTabs />
-    <div class="page-head"><div><span class="eyebrow">{{ auth.course?.name }}</span><h1>邀请与协作教师</h1><p>为《{{ auth.course?.name }}》按批次生成学生或教师的匿名账号。教师账号登录后即为这门课的协作教师，与你权限相同。邀请码只在生成时显示一次，系统只保存其哈希。</p></div></div>
+    <div class="page-head"><div><span class="eyebrow">{{ auth.course?.name }}</span><h1>邀请与协作教师</h1></div></div>
     <section class="surface panel rise teachers">
       <h2>协作教师</h2>
       <ul class="t-list">
@@ -104,7 +104,7 @@ async function revoke() {
           <label class="field"><span>有效期至（可选）</span><input v-model="form.expires" class="input num" type="date" /></label>
         </div>
         <button class="btn btn-primary" type="submit" :disabled="busy || !form.batch">生成</button>
-        <p class="dim">生成后会自动下载 CSV（账号、角色、邀请码）。邀请码只显示这一次。</p>
+        <p v-if="made.length" class="dim">邀请码只显示这一次</p>
         <TransitionGroup name="made" tag="div" class="made">
           <div v-for="m in made" :key="m.data.batch" class="created inset">
             <div class="row">
@@ -116,7 +116,7 @@ async function revoke() {
             </div>
             <div class="codes num">
               <span v-for="x in m.data.items.slice(0, 12)" :key="x.login_name">{{ x.login_name }} <span class="muted">{{ x.invite_code }}</span></span>
-              <span v-if="m.data.items.length > 12" class="dim">……共 {{ m.data.items.length }} 个，完整列表在 CSV 里</span>
+              <span v-if="m.data.items.length > 12" class="dim">共 {{ m.data.items.length }} 个</span>
             </div>
           </div>
         </TransitionGroup>

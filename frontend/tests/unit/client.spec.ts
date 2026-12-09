@@ -30,7 +30,7 @@ describe('api client', () => {
     expect([e1.status, e1.code, e1.message, e1.detail.turn_id]).toEqual([409, 'E_SESSION_BUSY', '上一轮还在处理', 3])
     const e2 = await fail(api.get('/me'))
     expect(e2.code).toBe('E_AUTH_REQUIRED')
-    expect(e2.message).toBe('登录已过期，请重新登录。')
+    expect(e2.message).toBe('请重新登录')
     expect(lost).toHaveBeenCalledOnce()
   })
 
