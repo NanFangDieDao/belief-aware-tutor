@@ -243,6 +243,19 @@ export const useConversation = defineStore('conversation', {
         if (r) { this.list.push(r); this.list.sort((a, b) => b.last_active_at.localeCompare(a.last_active_at)) }
       }
     },
+    /** 删除对话（N8-03）：服务端一并删除这段对话的数据；本地去掉列表行与草稿，正在看的就停止跟随。 */
+    async remove(cid: number) {
+      await api.del<void>(`/conversations/${cid}`)
+      this.list = this.list.filter((x) => x.id !== cid)
+      this.archived = this.archived.filter((x) => x.id !== cid)
+      try { localStorage.removeItem(DRAFT_KEY(cid)) } catch { /* 存储不可用时没有草稿 */ }
+      if (this.view?.id === cid) {
+        this.stop()
+        this.error = null
+        this.view = null
+        this.resetPanel()
+      }
+    },
     async chunk(id: number): Promise<ChunkOut> {
       if (!this.chunks[id]) this.chunks[id] = await api.get<ChunkOut>(`/chunks/${id}`)
       return this.chunks[id]

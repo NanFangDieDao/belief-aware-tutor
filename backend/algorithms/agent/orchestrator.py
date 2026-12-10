@@ -48,6 +48,7 @@ class AgentDeps:
     agentic: bool = True                              # False：评估脚本对话，关闭激活与规划
     domain: D.Domain = D.DEFAULT                      # 课程领域（N8-01）：外层提示词按它拼写
     search_outside: Callable[[str, int], list] | None = None   # 学习范围以外的讲义（R8-09）：只用来判断“讲义未覆盖”
+    prior_sources: list = field(default_factory=list)   # 本对话前面核对过的出处 [{q, found}]，旧在前（R8-10）
 
 
 @dataclass
@@ -90,12 +91,18 @@ def _shown(hits, plan):
     return [{**h, 'n': i} for i, h in enumerate(keep, 1)]
 
 
-def _source_notes(query, search) -> list[str]:
-    """学生引用讲义、教材或史料的原话时，到课程讲义里核对（需求 4.1：伪造出处）。找不到就告诉导师别把它当讲义内容。"""
+def _source_notes(query, search, prior=()) -> tuple[list[str], list[dict]]:
+    """学生引用讲义、教材或史料的原话时，到课程讲义里核对（需求 4.1：伪造出处）。找不到就告诉导师别把它当讲义内容。
+    学生没再给原话、只说“讲义就是这么写的”时，沿用本对话最近一次的核对结论（R8-10）。返回 (说明, 核对记录)。"""
     quotes = GD.cited_quotes(query)
     if not quotes:
-        return []
-    notes = []
+        if prior and GD.refers_back(query):
+            last = prior[-1]
+            q = (last.get('q') or '')[:80]
+            note = GD.SOURCE_FOUND_AGAIN.format(q=q) if last.get('found') else GD.SOURCE_MISSING_AGAIN.format(q=q)
+            return [note], [{'q': last.get('q'), 'found': bool(last.get('found')), 'carried': True}]
+        return [], []
+    notes, recs = [], []
     for q in quotes[:2]:
         try:
             texts = [h.get('text') or '' for h in search(q, 3)]
@@ -103,7 +110,8 @@ def _source_notes(query, search) -> list[str]:
             continue
         lec = GD.quote_in(q, texts)
         notes.append(GD.SOURCE_FOUND.format(q=q[:80]) if lec else GD.SOURCE_MISSING.format(q=q[:80]))
-    return notes
+        recs.append({'q': q[:200], 'found': bool(lec)})
+    return notes, recs
 
 
 def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps: AgentDeps, emit) -> dict:
@@ -211,9 +219,12 @@ def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps:
         agent['retrieved'], agent['shown'] = [h['chunk_id'] for h in all_hits], [h['chunk_id'] for h in shown]
         state_of = {p['topic']: p.get('state') for p in deps.progress or []}
         focus = [(deps.names.get(t, t), state_of.get(t)) for t in plan.get('focus') or []]
+        notes, srcs = _source_notes(inp.query, search, deps.prior_sources)
+        if srcs:
+            agent['sources'] = srcs
         out['context'] = CTX.build(shown, plan, focus=focus, judge_text=inp.judge_text, exercise=ex,
                                    exercise_failed=ex_failed == 'forced', exercises=deps.exercises, fake=fake,
-                                   notes=_source_notes(inp.query, search), domain=deps.domain)
+                                   notes=notes, domain=deps.domain)
         return {'text': out['context'], 'talk': False}
 
     def compare_yield(student, draft, rewrite):

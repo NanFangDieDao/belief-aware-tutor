@@ -79,7 +79,7 @@ async function find() {
   try { batch.value = await api.get<InviteBatch>(`${base()}/invites`, { batch: lookup.value }) } catch (e) { toastError(e); batch.value = null }
 }
 async function revoke() {
-  if (!batch.value || !(await confirmAction(`批次 ${batch.value.batch} 的账号会立即失效。`, '作废整批账号？', '作废整批'))) return
+  if (!batch.value || !(await confirmAction(`批次 ${batch.value.batch} 的账号会立即失效。`, '作废整批账号？', '作废整批', '取消', true))) return
   try {
     const r = await api.post<{ revoked: number }>(`${base()}/invites/${encodeURIComponent(batch.value.batch)}/revoke`)
     toastOk(`已作废 ${r.revoked} 个账号`)

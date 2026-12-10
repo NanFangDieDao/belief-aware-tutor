@@ -7,6 +7,7 @@ from sqlalchemy import update
 
 import algorithms
 from algorithms.integrity import require_frozen
+from app.core.cancel import Cancels
 from app.core.clock import utcnow
 from app.core.event_bus import EventBus
 from app.core.llm_gateway import LLMGateway
@@ -40,7 +41,9 @@ class Container:
         self.settings = settings
         self.db = Database(settings.db_path, settings.run_migrations)
         self.bus = EventBus()
+        self.cancels = Cancels()
         self.gateway = LLMGateway(recorder=self.record_call, transport=gateway_transport)
+        self.gateway.cancelled = self.cancels.dropped
         self.sandbox = SandboxClient(sandbox_backend or make_backend(settings.sandbox_backend), settings.sandbox_concurrency,
                                      settings.sandbox_queue_timeout_s, settings.sandbox_timeout_s)
         self.executor = cf.ThreadPoolExecutor(settings.turn_threads, thread_name_prefix='work')
@@ -67,10 +70,15 @@ class Container:
                                  turn_limit_s=settings.turn_limit_s)
         self.admin = AdminService(self.db, self.gateway, checkups=self.checkups, key_envs=settings.model_key_envs)
         self.insights = InsightsService(self.db, self.kb, self.audits, self.guard, self.tutor)
+        self.tutor.on_delete.append(self.insights.forget)
+        self.tutor.task_runner = self.task_runner
+        self.tutor.cancels = self.tutor.purger.cancels = self.cancels
         self.exports = ExportService(self.db, settings.data_dir, self.executor)
 
     def record_call(self, row: dict) -> int:
-        """模型调用记录（FR-LOG-01）：独立短事务，不与轮次事务合并。"""
+        """模型调用记录（FR-LOG-01）：独立短事务，不与轮次事务合并。所属对话已删除的不再记录（N8-03）。"""
+        if self.cancels.dropped(row.get('turn_id'), row.get('task_id')):
+            return None
         with self.db.tx() as s:
             c = LLMCall(**row)
             s.add(c)

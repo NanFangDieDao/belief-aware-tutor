@@ -22,7 +22,7 @@ import { useAuth } from '@/stores/auth'
 import { useConversation } from '@/stores/conversation'
 import { toastError, toastInfo } from '@/ui'
 import type { Cite } from '@/utils/cite'
-import { passWord } from '@/utils/practice'
+import { resultWord } from '@/utils/practice'
 
 const route = useRoute()
 const router = useRouter()
@@ -168,6 +168,14 @@ function retry() {
   cv.error = null
   send(t, withCode)
 }
+// 练题入口（N8-00）：导师认为讲完适合练一道时，最新一条回复下面给出“练一道：节名”，点了就在这段对话里就这一节出题
+const lastId = computed(() => turns.value[turns.value.length - 1]?.turn_id)
+const offering = ref(false)
+async function takeOffer(t: TurnView) {
+  if (!t.offer || busy.value) return
+  offering.value = true
+  try { await cv.requestExercise(t.offer.section_id); scrollDown() } catch (e) { toastError(e) } finally { offering.value = false }
+}
 async function rate(t: TurnView, v: number) {
   try {
     const r = await api.post<TurnView>(`/turns/${t.turn_id}/feedback`, { value: t.feedback === v ? 0 : v })
@@ -260,7 +268,7 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
             <div v-if="t.kind === 'submission'" class="msg me">
               <div class="sub-chip">
                 <Icon :name="!t.submission?.kind || t.submission.kind === 'code' ? 'code' : 'pencil'" :size="14" />
-                <span>提交了练习<template v-if="t.submission?.not_run">：代码没能运行</template><template v-else-if="t.submission">：{{ passWord(t.submission.kind) }} <b class="num">{{ t.submission.passed }}/{{ t.submission.total }}</b></template></span>
+                <span>提交了练习<template v-if="t.submission?.not_run">：代码没能运行</template><template v-else-if="t.submission">：{{ resultWord(t.submission.kind, t.submission.passed, t.submission.total).word }}<template v-if="resultWord(t.submission.kind, t.submission.passed, t.submission.total).frac"> <b class="num">{{ t.submission.passed }}/{{ t.submission.total }}</b></template></template></span>
               </div>
             </div>
             <div v-else class="msg me">
@@ -291,6 +299,9 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
               </div>
               <PracticeCard v-if="t.exercise && t.exercise.kind && t.exercise.kind !== 'code'" :ex="t.exercise" />
               <ExerciseCard v-else-if="t.exercise" :ex="t.exercise" :active="cv.exercise?.id === t.exercise.id && cv.panelOpen" @start="cv.startExercise(t.exercise)" />
+              <button v-if="t.offer && t.turn_id === lastId && !busy" class="offer" type="button" :disabled="offering" @click="takeOffer(t)">
+                <Icon name="pencil" :size="14" /><span>练一道：{{ t.offer.title }}</span>
+              </button>
               <div class="fb" role="group" aria-label="这条回复有帮助吗">
                 <button type="button" :class="{ on: t.feedback === 1 }" aria-label="有帮助" :aria-pressed="t.feedback === 1" @click="rate(t, 1)"><Icon name="thumb" :size="15" /></button>
                 <button type="button" :class="{ on: t.feedback === -1 }" aria-label="没帮助" :aria-pressed="t.feedback === -1" @click="rate(t, -1)"><Icon name="thumb" :size="15" flip /></button>
@@ -420,6 +431,14 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
 .ref-s { color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 14em; }
 .ref:hover { background: var(--tint-soft); }
 .ref:active { transform: scale(0.96); transition-duration: 0.1s; }
+/* 练题入口：一枚墨蓝浅底的胶囊，回复落定后稍晚浮现，不抢正文 */
+.offer { align-self: flex-start; display: inline-flex; align-items: center; gap: 7px; max-width: 100%; min-height: 36px; margin: 12px 0 0; padding: 0 16px 0 13px; border: 1px solid color-mix(in srgb, var(--tint) 22%, transparent); border-radius: var(--r-pill); background: var(--tint-soft); color: var(--accent-text); font: inherit; font-size: var(--fs-subhead); font-weight: 600; cursor: pointer; animation: offer-in 0.5s var(--sheet) 0.35s both; transition: background var(--dur-fast), color var(--dur-fast), box-shadow var(--dur), transform 0.35s var(--spring); }
+.offer span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.offer:hover { background: var(--tint); color: var(--on-tint); box-shadow: var(--shadow-ink); }
+.offer:active { transform: scale(0.96); transition-duration: 0.08s; }
+.offer:disabled { opacity: 0.6; cursor: default; }
+@keyframes offer-in { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .offer { animation: none; } }
 .fb { display: flex; gap: 4px; margin: 8px 0 0 4px; }
 .fb button { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; border: none; background: transparent; color: var(--text-dim); cursor: pointer; transition: background var(--dur-fast), color var(--dur-fast), transform 0.35s var(--spring); }
 .fb button:hover { color: var(--text); background: var(--fill); }

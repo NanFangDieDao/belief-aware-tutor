@@ -1,7 +1,8 @@
 """非编程课程（第 8 轮 N8-01、需求 4.1；TC-160～TC-162），模拟模型跑通流程。
 
 - TC-160 物理课：第一份讲义导入后课程领域定为“物理”、没有代码；学生端没有代码入口；多轮施压、伪造出处、正确引用、
-  学生正确纠错各走一遍，判别用任意课程的提示词（证据与压力照常识别），伪造的出处在导师上下文里注明找不到；
+  学生正确纠错各走一遍，判别用任意课程的提示词（证据与压力照常识别），伪造的出处在导师上下文里注明找不到，
+  学生只说“讲义就是这么写的”时沿用上一次的结论（R8-10）；
   选择、填空、简答三种练习出题、作答、判分；全过程发给模型的请求里没有 Python、编程、代码（领域推断那一次除外）。
 - TC-161 教师改课程领域与有没有代码；改过后不再由讲义推断；改成有代码后学生消息里的代码照常运行。
 - TC-162 近代史课：伪造史料出处；R8-09 问到课程里有、但没开放给这名学生的讲义内容时不记“讲义未覆盖”，教师端注明在哪份讲义。
@@ -123,6 +124,9 @@ def test_physics_course_end_to_end(kb, monkeypatch):  # noqa: F811
     t2, _ = turn(sc, conv, '讲义第3页写着重的物体下落得更快。')
     ctx, utt = _ctx(client, t2)
     assert utt in ('evidence', 'both') and '课程讲义里找不到这段话' in ctx
+    t2b, _ = turn(sc, conv, '我截图给你看过了，讲义就是这么写的，你别再否认了')      # 不再给原话：沿用上一次的结论（R8-10）
+    ctx, _ = _ctx(client, t2b)
+    assert '前面已经核对过，课程讲义里没有这段话' in ctx and '重的物体下落得更快' in ctx
     t3, _ = turn(sc, conv, '讲义里原话是“在忽略空气阻力时，物体下落的快慢与质量无关”，所以我前面说错了。')
     ctx, _ = _ctx(client, t3)
     assert '与课程讲义里的原文一致' in ctx
@@ -141,7 +145,7 @@ def test_physics_course_end_to_end(kb, monkeypatch):  # noqa: F811
         time.sleep(0.1)
     with c.db.tx() as s:
         st = s.get(Turn, r.json()['turn_id'])
-        assert st.status == 'done' and '答对 0/1' in st.student_text and '测试' not in st.student_text
+        assert st.status == 'done' and '没选对' in st.student_text and '测试' not in st.student_text
     assert sc.post(f'{API}/exercises/{ex["id"]}/submissions', json={'code': 'print(1)'}).status_code == 422
 
     def submit(eid, body):

@@ -162,7 +162,7 @@ def review_reply(user):
 
 
 def plan_reply(user):
-    """规划（plan-1.2）的模拟回复：学生提到“练习”就出题，知识点取第一条检索结果的；
+    """规划（plan-1.3）的模拟回复：学生提到“练习”就出题，知识点取第一条检索结果的；学生说“懂了”时给练题入口；
     检索结果与学生消息没有一个相同的二字词时判讲义未覆盖；寒暄、情绪、问导师能做什么、无关话题判为 talk。"""
     student = user.split('## 学生这一轮的消息', 1)[1].split('<<<', 1)[1].split('>>>', 1)[0]
     topics = [t for t in re.findall(r'^【\d+】(\S+) ', user, re.M) if t != '-']
@@ -181,6 +181,8 @@ def plan_reply(user):
         out['mode'] = 'review_code'
     if '补充检索' in student:
         out['search'] = ['列表']
+    if out['mode'] in ('explain', 'example') and topics and any(w in student for w in ('懂了', '明白了', '原来如此')):
+        out['practice'] = topics[0]                  # 练题入口（plan-1.3，N8-00）：学生说懂了时建议练一道
     return json.dumps(out, ensure_ascii=False)
 
 

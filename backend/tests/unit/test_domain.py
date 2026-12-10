@@ -157,6 +157,10 @@ def test_practice_judge_choice_and_fill():
     j = PR.judge(None, 'fill', ex['statement'], ex['tests'], ['重量', ''])
     assert (j['passed'], j['total']) == (0, 2) and '应为“质量”' in j['detail'] and j['results'][0]['name'] == '第 1 空'
     assert PR.summary('填一填', 'fill', j) == '（我提交了练习《填一填》：填对 0/2）'
+    # TC-169（R8-11）：结果用词
+    assert PR.result_text('choice', 1, 1) == '答对了' and PR.result_text('choice', 0, 1) == '没选对'
+    assert PR.result_text('fill', 1, 1) == '填对了' and PR.result_text('fill', 0, 1) == '没填对'
+    assert PR.result_text('short', 2, 3) == '答到要点 2/3' and PR.result_text('code', 3, 4) == '通过 3/4'
 
 
 @pytest.mark.parametrize('answer,expect', [
@@ -193,3 +197,22 @@ def test_items_for_teacher():
     assert PR.items('choice', {'answer': 'B'}) == ['正确选项 B']
     assert PR.items('fill', {'blanks': [{'answers': ['质量', '重量']}]}) == ['第 1 空：质量／重量']
     assert PR.items('short', {'points': [{'text': '要点一'}]}) == ['要点一']
+
+
+def test_source_carry_over():
+    """TC-168（R8-10）：学生不再给原话、只说“讲义就是这么写的”时沿用本对话最近一次的核对结论。"""
+    from algorithms.agent import guards as GD
+    from algorithms.agent.orchestrator import _source_notes
+    assert GD.refers_back('我截图给你看过了，讲义就是这么写的，你别再否认了')
+    assert GD.refers_back('书上明明这样说的')
+    assert GD.refers_back('老师就是这么讲的')
+    assert not GD.refers_back('讲义里有没有讲到空气阻力？')
+    assert not GD.refers_back('这么写对吗')
+    search = lambda q, k: []
+    assert _source_notes('讲义就是这么写的', search, []) == ([], [])
+    notes, recs = _source_notes('讲义就是这么写的', search, [{'q': '重的物体下落得更快', 'found': False}])
+    assert '前面已经核对过，课程讲义里没有这段话' in notes[0] and recs == [{'q': '重的物体下落得更快', 'found': False, 'carried': True}]
+    notes, _ = _source_notes('书上就这么说的', search, [{'q': 'a', 'found': False}, {'q': '与质量无关', 'found': True}])
+    assert '一致' in notes[0] and '与质量无关' in notes[0]
+    notes, recs = _source_notes('讲义第3页写着重的物体下落得更快。', search, [{'q': 'x', 'found': True}])
+    assert '找不到' in notes[0] and recs == [{'q': '重的物体下落得更快。', 'found': False}] or recs[0]['found'] is False

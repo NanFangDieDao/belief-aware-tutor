@@ -120,6 +120,7 @@ function clear() { ins.student = null; ins.section = null; ins.rewritten = false
               <span v-if="c.rewritten" class="mark rw" :title="`改写 ${c.rewritten} 轮`">改写过 {{ c.rewritten }}</span>
               <span v-if="c.exercises" class="mark ex">练习 {{ c.exercises }}</span>
               <span v-if="c.uncovered" class="mark unc" title="有讲义未覆盖的提问">未覆盖 {{ c.uncovered }}</span>
+              <span v-if="c.archived" class="mark arch" title="学生已归档">已归档</span>
             </div></td>
             <td class="num muted">{{ fmtTime(c.last_active_at) }}</td>
             <td class="go"><RouterLink :to="`/teach/conversations/${c.id}`" :aria-label="`打开 ${c.title}`"><Icon name="chevron-right" :size="14" /></RouterLink></td>
@@ -147,7 +148,7 @@ function clear() { ins.student = null; ins.section = null; ins.rewritten = false
 .title:hover { color: var(--tint); }
 .marks { display: flex; flex-wrap: wrap; gap: 6px; }
 .mark { font-size: var(--fs-footnote); font-weight: 600; padding: 1px 8px; border-radius: var(--r-tag); white-space: nowrap; color: var(--c); background: color-mix(in srgb, var(--c) 12%, transparent); }
-.mark.rw { --c: var(--drift-soft); } .mark.ex { --c: var(--fix); } .mark.unc { --c: var(--question-soft); }
+.mark.rw { --c: var(--drift-soft); } .mark.ex { --c: var(--fix); } .mark.unc { --c: var(--question-soft); } .mark.arch { --c: var(--text-muted); }
 .pager { justify-content: center; margin-top: 12px; }
 .go a { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: var(--text-muted); }
 .go a:hover { background: var(--fill); color: var(--text); }

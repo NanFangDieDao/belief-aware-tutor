@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 学习进度（DOC-07 3.0 第 5.4 节，FR-LRN-03）：按讲义章节的分组列表，每节末端为“已学 / 已练 / 建议巩固”；
-// “建议巩固”行有“去练习”：新建对话并请智能体就这一节出题；其余各节有“从这里开始 / 再学一遍”：新建对话，
-// 请导师围绕这一节讲解（U4-14）。不显示误解标签（ADR-012）。
+// 每一节都有“练一练”：新建对话并请智能体就这一节出题（N8-00；“建议巩固”的节用强调样式）；
+// 还有“从这里开始 / 再学一遍”：新建对话，请导师围绕这一节讲解（U4-14）。不显示误解标签（ADR-012）。
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import Icon from '@/components/Icon.vue'
@@ -16,6 +16,7 @@ const cv = useConversation()
 const router = useRouter()
 const data = ref<ProgressOut | null>(null)
 const going = ref<number | null>(null)
+const goingKind = ref<'study' | 'practice' | null>(null)
 onMounted(async () => {
   try { data.value = await api.get<ProgressOut>('/progress', { course: auth.course?.id }) } catch (e) { toastError(e) }
 })
@@ -33,6 +34,7 @@ const tiles = computed(() => {
 })
 async function study(sec: ProgressSection) {
   going.value = sec.section_id
+  goingKind.value = 'study'
   try {
     const id = await cv.ensureNew()
     await cv.open(id)
@@ -42,6 +44,7 @@ async function study(sec: ProgressSection) {
 }
 async function practice(sec: ProgressSection) {
   going.value = sec.section_id
+  goingKind.value = 'practice'
   try {
     const id = await cv.ensureNew()
     await cv.open(id)
@@ -83,12 +86,14 @@ async function practice(sec: ProgressSection) {
             <div class="sec-t">{{ sec.title }}</div>
             <div v-if="sec.last_seen_at" class="dim">最近 {{ fmtTime(sec.last_seen_at) }}<template v-if="sec.submissions"> · 提交 {{ sec.submissions }} 次{{ sec.passed ? '，已通过' : '' }}</template></div>
           </div>
-          <button v-if="sec.state === 'review'" class="btn btn-tinted btn-sm" type="button" :disabled="going !== null" @click="practice(sec)">
-            <span v-if="going === sec.section_id" class="spinner" aria-hidden="true" />去练习
-          </button>
-          <button v-else class="btn btn-plain btn-sm" type="button" :disabled="going !== null" @click="study(sec)">
-            <span v-if="going === sec.section_id" class="spinner" aria-hidden="true" />{{ sec.state === 'new' ? '从这里开始' : '再学一遍' }}
-          </button>
+          <div class="acts">
+            <button class="btn btn-plain btn-sm" type="button" :disabled="going !== null" @click="study(sec)">
+              <span v-if="going === sec.section_id && goingKind === 'study'" class="spinner" aria-hidden="true" />{{ sec.state === 'new' ? '从这里开始' : '再学一遍' }}
+            </button>
+            <button class="btn btn-sm" :class="sec.state === 'review' ? 'btn-tinted' : 'btn-ghost'" type="button" :disabled="going !== null" @click="practice(sec)">
+              <span v-if="going === sec.section_id && goingKind === 'practice'" class="spinner" aria-hidden="true" />练一练
+            </button>
+          </div>
           <span class="state" :class="STATE[sec.state].cls">{{ STATE[sec.state].label }}</span>
         </li>
       </ul>
@@ -109,13 +114,14 @@ async function practice(sec: ProgressSection) {
 .n { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: var(--surface-2); color: var(--text-muted); font-family: var(--font-display); font-size: var(--fs-footnote); font-weight: 600; flex-shrink: 0; }
 .sec-main { flex: 1; min-width: 0; }
 .sec-t { font-size: var(--fs-callout); }
+.acts { display: flex; gap: 6px; flex-shrink: 0; }
 .state { font-size: var(--fs-footnote); font-weight: 600; padding: 2px 9px; border-radius: var(--r-pill); white-space: nowrap; color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); }
 .state.new { --c: var(--question-soft); }
 /* 手机宽度：入口按钮与状态标签移到章节名下面一行，章节名不被挤窄 */
 @media (max-width: 600px) {
   .sec { flex-wrap: wrap; padding: 6px 0; row-gap: 6px; }
   .sec-main { flex-basis: calc(100% - 40px); }
-  .sec .btn { margin-left: 40px; }
+  .sec .acts { margin-left: 40px; }
   .sec .state { margin-left: auto; }
 }
 .empty { display: grid; justify-items: center; gap: 6px; color: var(--text-muted); }

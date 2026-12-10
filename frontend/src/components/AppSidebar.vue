@@ -70,7 +70,7 @@ onBeforeUnmount(() => ro?.disconnect())
 
 <style scoped>
 /* 侧栏属于面板本身：没有底色，右侧一道发丝线；选中项是一块浮起的近白纸片（带轻阴影），图标与文字变为墨蓝 */
-.sb { position: sticky; top: var(--frame); height: calc(100vh - 2 * var(--frame)); width: 252px; flex-shrink: 0; z-index: 30; border-right: 1px solid var(--border); border-radius: var(--r-window) 0 0 var(--r-window); }
+.sb { --sb-w: 252px; position: sticky; top: var(--frame); height: calc(100vh - 2 * var(--frame)); width: var(--sb-w); flex-shrink: 0; z-index: 30; border-right: 1px solid var(--border); border-radius: var(--r-window) 0 0 var(--r-window); }
 .sb-panel { position: relative; height: 100%; overflow-y: auto; padding: 22px 14px 16px; }
 .hl { position: absolute; left: 14px; right: 14px; top: 0; border-radius: var(--r-input); background: var(--surface-raised); box-shadow: 0 0 0 1px var(--border), 0 4px 12px -6px rgba(17, 26, 46, 0.18); pointer-events: none; }
 .hl.ready { transition: transform 0.55s var(--spring-soft), height 0.3s var(--ease-out); }

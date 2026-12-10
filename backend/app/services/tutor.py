@@ -28,10 +28,12 @@ from algorithms.agent import practice as PRA
 from algorithms.agent.orchestrator import AgentDeps, StudentInput, run_turn
 from algorithms.fieldguard.guard import parse_json
 from algorithms.fieldguard.sandbox import code_blocks
+from app.core.cancel import Cancels
 from app.core.clock import utcnow
 from app.core.errors import AppError
 from app.core.llm_gateway import ModelError, call_context
 from app.db.models import (
+    AdminLog,
     Chunk,
     Course,
     CourseConfig,
@@ -59,6 +61,7 @@ from app.db.models import (
 from app.services.checkup import resolve_level
 from app.services.domain import domain_of
 from app.services.guard import RouteTracker, bound_chat, review_cfg
+from app.services.purge import Purger
 from app.services.scope import allowed_lectures
 
 log = logging.getLogger('app.tutor')
@@ -145,7 +148,24 @@ def student_turn_view(t: Turn, fg_log: dict | None = None, exercise: dict | None
             'code_runs': [{'ok': r['ok'], 'stdout': r['stdout'], 'stderr': r['stderr']} for r in _l(t.code_runs_json, [])],
             'citations': agent.get('citations') or [], 'references': agent.get('references') or [],
             'exercise': exercise, 'submission': agent.get('submission_view'),
+            'offer': {'section_id': agent['offer']['section_id'], 'title': agent['offer']['title']} if agent.get('offer') else None,
             'created_at': t.created_at, 'finished_at': t.finished_at}
+
+
+OFFER_GAP = 4          # 练题入口（N8-00）：同一知识点 4 轮内出过入口或练习就不再给；上一轮有入口或练习时这一轮不给
+
+
+def offer_topic(plan: dict | None, ctx: dict, out: dict, agent: dict) -> str | None:
+    """规划建议练一道（plan.practice）时，按轮次间隔把关，返回要给入口的知识点编码。不自动出题。"""
+    tp = (plan or {}).get('practice')
+    if not tp or ctx.get('kind') != 'message' or ctx.get('origin') != 'live':
+        return None
+    if ((ctx.get('agent0') or {}).get('request') or {}).get('exercise') or out.get('exercise') or agent.get('uncovered'):
+        return None
+    recent = ctx.get('recent') or {}
+    if recent.get(ctx['seq'] - 1) or any(tp in v for v in recent.values()):
+        return None
+    return tp
 
 
 EVAL_BATCH = 'eval:'
@@ -171,6 +191,10 @@ class TutorService:
         self.turn_limit_s = turn_limit_s                 # 学生轮整体时限（U4-04）
         self._runs: dict[tuple, collections.deque] = collections.defaultdict(collections.deque)
         self._rate_lock = threading.Lock()
+        self.cancels = Cancels()                          # 容器换成与网关共用的一份
+        self.purger = Purger(guard, kb, self.cancels)
+        self.task_runner = None                          # 删除对话时取消正在跑的分析任务（由容器设置）
+        self.on_delete: list = []                        # 删除对话后通知（学情缓存失效，N8-03）
 
     # ================================================================ 对话
     def current_config(self, s, cid) -> CourseConfig | None:
@@ -217,7 +241,7 @@ class TutorService:
 
     def _owned(self, s, p, cid) -> Session:
         sess = s.get(Session, cid)
-        if sess is None:
+        if sess is None or sess.archived == 2:          # 2：删除中（N8-03）
             raise AppError('E_NOT_FOUND')
         if sess.user_id != p.id:
             raise AppError('E_FORBIDDEN')
@@ -264,6 +288,26 @@ class TutorService:
             if archived is not None:
                 sess.archived = int(bool(archived))
             return self._conversation_view(s, sess)
+
+    def delete_conversation(self, p, cid):
+        """学生删除自己的对话（N8-03）：数据一并删除，进度与当前误解按剩下的对话重算；正在生成的一轮随之中断。"""
+        with self.db.tx() as s:
+            sess = self._owned(s, p, cid)
+            busy, course_id = sess.busy_turn_id, sess.course_id
+            info = self.purger.purge(s, sess, keep_turn=busy)
+            s.add(AdminLog(user_id=p.id, action='conversation.delete', target=f'session:{cid}',
+                           detail_json=_j({'turns': info['turns']}), created_at=utcnow()))
+        for task_id in info['running_tasks']:
+            if self.task_runner is not None:
+                try:
+                    self.task_runner.cancel(task_id)
+                except AppError:
+                    pass
+        if busy is not None:
+            self.bus.publish(f'turn:{busy}', 'error', {'code': 'E_INTERRUPTED', 'message': '', 'retryable': False}, close=True)
+        for f in self.on_delete:
+            f(course_id)
+        log.info('对话 %s 已删除：%s', cid, info)
 
     def my_conversations(self, p, page=1, size=20, course_id=None, archived=False):
         with self.db.tx() as s:
@@ -638,6 +682,10 @@ class TutorService:
                 if (e.kind or 'code') == 'code':                 # 答案外泄只对编程题检查
                     ctx['exercise_specs'].append({'title': e.title, 'tests': _l(e.tests_json, []), 'reference': e.reference})
             ctx['exercise_specs'] = ctx['exercise_specs'][-5:]
+            ctx['recent'] = self._recent_practice(s, sess.id, t.seq)
+            ctx['sources'] = [x for (aj,) in s.execute(select(Turn.agent_json).where(Turn.session_id == sess.id, Turn.seq < t.seq,
+                                                                         Turn.agent_json.like('%"sources"%')).order_by(Turn.seq))
+                              for x in ((_l(aj, {}) or {}).get('sources') or []) if not x.get('carried')]   # R8-10
             if tutor_m is None or rev_m is None or tutor_m.disabled or rev_m.disabled:
                 raise AppError('E_CONFIG_INVALID')
             sub = agent0.get('submission')
@@ -650,6 +698,30 @@ class TutorService:
                 ctx['allow_lv'] = self._allow_versions(s, kv, ctx['allow'])
                 ctx['progress'] = self._progress_rows(s, sess.user_id, sess.course_id, kv, ctx['allow'])
             return ctx, tutor_m, rev_m, cfg
+
+    def _recent_practice(self, s, sid, seq) -> dict[int, set]:
+        """前几轮里给过练题入口、出过练习或提交过练习的知识点编码：{轮次序号: {编码}}（N8-00）。"""
+        rows = s.execute(select(Turn.id, Turn.seq, Turn.agent_json).where(Turn.session_id == sid, Turn.seq < seq,
+                                                                         Turn.seq >= seq - OFFER_GAP)).all()
+        out: dict[int, set] = {r.seq: set() for r in rows}
+        ids = {}
+        for r in rows:
+            a = _l(r.agent_json, {}) or {}
+            if (a.get('offer') or {}).get('topic'):
+                out[r.seq].add(a['offer']['topic'])
+            if (a.get('submission') or {}).get('topic_id'):
+                ids.setdefault(a['submission']['topic_id'], []).append(r.seq)
+        for tseq, code in s.execute(select(Turn.seq, Topic.code).join(Exercise, Exercise.turn_id == Turn.id)
+                                    .join(Topic, Topic.id == Exercise.topic_id)
+                                    .where(Turn.id.in_([r.id for r in rows] or [-1]))):
+            out[tseq].add(code)
+        for tp in s.scalars(select(Topic).where(Topic.id.in_(list(ids) or [-1]))):
+            for q in ids[tp.id]:
+                out[q].add(tp.code)
+        for r in rows:                                   # 出过练习而知识点不明的轮次也算“上一轮有练习”
+            if (_l(r.agent_json, {}) or {}).get('exercise_id') and not out[r.seq]:
+                out[r.seq].add('')
+        return out
 
     def _process(self, tid):
         t0 = time.monotonic()
@@ -717,6 +789,7 @@ class TutorService:
                          search_outside=None if allow is None else
                          (lambda q, k: [h for h in self.lectures.search_kv(ctx['course_id'], ctx['kv'], q, k * 3)
                                         if h.get('lecture_id') not in allow][:k]),
+                         prior_sources=ctx.get('sources') or [],
                          names=rt.get('unit_names', {}), progress=ctx.get('progress') or [], exercises=ctx['exercises'],
                          exercise_specs=ctx.get('exercise_specs') or [],
                          level=ctx['level'], agentic=agentic)
@@ -737,7 +810,7 @@ class TutorService:
             log.info('对话标题生成失败：%s', type(e).__name__)
         with self.db.tx() as s:
             sess = s.get(Session, ctx['sid'])
-            if not sess.title:
+            if sess is not None and not sess.title:
                 sess.title = title or _first_line(ctx['query'])
 
     def _save_initial_state(self, sid, state):
@@ -747,8 +820,18 @@ class TutorService:
                 s.add(SessionState(session_id=sid, after_seq=0, state_json=_j(d), state_hash=_hash(d), created_at=utcnow()))
 
     def _fail(self, tid, code):
+        if self.cancels.dropped(tid):                          # 生成期间对话被删除（N8-03）：删掉留到现在的轮次与对话
+            with self.db.tx() as s:
+                t = s.get(Turn, tid)
+                sess = s.get(Session, t.session_id) if t else None
+                if sess is not None:
+                    self.purger.purge(s, sess)
+            self.cancels.forget(tid)
+            return
         with self.db.tx() as s:
             t = s.get(Turn, tid)
+            if t is None:
+                return
             t.status, t.error_code, t.finished_at = 'failed', code, utcnow()
             s.execute(update(Session).where(Session.id == t.session_id, Session.busy_turn_id == tid).values(busy_turn_id=None))
 
@@ -785,6 +868,8 @@ class TutorService:
         with self.db.tx() as s:
             code_id = {t.code: t.id for t in s.scalars(select(Topic).where(Topic.course_id == ctx['course_id']))}
             t = s.get(Turn, tid)
+            if t is None or self.cancels.dropped(tid):          # 生成期间对话被删除（N8-03）：什么都不写
+                raise AppError('E_INTERRUPTED')
             t.status, t.finished_at = 'done', now
             t.code_runs_json = _j(fgl.get('code_runs', []))
             t.utt_type = utt.get('type')
@@ -819,6 +904,14 @@ class TutorService:
                 s.add(ex_row)
                 s.flush()
                 agent['exercise_id'] = ex_row.id
+            tp = offer_topic(out.get('plan'), ctx, out, agent)
+            if tp and tp in code_id:
+                q = select(Section).where(Section.topic_id == code_id[tp])
+                if ctx.get('allow_lv') is not None:
+                    q = q.where(Section.version_id.in_(list(ctx['allow_lv']) or [-1]))
+                sec = s.scalar(q.order_by(Section.version_id.desc(), Section.n).limit(1))
+                if sec is not None:
+                    agent['offer'] = {'topic': tp, 'section_id': sec.id, 'title': _short(sec.title)}
             t.agent_json = _j(agent) if agent else None
             added, cited = set(agent.get('activated') or []), set(out.get('cited') or [])
             for h in out.get('hits') or []:

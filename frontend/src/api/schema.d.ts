@@ -252,7 +252,11 @@ export interface paths {
         get: operations["get_conversation_api_v1_conversations__cid__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Conversation
+         * @description 删除对话（N8-03）：这段对话的数据一并删除，教师端随之不再显示。
+         */
+        delete: operations["delete_conversation_api_v1_conversations__cid__delete"];
         options?: never;
         head?: never;
         /** Patch Conversation */
@@ -2106,6 +2110,16 @@ export interface components {
             /** Disabled */
             disabled?: boolean | null;
         };
+        /**
+         * Offer
+         * @description 练题入口（N8-00）：导师认为这一轮讲完适合练一道时，在回复下面给出的节。
+         */
+        Offer: {
+            /** Section Id */
+            section_id: number;
+            /** Title */
+            title: string;
+        };
         /** ProgressLecture */
         ProgressLecture: {
             /** Id */
@@ -2662,6 +2676,7 @@ export interface components {
             references: components["schemas"]["Citation"][];
             exercise: components["schemas"]["ExerciseView"] | null;
             submission: components["schemas"]["SubmissionView"] | null;
+            offer?: components["schemas"]["Offer"] | null;
             /** Created At */
             created_at: string;
             /** Finished At */
@@ -3272,6 +3287,35 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ConversationView"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_conversation_api_v1_conversations__cid__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

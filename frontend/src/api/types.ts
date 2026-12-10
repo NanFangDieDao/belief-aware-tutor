@@ -48,6 +48,7 @@ export interface UncoveredRow { turn_id: number; conversation_id: number; seq: n
 export interface ConvRow {
   id: number; student: StudentRef; title: string; turns: number; rewritten: number; uncovered: number; exercises: number
   guard_level: Level; started_at: string; last_active_at: string
+  archived?: boolean      // 学生自己归档了（N8-03），教师端照常显示，加一个淡标签
 }
 export interface AuditRef { id: number; node: string; version_idx: number; status: string; verdict: string | null }
 export interface RecordTurn extends Omit<TurnView, 'exercise'> {

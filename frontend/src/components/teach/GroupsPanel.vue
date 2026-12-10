@@ -39,7 +39,7 @@ async function rename(g: GroupRow) {
   if (n && n !== g.name) await run(api.patch<GroupsOut>(`/groups/${g.id}`, { name: n }), '已改名')
 }
 async function remove(g: GroupRow) {
-  if (!(await confirmAction('学生账号不受影响；只按这个班开放的讲义，他们会看不到。', `删除“${g.name}”？`, '删除班级', '取消'))) return
+  if (!(await confirmAction('学生账号不受影响；只按这个班开放的讲义，他们会看不到。', `删除“${g.name}”？`, '删除班级', '取消', true))) return
   await run(api.del<GroupsOut>(`/groups/${g.id}`), '已删除')
 }
 const addable = (g: GroupRow) => {

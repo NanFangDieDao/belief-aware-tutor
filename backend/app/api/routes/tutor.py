@@ -48,6 +48,12 @@ def patch_conversation(cid: int, body: ConversationPatch, p: Principal = Depends
     return c.tutor.patch_conversation(p, cid, body.title, body.archived)
 
 
+@router.delete('/conversations/{cid}', status_code=204)
+def delete_conversation(cid: int, p: Principal = Depends(student), c=Depends(container)):
+    """删除对话（N8-03）：这段对话的数据一并删除，教师端随之不再显示。"""
+    c.tutor.delete_conversation(p, cid)
+
+
 @router.get('/conversations/{cid}/suggestions', response_model=list[Suggestion])
 def suggestions(cid: int, p: Principal = Depends(student), c=Depends(container)):
     return c.tutor.suggestions(p, cid)

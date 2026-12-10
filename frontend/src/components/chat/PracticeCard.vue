@@ -6,7 +6,7 @@ import Icon from '@/components/Icon.vue'
 import type { ExerciseView, SubmissionAccepted } from '@/api/types'
 import { useConversation } from '@/stores/conversation'
 import { toastError } from '@/ui'
-import { passWord } from '@/utils/practice'
+import { resultLabel, resultWord } from '@/utils/practice'
 
 const props = defineProps<{ ex: ExerciseView }>()
 const cv = useConversation()
@@ -52,7 +52,7 @@ async function submit() {
         <p v-if="!open" class="stmt">{{ ex.statement }}</p>
         <div v-if="best && !open" class="score" :class="{ ok: allRight }">
           <span v-if="allRight" class="okmark" aria-hidden="true"><Icon name="check" :size="11" /></span>
-          <span class="num">{{ allRight ? '全部答对' : `${passWord(ex.kind)} ${best.passed}/${best.total}` }}</span>
+          <span class="num">{{ resultLabel(ex.kind, best.passed, best.total) }}</span>
           <span class="dim">· 提交 {{ best.submissions }} 次</span>
         </div>
       </div>
@@ -81,7 +81,7 @@ async function submit() {
         <textarea v-else v-model="essay" class="essay" rows="5" maxlength="4000" placeholder="写下你的回答" aria-label="你的回答" />
 
         <div v-if="result" class="res rise" aria-live="polite">
-          <b class="num" :class="{ ok: result.passed === result.total }">{{ passWord(ex.kind) }} {{ result.passed }}/{{ result.total }}</b>
+          <b class="num" :class="{ ok: result.passed === result.total }">{{ resultWord(ex.kind, result.passed, result.total).word }}<template v-if="resultWord(ex.kind, result.passed, result.total).frac"> {{ result.passed }}/{{ result.total }}</template></b>
           <ul v-if="result.failed.length" class="miss">
             <li v-for="f in result.failed" :key="f.name"><span class="mn">{{ f.name }}</span>{{ f.hint }}</li>
           </ul>

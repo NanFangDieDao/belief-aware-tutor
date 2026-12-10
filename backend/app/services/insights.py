@@ -120,6 +120,12 @@ class InsightsService:
         self._cache: dict = {}
         self._lock = threading.Lock()
 
+    def forget(self, cid):
+        """某门课的历史日统计作废（删除了对话，N8-03）。"""
+        with self._lock:
+            for k in [k for k in self._cache if k[0] == cid]:
+                del self._cache[k]
+
     # ---------------------------------------------------------------- 公共
     @staticmethod
     def _member(p, cid):
@@ -379,13 +385,13 @@ class InsightsService:
                                  .group_by(Exercise.session_id)).all()) if ids else {}
             items = [{'id': x.id, 'student': self._student(u), 'title': self._title(x), 'turns': x.n_turns,
                       'rewritten': stats.get(x.id, (0, 0))[0], 'uncovered': stats.get(x.id, (0, 0))[1],
-                      'exercises': exs.get(x.id, 0), 'guard_level': x.guard_level,
+                      'exercises': exs.get(x.id, 0), 'guard_level': x.guard_level, 'archived': bool(x.archived),
                       'started_at': x.started_at, 'last_active_at': x.last_active_at} for x, u in rows]
         return {'items': items, 'total': total, 'page': page, 'size': size}
 
     def _conversation(self, s, p, conv_id) -> Session:
         sess = s.get(Session, conv_id)
-        if sess is None:
+        if sess is None or sess.archived == 2:          # 2：学生删除对话时正在生成回复，收尾后删除（N8-03）
             raise AppError('E_NOT_FOUND')
         self._member(p, sess.course_id)
         return sess

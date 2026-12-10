@@ -68,6 +68,12 @@ class SubmissionView(Strict):
     kind: str = 'code'          # 练习类型：code / choice / fill / short（N8-01）
 
 
+class Offer(Strict):
+    """练题入口（N8-00）：导师认为这一轮讲完适合练一道时，在回复下面给出的节。"""
+    section_id: int
+    title: str
+
+
 class TurnView(Strict):
     turn_id: int
     seq: int
@@ -84,6 +90,7 @@ class TurnView(Strict):
     references: list[Citation]
     exercise: ExerciseView | None
     submission: SubmissionView | None
+    offer: Offer | None = None
     created_at: str
     finished_at: str | None
 
