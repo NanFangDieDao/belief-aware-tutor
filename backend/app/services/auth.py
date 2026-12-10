@@ -19,6 +19,7 @@ from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 from sqlalchemy import func, select, update
 
+from algorithms.agent import domain as D
 from app.core.clock import after, parse, utcnow
 from app.core.errors import AppError
 from app.db.models import AdminLog, AuthSession, Course, CourseConfig, CourseGroup, CourseGroupMember, CourseMember, Invite, User
@@ -207,22 +208,39 @@ class AuthService:
         with self.db.tx() as s:
             rows = s.scalars(select(Course).where(Course.id.in_(principal.course_ids)).order_by(Course.id)).all()
             done = set(s.scalars(select(CourseConfig.course_id).where(CourseConfig.course_id.in_([c.id for c in rows]))).all())
-            return [{'id': c.id, 'name': c.name, 'configured': c.id in done} for c in rows]
+            return [{'id': c.id, 'name': c.name, 'configured': c.id in done, **course_domain(c)} for c in rows]
 
-    def rename_course(self, teacher: Principal, cid: int, name: str) -> dict:
-        """修改课程名（U4-11），本课程教师可改。"""
+    def rename_course(self, teacher: Principal, cid: int, name: str | None = None, domain: str | None = None,
+                      has_code: bool | None = None) -> dict:
+        """修改课程名（U4-11）、课程领域与有没有代码（N8-01），本课程教师可改。改过领域后不再由讲义推断。"""
         self.require_teacher(teacher, cid)
-        name = (name or '').strip()
-        if not 1 <= len(name) <= 60:
-            raise AppError('E_VALIDATION', detail={'fields': ['name']})
+        if name is not None:
+            name = name.strip()
+            if not 1 <= len(name) <= 60:
+                raise AppError('E_VALIDATION', detail={'fields': ['name']})
+        if domain is not None:
+            domain = D.clean_name(domain)
+            if not domain:
+                raise AppError('E_VALIDATION', detail={'fields': ['domain']})
         with self.db.tx() as s:
             c = s.get(Course, cid)
             if c is None:
                 raise AppError('E_NOT_FOUND')
-            old, c.name = c.name, name
-            s.add(AdminLog(user_id=teacher.id, action='course.rename', target=f'course:{cid}',
-                           detail_json=json.dumps({'from': old, 'to': name}, ensure_ascii=False), created_at=utcnow()))
-            return {'id': c.id, 'name': c.name}
+            before = {'name': c.name, 'domain': c.domain, 'has_code': bool(c.has_code)}
+            if name is not None:
+                c.name = name
+            if domain is not None:
+                c.domain, c.domain_auto = domain, 0
+            if has_code is not None:
+                c.has_code, c.domain_auto = int(has_code), 0
+            after = {'name': c.name, 'domain': c.domain, 'has_code': bool(c.has_code)}
+            changed = {k: {'from': before[k], 'to': after[k]} for k in before if before[k] != after[k]}
+            if changed:
+                action = 'course.rename' if set(changed) == {'name'} else 'course.update'
+                s.add(AdminLog(user_id=teacher.id, action=action, target=f'course:{cid}',
+                               detail_json=json.dumps(changed if action == 'course.update' else changed['name'], ensure_ascii=False),
+                               created_at=utcnow()))
+            return {'id': c.id, 'name': c.name, **course_domain(c)}
 
     # ---------------------------------------------------------------- 账号与邀请码
     def _next_logins(self, s, role, n):
@@ -355,3 +373,7 @@ class AuthService:
                              .order_by(CourseMember.created_at, User.id)).all()
             return [{'id': u.id, 'login_name': u.login_name, 'display_name': u.display_name, 'joined_at': at,
                      'disabled': bool(u.disabled), 'last_login_at': u.last_login_at} for u, at in rows]
+
+
+def course_domain(c: Course) -> dict:
+    return {'domain': c.domain or None, 'has_code': bool(c.has_code), 'domain_auto': bool(c.domain_auto)}

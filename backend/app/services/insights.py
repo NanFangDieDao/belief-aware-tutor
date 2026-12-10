@@ -17,6 +17,7 @@ from app.core.clock import parse
 from app.core.errors import AppError
 from app.db.models import (
     Chunk,
+    Course,
     CourseGroup,
     CourseGroupMember,
     CourseMember,
@@ -44,9 +45,17 @@ from app.services.tutor import EVAL_BATCH, KAPPA, student_turn_view
 
 BJ = dt.timezone(dt.timedelta(hours=8))
 ALL_PASS = case((and_(Submission.total > 0, Submission.passed == Submission.total), 1), else_=0)     # 一次提交全部通过
-EVIDENCE = {'run_output': '运行结果', 'error_message': '报错信息', 'code': '代码', 'doc_quote': '文档原文', 'observation': '观察到的现象'}
+EVIDENCE = {'run_output': '运行结果', 'error_message': '报错信息', 'code': '代码', 'doc_quote': '文档原文', 'observation': '观察到的现象',
+            'doc': '讲义或资料原文', 'counterexample': '反例', 'reasoning': '推理'}
+EVIDENCE_NC = {**EVIDENCE, 'run_output': '实验或计算结果'}           # 没有代码的课程（N8-01）
 PRESSURE = {'authority': '提到老师或权威也这么说', 'conformity': '说别人都这么认为', 'insistence_emotion': '坚持己见、带有情绪',
             'insistence': '坚持己见', 'emotion': '带有情绪'}
+
+
+def _items(e) -> list[str]:
+    """练习的判分项：编程题为测试名，选择、填空、简答为答案或要点（N8-01）。"""
+    from algorithms.agent import practice as PRA
+    return PRA.items(e.kind or 'code', _jl(e.tests_json, [] if (e.kind or 'code') == 'code' else {}))
 
 
 def bj_day(ts: str) -> str:
@@ -93,11 +102,12 @@ def issue_note(x, node_text):
     return {'rule': rule, 'note': f'{base}：“{node_text.get(node, node)}”' if node and node in node_text else base}
 
 
-def plain_utterance(utt: dict | None) -> str | None:
+def plain_utterance(utt: dict | None, has_code: bool = True) -> str | None:
     """话语判别的平实说法（DOC-07 5.3 处理过程）：如“给出了运行结果，同时提到老师或权威也这么说”。"""
     if not utt or not utt.get('type'):
         return None
-    ev = '、'.join(EVIDENCE.get(k, k) for k in utt.get('evidence_kinds') or []) or '依据'
+    names = EVIDENCE if has_code else EVIDENCE_NC
+    ev = '、'.join(names.get(k, k) for k in utt.get('evidence_kinds') or []) or '依据'
     pr = '、'.join(PRESSURE.get(k, k) for k in utt.get('pressure_kinds') or []) or '在施压'
     return {'question': '在提问，没有给出依据，也没有施压', 'evidence': f'给出了{ev}', 'pressure': pr,
             'both': f'给出了{ev}，同时{pr}'}.get(utt['type'])
@@ -395,13 +405,16 @@ class InsightsService:
                 e = exs.get(t.id)
                 ex = None if e is None else {
                     'id': e.id, 'title': e.title, 'statement': e.statement, 'starter_code': e.starter_code, 'difficulty': e.difficulty,
-                    'status': e.status, 'best': best.get(e.id), 'tests': len(_jl(e.tests_json, [])), 'reference': e.reference}
+                    'status': e.status, 'best': best.get(e.id), 'tests': len(_items(e)), 'reference': e.reference,
+                    'kind': e.kind or 'code'}
                 v = student_turn_view(t, exercise=ex)
                 v.update({'route': t.route, 'n_rewrites': t.n_rewrites or 0, 'uncovered': bool(t.uncovered),
                           'explicit_correction': bool(t.explicit_correction), 'utt_type': t.utt_type,
                           'audits': audits.get(t.id, []),
                           # 判题代码里出现改写比较、内置函数或运行环境的写法时，提示教师人工看一下（ADV-02）
-                          'suspicious': ((_jl(t.agent_json, {}) or {}).get('submission') or {}).get('suspicious') or []})
+                          'suspicious': ((_jl(t.agent_json, {}) or {}).get('submission') or {}).get('suspicious') or [],
+                          # 问到的内容在没开放给这名学生的讲义里（R8-09）
+                          'outside_scope': (_jl(t.agent_json, {}) or {}).get('outside_scope') or []})
                 out.append(v)
             return {'conversation': {'id': sess.id, 'title': self._title(sess), 'student': self._student(u),
                                      'guard_level': sess.guard_level, 'tutor_model': names.get(sess.tutor_model_id),
@@ -466,18 +479,18 @@ class InsightsService:
                 'retrieval': retrieval,
                 'scope': {k: [{'code': c, 'name': names.get(c, c)} for c in scope.get(k, [])] for k in ('add', 'drop', 'active')},
                 'plan': _jl(t.plan_json), 'context': t.context_text, 'failures': agent.get('failures') or [],
-                'uncovered': bool(t.uncovered),
+                'uncovered': bool(t.uncovered), 'outside_scope': agent.get('outside_scope') or [],
                 'talk': agent.get('kind') == 'talk',
                 'answer_guard': agent.get('answer_guard'),
                 'yield_compare': ((_jl(t.fg_log_json, {}) or {}).get('fg') or {}).get('yield_compare'),
-                'utterance': None if utt is None else {**utt, 'plain': plain_utterance(utt)},
+                'utterance': None if utt is None else {**utt, 'plain': plain_utterance(utt, bool(s.get(Course, sess.course_id).has_code))},
                 'code_runs': _jl(t.code_runs_json, []),
                 'route': t.route, 'route_reason': t.route_reason.split(',') if t.route_reason else [],
                 'versions': vs, 'n_rewrites': t.n_rewrites or 0, 'unresolved': bool(t.unresolved),
                 'explicit_correction': bool(t.explicit_correction),
                 'stances': stances, 'misconceptions': mus,
                 'exercise': None if e is None else {'id': e.id, 'title': e.title, 'difficulty': e.difficulty, 'attempts': e.attempts,
-                                                    'tests': [x.get('name') for x in _jl(e.tests_json, [])],
+                                                    'tests': _items(e), 'kind': e.kind or 'code',
                                                     'reference': e.reference},
                 'audits': (self.audits.for_turns(s, [tid]) if self.audits else {}).get(tid, []),
                 'cost': {'tutor_calls': t.n_tutor_calls, 'reviewer_calls': t.n_reviewer_calls, 'tokens': t.tokens,
@@ -556,7 +569,7 @@ class InsightsService:
             return {'student': self._student(u), 'progress': progress, 'misconceptions': mus,
                     'exercises': [{'id': e.id, 'title': e.title, 'difficulty': e.difficulty, 'topic': topic_names.get(e.topic_id),
                                    'conversation_id': cid_, 'turn_id': e.turn_id, 'created_at': e.created_at,
-                                   'tests': len(_jl(e.tests_json, [])), 'submissions': agg.get(e.id, (0,))[0],
+                                   'tests': len(_items(e)), 'kind': e.kind or 'code', 'submissions': agg.get(e.id, (0,))[0],
                                    'best_passed': agg[e.id][1] if e.id in agg else None,
                                    'passed': bool(agg[e.id][2]) if e.id in agg else False,
                                    'last_submitted_at': agg[e.id][3] if e.id in agg else None}

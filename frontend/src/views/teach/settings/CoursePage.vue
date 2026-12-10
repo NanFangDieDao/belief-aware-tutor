@@ -59,6 +59,25 @@ async function saveRename() {
   } catch (e) { toastError(e) } finally { rename.busy = false }
 }
 
+// 学科与有没有代码（N8-01）：第一份讲义导入后自动填写，可以改；没有代码的课程，学生端不出现代码面板
+const subject = reactive({ domain: '', has_code: true, busy: false })
+const subjectDirty = computed(() => subject.domain.trim() !== (auth.course?.domain || '') || subject.has_code !== (auth.course?.has_code !== false))
+function resetSubject() {
+  Object.assign(subject, { domain: auth.course?.domain || '', has_code: auth.course?.has_code !== false })
+}
+onMounted(resetSubject)
+async function saveSubject() {
+  subject.busy = true
+  try {
+    const body: Record<string, unknown> = { has_code: subject.has_code }
+    if (subject.domain.trim()) body.domain = subject.domain.trim()
+    await api.patch(`/courses/${cid.value}`, body)
+    await auth.load()
+    resetSubject()
+    toastOk('已保存')
+  } catch (e) { toastError(e) } finally { subject.busy = false }
+}
+
 let timer: number | undefined
 const loadingCfg = ref(true)
 async function load() {
@@ -145,6 +164,19 @@ async function save() {
       </div>
       <label v-if="cur" class="sw-row"><input v-model="newCourse.copy" type="checkbox" class="switch" role="switch" />沿用《{{ auth.course?.name }}》的设置</label>
       <label class="sw-row"><input v-model="newCourse.sample" type="checkbox" class="switch" role="switch" />启用示例讲义</label>
+    </form>
+    <form class="surface panel subject rise" data-test="subject" @submit.prevent="saveSubject">
+      <label class="field sub-name"><span>学科</span>
+        <input v-model="subject.domain" class="input" maxlength="12" placeholder="导入讲义后自动填写" />
+      </label>
+      <label class="sw-row"><input v-model="subject.has_code" type="checkbox" class="switch" role="switch" />有 Python 代码</label>
+      <span class="spacer" />
+      <Transition name="fade">
+        <span v-if="subjectDirty" class="sub-act">
+          <button class="btn btn-ghost btn-sm" type="button" @click="resetSubject">还原</button>
+          <button class="btn btn-primary btn-sm" type="submit" :disabled="subject.busy">保存</button>
+        </span>
+      </Transition>
     </form>
     <div v-if="hist.length === 0 && !loadingCfg" class="notice rise" role="alert">
       <Icon name="alert" :size="18" />
@@ -259,6 +291,11 @@ async function save() {
 .hist li { display: flex; gap: 14px; align-items: flex-start; padding: 10px 14px; }
 .hist li + li { border-top: 1px solid var(--divider); }
 .opens { margin-top: 16px; }
+.subject { display: flex; align-items: flex-end; gap: 18px; flex-wrap: wrap; margin-bottom: 16px; padding-top: 14px; padding-bottom: 14px; }
+.sub-name { width: 220px; max-width: 100%; }
+.subject .sw-row { padding-bottom: 8px; }
+.subject .spacer { flex: 1; }
+.sub-act { display: inline-flex; gap: 8px; padding-bottom: 2px; }
 .op-list { list-style: none; margin: 0; padding: 0; border-radius: var(--r-card); background: var(--surface-2); overflow: hidden; }
 .op-list li + li { border-top: 1px solid var(--divider); }
 .op-row { display: flex; align-items: center; gap: 12px; padding: 11px 14px; color: inherit; text-decoration: none; transition: background 0.15s var(--ease); }

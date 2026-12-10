@@ -83,7 +83,7 @@ def create_course(body: CourseIn, p: Principal = Depends(require_role('T')), c=D
 
 @router.patch('/courses/{cid}', response_model=CourseOut)
 def rename_course(cid: int, body: CourseRename, p: Principal = Depends(require_course_teacher), c=Depends(container)):
-    out = c.auth.rename_course(p, cid, body.name)
+    out = c.auth.rename_course(p, cid, body.name, body.domain, body.has_code)
     return {**out, 'configured': any(x['configured'] for x in c.auth.courses(p) if x['id'] == cid)}
 
 

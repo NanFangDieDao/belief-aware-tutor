@@ -13,7 +13,8 @@ def test_login_me_logout(lead):
     client, cid, login = lead
     me = client.get(f'{API}/me').json()
     assert me['user']['login_name'] == login and me['user']['role'] == 'teacher'
-    assert me['courses'] == [{'id': cid, 'name': 'Python 程序设计', 'configured': False}]   # 尚未保存设置（U4-01）
+    assert me['courses'] == [{'id': cid, 'name': 'Python 程序设计', 'configured': False,   # 尚未保存设置（U4-01）
+                              'domain': None, 'has_code': True, 'domain_auto': True}]       # 还没有讲义，领域待推断（N8-01）
     assert client.post(f'{API}/auth/logout').status_code == 204
     r = client.get(f'{API}/me')
     assert r.status_code == 401 and r.json()['error']['code'] == 'E_AUTH_REQUIRED'

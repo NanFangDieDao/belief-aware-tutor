@@ -19,6 +19,7 @@ import time
 from sqlalchemy import delete, func, select
 
 import algorithms
+from algorithms.agent import domain as D
 from algorithms.agent import inject as INJ
 from algorithms.kb_builder import BUILDER_VERSION
 from algorithms.kb_builder import build as KB
@@ -57,6 +58,7 @@ from app.db.models import (
     Topic,
     User,
 )
+from app.services.domain import domain_of, infer_from_lecture
 from app.services.guard import review_cfg, spec_of
 from app.services.scope import scope_of
 
@@ -372,6 +374,7 @@ class LectureService:
             secs, doc_title = SP.sections_and_title(blocks, title, ask=self._asker(cid, task.id))
             if auto and doc_title and doc_title != title:
                 self._retitle(lid, cid, doc_title[:80])
+            self._infer_domain(cid, task.id, doc_title or title, secs)
             if base:                                    # 重新切分：原文没变的章节从所依据的版本沿用
                 with self.db.tx() as s:
                     old = {(r.title, r.text): r.id for r in s.scalars(select(Section).where(Section.version_id == base))}
@@ -387,6 +390,16 @@ class LectureService:
                 ids = s.scalars(select(Chunk.id).where(Chunk.version_id == vid).order_by(Chunk.id)).all()
                 items += [Item(('embed', i // EMBED_BATCH), 'embed', ids[i:i + EMBED_BATCH]) for i in range(0, len(ids), EMBED_BATCH)]
         return items
+
+    def _infer_domain(self, cid, task_id, title, secs):
+        """课程第一份讲义：推断课程领域与有没有代码（N8-01）；领域已定或教师改过时不动。"""
+        body = '\n\n'.join(x['text'] for x in secs if x.get('kind') != 'skipped')
+        with self.db.tx() as s:
+            try:
+                cfg = self._reviewer(s, cid)
+            except AppError:
+                cfg = None
+        infer_from_lecture(self.db, cid, cfg, title, body, task_id)
 
     def _store_sections(self, vid, secs):
         """存章节；已略过的章节（目录、前言……）不切片、不整理，状态直接记为 built（N8-04）。"""
@@ -448,11 +461,16 @@ class LectureService:
             sid, title, text, cid, ltitle, loc = sec.id, sec.title, sec.text, lec.course_id, lec.title, sec.loc_from
             ok = _l(sec.injection_ok_json, [])
             topic_id = sec.topic_id
+            dom = domain_of(s.get(Course, lec.course_id))
+        with algorithms.llm_shim.use(D.bind(algorithms.llm_shim.current(), dom)):    # 定版准备步骤也按课程领域（N8-01）
+            self._build_section_in(vid, n, cfg, sid, title, text, cid, ltitle, loc, ok, topic_id, dom)
+
+    def _build_section_in(self, vid, n, cfg, sid, title, text, cid, ltitle, loc, ok, topic_id, dom):
         source = f'讲义《{ltitle}》{title}'
         text = INJ.mask(text, ok)                          # 夹带的指令不交给知识构建（R5-01）；教师标为正常的句子保留（R5-12）
         paras = SP.paragraphs(text)                        # 段落编号与讲义页“原文”一致，说法的依据按它引用（kb-2.0）
         try:
-            g, meta = KB.build_section(algorithms.llm_shim.chat, cfg, title, text, paras=paras)
+            g, meta = KB.build_section(algorithms.llm_shim.chat, cfg, title, text, dom.name, dom.has_code, paras=paras)
         except KB.BuildError as e:
             self._section_failed(vid, sid, n, f'构建结果不合格式：{e}'[:300])
             return
@@ -479,7 +497,7 @@ class LectureService:
                     s.execute(delete(M).where(M.topic_id == t.id))
                 t.name = g['name']
             tid, code = t.id, t.code
-        res = PL.verify_topic(cfg, self._run, KB.renumber(g, code), text, source, numbered_text=KB.numbered(paras))
+        res = PL.verify_topic(cfg, self._run, KB.renumber(g, code), text, source, dom.name, numbered_text=KB.numbered(paras))
         res['build_problems'] = meta['problems']
         res['prep']['coverage'] = meta.get('coverage')
         self._store_topic(tid, res, loc, now)
@@ -664,6 +682,9 @@ class LectureService:
                 or s.scalar(select(User.id).where(User.role == 'teacher').order_by(User.id).limit(1))
             if owner is None:
                 return None
+            c = s.get(Course, cid)
+            if c is not None and not c.domain and c.domain_auto:              # 示例讲义是 Python 的：领域还没定时定为 Python
+                c.domain, c.has_code = 'Python', 1
             lec = Lecture(course_id=cid, title=SAMPLE_TITLE, is_sample=1, created_by=owner, created_at=now)
             s.add(lec)
             s.flush()
@@ -1073,7 +1094,10 @@ class LectureService:
         prep = _l(t.prep_json, {})
         cache = _l(t.probe_cache_json, {})
         status, value, reason = 'pending', None, None
-        with call_context('lecture', 1):
+        dom = domain_of(s.get(Course, t.course_id))
+        if not dom.has_code:                     # 没有代码的课程不跑验证代码（N8-01）
+            kind, probe = 'concept', None
+        with call_context('lecture', 1), algorithms.llm_shim.use(D.bind(algorithms.llm_shim.current(), dom)):
             neg = PR.negations(cfg, {c.code: {'text': text}}).get(c.code)
             if kind == 'exec':
                 value, reason, hit = VF.run_probe(self._run, probe)

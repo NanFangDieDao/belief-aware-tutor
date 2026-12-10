@@ -77,7 +77,7 @@ def exercise(eid: int, p: Principal = Depends(student), c=Depends(container)):
 
 @router.post('/exercises/{eid}/submissions', response_model=SubmissionAccepted, status_code=202)
 def submit(eid: int, body: SubmissionIn, p: Principal = Depends(student), c=Depends(container)):
-    return c.tutor.submit(p, eid, body.code)
+    return c.tutor.submit(p, eid, body.code, body.answer, body.blanks)
 
 
 @router.get('/progress', response_model=ProgressOut)

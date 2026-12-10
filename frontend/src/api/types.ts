@@ -53,6 +53,7 @@ export interface AuditRef { id: number; node: string; version_idx: number; statu
 export interface RecordTurn extends Omit<TurnView, 'exercise'> {
   exercise: (ExerciseView & { tests: number; reference: string }) | null
   route: string | null; n_rewrites: number; uncovered: boolean; explicit_correction: boolean; utt_type: UttType | null; audits: AuditRef[]
+  outside_scope?: string[]
   suspicious?: string[]   // 判题代码里可疑的写法（ADV-02），只给教师
 }
 export interface ConvRecord {
@@ -68,7 +69,7 @@ export interface Process {
   retrieval: { n: number; chunk_id: number; lecture: string; section: string; loc: string | null; topic: string | null; score: number; source: string; activated: boolean; cited: boolean; text: string }[]
   scope: Record<'add' | 'drop' | 'active', { code: string; name: string }[]>
   plan: null | { kind?: 'study' | 'talk'; mode: string; search?: string[]; exercise?: { topic: string; difficulty: string } | null; covered?: boolean; focus?: string[]; fallback?: boolean }
-  context: string | null; failures: string[]; uncovered: boolean
+  context: string | null; failures: string[]; uncovered: boolean; outside_scope?: string[]
   utterance: null | { type: UttType; evidence_kinds: string[]; pressure_kinds: string[]; claimed_output: string | null; reproduced: boolean | null; plain: string | null }
   code_runs: { ok: boolean; stdout: string; stderr: string }[]
   talk?: boolean; answer_guard?: { leaks: { title: string; kind: 'solution' | 'tests' }[]; rewrite?: string; dropped?: boolean } | null
@@ -76,7 +77,7 @@ export interface Process {
   route: string | null; route_reason: string[]; versions: ProcVersion[]; n_rewrites: number; unresolved: boolean; explicit_correction: boolean
   stances: StanceChange[]
   misconceptions: { mu_id: string; text: string; before: number | null; after: number; active: boolean }[]
-  exercise: null | { id: number; title: string; difficulty: string; attempts: number; tests: string[]; reference: string }
+  exercise: null | { id: number; title: string; difficulty: string; attempts: number; tests: string[]; reference: string; kind?: string }
   audits: AuditRef[]
   cost: { tutor_calls: number | null; reviewer_calls: number | null; tokens: number | null; latency_ms: number | null; reviewer_failed: number | null }
   prompt_version: string

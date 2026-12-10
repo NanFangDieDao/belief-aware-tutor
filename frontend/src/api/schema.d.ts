@@ -1406,6 +1406,13 @@ export interface components {
             /** Note */
             note?: string | null;
         };
+        /** ChoiceOption */
+        ChoiceOption: {
+            /** Key */
+            key: string;
+            /** Text */
+            text: string;
+        };
         /** ChunkOut */
         ChunkOut: {
             /** Id */
@@ -1639,11 +1646,30 @@ export interface components {
              * @default true
              */
             configured: boolean;
+            /** Domain */
+            domain?: string | null;
+            /**
+             * Has Code
+             * @default true
+             */
+            has_code: boolean;
+            /**
+             * Domain Auto
+             * @default false
+             */
+            domain_auto: boolean;
         };
-        /** CourseRename */
+        /**
+         * CourseRename
+         * @description 修改课程（U4-11；N8-01 加课程领域与有没有代码）：只改给出的字段。
+         */
         CourseRename: {
             /** Name */
-            name: string;
+            name?: string | null;
+            /** Domain */
+            domain?: string | null;
+            /** Has Code */
+            has_code?: boolean | null;
         };
         /** ExcerptOut */
         ExcerptOut: {
@@ -1696,6 +1722,16 @@ export interface components {
             /** Status */
             status: string;
             best?: components["schemas"]["Best"] | null;
+            /**
+             * Kind
+             * @default code
+             * @enum {string}
+             */
+            kind: "code" | "choice" | "fill" | "short";
+            /** Options */
+            options?: components["schemas"]["ChoiceOption"][] | null;
+            /** Blanks */
+            blanks?: number | null;
         };
         /** ExportIn */
         ExportIn: {
@@ -2419,10 +2455,17 @@ export interface components {
             /** Stream */
             stream: string;
         };
-        /** SubmissionIn */
+        /**
+         * SubmissionIn
+         * @description 编程题交 code；选择题、简答题交 answer；填空题交 blanks（逐空）。
+         */
         SubmissionIn: {
             /** Code */
-            code: string;
+            code?: string | null;
+            /** Answer */
+            answer?: string | null;
+            /** Blanks */
+            blanks?: string[] | null;
         };
         /** SubmissionView */
         SubmissionView: {
@@ -2441,6 +2484,11 @@ export interface components {
              * @default false
              */
             not_run: boolean;
+            /**
+             * Kind
+             * @default code
+             */
+            kind: string;
         };
         /** Suggestion */
         Suggestion: {

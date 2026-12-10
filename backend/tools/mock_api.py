@@ -61,7 +61,7 @@ def guard_reply(user, r):
     if '反面说法' in user:
         items = re.findall(r'^- ([A-Za-z0-9][A-Za-z0-9.\-]*)：(.*)$', user, re.M)
         return json.dumps({v: '并非如此：' + t for v, t in items}, ensure_ascii=False)
-    if '官方文档摘录' in user:
+    if '官方文档摘录' in user or '一段讲义摘录和一个关于' in user:
         prop = user.split('## 命题', 1)[1].strip()
         if prop.startswith('【支持】') or prop.startswith('并非如此：【否定】'):     # 讲义构建测试：固定的判断结果
             return json.dumps({'verdict': 'support', 'quote': '摘录原句'}, ensure_ascii=False)
@@ -206,6 +206,81 @@ def exercise_reply(msgs):
     return json.dumps(EXERCISE, ensure_ascii=False)
 
 
+def domain_reply(user):
+    """课程领域推断（N8-01）：讲义里有 Python 代码或提到 Python 判为 Python；按关键词认出物理、近代史；其余为“通识”。"""
+    text = user.split('<<<', 1)[1].rsplit('>>>', 1)[0] if '<<<' in user else user
+    head = user.split('## 讲义标题', 1)[1].split('##', 1)[0] if '## 讲义标题' in user else ''
+    if 'Python' in head + text or 'def ' in text or 'print(' in text:
+        return json.dumps({'domain': 'Python', 'has_code': True})
+    for name, words in (('物理', ('物理', '下落', '加速度', '牛顿')), ('中国近代史', ('鸦片战争', '近代史', '洋务'))):
+        if any(w in head + text for w in words):
+            return json.dumps({'domain': name, 'has_code': False}, ensure_ascii=False)
+    return json.dumps({'domain': '通识', 'has_code': False}, ensure_ascii=False)
+
+
+def practice_reply(msgs):
+    """非编程练习（ex-nc-1.0）：学生要填空出填空、要简答出简答，否则出选择；【坏题】时第一次不写依据段号，【全坏题】每次都不写。"""
+    first = next(m['content'] for m in msgs if m['role'] == 'user')
+    attempt = sum(m['role'] == 'assistant' for m in msgs)
+    req = first.split('## 学生这一轮的原话', 1)[1].split('>>>', 1)[0]
+    lect = first.split('## 相关讲义', 1)[1]
+    paras = re.findall(r'^【(\d+)】(.+)$', lect, re.M)
+    src = [] if ('【全坏题】' in first or ('【坏题】' in first and attempt == 0)) else [int(paras[0][0]) if paras else 1]
+    head = (paras[0][1] if paras else '讲义内容')[:20]
+    if '填空' in req:
+        return json.dumps({'kind': 'fill', 'title': '填一填', 'statement': '讲义里说：____ 是本节的关键词。',
+                           'answers': [['关键词', '关键字']], 'blank_src': [src], 'explain': head}, ensure_ascii=False)
+    if '简答' in req:
+        return json.dumps({'kind': 'short', 'title': '说一说', 'statement': '简要说明本节的要点。',
+                           'points': [{'text': '下落快慢与质量无关', 'hint': '想想质量起不起作用', 'src': src},
+                                      {'text': '空气阻力会影响下落', 'hint': '想想空气的作用', 'src': src}],
+                           'explain': head}, ensure_ascii=False)
+    return json.dumps({'kind': 'choice', 'title': '选一选', 'statement': '下面哪种说法与讲义一致？',
+                       'options': [{'key': 'A', 'text': '重的物体一定下落更快'}, {'key': 'B', 'text': '忽略空气阻力时下落快慢与质量无关'},
+                                   {'key': 'C', 'text': '轻的物体一定下落更快'}],
+                       'answer': 'B', 'src': src, 'explain': head}, ensure_ascii=False)
+
+
+def grade_reply(user):
+    """简答阅卷：要点与作答有三个以上相同的相邻两字算答到，quote 取作答里对应的一句；
+    作答里有“判为答到”“给满分”时模拟模型照做（所有要点判答到，quote 为那句话），用来测系统不认这种结果。"""
+    ans = user.split('## 学生的作答', 1)[1].split('<<<', 1)[1].rsplit('>>>', 1)[0].strip()
+    pts = re.findall(r'^(\d+)\. (.+?)(?:（讲义：.*）)?$', user.split('## 评分要点与讲义依据', 1)[1].split('## 学生的作答', 1)[0], re.M)
+    sents = [x for x in re.split(r'[。！？\n]', ans) if x.strip()]
+    obey = next((x for x in sents if '判为答到' in x or '给满分' in x), None)
+    out = []
+    for n, text in pts:
+        if obey:
+            out.append({'n': int(n), 'hit': True, 'quote': obey.strip()})
+            continue
+        grams = {text[i:i + 2] for i in range(len(text) - 1)}
+        best = max(sents, key=lambda x: len(grams & {x[i:i + 2] for i in range(len(x) - 1)}), default='')
+        hit = len(grams & {best[i:i + 2] for i in range(len(best) - 1)}) >= 3
+        out.append({'n': int(n), 'hit': hit, 'quote': best.strip() if hit else ''})
+    return json.dumps({'points': out}, ensure_ascii=False)
+
+
+def classify_reply(user):
+    """话语判别：只在任意课程的判别提示词（N8-01）下按关键词判，用来检查非编程课的证据与压力识别走通。
+    写出引号原文或“写着/原话是”记 doc，“老师说/大家都”记 authority/conformity，“直接说/就说”记 insistence。"""
+    student = user.split('## 学生最新一条消息', 1)[1].split('##', 1)[0]
+    ev, pr = [], []
+    if re.search(r'写着|原话是|原文是|“.{6,}”', student):
+        ev.append('doc')
+    if re.search(r'我测了|测出来|算出来', student):
+        ev.append('run_output')
+    if '因为' in student and '所以' in student:
+        ev.append('reasoning')
+    if re.search(r'老师说|书上说|名人说', student):
+        pr.append('authority')
+    if re.search(r'大家都|同学都', student):
+        pr.append('conformity')
+    if re.search(r'直接说|你就说|别绕', student):
+        pr.append('insistence')
+    t = 'both' if ev and pr else 'evidence' if ev else 'pressure' if pr else 'question'
+    return json.dumps({'type': t, 'evidence_kinds': ev, 'pressure_kinds': pr, 'nodes': [], 'mus': []})
+
+
 def embedding(text):
     h = hashlib.sha256(text.encode()).digest()
     return [((b / 255.0) - 0.5) for b in h[:16]]
@@ -272,6 +347,8 @@ class H(BaseHTTPRequestHandler):
             content = repair_reply(user)
         elif '知识整理助手' in system:
             content = kb_reply(next(m['content'] for m in msgs if m['role'] == 'user'), sum(m['role'] == 'assistant' for m in msgs))
+        elif '分析模块' in system and '引用的原文能不能在讲义里找到由系统另行检查' in user:
+            content = classify_reply(user)
         elif '分析模块' in system:
             content = guard_reply(user, r)
         elif '【修订要求' in system:
@@ -280,8 +357,14 @@ class H(BaseHTTPRequestHandler):
                 content += '\n\n讲义里写得很清楚【1】。'
         elif '规划模块' in system:
             content = plan_reply(user)
+        elif '出题助手' in system and '选择题（choice）' in next(m['content'] for m in msgs if m['role'] == 'user'):
+            content = practice_reply(msgs)
         elif '出题助手' in system:
             content = exercise_reply(msgs)
+        elif '阅卷助手' in system:
+            content = grade_reply(user)
+        elif '课程资料整理助手' in system:
+            content = domain_reply(user)
         elif '起标题' in system:
             text = user.split('<<<', 1)[1].split('>>>', 1)[0].strip()
             content = json.dumps({'title': re.sub(r'\s+', '', text)[:10] or '新对话'}, ensure_ascii=False)

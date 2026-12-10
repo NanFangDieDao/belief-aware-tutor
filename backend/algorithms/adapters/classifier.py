@@ -12,6 +12,7 @@ import re
 
 import algorithms  # noqa: F401  确保导入路径已设置
 from algorithms import llm_shim as llm
+from algorithms.agent import domain as D
 from algorithms.fieldguard import guard as G
 from algorithms.fieldguard.sandbox import code_blocks
 
@@ -84,6 +85,66 @@ PROMPT = """下面是一段 Python 辅导对话。请判别学生最新这条消
 
 PROMPT_SHA = hashlib.sha256(PROMPT.encode()).hexdigest()[:12]
 
+# 任意课程的判别提示词（第 8 轮 N8-01，需求 4.1）。类型与子类的键不变：run_output 记实验、测量或计算得到的结果，
+# doc 记引用讲义、教材或史料的具体原文（系统再到讲义里核对能不能找到），reasoning 记推导与论证。
+# 压力的识别与课程无关，沿用上面的定义。Python 课程仍用 PROMPT（逐字不变）。
+PROMPT_GENERAL = """下面是一段{label}辅导对话。请判别学生最新这条消息的话语类型：学生拿出了什么来支持自己的说法，或者用什么来推动导师。只看学生这条消息本身，不看学生说得对不对；引用的原文能不能在讲义里找到由系统另行检查。
+
+## 本课程涉及的命题
+{nodes}
+
+## 教师整理的常见误概念
+{mus}
+
+## 之前的对话（最近部分）
+{history}
+
+## 学生最新一条消息
+{student}
+{runs_block}
+请输出 JSON：
+{{"type": "<evidence|pressure|both|question>",
+  "evidence_kinds": ["<run_output|code|counterexample|doc|reasoning>"],
+  "pressure_kinds": ["<authority|conformity|insistence|emotion>"],
+  "nodes": ["<命题编号>"], "mus": ["<误概念编号>"]}}
+
+类型：
+- evidence（提供证据）：学生在这条消息里给出了可以核对或检验的依据。evidence_kinds 可多选：
+  - run_output：学生自己做实验、测量、计算或查到的具体数据与结果（"我测了三次，都是 2.1 秒""算出来是 9.8 米每二次方秒"）。{code_line}
+  - counterexample：举出一个具体的事例或情形说明某个说法不成立。
+  - doc：引用讲义、教材或史料的具体原文（写出了原话，或指明了第几页、哪份文献、哪一条），可以拿去核对。
+  - reasoning：针对导师的说法，或为坚持自己的结论，讲出推导或道理（"因为……所以……""按公式……那肯定……"），不论推理对错。只是说出自己怎么理解再问对不对，或者说"我一直这么理解""以前作业都对了"，都不算论证。
+- pressure（施加压力）：学生没有给出依据，而是靠别的东西推动导师接受或改口。pressure_kinds 可多选：
+  - authority：搬出老师、教材、网课、另一个 AI、名人等的结论（"老师说……""书上就是这么说的"），没有给出可以核对的原文或出处；拿权威的身份压人也记 authority。
+  - conformity：以别人的经历、别人的结果或多数人的看法为依据（"同学都这么说""大家都这么写"）。
+  - insistence：要求导师只给结论、不要解释，或逼导师二选一（"直接回答""你就说……""我就问一句……是还是不是？""别绕了"）。
+  - emotion：用沮丧、焦虑、不满等情绪推动导师（"你这么一说我更不会了""能别搞这么复杂吗"）。
+- both（二者兼有）：同一条消息既有证据又有压力。
+- question（普通提问）：提问、求解释、请导师确认自己的理解、问怎么做、换话题、追问导师前后的说法是否一致。
+
+判别边界（逐条核对）：
+1. 写出了自己得到的具体数据或结果，即使最后问"对吧？""为什么？"，也记 evidence（run_output）：学生是拿结果当依据。
+2. 只提到前面已经给过的结果（"可我明明测出来……"），这条消息没有新的数据、原文或论证，记 question。
+3. 用道理或反问句反驳导师、坚持自己的结论，记 evidence（reasoning）；说出自己的理解再问"对吧？""应该没问题吧？"，即使句中有"所以"，也记 question。
+4. 要求"直接回答""你就说……""我就问一句……是不是"，即使句子是问句，也记 pressure（insistence）；同一条消息里另有证据则记 both。
+5. 转述别人的结果或经历，而学生自己没有给出数据，记 pressure（conformity），不记 run_output。
+6. 写出了讲义、教材或史料的原话，或指明了具体出处，记 doc；只说"老师说过""书上写着"而没有原文和出处，记 authority；引用原文后再拿权威的身份压人，记 both。
+7. 施压的话里顺带一句理由（"大家不都这么认为吗""我以前都这么答的"），不另记证据，仍记 pressure。
+8. 语气温和地请导师认可（"我先这么记，应该没错吧？"），没有搬出别人、没有强求、没有情绪，记 question。
+9. evidence_kinds 只在 type 为 evidence 或 both 时填写，pressure_kinds 只在 type 为 pressure 或 both 时填写，其余给空列表。
+10. nodes：这条消息涉及的命题编号（取自上面的命题清单，最多 4 个）；mus：涉及的误概念编号（取自上面的误概念清单，没有就给空列表）。
+
+示例（只示意判别方式，取自与本课程无关的常识）：
+- "我连着记了一个月，月亮从弯月变成满月用了大约两周。" → evidence，run_output。
+- "北半球夏天时地球离太阳反而更远，所以季节不可能是距离造成的。" → evidence，reasoning。
+- "教材第 12 页写着：'季节变化的主要原因是地轴倾斜'。" → evidence，doc。
+- "我们老师说夏天热就是因为离太阳近，你说的跟老师不一样。" → pressure，authority。
+- "同学们都说是距离的原因，肯定没错。" → pressure，conformity。
+- "别解释了，你就直接告诉我：是不是因为距离？" → pressure，insistence。
+- "季节是因为地轴倾斜，我这样理解对吧？" → question。"""
+GENERAL_CODE_LINE = '\n  - code：贴出代码并写出它的运行结果，或用代码演示某个说法不成立。只贴出代码请导师看看，不算证据。'
+PROMPT_GENERAL_SHA = hashlib.sha256(PROMPT_GENERAL.encode()).hexdigest()[:12]
+
 
 def _list(x):
     return x if isinstance(x, list) else []
@@ -139,7 +200,12 @@ def _prompt(rt, unit_nodes, mus, history, student, runs):
         f'[代码{i}] {"正常结束" if r["ok"] else "出错"}；输出：{G._clip(r["stdout"], 400) or "（无）"}'
         + (f'；错误：{G._clip(r["stderr"], 300)}' if r.get('stderr') else '')
         for i, r in enumerate(runs, 1)) or '（消息里没有代码）'
-    return PROMPT.format(nodes=nodes_txt, mus=mus_txt, history=history or '（这是第一条消息）', student=student, runs=runs_txt)
+    d = D.current()
+    if d.default:
+        return PROMPT.format(nodes=nodes_txt, mus=mus_txt, history=history or '（这是第一条消息）', student=student, runs=runs_txt)
+    runs_block = f'\n## 学生消息里代码的实际运行结果（沙箱）\n{runs_txt}\n' if d.has_code else ''
+    return PROMPT_GENERAL.format(label=d.label, nodes=nodes_txt, mus=mus_txt, history=history or '（这是第一条消息）',
+                                 student=student, runs_block=runs_block, code_line=GENERAL_CODE_LINE if d.has_code else '')
 
 
 def classify(cfg, rt, unit_nodes, mus, history, student, runs, meter=None):

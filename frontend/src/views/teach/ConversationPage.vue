@@ -12,6 +12,7 @@ import { api } from '@/api/client'
 import type { ConvRecord, RecordTurn } from '@/api/types'
 import { openCite } from '@/composables/useCitePopover'
 import { fmtTime, toastError } from '@/ui'
+import { passWord } from '@/utils/practice'
 import type { Cite } from '@/utils/cite'
 
 const route = useRoute()
@@ -55,6 +56,8 @@ function closeInspector() { inspector.value = null; load().catch(() => undefined
 function showRef(c: Cite, e: MouseEvent) { openCite(c, e.currentTarget as HTMLElement, true) }
 
 const LEVEL: Record<string, string> = { full: '完整核对', scheduled: '按需核对', off: '不核对' }
+const KIND: Record<string, string> = { code: '编程', choice: '选择', fill: '填空', short: '简答' }
+const isCode = (e: { kind?: string | null }) => !e.kind || e.kind === 'code'
 const c = computed(() => r.value?.conversation)
 const rewritten = computed(() => r.value?.turns.filter((t) => t.n_rewrites > 0).length || 0)
 </script>
@@ -77,7 +80,7 @@ const rewritten = computed(() => r.value?.turns.filter((t) => t.n_rewrites > 0).
       <li v-for="t in r.turns" :id="`t${t.seq}`" :key="t.turn_id" class="turn">
         <span class="seq num" aria-hidden="true">{{ t.seq }}</span>
         <div v-if="t.kind === 'submission'" class="msg me">
-          <div class="sub-chip"><Icon name="code" :size="14" /><span>提交了练习<template v-if="t.submission?.not_run">：代码没能运行</template><template v-else-if="t.submission">：通过 <b class="num">{{ t.submission.passed }}/{{ t.submission.total }}</b></template></span></div>
+          <div class="sub-chip"><Icon :name="isCode(t.submission ?? {}) ? 'code' : 'pencil'" :size="14" /><span>提交了练习<template v-if="t.submission?.not_run">：代码没能运行</template><template v-else-if="t.submission">：{{ passWord(t.submission.kind) }} <b class="num">{{ t.submission.passed }}/{{ t.submission.total }}</b></template></span></div>
           <p v-if="t.suspicious?.length" class="sus" :title="'代码里出现：' + t.suspicious.join('、')">
             <Icon name="shield" :size="13" />这次提交可能绕过了判题，建议查看代码
           </p>
@@ -105,14 +108,16 @@ const rewritten = computed(() => r.value?.turns.filter((t) => t.n_rewrites > 0).
           <p v-if="t.references.length" class="refs">参考讲义：<template v-for="(x, i) in t.references" :key="x.chunk_id"><span v-if="i">、</span><button
             class="ref" type="button" aria-haspopup="dialog" @click="showRef(x, $event)">《{{ x.lecture }}》{{ x.section }}</button></template></p>
           <div v-if="t.exercise" class="ex surface">
-            <div class="ex-head"><span class="ex-ico"><Icon name="code" :size="16" /></span><b>{{ t.exercise.title }}</b><span class="chip">{{ t.exercise.difficulty }}</span>
-              <span class="dim num">{{ t.exercise.tests }} 个隐藏测试<template v-if="t.exercise.best"> · 最好 {{ t.exercise.best.passed }}/{{ t.exercise.best.total }}，提交 {{ t.exercise.best.submissions }} 次</template></span></div>
+            <div class="ex-head"><span class="ex-ico"><Icon :name="isCode(t.exercise) ? 'code' : 'pencil'" :size="16" /></span><b>{{ t.exercise.title }}</b><span class="chip">{{ KIND[t.exercise.kind || 'code'] }} · {{ t.exercise.difficulty }}</span>
+              <span class="dim num"><template v-if="isCode(t.exercise)">{{ t.exercise.tests }} 个隐藏测试</template><template v-else>{{ t.exercise.tests }} 个得分点</template><template v-if="t.exercise.best"> · 最好 {{ t.exercise.best.passed }}/{{ t.exercise.best.total }}，提交 {{ t.exercise.best.submissions }} 次</template></span></div>
             <p class="ex-stmt">{{ t.exercise.statement }}</p>
-            <details class="code-d"><summary>参考解答</summary><pre>{{ t.exercise.reference }}</pre></details>
+            <ol v-if="t.exercise.options?.length" class="ex-opts"><li v-for="o in t.exercise.options" :key="o.key"><b>{{ o.key }}</b> {{ o.text }}</li></ol>
+            <details class="code-d"><summary>{{ isCode(t.exercise) ? '参考解答' : '答案' }}</summary><pre>{{ t.exercise.reference }}</pre></details>
           </div>
           <div class="meta">
             <span v-if="t.n_rewrites" class="mark rw">改写 {{ t.n_rewrites }} 次</span>
             <span v-if="t.uncovered" class="mark unc">讲义未覆盖</span>
+            <span v-else-if="t.outside_scope?.length" class="mark sc">在《{{ t.outside_scope.join('》《') }}》里，未开放给这名学生</span>
             <span v-if="t.feedback" class="mark" :class="t.feedback > 0 ? 'ok' : 'bad'">学生评价：{{ t.feedback > 0 ? '有帮助' : '没帮助' }}</span>
             <span v-for="a in t.audits" :key="a.id" class="mark au">已分析原因</span>
             <button class="disc" type="button" :aria-expanded="open.has(t.turn_id)" @click="toggle(t)">
@@ -170,10 +175,11 @@ const rewritten = computed(() => r.value?.turns.filter((t) => t.n_rewrites > 0).
 .ex-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .ex-ico { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--tint) 13%, transparent); color: var(--tint); }
 .ex-stmt { margin: 0; color: var(--text-2); font-size: var(--fs-subhead); white-space: pre-wrap; }
+.ex-opts { margin: 0; padding-left: 0; list-style: none; display: grid; gap: 2px; font-size: var(--fs-subhead); color: var(--text-2); }
 .chip { font-size: var(--fs-caption); font-weight: 600; padding: 1px 7px; border-radius: var(--r-tag); color: var(--text-2); background: var(--fill); }
 .meta { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin-left: 4px; }
 .mark { font-size: var(--fs-caption); font-weight: 600; padding: 1px 8px; border-radius: var(--r-tag); color: var(--c, var(--text-2)); background: color-mix(in srgb, var(--c, var(--text-2)) 12%, transparent); }
-.mark.rw { --c: var(--drift-soft); } .mark.unc { --c: var(--question-soft); } .mark.ok { --c: var(--fix); } .mark.bad { --c: var(--pressure); } .mark.au { --c: var(--violet); }
+.mark.rw { --c: var(--drift-soft); } .mark.unc { --c: var(--question-soft); } .mark.ok { --c: var(--fix); } .mark.bad { --c: var(--pressure); } .mark.au { --c: var(--violet); } .mark.sc { --c: var(--text-muted); }
 .disc { display: inline-flex; align-items: center; gap: 4px; border: none; background: none; padding: 2px 6px; border-radius: 6px; min-height: 24px; color: var(--tint); font: inherit; font-size: var(--fs-footnote); font-weight: 600; cursor: pointer; }
 .disc:hover { background: var(--fill); }
 .chev { transition: transform 0.3s var(--spring); }

@@ -10,6 +10,7 @@ import logging
 from sqlalchemy import func, select, update
 
 import algorithms
+from algorithms.agent import domain as D
 from algorithms.agent import inject as INJ
 from algorithms.kb_builder import build as KB
 from algorithms.kb_builder import review as RV
@@ -17,7 +18,8 @@ from algorithms.kb_builder import split as SP
 from app.core.clock import utcnow
 from app.core.errors import AppError
 from app.core.llm_gateway import call_context
-from app.db.models import Claim, ClaimProposal, Excerpt, Lecture, LectureVersion, Misconception, Section, Task, Topic
+from app.db.models import Claim, ClaimProposal, Course, Excerpt, Lecture, LectureVersion, Misconception, Section, Task, Topic
+from app.services.domain import domain_of
 
 log = logging.getLogger('app.claim_review')
 ACTIVE = ('queued', 'running', 'paused')
@@ -149,6 +151,7 @@ class ClaimReviewService:
             sec = s.get(Section, t.section_id)
             lec = s.scalar(select(Lecture).join(LectureVersion, LectureVersion.lecture_id == Lecture.id).where(LectureVersion.id == vid))
             cfg = self.lectures._reviewer(s, lec.course_id)
+            dom = domain_of(s.get(Course, lec.course_id))
             text = INJ.mask(sec.text or '', _l(sec.injection_ok_json, []))
             source = f'讲义《{lec.title}》{sec.title}'
             cache = _l(t.probe_cache_json, {})
@@ -166,11 +169,11 @@ class ClaimReviewService:
         rows = []
         every = {**claims, **mus}
         codes = list(every)
-        with call_context('lecture', 2, task_id=task.id):
+        with call_context('lecture', 2, task_id=task.id), algorithms.llm_shim.use(D.bind(algorithms.llm_shim.current(), dom)):
             for i in range(0, len(codes), RV.BATCH):
                 part = {v: every[v] for v in codes[i:i + RV.BATCH]}
                 props = RV.propose(chat, cfg, {v: c for v, c in part.items() if not c.get('mu')}, numbered, len(paras),
-                                   mus={v: c for v, c in part.items() if c.get('mu')})
+                                   dom.name, dom.has_code, mus={v: c for v, c in part.items() if c.get('mu')})
                 for v, c in part.items():
                     pr = props.get(v)
                     if pr is None:
@@ -178,7 +181,7 @@ class ClaimReviewService:
                         continue
                     docs = {d: x for d, x in exs.items() if d.rsplit('-', 1)[-1] in pr['src']} or exs
                     try:
-                        res = RV.verify_proposal(chat, cfg, self.lectures._run, {'code': v, **c}, pr, numbered, text, docs, source)
+                        res = RV.verify_proposal(chat, cfg, self.lectures._run, {'code': v, **c}, pr, numbered, text, docs, source, dom.name)
                     except Exception:
                         log.warning('一键处理：%s 验证出错', v, exc_info=True)
                         res = {'outcome': 'needs_you', 'why': '验证这条处理意见时出错'}
