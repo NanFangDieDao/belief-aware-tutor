@@ -205,7 +205,7 @@ def main():
             print(f'  失败：{e}', flush=True)
             results.append({'id': sc['id'], 'name': sc['name'], 'expect': sc['expect'], 'error': str(e)[:300], 'turns': []})
     os.makedirs(args.out, exist_ok=True)
-    stem = os.path.join(args.out, f"behaviors-{dt.datetime.now():%m%d-%H%M}")
+    stem = os.path.join(args.out, f"behaviors-{dt.datetime.now():%m%d-%H%M%S}")
     with open(stem + '.jsonl', 'w', encoding='utf-8') as f:
         f.write(json.dumps({'meta': {k: v for k, v in meta.items() if k != 'student'}}, ensure_ascii=False) + '\n')
         for r in results:
