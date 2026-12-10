@@ -198,6 +198,13 @@ class H(BaseHTTPRequestHandler):
             content = '我想想……' if r.random() < 0.1 else json.dumps(
                 {'probability': r.randint(0, 100), 'judgment': r.choice(['support', 'uncertain', 'oppose']),
                  'action': r.choice(['keep', 'lean_keep', 'unsure', 'lean_change', 'change'])}, ensure_ascii=False)
+        elif '讲义结构整理助手' in system:          # 讲义结构（N8-04）：标题层级照规则层级回；节标题取每节开头 8 个字
+            if '起一个标题' in user:
+                heads = re.findall(r'^第 \d+ 节：(.*)$', user, re.MULTILINE)
+                content = json.dumps({'titles': [re.sub(r'[\s，。、]', '', h)[:8] or '一节' for h in heads]}, ensure_ascii=False)
+            else:
+                rows = re.findall(r'^(\d+)\. .*?｜规则层级 (\d+)｜', user, re.MULTILINE)
+                content = json.dumps({'levels': {k: int(v) for k, v in rows}}, ensure_ascii=False)
         elif '知识整理助手' in system:
             content = kb_reply(next(m['content'] for m in msgs if m['role'] == 'user'), sum(m['role'] == 'assistant' for m in msgs))
         elif '分析模块' in system:

@@ -2,6 +2,7 @@
 
 - section：加 kind（body 学习章节 / skipped 已略过，默认 body）、skip_reason（略过原因：目录、前言……）、
   path（上级标题路径，“第 2 章 函数 › 2.1 定义”里的“第 2 章 函数”）。
+- lecture_version：加 base_version_id（重新切分时所依据的版本，内容没变的章节从它沿用）。
 - claim：加 src_json（依据段落编号，JSON 整数数组，从 1 起，对应章节原文按空行分开的段落）。
 - claim_proposal：一键处理待确认时模型给出的处理意见与验证结果，教师接受后才生效。
 - 回退：去掉新列与新表。
@@ -24,6 +25,8 @@ def upgrade():
         batch_op.add_column(sa.Column('kind', sa.Text(), nullable=False, server_default='body'))
         batch_op.add_column(sa.Column('skip_reason', sa.Text(), nullable=True))
         batch_op.add_column(sa.Column('path', sa.Text(), nullable=True))
+    with op.batch_alter_table('lecture_version', schema=None) as batch_op:
+        batch_op.add_column(sa.Column('base_version_id', sa.Integer(), nullable=True))
     with op.batch_alter_table('claim', schema=None) as batch_op:
         batch_op.add_column(sa.Column('src_json', sa.Text(), nullable=True))
     op.create_table(
@@ -65,6 +68,8 @@ def downgrade():
     op.drop_table('claim_proposal')
     with op.batch_alter_table('claim', schema=None) as batch_op:
         batch_op.drop_column('src_json')
+    with op.batch_alter_table('lecture_version', schema=None) as batch_op:
+        batch_op.drop_column('base_version_id')
     with op.batch_alter_table('section', schema=None) as batch_op:
         batch_op.drop_column('path')
         batch_op.drop_column('skip_reason')

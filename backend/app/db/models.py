@@ -480,6 +480,7 @@ class LectureVersion(Base):
     file_sha256: Mapped[str | None] = mapped_column(Text)
     size_bytes: Mapped[int | None] = mapped_column(Integer)
     note: Mapped[str | None] = mapped_column(Text)
+    base_version_id: Mapped[int | None] = mapped_column(Integer)     # 重新切分所依据的版本（N8-04）
     status: Mapped[str] = nn()
     task_id: Mapped[int | None] = fk('task.id')
     builder_version: Mapped[str | None] = mapped_column(Text)

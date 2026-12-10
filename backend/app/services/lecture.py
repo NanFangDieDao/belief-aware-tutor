@@ -27,6 +27,7 @@ from algorithms.kb_builder import prep as PR
 from algorithms.kb_builder import runtime as RT
 from algorithms.kb_builder import sample as SM
 from algorithms.kb_builder import split as SP
+from algorithms.kb_builder import structure as ST
 from algorithms.kb_builder import verify as VF
 from app.core import doc_parser
 from app.core.clock import utcnow
@@ -80,7 +81,7 @@ def apply_layout(layout: list[dict], ops: list[dict]) -> list[dict]:
         if op['op'] == 'rename':
             x['title'] = (op.get('title') or '').strip() or x['title']
         elif op['op'] == 'skip':
-            x.update(kind='skipped', skip_reason='教师略过', src=None)
+            x.update(kind='skipped', skip_reason='手动略过', src=None)
         elif op['op'] == 'restore':
             if x['kind'] == 'skipped':
                 x.update(kind='body', skip_reason=None, src=None)
@@ -88,8 +89,10 @@ def apply_layout(layout: list[dict], ops: list[dict]) -> list[dict]:
             if i + 1 >= len(out):
                 raise AppError('E_VALIDATION', '最后一节没有下一节可以合并。', detail={'fields': ['n']})
             y = out.pop(i + 1)
-            x.update(text=(x['text'] + '\n\n' + y['title'] + '\n\n' + y['text']).strip(), loc_to=y.get('loc_to') or x.get('loc_to'),
-                     kind='body', skip_reason=None, src=None, title=(op.get('title') or '').strip() or f"{x['title']}、{y['title']}")
+            cont = y['title'] == f"{x['title']}（续）"          # 合回拆开的两半：不插标题，沿用原标题
+            text = x['text'] + '\n\n' + ('' if cont else y['title'] + '\n\n') + y['text']
+            x.update(text=text.strip(), loc_to=y.get('loc_to') or x.get('loc_to'), kind='body', skip_reason=None, src=None,
+                     title=(op.get('title') or '').strip() or (x['title'] if cont else f"{x['title']}、{y['title']}"))
         elif op['op'] == 'split':
             paras = SP.paragraphs(x['text'])
             at = op.get('at') or 0
@@ -305,13 +308,32 @@ class LectureService:
             for k, x in kw.items():
                 setattr(v, k, x)
 
+    def _asker(self, cid, task_id):
+        """切分时请审稿模型整理标题层级、给按主题分出的节起标题；模型不可用时返回 None（只用规则）。"""
+        with self.db.tx() as s:
+            try:
+                cfg = self._reviewer(s, cid)
+            except AppError:
+                return None
+
+        def ask(prompt):
+            msgs = [{'role': 'system', 'content': ST.SYSTEM}, {'role': 'user', 'content': prompt}]
+            try:
+                with call_context('lecture', 2, task_id=task_id, step='structure'):
+                    data, _lat = algorithms.llm_shim.chat(cfg, msgs)
+            except ModelError:
+                log.warning('整理讲义结构时模型不可用，只用规则')
+                return None
+            return (data.get('choices') or [{}])[0].get('message', {}).get('content') or ''
+        return ask
+
     def plan(self, task) -> list:
         vid = self._vid(task.id)
         with self.db.tx() as s:
             v = s.get(LectureVersion, vid)
             parsed = s.scalar(select(func.count()).select_from(Section).where(Section.version_id == vid))
             lec = s.get(Lecture, v.lecture_id)
-            ft, rel, title, cid = v.file_type, v.file_path, lec.title, lec.course_id
+            ft, rel, title, cid, base = v.file_type, v.file_path, lec.title, lec.course_id, v.base_version_id
         if not parsed:
             self._set_version(vid, status='parsing', error_code=None, error=None)
             self.bus.publish(f'lecture:{vid}', 'progress', {'step': 'parse', 'done': 0, 'total': 0})
@@ -322,7 +344,13 @@ class LectureService:
                 err.resumable = False
                 self._set_version(vid, status='failed', error_code=e.code, error=err.message, finished_at=utcnow())
                 raise err from e
-            self._store_sections(vid, SP.sections(blocks, title))
+            secs = SP.sections(blocks, title, ask=self._asker(cid, task.id))
+            if base:                                    # 重新切分：原文没变的章节从所依据的版本沿用
+                with self.db.tx() as s:
+                    old = {(r.title, r.text): r.id for r in s.scalars(select(Section).where(Section.version_id == base))}
+                    self._place(s, vid, [{**x, 'src': old.get((x['title'], x['text']))} for x in secs], cid)
+            else:
+                self._store_sections(vid, secs)
         self._set_version(vid, status='building')
         with self.db.tx() as s:
             secs = s.execute(select(Section.n).where(Section.version_id == vid, Section.kind == 'body')
@@ -864,8 +892,8 @@ class LectureService:
         return self._derive(p, vid, layout, '调整切分', {'ops': ops})
 
     def resplit(self, p, lid) -> dict:
-        """按现在的切分规则重新切分当前版本的原件（N8-04）。章节原文没变的沿用；重新整理的章节里，说法与原来一致的，
-        教师原来的确认与停用照样保留。"""
+        """按现在的切分规则重新切分当前版本的原件（N8-04），在后台进行。章节原文没变的沿用；重新整理的章节里，
+        说法与原来一致的，教师原来的确认与停用照样保留。"""
         with self.db.tx() as s:
             lec = self._lecture(s, p, lid)
             if lec.is_sample:
@@ -873,16 +901,11 @@ class LectureService:
             v = s.get(LectureVersion, lec.current_version_id) if lec.current_version_id else None
             if v is None or not v.file_path:
                 raise AppError('E_TASK_STATE', '这份讲义还没有整理好的版本。')
-            vid, ft, rel, title = v.id, v.file_type, v.file_path, lec.title
-            old = {(r.title, r.text): r.id for r in s.scalars(select(Section).where(Section.version_id == vid))}
-        try:
-            blocks = doc_parser.parse(os.path.join(self.data_dir, rel), ft)
-        except doc_parser.ParseError as e:
-            raise AppError(e.code) from e
-        layout = [{**x, 'src': old.get((x['title'], x['text']))} for x in SP.sections(blocks, title)]
-        return self._derive(p, vid, layout, '重新切分', {})
+            vid = v.id
+        return self._derive(p, vid, None, '重新切分', {})
 
     def _derive(self, p, base_vid, layout, note, detail) -> dict:
+        """从 base_vid 派生新版本。layout 为 None 时（重新切分）只建版本，由后台任务解析、切分后再放章节。"""
         now = utcnow()
         with self.db.tx() as s:
             base, lec = self._version(s, p, base_vid)
@@ -896,23 +919,29 @@ class LectureService:
             s.flush()
             v = LectureVersion(lecture_id=lec.id, version_no=no, file_name=base.file_name, file_type=base.file_type, file_path=base.file_path,
                                file_sha256=base.file_sha256, size_bytes=base.size_bytes, note=note, status='queued', task_id=t.id,
+                               base_version_id=base.id if layout is None else None,
                                builder_version=BUILDER_VERSION, created_by=p.id, created_at=now)
             s.add(v)
             s.flush()
-            kept = 0
-            for n, x in enumerate(layout, 1):
-                src = s.get(Section, x['src']) if x.get('src') else None
-                if src is not None and src.text == x['text'] and src.kind == x['kind'] == 'body' and src.status == 'built':
-                    self._clone_section(s, src, v.id, n, x['title'], x.get('path'), lec.course_id)
-                    kept += 1
-                else:
-                    self._add_section(s, v.id, {**x, 'n': n})
-            self._log(s, p, 'lecture.relayout' if detail else 'lecture.resplit', f'lecture:{lec.id}',
-                      {'version': no, 'from': base.version_no, 'kept': kept, **detail})
+            kept = self._place(s, v.id, layout, lec.course_id) if layout is not None else None
+            self._log(s, p, 'lecture.relayout' if layout is not None else 'lecture.resplit', f'lecture:{lec.id}',
+                      {'version': no, 'from': base.version_no, **({'kept': kept} if kept is not None else {}), **detail})
             out = {'lecture_id': lec.id, 'version_id': v.id, 'task_id': t.id, 'stream': f'/api/v1/lecture-versions/{v.id}/stream'}
         if self.runner:
             self.runner.notify(self.kind)
         return out
+
+    def _place(self, s, vid, layout, cid) -> int:
+        """按切分结果放章节：src 指向的旧章节原文没变、已整理好时连同知识点复制过来，其余新建待整理。返回沿用的章节数。"""
+        kept = 0
+        for n, x in enumerate(layout, 1):
+            src = s.get(Section, x['src']) if x.get('src') else None
+            if src is not None and src.text == x['text'] and src.kind == x['kind'] == 'body' and src.status == 'built':
+                self._clone_section(s, src, vid, n, x['title'], x.get('path'), cid)
+                kept += 1
+            else:
+                self._add_section(s, vid, {**x, 'n': n})
+        return kept
 
     def _clone_section(self, s, src, vid, n, title, path, cid):
         """把已整理好的章节连同知识点、说法、误解、摘录、片段复制到新版本；知识点换新编码，条目编码随之替换。"""

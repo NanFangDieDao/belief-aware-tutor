@@ -10,6 +10,7 @@
 入口部分只依赖标准库与三个解析库。
 """
 import collections
+import itertools
 import json
 import os
 import re
@@ -22,9 +23,6 @@ WALL_S = 150
 MIN_CHARS_PER_PAGE = 30
 EXIT_NO_TEXT = 3
 MONO = ('courier', 'mono', 'consolas', 'menlo', 'monaco', 'code', 'source code', 'jetbrains', 'fira')
-CH_H1 = re.compile(r'^\s*(第[一二三四五六七八九十百零〇\d]+[章篇讲部分]|Chapter\s+\d+)\b')
-CH_H2 = re.compile(r'^\s*\d+\.\d+(?!\.\d)\s*\S')
-CH_H3 = re.compile(r'^\s*\d+\.\d+\.\d+\s*\S')
 
 
 class ParseError(Exception):
@@ -34,17 +32,15 @@ class ParseError(Exception):
 
 
 # ---------------------------------------------------------------- 各格式
-def _regex_level(line):
-    s = line.strip()
-    if len(s) > 60:
-        return None
-    if CH_H1.match(s):
-        return 'h1'
-    if CH_H3.match(s):
-        return 'h3'
-    if CH_H2.match(s):
-        return 'h2'
-    return None
+_NUMBERED = re.compile(r'^\s*(第[一二三四五六七八九十百零〇两\d]+\s*[章篇讲部分节课单元编]|[一二三四五六七八九十]{1,3}\s*[、.．]'
+                       r'|[（(]\s*[一二三四五六七八九十\d]{1,3}\s*[）)]|\d{1,2}(\.\d{1,2}){0,3}[.、．]?\s*[\u4e00-\u9fffA-Za-z]'
+                       r'|(chapter|section|part|lesson|lecture|unit|module)\s+\d+|[①-⑳])', re.IGNORECASE)
+
+
+def _headish(t):
+    """像标题的一行：不长、不以句中标点结尾、句中没有句号。是不是标题由 kb_builder.structure 决定。"""
+    s = t.strip()
+    return 0 < len(s) <= 60 and s[-1] not in '。，,；;、:：' and not re.search(r'[。；;]', s[:-1])
 
 
 def _join(lines):
@@ -64,34 +60,78 @@ def _flush_para(out, buf, loc, kind='p'):
     buf.clear()
 
 
+_UNDER = re.compile(r'\s*(={3,}|-{3,})\s*')
+
+
 def parse_text(text, markdown=True):
-    """Markdown 与纯文本：`#` 标题、``` 代码块；纯文本另按“第 X 章 / X.Y”样式识别标题。空行分段。"""
-    out, buf, loc, in_code = [], [], None, False
-    for i, line in enumerate(text.splitlines(), 1):
+    """Markdown 与纯文本：`#` 标题（以及 === / --- 下划线标题）、``` 代码块；空行分段，纯文本行末是句号等时也分段。
+    纯文本（以及 Markdown 里 # 之外的行）不在这里定标题：像标题的行单独成块并带上特征 f（单独成行 alone、前有空行 gap、
+    下划线 under），由 kb_builder.structure 统一恢复层级。只有页码的行（“- 12 -”“第 3 页”）去掉；有换页符时，
+    每页首尾重复出现的行（页眉页脚）也去掉。"""
+    raw = text.replace('\r\n', '\n').replace('\r', '\n')
+    pages = raw.split('\f')
+    furn = set()
+    if len(pages) >= 3:
+        plines = [[(0.0, False, x) for x in pg.split('\n') if x.strip()] for pg in pages]
+        furn = {_norm_line(plines[pi][i][2]) for pi, i in _page_furniture(plines)}
+    lines = raw.replace('\f', '\n').split('\n')
+    out, buf, loc, in_code, skip = [], [], None, False, -1
+
+    def flush():
+        n = len(out)
+        _flush_para(out, buf, loc)
+        if len(out) > n:
+            out[-1]['f'] = {'para': True}
+
+    blank = lambda j: j < 0 or j >= len(lines) or not lines[j].strip()
+    for j, line in enumerate(lines):
+        i = j + 1
+        if j == skip:
+            continue
         if line.lstrip().startswith('```'):
             if in_code:
                 _flush_para(out, buf, loc, 'code')
                 in_code = False
             else:
-                _flush_para(out, buf, loc)
+                flush()
                 in_code, loc = True, f'第 {i} 行'
             continue
         if in_code:
             buf.append(line)
             continue
-        m = re.match(r'^(#{1,6})\s+(.+?)\s*#*\s*$', line) if markdown else None
-        lvl = f'h{len(m.group(1))}' if m else (None if markdown else _regex_level(line))
-        if lvl:
-            _flush_para(out, buf, loc)
-            out.append({'k': lvl, 't': (m.group(2) if m else line).strip(), 'loc': f'第 {i} 行'})
+        st = line.strip()
+        if not st:
+            flush()
             continue
-        if not line.strip():
-            _flush_para(out, buf, loc)
+        if (_PAGE_NO.match(st) and len(st) <= 12) or (furn and _norm_line(st) in furn and len(st) <= 80):
+            continue
+        m = re.match(r'^(#{1,6})\s+(.+?)\s*#*\s*$', line) if markdown else None
+        if m:
+            flush()
+            out.append({'k': f'h{len(m.group(1))}', 't': m.group(2).strip(), 'loc': f'第 {i} 行'})
+            continue
+        under = j + 1 < len(lines) and _UNDER.fullmatch(lines[j + 1]) is not None
+        if not buf and _headish(st) and (under or (blank(j - 1) and blank(j + 1)) or (_NUMBERED.match(st) and len(st) <= 40)):
+            flush()
+            if under:
+                skip = j + 1
+            if under and markdown:
+                out.append({'k': 'h1' if '=' in lines[j + 1] else 'h2', 't': st, 'loc': f'第 {i} 行'})
+            else:
+                f = {'alone': under or (blank(j - 1) and blank(j + 1)), 'gap': blank(j - 1)}
+                if under:
+                    f['under'] = True
+                out.append({'k': 'p', 't': st, 'loc': f'第 {i} 行', 'f': f})
             continue
         if not buf:
             loc = f'第 {i} 行'
         buf.append(line)
-    _flush_para(out, buf, loc, 'code' if in_code else 'p')
+        if not markdown and re.search(r'[。！？!?]$', st):     # 纯文本行末是句号：一段结束（每行一段、不空行的讲稿）
+            flush()
+    if in_code:
+        _flush_para(out, buf, loc, 'code')
+    else:
+        flush()
     return out
 
 
@@ -100,10 +140,60 @@ def _is_mono(name):
     return any(x in n for x in MONO)
 
 
+def _w_outline(p):
+    """Word 段落的大纲级别（段落自身或其样式链上的 w:outlineLvl，0 起）；没有返回 None。"""
+    from docx.oxml.ns import qn
+    el, style = p._p.pPr, p.style
+    while True:
+        if el is not None:
+            o = el.find(qn('w:outlineLvl'))
+            if o is not None:
+                try:
+                    v = int(o.get(qn('w:val')))
+                except (TypeError, ValueError):
+                    v = 9
+                return v if v < 9 else None
+        if style is None:
+            return None
+        el = style.element.pPr
+        style = style.base_style
+
+
+def _w_bold(p, runs):
+    """整段加粗：每个有字的 run 都是粗体（run 本身、字符样式或段落样式）。"""
+    def b(r):
+        if r.bold is not None:
+            return r.bold
+        if r.style is not None and r.style.font.bold is not None:
+            return r.style.font.bold
+        st = p.style
+        while st is not None:
+            if st.font.bold is not None:
+                return st.font.bold
+            st = st.base_style
+        return False
+    return bool(runs) and all(b(r) for r in runs)
+
+
+def _w_size(p, runs):
+    sizes = [r.font.size.pt for r in runs if r.font.size is not None]
+    if sizes:
+        return round(max(sizes), 1)
+    st = p.style
+    while st is not None:
+        if st.font.size is not None:
+            return round(st.font.size.pt, 1)
+        st = st.base_style
+    return 0.0
+
+
 def parse_docx(path):
+    """标题来源：标题样式（标题 1~6、Title）或大纲级别。没有时不在这里定标题：每段带上版面特征 f（字号、整段加粗、居中、
+    前面有空段或段前距、是否自动编号），由 kb_builder.structure 统一恢复层级。页眉页脚在单独的部件里，不在正文中。"""
     import docx
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
     d = docx.Document(path)
-    out, code, code_loc = [], [], None
+    out, code, code_loc, prev_empty = [], [], None, True
     for i, item in enumerate(d.iter_inner_content(), 1):
         loc = f'第 {i} 段'
         if not hasattr(item, 'runs'):                     # 表格：每行一段，单元格以“ | ”连接
@@ -113,6 +203,7 @@ def parse_docx(path):
             rows = [r for r in rows if r.strip(' |')]
             if rows:
                 out.append({'k': 'table', 't': '\n'.join(rows), 'loc': loc})
+            prev_empty = False
             continue
         text = item.text
         style = (item.style.name if item.style is not None else '') or ''
@@ -124,6 +215,10 @@ def parse_docx(path):
             m = re.match(r'^(heading|标题)\s*(\d)$', sl)
             if m:
                 lvl = f'h{min(int(m.group(2)), 6)}'
+            else:
+                ol = _w_outline(item) if text.strip() else None
+                if ol is not None:
+                    lvl = f'h{min(ol + 1, 6)}'
         runs = [r for r in item.runs if r.text.strip()]
         mono = 'code' in sl or (runs and all(_is_mono(r.font.name or (r.style.font.name if r.style is not None else None)) for r in runs))
         if mono and not lvl:
@@ -134,26 +229,90 @@ def parse_docx(path):
         if code:
             _flush_para(out, code, code_loc, 'code')
         if not text.strip():
+            prev_empty = True
             continue
-        out.append({'k': lvl or 'p', 't': text.strip(), 'loc': loc})
+        b = {'k': lvl or 'p', 't': text.strip(), 'loc': loc}
+        if not lvl:
+            pf = item.paragraph_format
+            f = {'sz': _w_size(item, runs)}
+            if _w_bold(item, runs):
+                f['bold'] = True
+            if item.alignment == WD_ALIGN_PARAGRAPH.CENTER or (pf.alignment == WD_ALIGN_PARAGRAPH.CENTER):
+                f['center'] = True
+            if prev_empty or (pf.space_before is not None and pf.space_before.pt >= 12):
+                f['gap'] = True
+            if item._p.pPr is not None and item._p.pPr.numPr is not None:
+                f['list'] = True
+            b['f'] = f
+        out.append(b)
+        prev_empty = False
     if code:
         _flush_para(out, code, code_loc, 'code')
     return out
 
 
+_SLIDE_CONT = re.compile(r'\s*([（(]\s*(续|cont\.?|continued|\d+|[一二三四五六七八九十]+)\s*[)）]|[-—:：]?\s*续\s*\d*|\s+\d+\s*/\s*\d+)\s*$', re.IGNORECASE)
+
+
+def _slide_title(slide):
+    """本页标题：标题占位符；没有时取页面上方最靠上、字最大的一段短文字（不超过 40 字、只有一段）。返回 (文字, 形状 id)。"""
+    sh = slide.shapes.title
+    if sh is not None and sh.has_text_frame and sh.text_frame.text.strip():
+        return sh.text_frame.text.strip(), sh.shape_id
+    best = None
+    for s in slide.shapes:
+        if not s.has_text_frame or s.top is None:
+            continue
+        paras = [p for p in s.text_frame.paragraphs if ''.join(r.text for r in p.runs).strip()]
+        if len(paras) != 1:
+            continue
+        t = ''.join(r.text for r in paras[0].runs).strip()
+        if not t or len(t) > 40 or t[-1] in '。，,；;：:':
+            continue
+        size = max((r.font.size.pt for r in paras[0].runs if r.font.size is not None), default=0)
+        key = (s.top, -size)
+        if best is None or key < best[0]:
+            best = (key, t, s.shape_id)
+    return (best[1], best[2]) if best else ('', None)
+
+
+def _is_section_slide(slide, title_id):
+    """节标题页：版式名是“节标题”，或页面上除标题外没有文字、表格。"""
+    name = (slide.slide_layout.name or '').lower()
+    if 'section' in name or '节标题' in name:
+        return True
+    others = [s for s in slide.shapes if s.shape_id != title_id and s.has_text_frame and s.text_frame.text.strip()]
+    return bool(title_id) and not others and not any(getattr(s, 'has_table', False) and s.has_table for s in slide.shapes)
+
+
 def parse_pptx(path):
+    """每张幻灯片的标题作为标题（节标题页 h2，普通页 h3）；标题不统一时：没有标题占位符的页取最上方的短文字，
+    “（续）”“（2）”“2/3”这类与上一页同名的页不另起标题。页脚、日期、页码占位符，以及在三成以上页面重复出现的文字
+    （课程名、学校名）当页眉页脚去掉。"""
     import pptx
+    from pptx.enum.shapes import PP_PLACEHOLDER
+    furniture_types = {PP_PLACEHOLDER.FOOTER, PP_PLACEHOLDER.DATE, PP_PLACEHOLDER.SLIDE_NUMBER}
     prs = pptx.Presentation(path)
+    slides = list(prs.slides)
+    seen = collections.Counter()
+    for slide in slides:
+        seen.update({_norm_line(s.text_frame.text) for s in slide.shapes if s.has_text_frame and 0 < len(s.text_frame.text.strip()) <= 60})
+    need = max(3, int(0.3 * len(slides) + 0.999))
+    repeated = {k for k, c in seen.items() if c >= need}
     out, last_title = [], None
-    for i, slide in enumerate(prs.slides, 1):
+    for i, slide in enumerate(slides, 1):
         loc = f'第 {i} 张'
-        title_shape = slide.shapes.title
-        title = title_shape.text_frame.text.strip() if title_shape is not None and title_shape.has_text_frame else ''
-        if title and title != last_title:
-            out.append({'k': 'h3', 't': title, 'loc': loc})
-        last_title = title or last_title
+        title, title_id = _slide_title(slide)
+        if title and _norm_line(title) in repeated and slide.shapes.title is None:
+            title, title_id = '', None
+        base = _SLIDE_CONT.sub('', title).strip() if title else ''
+        if base and base != last_title:
+            out.append({'k': 'h2' if _is_section_slide(slide, title_id) else 'h3', 't': base, 'loc': loc})
+        last_title = base or last_title
         for sh in slide.shapes:
-            if title_shape is not None and sh.shape_id == title_shape.shape_id:
+            if title_id is not None and sh.shape_id == title_id:
+                continue
+            if sh.is_placeholder and sh.placeholder_format.type in furniture_types:
                 continue
             if getattr(sh, 'has_table', False) and sh.has_table:
                 rows = [' | '.join(c.text.strip() for c in row.cells) for row in sh.table.rows]
@@ -162,6 +321,8 @@ def parse_pptx(path):
                     out.append({'k': 'table', 't': '\n'.join(rows), 'loc': loc})
                 continue
             if not sh.has_text_frame:
+                continue
+            if _norm_line(sh.text_frame.text) in repeated:
                 continue
             paras = sh.text_frame.paragraphs
             mono = paras and all(_is_mono(r.font.name) for p in paras for r in p.runs if r.text.strip()) and any(p.runs for p in paras)
@@ -235,55 +396,99 @@ def _same_title(line, title):
     return bool(a) and len(a) <= len(b) + 12 and (a == b or a.startswith(b) or (len(a) >= 4 and b.startswith(a)))
 
 
+_BOLD = ('bold', 'black', 'heavy', 'semibold', 'demi', 'hei', '黑', 'medium')
+
+
+def _line_feat(sz, bold, center, gap, para=False):
+    f = {'sz': sz}
+    if bold:
+        f['bold'] = True
+    if center:
+        f['center'] = True
+    if gap:
+        f['gap'] = True
+    if para:
+        f['para'] = True
+    return f
+
+
 def parse_pdf(path):
-    """标题来源依次为：书签目录（层级即标题级别）、字号（正文字号取字数最多的字号，比正文大 15% 以上的字号中取最大的两级）、
-    “第 X 章 / X.Y”样式。页眉页脚先去掉再推断，书名这类每页重复的大字不会被当成标题。等宽字体的行视为代码。"""
+    """书签目录可用（至少两条）时按书签的层级定标题。没有书签时不在这里定标题：像标题的行（不长、不以句中标点结尾，
+    且字号偏大、加粗、居中、前面有空白或带编号）单独成块并带上版面特征 f，由 kb_builder.structure 统一恢复层级。
+    页眉页脚先去掉。等宽字体的行视为代码。"""
     import pypdf
     reader = pypdf.PdfReader(path)
-    pages = []                                    # 每页的行：(字号, 是否等宽, 文字)
+    pages = []                                    # 每页的行：(字号, 是否等宽, 文字, 是否加粗, 是否居中, 前面是否有空白)
     total_chars = 0
     for page in reader.pages:
-        frags, lines = [], []
+        frags = []
+        try:
+            width = float(page.mediabox.width)
+        except Exception:  # noqa: BLE001  页面尺寸读不到时不判断居中
+            width = 0.0
 
         def visit(text, cm, tm, font, size, frags=frags):
             if not text:
                 return
             sy = (tm[3] if tm else 1) * (cm[3] if cm else 1)
             eff = round(abs((size or 0) * (sy or 1)), 1)
-            name = (font or {}).get('/BaseFont', '') if hasattr(font, 'get') else ''
-            frags.append((text, eff, _is_mono(str(name))))
+            name = str((font or {}).get('/BaseFont', '') if hasattr(font, 'get') else '')
+            x = (tm[4] * (cm[0] if cm else 1) + (cm[4] if cm else 0)) if tm else None
+            y = (tm[5] * (cm[3] if cm else 1) + (cm[5] if cm else 0)) if tm else None
+            frags.append((text, eff, _is_mono(name), any(k in name.lower() for k in _BOLD), x, y))
 
         try:
             page.extract_text(visitor_text=visit)
         except Exception:  # noqa: BLE001  个别页面无法按片段遍历时退回整页文字
-            frags = [(page.extract_text() or '', 0.0, False)]
-        cur, cur_size, cur_mono = [], collections.Counter(), collections.Counter()
-        for text, size, mono in frags + [('\n', 0.0, False)]:
+            frags[:] = [(page.extract_text() or '', 0.0, False, False, None, None)]
+        raw, cur = [], None                        # raw：(文字, 字号, 等宽, 加粗, 左, 下, 估计宽度)
+        for text, size, mono, bold, x, y in frags + [('\n', 0.0, False, False, None, None)]:
             parts = text.split('\n')
             for j, part in enumerate(parts):
                 if part:
-                    cur.append(part)
-                    cur_size[size] += len(part.strip())
-                    cur_mono[mono] += len(part.strip())
-                if j < len(parts) - 1:
-                    t = ''.join(cur).strip()
+                    if cur is None:
+                        cur = {'t': [], 'sz': collections.Counter(), 'mono': collections.Counter(), 'bold': collections.Counter(),
+                               'x': x, 'y': y, 'w': 0.0}
+                    cur['t'].append(part)
+                    n = len(part.strip())
+                    cur['sz'][size] += n
+                    cur['mono'][mono] += n
+                    cur['bold'][bold] += n
+                    cur['w'] += sum((size or 10) * (1.0 if ord(ch) > 0x2E80 else 0.5) for ch in part)
+                    if cur['y'] is None:
+                        cur['x'], cur['y'] = x, y
+                if j < len(parts) - 1 and cur is not None:
+                    t = ''.join(cur['t']).strip()
                     if t:
-                        lines.append((cur_size.most_common(1)[0][0] if cur_size else 0.0, cur_mono[True] > cur_mono[False], t))
+                        raw.append((t, cur['sz'].most_common(1)[0][0], cur['mono'][True] > cur['mono'][False],
+                                    cur['bold'][True] > cur['bold'][False], cur['x'], cur['y'], cur['w']))
                         total_chars += len(t)
-                    cur, cur_size, cur_mono = [], collections.Counter(), collections.Counter()
+                    cur = None
+        steps = sorted(abs(a[5] - b[5]) for a, b in itertools.pairwise(raw) if a[5] is not None and b[5] is not None
+                       and 0 < abs(a[5] - b[5]) < 200)
+        step = steps[len(steps) // 2] if steps else 0
+        widths = sorted(r[6] for r in raw)
+        full = widths[int(0.8 * (len(widths) - 1))] if widths else 0       # 满行宽度（各行宽度的 80 分位）
+        lines = []
+        for k, (t, size, mono, bold, x, y, w) in enumerate(raw):
+            center = bool(width and x is not None and x > 0.12 * width and abs(x - (width - x - w)) < 0.08 * width)
+            py = raw[k - 1][5] if k else None
+            gap = bool(step and y is not None and py is not None and abs(py - y) > 1.6 * step)
+            lines.append((size, mono, t, bold, center, gap, bool(full) and w < 0.75 * full))
         pages.append(lines)
     n_pages = max(1, len(reader.pages))
     if total_chars / n_pages < MIN_CHARS_PER_PAGE:
         raise ParseError('E_LECTURE_NO_TEXT', 'no text layer')
     drop = _page_furniture(pages)
-    lines = [(pi + 1, size, mono, t) for pi, ls in enumerate(pages) for i, (size, mono, t) in enumerate(ls) if (pi, i) not in drop]
+    lines = [(pi + 1, *ln) for pi, ls in enumerate(pages) for i, ln in enumerate(ls) if (pi, i) not in drop]
     marks = {}                                    # 行序 -> 标题级别
     inserts = collections.defaultdict(list)       # 行序 -> 书签标题在该页找不到对应行时，插在该页第一行之前
     outline = _outline(reader)
-    if len(outline) >= 2:
+    use_outline = len(outline) >= 2
+    if use_outline:
         by_page = collections.defaultdict(list)
-        for li, (pno, _s, _m, _t) in enumerate(lines):
-            by_page[pno - 1].append(li)
+        for li, ln in enumerate(lines):
+            by_page[ln[0] - 1].append(li)
         first_of = {}
         for pi in range(len(pages)):
             nxt = next((p for p in range(pi, len(pages)) if by_page.get(p)), None)
@@ -294,48 +499,56 @@ def parse_pdf(path):
                 marks[hit] = (lvl, title)
             else:
                 inserts[first_of.get(pi, len(lines))].append((lvl, title, pi + 1))
-        levels = None
-    else:
-        by_size = collections.Counter()
-        for _p, size, _m, t in lines:
-            by_size[size] += len(t)
-        body = by_size.most_common(1)[0][0] if by_size else 0
-        big = sorted({sz for sz in by_size if body and sz >= body * 1.15}, reverse=True)
-        # 只当作标题的字号：该字号的行都比较短（标题行），且总字数不超过正文的 15%
-        big = [sz for sz in big if all(len(t) <= 60 for _p, z, _m, t in lines if z == sz) and by_size[sz] <= 0.15 * by_size[body]][:2]
-        levels = {sz: f'h{i + 1}' for i, sz in enumerate(big)}
+    by_size = collections.Counter()
+    for ln in lines:
+        by_size[ln[1]] += len(ln[3])
+    body = by_size.most_common(1)[0][0] if by_size else 0
+    bold_chars = sum(len(ln[3]) for ln in lines if ln[4])
+    bold_rare = bold_chars < 0.35 * max(1, sum(by_size.values()))
     out, buf, code, loc, code_loc = [], [], [], None, None
-    for li, (pno, size, mono, t) in enumerate(lines + [(0, 0.0, False, '')]):
+    para_sz = collections.Counter()
+
+    def flush():
+        if buf:
+            sz = para_sz.most_common(1)[0][0] if para_sz else 0
+            t = _join(buf)
+            if t:
+                out.append({'k': 'p', 't': t, 'loc': loc, 'f': _line_feat(sz, False, False, False, para=len(buf) > 1)})
+            buf.clear()
+            para_sz.clear()
+
+    for li, ln in enumerate(lines + [(0, 0.0, False, '', False, False, False, False)]):
+        pno, size, mono, t, bold, center, gap, short = ln
         for lvl, title, page in inserts.get(li, []):
-            _flush_para(out, buf, loc)
+            flush()
             _flush_para(out, code, code_loc, 'code')
             out.append({'k': f'h{lvl}', 't': title, 'loc': f'第 {page} 页'})
         if li == len(lines):
             break
-        if outline and len(outline) >= 2:
-            lvl = f'h{marks[li][0]}' if li in marks else None
-            if lvl:
-                t = marks[li][1]
-        else:
-            lvl = levels.get(size) if levels else _regex_level(t)
-        if lvl:
-            _flush_para(out, buf, loc)
+        if use_outline and li in marks:
+            flush()
             _flush_para(out, code, code_loc, 'code')
-            out.append({'k': lvl, 't': t, 'loc': f'第 {pno} 页'})
+            out.append({'k': f'h{marks[li][0]}', 't': marks[li][1], 'loc': f'第 {pno} 页'})
             continue
         if mono:
-            _flush_para(out, buf, loc)
+            flush()
             if not code:
                 code_loc = f'第 {pno} 页'
             code.append(t)
             continue
         _flush_para(out, code, code_loc, 'code')
+        big = body and size >= body * 1.12
+        if _headish(t) and (big or (bold and bold_rare) or (short and (center or gap or _NUMBERED.match(t)))):
+            flush()
+            out.append({'k': 'p', 't': t.strip(), 'loc': f'第 {pno} 页', 'f': _line_feat(size, bold and bold_rare, center, gap)})
+            continue
         if not buf:
             loc = f'第 {pno} 页'
         buf.append(t)
+        para_sz[size] += len(t)
         if re.search(r'[。！？!?:：]$', t):          # 中文排版里句末换行通常是段落结束
-            _flush_para(out, buf, loc)
-    _flush_para(out, buf, loc)
+            flush()
+    flush()
     _flush_para(out, code, code_loc, 'code')
     return out
 

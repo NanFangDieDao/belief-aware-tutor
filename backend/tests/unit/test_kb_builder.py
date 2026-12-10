@@ -83,7 +83,7 @@ def files(tmp_path_factory):
 
 def test_parse_each_format(files):
     """TC-076：标题层级、段落、代码块与出处。"""
-    pdf = D.parse(str(files / 'a.pdf'), 'pdf')
+    pdf = SP.structured(D.parse(str(files / 'a.pdf'), 'pdf'))       # 没有书签：字号恢复标题
     assert [b['k'] for b in pdf[:2]] == ['h1', 'h2'] and pdf[1]['t'] == '4.3 函数的默认参数'
     assert any(b['k'] == 'code' and 'def f' in b['t'] for b in pdf)
     assert any(b['k'] == 'h2' and b['loc'] == '第 2 页' for b in pdf)
@@ -98,10 +98,10 @@ def test_parse_each_format(files):
     assert px[-1]['loc'] == '第 3 张'
 
     md = D.parse(str(files / 'a.md'), 'md')
-    assert md[2] == {'k': 'p', 't': '默认参数只求值一次。第二行。', 'loc': '第 5 行'}
+    assert md[2] == {'k': 'p', 't': '默认参数只求值一次。第二行。', 'loc': '第 5 行', 'f': {'para': True}}
     assert md[3] == {'k': 'code', 't': 'def f(x, lst=[]):\n    pass', 'loc': '第 8 行'}
 
-    tx = D.parse(str(files / 'a.txt'), 'txt')
+    tx = SP.structured(D.parse(str(files / 'a.txt'), 'txt'))          # 纯文本：编号体例恢复标题
     assert [b['k'] for b in tx] == ['h1', 'h2', 'p', 'h2', 'p']
 
 
@@ -159,7 +159,7 @@ def _book_blocks():
                {'k': 'p', 't': '2.2 参数 ........ 12 2.3 返回 ........ 15 2.4 作用域 ........ 18 第3章 类 ........ 20 3.1 对象 ........ 21', 'loc': '第 4 页'},
                {'k': 'h2', 't': '第1章 基础', 'loc': '第 5 页'}, {'k': 'h3', 't': '1.1 变量', 'loc': '第 5 页'}]
             + body('变量是名字，绑定到对象。', 30) + [{'k': 'h3', 't': '1.2 类型', 'loc': '第 6 页'}] + body('类型决定能做的操作。', 30)
-            + [{'k': 'h2', 't': '第2章 函数', 'loc': '第 7 页'}, {'k': 'h3', 't': '2.1 定义', 'loc': '第 7 页'}] + body('用 def 定义函数。', 550)
+            + [{'k': 'h2', 't': '第2章 函数', 'loc': '第 7 页'}, {'k': 'h3', 't': '2.1 定义', 'loc': '第 7 页'}] + body('用 def 定义函数。', 500)
             + [{'k': 'h3', 't': '2.2 参数', 'loc': '第 9 页'}] + body('默认参数只求值一次。', 100)
             + [{'k': 'h3', 't': '2.3 返回', 'loc': '第 10 页'}] + body('返回值。', 10)
             + [{'k': 'h3', 't': '2.4 作用域', 'loc': '第 10 页'}] + body('作用域。', 10)
@@ -226,7 +226,7 @@ def test_pdf_outline_and_page_furniture(tmp_path):
     assert [(s['kind'], s['path'], s['title']) for s in secs] == [
         ('skipped', '', '目录'), ('body', '', '第1章 基础'), ('body', '', '第2章 函数')]
     make_book_pdf(tmp_path / 'c.pdf', outline=False)
-    blocks = D.parse(str(tmp_path / 'c.pdf'), 'pdf')
+    blocks = SP.structured(D.parse(str(tmp_path / 'c.pdf'), 'pdf'))
     assert not any('跟老齐学' in b['t'] for b in blocks)
     heads = [b['t'] for b in blocks if b['k'].startswith('h')]
     assert heads == ['目录', '第1章 基础', '2.1 定义', '2.2 参数']
