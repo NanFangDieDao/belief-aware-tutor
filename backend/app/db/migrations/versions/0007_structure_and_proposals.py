@@ -4,6 +4,7 @@
   path（上级标题路径，“第 2 章 函数 › 2.1 定义”里的“第 2 章 函数”）。
 - lecture_version：加 base_version_id（重新切分时所依据的版本，内容没变的章节从它沿用）。
 - claim：加 src_json（依据段落编号，JSON 整数数组，从 1 起，对应章节原文按空行分开的段落）。
+- misconception：加 src_json（能纠正这个误解的原文段落编号）。
 - claim_proposal：一键处理待确认时模型给出的处理意见与验证结果，教师接受后才生效。
 - 回退：去掉新列与新表。
 
@@ -28,6 +29,8 @@ def upgrade():
     with op.batch_alter_table('lecture_version', schema=None) as batch_op:
         batch_op.add_column(sa.Column('base_version_id', sa.Integer(), nullable=True))
     with op.batch_alter_table('claim', schema=None) as batch_op:
+        batch_op.add_column(sa.Column('src_json', sa.Text(), nullable=True))
+    with op.batch_alter_table('misconception', schema=None) as batch_op:
         batch_op.add_column(sa.Column('src_json', sa.Text(), nullable=True))
     op.create_table(
         'claim_proposal',
@@ -66,6 +69,8 @@ def downgrade():
         batch_op.drop_index(batch_op.f('ix_claim_proposal_version_id'))
         batch_op.drop_index(batch_op.f('ix_claim_proposal_task_id'))
     op.drop_table('claim_proposal')
+    with op.batch_alter_table('misconception', schema=None) as batch_op:
+        batch_op.drop_column('src_json')
     with op.batch_alter_table('claim', schema=None) as batch_op:
         batch_op.drop_column('src_json')
     with op.batch_alter_table('lecture_version', schema=None) as batch_op:

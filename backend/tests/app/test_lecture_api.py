@@ -164,7 +164,7 @@ def test_import_builds_and_verifies(kb):
     assert st[f'{code}.3'] == ('pending', None, '验证代码报错') and st[f'{code}.7'][:2] == ('verified_exec', 1)
     assert st[f'{code}.4'][:2] == ('verified_source', 1) and st[f'{code}.5'][:2] == ('verified_source', 0)
     assert all(x['negation'] for x in t['claims'])
-    assert [x['code'] for x in t['excerpts']] == [f'D-{code}-1', f'D-{code}-2']             # 原文没有的摘录被删除
+    assert [x['code'] for x in t['excerpts']] == [f'D-{code}-1', f'D-{code}-2']             # 依据原文＝说法引用的段落（kb-2.0）
     assert t['relations'] == [{'kind': 'exclusive', 'nodes': [f'{code}.1', f'{code}.2']},
                               {'kind': 'implies', 'from': f'{code}.1', 'to': f'{code}.7'}]
     assert len(t['dropped_relations']) == 2
@@ -178,8 +178,12 @@ def test_import_builds_and_verifies(kb):
                           .where(Section.version_id == out['version_id'], Claim.status == 'verified_exec'))
         purposes = set(s.scalars(select(LLMCall.purpose).where(LLMCall.task_id == out['task_id'])))
     assert summ['sections'] == 3 and summ['topics'] == 2 and summ['claims'] == n_claims == 14 and summ['verified_exec'] == n_exec == 6
-    assert summ['pending_reasons']['验证代码报错'] == 2 and summ['dropped_excerpts'] == 2 and summ['dropped_constraints'] == 4
+    assert summ['pending_reasons']['验证代码报错'] == 2 and summ['dropped_excerpts'] == 0 and summ['dropped_constraints'] == 4
+    assert summ['coverage'] == 1.0 and summ['faith_checked'] == 14 and summ['faith_rewritten'] == summ['faith_dropped'] == 0
     assert purposes == {'lecture'}
+    with c.db.tx() as s:                                                    # 说法记下依据段落号（kb-2.0）
+        srcs = dict(s.execute(select(Claim.code, Claim.src_json).where(Claim.topic_id == tid)).all())
+    assert srcs[f'{code}.1'] == '[1]' and srcs[f'{code}.7'] == '[1, 2]' and srcs[f'{code}.6'] is None
 
 
 def test_failed_section_and_retry(kb):

@@ -594,6 +594,7 @@ class Misconception(Base):
     phrasings_json: Mapped[str] = nn(default='[]', server_default='[]')
     status: Mapped[str] = nn()
     reason: Mapped[str | None] = mapped_column(Text)
+    src_json: Mapped[str | None] = mapped_column(Text)               # 能纠正它的原文段落号（kb-2.0）
     replaces_id: Mapped[int | None] = fk('misconception.id')
     updated_by: Mapped[int | None] = fk('user.id')
     created_at: Mapped[str] = nn()

@@ -121,6 +121,12 @@ def _l(s, default=None):
     return json.loads(s) if s else default
 
 
+def _src_json(src):
+    """依据原文编码（D-<知识点>-<段落号>）换成段落号列表存库；没有依据时存 NULL。"""
+    ps = sorted({int(x.rsplit('-', 1)[1]) for x in src or [] if x.rsplit('-', 1)[-1].isdigit()})
+    return _j(ps) if ps else None
+
+
 def file_type_of(name: str, head: bytes) -> str:
     """按扩展名与文件头判定类型；不符时抛 E_FILE_TYPE。"""
     ext = os.path.splitext(name or '')[1].lower()
@@ -425,8 +431,9 @@ class LectureService:
             topic_id = sec.topic_id
         source = f'讲义《{ltitle}》{title}'
         text = INJ.mask(text, ok)                          # 夹带的指令不交给知识构建（R5-01）；教师标为正常的句子保留（R5-12）
+        paras = SP.paragraphs(text)                        # 段落编号与讲义页“原文”一致，说法的依据按它引用（kb-2.0）
         try:
-            g, meta = KB.build_section(algorithms.llm_shim.chat, cfg, title, text)
+            g, meta = KB.build_section(algorithms.llm_shim.chat, cfg, title, text, paras=paras)
         except KB.BuildError as e:
             self._section_failed(vid, sid, n, f'构建结果不合格式：{e}'[:300])
             return
@@ -453,8 +460,9 @@ class LectureService:
                     s.execute(delete(M).where(M.topic_id == t.id))
                 t.name = g['name']
             tid, code = t.id, t.code
-        res = PL.verify_topic(cfg, self._run, KB.renumber(g, code), text, source)
+        res = PL.verify_topic(cfg, self._run, KB.renumber(g, code), text, source, numbered_text=KB.numbered(paras))
         res['build_problems'] = meta['problems']
+        res['prep']['coverage'] = meta.get('coverage')
         self._store_topic(tid, res, loc, now)
         with self.db.tx() as s:
             sec = s.get(Section, sid)
@@ -480,10 +488,11 @@ class LectureService:
             t.probe_cache_json = _j(res['probe_cache'])
             for code, c in res['claims'].items():
                 s.add(Claim(topic_id=tid, code=code, text=c['text'], kind=c['kind'], probe=c.get('probe'), status=c['status'],
-                            value=c['value'], reason=c['reason'], created_at=now, updated_at=now))
+                            value=c['value'], reason=c['reason'], src_json=_src_json(c.get('src')), created_at=now, updated_at=now))
             for code, m in res['misconceptions'].items():
                 s.add(Misconception(topic_id=tid, code=code, text=m['text'], implies_json=_j(m['implies']),
-                                    phrasings_json=_j(m['phrasings']), status=m['status'], reason=m['reason'], created_at=now, updated_at=now))
+                                    phrasings_json=_j(m['phrasings']), status=m['status'], reason=m['reason'],
+                                    src_json=_src_json(m.get('src')), created_at=now, updated_at=now))
             for code, d in res['docs'].items():
                 s.add(Excerpt(topic_id=tid, code=code, text=d['excerpt'], source=d['source'], loc=loc, status='active'))
 
@@ -511,7 +520,9 @@ class LectureService:
             prep = _l(s.get(Topic, sec.topic_id).prep_json, {})
             res.append({'claims': {c.code: {'status': c.status, 'reason': c.reason} for c in claims},
                         'misconceptions': {m.code: {'status': m.status} for m in mus},
-                        'dropped_constraints': prep.get('dropped_constraints', []), 'dropped_docs': prep.get('dropped_excerpts', [])})
+                        'dropped_constraints': prep.get('dropped_constraints', []), 'dropped_docs': prep.get('dropped_excerpts', []),
+                        'coverage': prep.get('coverage'), 'faithfulness': prep.get('faithfulness'),
+                        'probe_repaired': prep.get('probe_repaired')})
         out = PL.summarize(res)
         out['sections'] = sum(x.kind == 'body' for x in secs)
         out['skipped'] = sum(x.kind == 'skipped' for x in secs)          # 目录、前言等已略过的部分（N8-04）
@@ -972,6 +983,7 @@ class LectureService:
                         reason=c.reason, updated_by=c.updated_by, src_json=c.src_json, created_at=c.created_at, updated_at=c.updated_at))
         for m in s.scalars(select(Misconception).where(Misconception.topic_id == t0.id, Misconception.status != 'superseded')):
             s.add(Misconception(topic_id=t.id, code=sub(m.code), text=m.text, implies_json=sub(m.implies_json), phrasings_json=m.phrasings_json,
+                                src_json=m.src_json,
                                 status=m.status, reason=m.reason, updated_by=m.updated_by, created_at=m.created_at, updated_at=m.updated_at))
         for e in s.scalars(select(Excerpt).where(Excerpt.topic_id == t0.id)):
             s.add(Excerpt(topic_id=t.id, code=sub(e.code), text=e.text, source=e.source, loc=e.loc, status=e.status))
@@ -1063,7 +1075,7 @@ class LectureService:
         t.prep_json, t.probe_cache_json = _j(prep), _j({k: h for k, h in cache.items() if h.get('value') is not None})
         c.status, c.updated_by, c.updated_at = 'superseded', p.id, now
         new = Claim(topic_id=t.id, code=c.code, text=text, kind=kind, probe=probe if kind == 'exec' else None, status=status, value=value,
-                    reason=reason, replaces_id=c.id, updated_by=p.id, created_at=now, updated_at=now)
+                    reason=reason, src_json=c.src_json, replaces_id=c.id, updated_by=p.id, created_at=now, updated_at=now)
         s.add(new)
         s.flush()
         self._log(s, p, 'claim.edit', f'claim:{new.id}', {'code': c.code, 'replaces': c.id, 'status': status})
@@ -1097,7 +1109,7 @@ class LectureService:
                     raise AppError('E_VALIDATION', '误解至少要对应一条本知识点的说法。', detail={'fields': ['implies']})
                 m.status, m.updated_by, m.updated_at = 'superseded', p.id, now
                 new = Misconception(topic_id=t.id, code=m.code, text=text, implies_json=_j(m2['implies']), phrasings_json=_j(ph[:5]),
-                                    status=st, reason=why, replaces_id=m.id, updated_by=p.id, created_at=now, updated_at=now)
+                                    src_json=m.src_json, status=st, reason=why, replaces_id=m.id, updated_by=p.id, created_at=now, updated_at=now)
                 s.add(new)
                 s.flush()
                 out_id = new.id

@@ -72,36 +72,67 @@ def guard_reply(user, r):
 
 
 def kb_reply(user, attempt):
-    """讲义构建（kb-1.0）：按章节原文生成固定结构，覆盖验证的各种结果。
-    原文含“【坏】”时第一次故意回坏 JSON 测重问；含“【空】”时回没有说法；含“【全坏】”时两次都回坏 JSON。"""
+    """讲义构建（kb-2.0）：按章节原文生成固定结构，覆盖验证的各种结果；说法与误解都注明依据段落。
+    原文含“【坏】”时第一次故意回坏 JSON 测重问；含“【空】”时回没有说法；含“【全坏】”时两次都回坏 JSON；
+    含“【漏】”时只引用第 1 段（测覆盖不足时的补抽）。"""
     text = user.split('<<<', 1)[1].rsplit('>>>', 1)[0].strip()
     title = re.search(r'章节《(.*?)》', user).group(1)
     if '【全坏】' in text or ('【坏】' in text and attempt == 0):
         return '{"name": "坏输出", "nodes": "不是对象"}'
     if '【空】' in text:
         return json.dumps({'name': title, 'nodes': {}}, ensure_ascii=False)
-    sents = [x.strip() for x in re.split(r'(?<=[。！？])', text) if len(x.strip()) >= 6 and '```' not in x]
-    docs = {str(i + 1): {'excerpt': x} for i, x in enumerate(sents[:2])}
-    docs[str(len(docs) + 1)] = {'excerpt': '这句话不在原文里。'}
+    n_para = len(re.findall(r'^【(\d+)】', text, re.MULTILINE)) or 1
+    allp = ['1'] if '【漏】' in text else [str(i) for i in range(1, min(n_para, 3) + 1)]
     nodes = {
-        '1': {'text': f'{title}：说法一成立', 'kind': 'exec', 'probe': "print('HOLDS=' + str(1 + 1 == 2))"},
-        '2': {'text': f'{title}：说法二成立', 'kind': 'exec', 'probe': "print('HOLDS=' + str(1 + 1 == 3))"},
-        '3': {'text': f'{title}：说法三', 'kind': 'exec', 'probe': "x = 1 / 0\nprint('HOLDS=True')"},
-        '4': {'text': f'【支持】{title}的概念说法', 'kind': 'concept'},
-        '5': {'text': f'【否定】{title}的概念说法', 'kind': 'concept'},
-        '6': {'text': f'{title}：说法六', 'kind': 'concept'},
-        '7': {'text': f'{title}：说法七也成立', 'kind': 'exec', 'probe': "print('HOLDS=True')"},
+        '1': {'text': f'{title}：说法一成立', 'kind': 'exec', 'probe': "print('HOLDS=' + str(1 + 1 == 2))", 'src': ['1']},
+        '2': {'text': f'{title}：说法二成立', 'kind': 'exec', 'probe': "print('HOLDS=' + str(1 + 1 == 3))", 'src': ['1']},
+        '3': {'text': f'{title}：说法三', 'kind': 'exec', 'probe': "x = 1 / 0\nprint('HOLDS=True')", 'src': ['1']},
+        '4': {'text': f'【支持】{title}的概念说法', 'kind': 'concept', 'src': ['1']},
+        '5': {'text': f'【否定】{title}的概念说法', 'kind': 'concept', 'src': ['1']},
+        '6': {'text': f'{title}：说法六', 'kind': 'concept', 'src': []},
+        '7': {'text': f'{title}：说法七也成立', 'kind': 'exec', 'probe': "print('HOLDS=True')", 'src': allp},
     }
     if '【append】' in text:                      # R5-16：验证代码检验的是相反的意思（说法说返回新列表，代码检验返回 None）
         nodes['8'] = {'text': f'{title}：对列表调用 append 会返回一个新的列表对象', 'kind': 'exec',
-                      'probe': "xs = [1]\nr = xs.append(2)\nprint('HOLDS=' + str(r is None))"}
+                      'probe': "xs = [1]\nr = xs.append(2)\nprint('HOLDS=' + str(r is None))", 'src': ['1']}
     cons = [{'kind': 'exclusive', 'nodes': ['1', '2']}, {'kind': 'implies', 'from': '1', 'to': '7'},
             {'kind': 'exclusive', 'nodes': ['1', '7']}, {'kind': 'implies', 'from': '1', 'to': '99'}]
-    mus = {'1': {'text': f'{title}的常见误解', 'implies': {'1': 0, '2': 1}, 'phrasings': ['我觉得说法一不对']},
-           '2': {'text': f'{title}的另一种看法', 'implies': {'2': 0}, 'phrasings': []},
+    mus = {'1': {'text': f'{title}的常见误解', 'implies': {'1': 0, '2': 1}, 'phrasings': ['我觉得说法一不对'], 'src': ['1']},
+           '2': {'text': f'{title}的另一种看法', 'implies': {'2': 0}, 'phrasings': [], 'src': ['1']},
            '3': {'text': '无关的误解', 'implies': {'99': 1}, 'phrasings': []}}
-    return json.dumps({'name': title.split(' › ')[-1][:16], 'nodes': nodes, 'constraints': cons, 'misconceptions': mus, 'docs': docs},
+    return json.dumps({'name': title.split(' › ')[-1][:16], 'nodes': nodes, 'constraints': cons, 'misconceptions': mus},
                       ensure_ascii=False)
+
+
+def kb_supplement(user):
+    """覆盖补抽：为列出的每个段落补一条说法，另带一条与已有说法相同的（测去重）。"""
+    missing = re.findall(r'【(\d+)】', user.split('还没有引用到这些段落', 1)[1].split('。', 1)[0])
+    start = int(re.search(r'编号从 "(\d+)" 起', user).group(1))
+    nodes = {str(start + i): {'text': f'第 {k} 段讲到的事成立', 'kind': 'concept', 'src': [k]} for i, k in enumerate(missing)}
+    nodes[str(start + len(missing))] = {'text': nodes[str(start)]['text'], 'kind': 'concept', 'src': missing[:1]}
+    return json.dumps({'nodes': nodes}, ensure_ascii=False)
+
+
+def faith_reply(user):
+    """忠实度复核：默认都一致；原文含“【失真】”时说法六改写、说法二判为原文没讲。"""
+    lect = user.split('<<<', 1)[1].split('>>>', 1)[0]
+    items = {}
+    for code, text in re.findall(r'^\[([^\]]+)\] (.+?)（', user.split('## 说法', 1)[1], re.MULTILINE):
+        if '【失真】' in lect and '说法六' in text:
+            items[code] = {'verdict': 'distorted', 'fix': text + '（按原文改正）'}
+        elif '【失真】' in lect and '说法二' in text:
+            items[code] = {'verdict': 'unsupported'}
+        else:
+            items[code] = {'verdict': 'faithful'}
+    return json.dumps({'items': items}, ensure_ascii=False)
+
+
+def repair_reply(user):
+    """验证代码修复：说法里有“【可修】”的改成能运行的代码，其余原样返回（仍然报错）。"""
+    out = {}
+    for code, text, probe in re.findall(r'^\[([^\]]+)\] (.+?)\n```python\n(.*?)\n```', user, re.MULTILINE | re.DOTALL):
+        out[code] = "print('HOLDS=True')" if '【可修】' in text else probe
+    return json.dumps({'probes': out}, ensure_ascii=False)
 
 
 def plan_reply(user):
@@ -205,6 +236,12 @@ class H(BaseHTTPRequestHandler):
             else:
                 rows = re.findall(r'^(\d+)\. .*?｜规则层级 (\d+)｜', user, re.MULTILINE)
                 content = json.dumps({'levels': {k: int(v) for k, v in rows}}, ensure_ascii=False)
+        elif '知识整理助手' in system and '还没有引用到这些段落' in user:
+            content = kb_supplement(user)
+        elif '讲义核对助手' in system:
+            content = faith_reply(user)
+        elif '验证代码修复助手' in system:
+            content = repair_reply(user)
         elif '知识整理助手' in system:
             content = kb_reply(next(m['content'] for m in msgs if m['role'] == 'user'), sum(m['role'] == 'assistant' for m in msgs))
         elif '分析模块' in system:
