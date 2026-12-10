@@ -256,6 +256,8 @@ class TutorService:
         # 2：删除中（N8-03）。别人的对话也当作不存在，不透露这个编号有没有对话（R8-15）
         if sess is None or sess.archived == 2 or sess.user_id != p.id:
             raise AppError('E_NOT_FOUND')
+        if p.role != 'teacher' and s.scalar(select(Course.archived).where(Course.id == sess.course_id)):
+            raise AppError('E_NOT_FOUND', '这门课已归档')                # 归档的课程不再接受新消息（U9-10）
         return sess
 
     def _title(self, sess):
@@ -324,6 +326,7 @@ class TutorService:
     def my_conversations(self, p, page=1, size=20, course_id=None, archived=False):
         with self.db.tx() as s:
             q = select(Session).where(Session.user_id == p.id, Session.origin == 'live', Session.archived == int(bool(archived)))
+            q = q.where(Session.course_id.in_(select(Course.id).where(Course.archived == 0)))   # 归档课程的对话不列（U9-09）
             if course_id:
                 q = q.where(Session.course_id == course_id)
             total = s.scalar(select(func.count()).select_from(q.subquery()))

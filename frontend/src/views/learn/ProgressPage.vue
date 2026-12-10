@@ -18,6 +18,7 @@ const data = ref<ProgressOut | null>(null)
 const going = ref<number | null>(null)
 const goingKind = ref<'study' | 'practice' | null>(null)
 onMounted(async () => {
+  if (!auth.course) return                         // 没有可学的课程（U9-09）
   try { data.value = await api.get<ProgressOut>('/progress', { course: auth.course?.id }) } catch (e) { toastError(e) }
 })
 const STATE: Record<ProgressSection['state'], { label: string; cls: string }> = {
@@ -62,6 +63,10 @@ async function practice(sec: ProgressSection) {
       </div>
     </div>
 
+    <div v-if="!auth.course" class="surface panel empty">
+      <Icon name="book" :size="28" /><p>现在没有正在开的课程</p>
+    </div>
+    <template v-else>
     <div v-if="!data" class="grid grid-4" aria-hidden="true"><span v-for="i in 4" :key="i" class="skel tile-skel" /></div>
     <div v-else class="grid grid-4 tiles">
       <div v-for="(t, i) in tiles" :key="t.k" class="tile surface stagger" :class="t.cls" :style="{ '--i': i }">
@@ -98,6 +103,7 @@ async function practice(sec: ProgressSection) {
         </li>
       </ul>
     </section>
+    </template>
   </div>
 </template>
 

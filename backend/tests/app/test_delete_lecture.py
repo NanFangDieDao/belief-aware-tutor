@@ -3,7 +3,7 @@
 - TC-171 删除一份学生用过的讲义：讲义的版本、章节、片段、知识点与条目都删掉，外键核对通过，原文件删除；课程知识出新版本；
   学生的对话保留，引用与正文里的【n】去掉，学习进度不再有这份讲义的节，之后的对话检索不到它；写管理日志。
 - TC-172 示例讲义只能停用；导入还在进行时不能删。
-- TC-173 课程归档后学生端不再列出、不能在这门课开新对话；教师端仍列出并标为归档，可以恢复。
+- TC-173 课程归档后学生端不再列出这门课和它的对话、不能开新对话、已有对话不再接受新消息；教师端仍列出并标为归档，可以恢复。
 """
 import os
 import re
@@ -91,13 +91,20 @@ def test_course_archive(kb):  # noqa: F811
     client, cid, _ = kb
     (a,) = _students(client, cid, 'b-arc', '一班')
     assert [x['id'] for x in a.get(f'{API}/me').json()['courses']] == [cid]
+    vid = upload(client, cid).json()['version_id']
+    assert wait(client, vid)['status'] == 'ready'
+    conv = new_conv(a, course_id=cid)['id']
     r = client.patch(f'{API}/courses/{cid}', json={'archived': True})
     assert r.status_code == 200 and r.json()['archived'] is True
     assert next(x for x in client.get(f'{API}/courses').json() if x['id'] == cid)['archived'] is True
     assert a.get(f'{API}/me').json()['courses'] == []
     assert a.post(f'{API}/conversations', json={'course_id': cid}).status_code == 404
+    assert a.get(f'{API}/conversations').json()['items'] == []                      # 归档课程的对话不列（U9-09）
+    r = a.post(f'{API}/conversations/{conv}/turns', json={'text': '还在吗'})           # 不再接受新消息（U9-10）
+    assert r.status_code == 404 and r.json()['error']['message'] == '这门课已归档'
     assert client.patch(f'{API}/courses/{cid}', json={'archived': False}).json()['archived'] is False
     assert [x['id'] for x in a.get(f'{API}/me').json()['courses']] == [cid]
+    assert [x['id'] for x in a.get(f'{API}/conversations').json()['items']] == [conv]
     with client.container.db.tx() as s:
         acts = [x.action for x in s.scalars(select(AdminLog).where(AdminLog.target == f'course:{cid}'))]
     assert 'course.archive' in acts and 'course.restore' in acts

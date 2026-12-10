@@ -29,9 +29,11 @@ const router = useRouter()
 const cv = useConversation()
 const auth = useAuth()
 // 课程还没有保存设置（老师还在准备）：不建对话，显示空状态，输入框不可用（U4-01）
-const notReady = computed(() => auth.course?.configured === false)
+// 没有可学的课程（都归档了，U9-09）或课程还没开放：安静的空状态，不取数
+const noCourse = computed(() => !auth.course)
+const notReady = computed(() => noCourse.value || auth.course?.configured === false)
 // 课程里没有代码（N8-01）：不显示代码面板、运行与“附上代码”
-const hasCode = computed(() => auth.course?.has_code !== false)
+const hasCode = computed(() => !!auth.course && auth.course.has_code !== false)
 const text = ref('')
 const attach = ref(false)
 const attachTouched = ref(false)
@@ -70,7 +72,15 @@ function startCooldown(sec: number, pending = 0) {
 const coolText = computed(() => pendingReplies.value
   ? '等这条回复完再发'
   : `${cooldown.value} 秒后可以再发`)
-function handleSendError(e: unknown) {
+async function handleSendError(e: unknown) {
+  if (e instanceof ApiError && e.code === 'E_NOT_FOUND') {      // 这门课刚被归档或对话已不在（U9-10）：提示后回首页
+    toastInfo(e.message === '这门课已归档' ? e.message : '对话不存在')
+    cv.view = null
+    await auth.load()
+    cv.listLoaded = false
+    router.replace('/learn')
+    return
+  }
   if (e instanceof ApiError && e.code === 'E_RATE_LIMITED' && Number(e.detail.retry_after) > 0) {
     startCooldown(Number(e.detail.retry_after), e.detail.reason === 'inflight' ? Number(e.detail.busy) || 1 : 0)
   }
@@ -101,7 +111,7 @@ async function load() {
   } catch (e) {
     // 对话不存在或不是自己的：回到新对话，而不是留一张空白页（UX-05）
     if (e instanceof ApiError && (e.code === 'E_NOT_FOUND' || e.code === 'E_FORBIDDEN')) {
-      toastInfo('对话不存在')
+      toastInfo(e.message === '这门课已归档' ? e.message : '对话不存在')
       cv.view = null
       router.replace('/learn')
       return
@@ -246,7 +256,7 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
           <!-- 课程还没准备好：正式的空状态（U4-01） -->
           <div v-if="notReady" class="hello">
             <span class="hello-mark drop-in" aria-hidden="true"><LogoMark :size="56" label="" /></span>
-            <h1 class="hello-t">课程还没开放</h1>
+            <h1 class="hello-t">{{ noCourse ? '现在没有正在开的课程' : '课程还没开放' }}</h1>
           </div>
 
           <!-- 新对话：欢迎与开场建议（generative-ai.md › Inputs、Transparency） -->

@@ -57,12 +57,14 @@ export const useConversation = defineStore('conversation', {
   actions: {
     async loadList() {
       const cid = useAuth().course?.id
+      if (!cid) { this.list = []; this.listLoaded = true; return }       // 没有可学的课程（U9-09）
       const r = await api.get<ConversationPage>('/conversations', { course: cid, size: 100 })
       this.list = r.items
       this.listLoaded = true
     },
     async loadArchived() {
       const cid = useAuth().course?.id
+      if (!cid) { this.archived = []; return }
       this.archived = (await api.get<ConversationPage>('/conversations', { course: cid, size: 100, archived: 'true' })).items
     },
     /** 进入“新对话”：沿用还没有发过消息的对话，没有时新建，避免列表里堆积空对话。 */

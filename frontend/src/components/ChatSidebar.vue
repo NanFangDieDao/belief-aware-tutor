@@ -88,7 +88,7 @@ const when = (ts: string) => {
         <span class="course">{{ auth.course?.name }}</span>
       </div>
       <div class="actions">
-        <button class="btn btn-primary new" type="button" :disabled="auth.course?.configured === false" @click="newChat"><Icon name="compose" :size="16" />新对话</button>
+        <button class="btn btn-primary new" type="button" :disabled="!auth.course || auth.course.configured === false" @click="newChat"><Icon name="compose" :size="16" />新对话</button>
         <RouterLink to="/learn/progress" class="item" :class="{ on: route.path === '/learn/progress' }"
                     :aria-current="route.path === '/learn/progress' ? 'page' : undefined" @click="go">
           <Icon name="target" :size="18" /><span>学习进度</span>
@@ -96,7 +96,7 @@ const when = (ts: string) => {
       </div>
 
       <div v-if="!cv.listLoaded" class="skel-rows" aria-hidden="true"><span v-for="i in 5" :key="i" class="skel" /></div>
-      <p v-else-if="!rows.length" class="empty-note">{{ auth.course?.configured === false ? '课程还没开放' : '还没有对话' }}</p>
+      <p v-else-if="!rows.length" class="empty-note">{{ !auth.course ? '' : auth.course.configured === false ? '课程还没开放' : '还没有对话' }}</p>
       <section v-for="g in groups" :key="g.label" class="group" :aria-label="g.label">
         <div class="g-title">{{ g.label }}</div>
         <TransitionGroup tag="ul" name="list">
