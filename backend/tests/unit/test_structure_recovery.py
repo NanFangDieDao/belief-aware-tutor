@@ -275,3 +275,52 @@ def test_numbered_intro_is_body():
     """“1.1 简介”“第一章 前言”这类带编号的是正文。"""
     assert SP.front_matter('1.1 简介') is None and SP.front_matter('第一章 前言', HISTORY) is None
     assert SP.front_matter('前言') == '前言'
+
+
+_PARA = '这一段是正文，用来让这一节有足够的字数，讲清楚一个概念并给出一个例子。'
+
+
+def test_round8_review_split_fixes():
+    """TC-156（对抗式审查 R8-01～04、R8-08）：编号体例混用时序号接着数的新体例是顶层；几百字的独立主题不合并，
+    同一父标题下的碎片才合并且标题至多两项；章节末尾的参考文献与课后习题答案单独略过；封面与结束页略过；前言与目录同节时原因都写上。"""
+    mixed = ('第一章 变量\n\n1.1 赋值\n' + _PARA * 4 + '\n\n1.2 数字\n' + _PARA * 4 + '\n\n二、列表与元组\n\n（一）列表\n' + _PARA * 4
+             + '\n\n（二）元组\n' + _PARA * 4 + '\n\nChapter 3 函数\n\n(1) 定义\n' + _PARA * 4 + '\n\n(2) 参数\n' + _PARA * 4 + '\n')
+    secs = SP.sections(D.parse_text(mixed, markdown=False), '讲义')
+    assert [s['title'] for s in secs if s['kind'] == 'body'] == ['第一章 变量', '二、列表与元组', 'Chapter 3 函数']
+    assert ST.ordinal('第十二章') == 12 and ST.ordinal('二、') == 2 and ST.ordinal('Chapter 3') == 3 and ST.ordinal('（四）') == 4
+
+    topics = [{'k': 'h1', 't': t, 'loc': f'第 {i} 段'} for i, t in enumerate(['鸦片战争', '第二次鸦片战争', '洋务运动'])]
+    blocks = []
+    for h in topics:
+        blocks += [h, {'k': 'p', 't': _PARA * 5, 'loc': h['loc']}]
+    assert [s['title'] for s in SP.sections(blocks, '讲义')] == ['鸦片战争', '第二次鸦片战争', '洋务运动']
+    frag = [{'k': 'h1', 't': '第2章 容器'}] + [x for t in ['2.1 列表', '2.2 元组', '2.3 字典'] for x in ({'k': 'h2', 't': t}, {'k': 'p', 't': '一句话。'})] \
+        + [{'k': 'h2', 't': '2.4 集合'}, {'k': 'p', 't': _PARA * 100}, {'k': 'h2', 't': '2.5 映射'}, {'k': 'p', 't': _PARA * 100}] \
+        + [{'k': 'h1', 't': '第3章 函数'}, {'k': 'p', 't': _PARA * 10}]
+    got = [s['title'] for s in SP.sections(frag, '讲义')]
+    assert got == ['第2章 容器', '2.4 集合', '2.5 映射', '第3章 函数'], got                     # 三个碎片超过两项：用父标题
+
+    tail = [{'k': 'h1', 't': '第一章 牛顿运动定律'}, {'k': 'p', 't': _PARA * 8}, {'k': 'h1', 't': '第二章 应用'}, {'k': 'p', 't': _PARA * 8},
+            {'k': 'p', 't': _PARA * 2}, {'k': 'p', 't': '课后习题答案：1. B  2. C  3. AD  4. 2 m/s²'}]
+    secs = SP.sections(tail, '讲义')
+    assert [(s['title'], s['kind'], s['skip_reason']) for s in secs][-2:] == [('第二章 应用', 'body', None), ('课后习题答案', 'skipped', '习题答案')]
+    assert '课后习题答案' not in secs[-2]['text']
+    refs = [{'k': 'h1', 't': '第3章 函数'}, {'k': 'p', 't': _PARA * 8}, {'k': 'h2', 't': '参考文献'}, {'k': 'p', 't': '[1] 某某. 某书. 某出版社，2018.'}]
+    secs = SP.sections([{'k': 'h1', 't': '第2章 列表'}, {'k': 'p', 't': _PARA * 8}] + refs, '讲义')
+    assert [(s['title'], s['kind'], s['skip_reason']) for s in secs][-1] == ('参考文献', 'skipped', '参考文献') and '[1]' not in secs[-2]['text']
+
+    slides = [{'k': 'h1', 't': 'Python 程序设计', 'loc': '第 1 张'}, {'k': 'p', 't': '第 2 周 · 列表与函数', 'loc': '第 1 张'}]
+    for i, t in enumerate(['列表', '元组', '作用域'], 2):
+        slides += [{'k': 'h1', 't': t, 'loc': f'第 {i} 张'}, {'k': 'p', 't': _PARA * 5, 'loc': f'第 {i} 张'}]
+    slides += [{'k': 'h1', 't': '谢谢！', 'loc': '第 5 张'}, {'k': 'p', 't': '有问题请在课程群里提问', 'loc': '第 5 张'}]
+    got = [(s['title'], s['kind'], s['skip_reason']) for s in SP.sections(slides, '讲义')]
+    assert got == [('Python 程序设计', 'skipped', '封面'), ('列表', 'body', None), ('元组', 'body', None), ('作用域', 'body', None),
+                   ('谢谢！', 'skipped', '结束页')], got
+
+    toc = '第1章 基础 ........ 1 1.1 变量 ........ 2 1.2 类型 ........ 5 第2章 函数 ........ 9 2.1 定义 ........ 10 2.2 参数 ........ 12'
+    assert SP.front_matter('前 言', '这本书写给初学者。' + toc) == '前言、目录'
+    blocks = D.Blocks([{'k': 'p', 't': _PARA * 4, 'loc': '第 1 页'}])
+    blocks.meta = {'header': 'Python 程序设计讲义'}
+    assert SP.sections_and_title(blocks, '第3周讲义-终版(2)')[1] == 'Python 程序设计讲义'            # 讲义名取文档自己的（R8-06）
+    assert SP.sections_and_title(slides, 'x')[1] == 'Python 程序设计 · 第 2 周 · 列表与函数'
+    assert D._meta_title('Microsoft Word - 第3周.docx') is None and D._meta_title('PowerPoint 演示文稿') is None

@@ -235,8 +235,13 @@ class LectureService:
                 if not force:                    # 同内容或同名的讲义已在本课程：先问是否作为新版本（U4-12）
                     same = s.scalar(select(Lecture).join(LectureVersion, LectureVersion.lecture_id == Lecture.id)
                                     .where(Lecture.course_id == cid, Lecture.is_sample == 0, LectureVersion.file_sha256 == sha).limit(1))
+                    # 同名：讲义名相同，或上传过同名文件（讲义名已改用文档标题时，R8-06）
+                    fname = os.path.basename(file_name)[:200]
                     dup = same or s.scalar(select(Lecture).where(Lecture.course_id == cid, Lecture.is_sample == 0,
-                                                                 Lecture.title == name).limit(1))
+                                                                 Lecture.title == name).limit(1)) \
+                        or (None if title else s.scalar(select(Lecture).join(LectureVersion, LectureVersion.lecture_id == Lecture.id)
+                                                        .where(Lecture.course_id == cid, Lecture.is_sample == 0,
+                                                               LectureVersion.file_name == fname).limit(1)))
                     if dup is not None:
                         why = '内容相同' if same is not None else '同名'
                         raise AppError('E_LECTURE_DUPLICATE', f'这门课已有{why}的讲义《{dup.title}》。',
@@ -337,13 +342,23 @@ class LectureService:
             return (data.get('choices') or [{}])[0].get('message', {}).get('content') or ''
         return ask
 
+    def _retitle(self, lid, cid, title):
+        with self.db.tx() as s:
+            lec = s.get(Lecture, lid)
+            taken = s.scalar(select(Lecture.id).where(Lecture.course_id == cid, Lecture.title == title, Lecture.id != lid).limit(1))
+            if lec is not None and taken is None:
+                lec.title = title
+
     def plan(self, task) -> list:
         vid = self._vid(task.id)
         with self.db.tx() as s:
             v = s.get(LectureVersion, vid)
             parsed = s.scalar(select(func.count()).select_from(Section).where(Section.version_id == vid))
             lec = s.get(Lecture, v.lecture_id)
-            ft, rel, title, cid, base = v.file_type, v.file_path, lec.title, lec.course_id, v.base_version_id
+            ft, rel, title, cid, base, lid = v.file_type, v.file_path, lec.title, lec.course_id, v.base_version_id, lec.id
+            # 讲义名还是上传时的文件名（教师没有填写或改过）时，导入后改用文档本身的标题（R8-06）
+            auto = v.version_no == 1 and not base and not lec.is_sample and title == (os.path.splitext(os.path.basename(v.file_name or ''))[0]
+                                                                                        .strip()[:80] or '讲义')
         if not parsed:
             self._set_version(vid, status='parsing', error_code=None, error=None)
             self.bus.publish(f'lecture:{vid}', 'progress', {'step': 'parse', 'done': 0, 'total': 0})
@@ -354,7 +369,9 @@ class LectureService:
                 err.resumable = False
                 self._set_version(vid, status='failed', error_code=e.code, error=err.message, finished_at=utcnow())
                 raise err from e
-            secs = SP.sections(blocks, title, ask=self._asker(cid, task.id))
+            secs, doc_title = SP.sections_and_title(blocks, title, ask=self._asker(cid, task.id))
+            if auto and doc_title and doc_title != title:
+                self._retitle(lid, cid, doc_title[:80])
             if base:                                    # 重新切分：原文没变的章节从所依据的版本沿用
                 with self.db.tx() as s:
                     old = {(r.title, r.text): r.id for r in s.scalars(select(Section).where(Section.version_id == base))}

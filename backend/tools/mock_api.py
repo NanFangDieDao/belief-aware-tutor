@@ -137,7 +137,7 @@ def repair_reply(user):
 
 def review_reply(user):
     """一键处理待确认（N8-07）：说法里有“【停用】”的建议停用，“【拿不准】”的留给教师，“【改写】”的改写；
-    带验证代码的给出能运行的新代码；其余判为可以确认（误解给出能纠正它的第 1 段）。讲义原文含“【处理坏】”时回坏 JSON。"""
+    带验证代码的给出能运行的新代码；其余判为可以确认（误解给出能纠正它的段落）。讲义原文含“【处理坏】”时回坏 JSON。"""
     if '【处理坏】' in user.split('<<<', 1)[1].split('>>>', 1)[0]:
         return '处理不了'
     items = {}
@@ -151,7 +151,7 @@ def review_reply(user):
         elif '【拿不准】' in text:
             items[code] = {'action': 'keep', 'reason': '原文对这一点说得不清楚'}
         elif code.startswith('M-'):
-            items[code] = {'action': 'confirm', 'src': ['1'], 'reason': '第 1 段能纠正它'}
+            items[code] = {'action': 'confirm', 'src': ['1'], 'reason': '原文讲了正确的做法'}
         elif '【改写】' in text:
             items[code] = {'action': 'rewrite', 'text': text.replace('【改写】', '') + '（改写）', 'src': ['1'], 'reason': '说法范围比原文大'}
         elif '```python' in block:

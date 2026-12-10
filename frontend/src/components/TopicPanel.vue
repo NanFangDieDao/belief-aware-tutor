@@ -5,6 +5,7 @@
 import { computed, reactive, ref } from 'vue'
 import { api } from '@/api/client'
 import type { ClaimOut, MisconceptionOut, TopicOut } from '@/api/types'
+import SourceQuote from '@/components/SourceQuote.vue'
 import { toastError, toastOk } from '@/ui'
 
 const props = defineProps<{ topic: TopicOut; pendingOnly?: boolean; readonly?: boolean }>()
@@ -58,8 +59,7 @@ const impliesText = (m: MisconceptionOut) => Object.entries(m.implies).map(([k, 
           </div>
           <p v-if="c.status === 'pending' && c.reason" class="why">{{ c.reason }}</p>
           <p v-if="c.negation && !pendingOnly" class="neg">反面说法：{{ c.negation }}</p>
-          <details v-if="c.src?.length" class="probe" data-test="claim-src"><summary>依据：第 {{ c.src.join('、') }} 段</summary>
-            <blockquote v-for="k in c.src" :key="k" class="quote">{{ paraText[String(k)] || '' }}</blockquote></details>
+          <SourceQuote v-if="c.src?.length" data-test="claim-src" :paras="c.src.map((k) => paraText[String(k)] || '').filter(Boolean)" />
           <details v-if="c.probe" class="probe"><summary>验证代码</summary><pre>{{ c.probe }}</pre><pre v-if="c.evidence?.stdout || c.evidence?.stderr" class="out">{{ c.evidence?.stdout || c.evidence?.stderr }}</pre></details>
           <form v-if="editing === `claims:${c.id}`" class="edit" @submit.prevent="act('claims', c.id, 'edit', { text: draft.text, probe: draft.probe || null })">
             <label class="field"><span>说法</span><textarea v-model="draft.text" class="textarea" rows="2" maxlength="300" required /></label>

@@ -60,6 +60,7 @@ def append_to(x, lst=[]):
 def kb(lead, mock_api, monkeypatch):
     from algorithms.kb_builder import split as SP
     monkeypatch.setattr(SP, 'SECTION_MIN', 0)          # 这份测试讲义各节都很短，沿用一节一个知识点；合并短小节见 test_kb_builder
+    monkeypatch.setattr(SP, 'TINY', 0)
     client, cid, _ = lead
     with open(mock_api, encoding='utf-8') as f:
         base = yaml.safe_load(f)['defaults']['base_url']
@@ -151,7 +152,7 @@ def test_import_builds_and_verifies(kb):
     assert ev[-1]['data']['kb_version'] == 1 and ev[-1]['data']['summary']['topics'] == 2
 
     d = client.get(f'{API}/lectures/{out["lecture_id"]}').json()
-    assert d['title'] == '讲义' and d['current']['version_no'] == 1
+    assert d['title'] == 'Python 程序设计' and d['current']['version_no'] == 1          # 讲义名取文档自己的标题（R8-06）
     assert [s['title'] for s in d['sections']] == ['函数的默认参数', '关键字参数', '课堂说明【空】']   # 书名不再作前缀（N8-04）
     assert d['sections'][2]['topic'] is None and d['sections'][2]['status'] == 'built'
 
@@ -306,7 +307,7 @@ def test_search_keyword_and_vector(kb):
     """TC-086、087：中文词与代码标识符都能命中；结果带讲义名、章节与出处；按版本过滤；配置向量模型后融合。"""
     client, cid, _out, _v = imported(kb)
     hits = client.get(f'{API}/courses/{cid}/search', params={'q': '默认参数为什么只求值一次'}).json()
-    assert hits and hits[0]['section'].endswith('函数的默认参数') and hits[0]['lecture'] == '讲义' and hits[0]['page'].startswith('第 ')
+    assert hits and hits[0]['section'].endswith('函数的默认参数') and hits[0]['lecture'] == 'Python 程序设计' and hits[0]['page'].startswith('第 ')
     assert hits[0]['source'] == 'fts' and hits[0]['topic_id']
     hits = client.get(f'{API}/courses/{cid}/search', params={'q': 'append_to'}).json()
     assert hits and 'append_to' in hits[0]['text']

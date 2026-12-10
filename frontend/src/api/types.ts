@@ -159,7 +159,7 @@ export type ReviewOutcome = 'confirmed' | 'rewritten' | 'disabled' | 'needs_you'
 export interface ReviewItem {
   id: number; claim_id: number; kind: 'claim' | 'misconception'; code: string; topic_id: number; topic: string; before: string; before_probe?: string | null
   action: string; outcome: ReviewOutcome; text?: string | null; probe?: string | null; reason?: string | null; why?: string | null
-  status: 'proposed' | 'accepted' | 'reverted'; to_status?: string | null; stale?: boolean
+  status: 'proposed' | 'accepted' | 'reverted'; to_status?: string | null; stale?: boolean; source?: { n: number; text: string }[]
 }
 export interface ReviewOut {
   version_id: number; pending: number; counts: Record<ReviewOutcome, number>; items: ReviewItem[]

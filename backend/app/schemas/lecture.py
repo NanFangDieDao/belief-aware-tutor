@@ -267,6 +267,11 @@ class SearchHit(BaseModel):
 
 
 # ---------------------------------------------------------------- 一键处理待确认（第 8 轮 N8-07）
+class SourcePara(BaseModel):
+    n: int
+    text: str
+
+
 class ReviewItem(BaseModel):
     id: int
     claim_id: int                       # 说法或误解的编号，见 kind
@@ -285,6 +290,7 @@ class ReviewItem(BaseModel):
     status: str
     to_status: str | None = None
     stale: bool = False
+    source: list[SourcePara] = []     # 依据原文：意见引用的段落，没有时为条目原来的依据段落（R8-05）
 
 
 class ReviewTask(BaseModel):

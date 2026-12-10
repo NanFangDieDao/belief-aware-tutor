@@ -2,15 +2,17 @@
 // 一键处理待确认（第 8 轮 N8-07；DOC-07 3.0 第 5.4 节）：模型逐条给出处理意见并验证，结果分四组摆在教师面前。
 // 前三组默认勾选，教师去掉不同意的，再一次接受；“还要你看”留在下面的待确认列表里手动处理。接受后每一条仍可撤回。
 // 改写用“朱笔删改”的样子：原说法划去，新说法写在下面（design-system/tutor/MASTER.md 第 4 节）。
+// 第 8 轮 R8-05：每条可展开依据原文；“还要你看”展开，其余三组收起时只列前三条；每组可整组不用；处理意见打开时页面收起下面的待确认列表。
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { api } from '@/api/client'
 import type { ReviewItem, ReviewOut, ReviewOutcome } from '@/api/types'
 import Icon from '@/components/Icon.vue'
 import ImportProgress from '@/components/ImportProgress.vue'
+import SourceQuote from '@/components/SourceQuote.vue'
 import { confirmAction, toastError, toastOk } from '@/ui'
 
 const props = defineProps<{ versionId: number; pending: number }>()
-const emit = defineEmits<{ changed: [] }>()
+const emit = defineEmits<{ changed: []; open: [boolean] }>()
 
 const r = ref<ReviewOut | null>(null)
 const off = reactive<Record<number, boolean>>({})
@@ -29,6 +31,15 @@ const accepted = computed(() => (r.value?.items || []).filter((x) => x.status ==
 const open = computed(() => proposed.value.some((x) => x.outcome !== 'needs_you'))
 const groups = computed(() => GROUPS.map((g) => ({ ...g, items: proposed.value.filter((x) => x.outcome === g.key) })).filter((g) => g.items.length))
 const chosen = computed(() => proposed.value.filter((x) => x.outcome !== 'needs_you' && !off[x.id]).length)
+const SAMPLE = 3
+const expanded = reactive<Record<string, boolean>>({ needs_you: true })
+const shown = (g: { key: string; items: ReviewItem[] }) => (expanded[g.key] ? g.items : g.items.slice(0, SAMPLE))
+const groupOff = (g: { items: ReviewItem[] }) => g.items.every((x) => off[x.id])
+function toggleGroup(g: { items: ReviewItem[] }) {
+  const v = !groupOff(g)
+  for (const x of g.items) off[x.id] = v
+}
+watch(open, (v) => emit('open', v), { immediate: true })
 
 async function load() {
   try {
@@ -87,10 +98,17 @@ const note = (x: ReviewItem) => (x.outcome === 'needs_you' ? x.why || x.reason :
       <header class="cr-head">
         <h3>处理意见</h3>
       </header>
-      <div v-for="(g, gi) in groups" :key="g.key" class="cr-grp" :class="g.key" :style="{ '--i': gi }">
-        <h4><span class="dot" />{{ g.title }} <b class="num">{{ g.items.length }}</b></h4>
-        <ul>
-          <li v-for="x in g.items" :key="x.id" :class="{ off: off[x.id] }">
+      <div v-for="(g, gi) in groups" :key="g.key" class="cr-grp" :class="[g.key, { closed: !expanded[g.key] }]" :style="{ '--i': gi }" :data-test="`review-group-${g.key}`">
+        <div class="gh">
+          <button class="gt" type="button" :aria-expanded="!!expanded[g.key]" @click="expanded[g.key] = !expanded[g.key]">
+            <span class="dot" />{{ g.title }} <b class="num">{{ g.items.length }}</b>
+            <Icon name="chevron" :size="12" class="caret" :class="{ on: expanded[g.key] }" />
+          </button>
+          <span v-if="g.key !== 'needs_you' && groupOff(g)" class="dim small">这一组不会生效</span>
+          <button v-if="g.key !== 'needs_you'" class="btn btn-sm btn-plain" type="button" data-test="review-group-toggle" @click="toggleGroup(g)">{{ groupOff(g) ? '整组采用' : '整组不用' }}</button>
+        </div>
+        <TransitionGroup tag="ul" name="it">
+          <li v-for="x in shown(g)" :key="x.id" :class="{ off: off[x.id] }">
             <label v-if="g.key !== 'needs_you'" class="pick">
               <input type="checkbox" :checked="!off[x.id]" :aria-label="`采用：${x.text || x.before}`" @change="off[x.id] = !($event.target as HTMLInputElement).checked">
             </label>
@@ -99,10 +117,14 @@ const note = (x: ReviewItem) => (x.outcome === 'needs_you' ? x.why || x.reason :
               <p v-if="x.text && x.text !== x.before" class="txt"><del>{{ x.before }}</del><ins>{{ x.text }}</ins></p>
               <p v-else class="txt">{{ x.before }}</p>
               <p v-if="note(x)" class="note">{{ note(x) }}</p>
+              <SourceQuote v-if="x.source?.length" :paras="x.source.map((p) => p.text)" />
               <details v-if="x.probe" class="code"><summary>{{ x.outcome === 'needs_you' ? '试过的验证代码' : '新的验证代码' }}</summary><pre>{{ x.probe }}</pre></details>
             </div>
           </li>
-        </ul>
+        </TransitionGroup>
+        <button v-if="g.items.length > SAMPLE" class="more" type="button" @click="expanded[g.key] = !expanded[g.key]">
+          {{ expanded[g.key] ? '收起' : `其余 ${g.items.length - SAMPLE} 条` }}
+        </button>
       </div>
       <div class="cr-bar glass">
         <span class="num">{{ chosen }} 条将生效</span>
@@ -140,8 +162,18 @@ const note = (x: ReviewItem) => (x.outcome === 'needs_you' ? x.why || x.reason :
 .cr-head h3 { margin: 0; font-size: var(--fs-headline); }
 .cr-grp { --c: var(--tint); animation: rise 0.5s var(--spring-soft) both; animation-delay: calc(var(--i) * 60ms); }
 .cr-grp.confirmed { --c: var(--fix); } .cr-grp.rewritten { --c: var(--tint); } .cr-grp.disabled { --c: var(--text-muted); } .cr-grp.needs_you { --c: var(--pressure); }
-.cr-grp h4 { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: var(--fs-subhead); color: var(--c); }
-.cr-grp h4 b { color: var(--text-muted); font-weight: 600; }
+.gh { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+.gt { flex: 1; display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0; border: none; background: none; font: inherit; font-size: var(--fs-subhead); font-weight: 700; color: var(--c); cursor: pointer; text-align: left; }
+.gt b { color: var(--text-muted); font-weight: 600; }
+.caret { color: var(--text-dim); transition: transform 0.35s var(--spring); }
+.caret.on { transform: rotate(90deg); }
+.small { font-size: var(--fs-footnote); }
+.more { margin: 2px 0 0 39px; padding: 0; border: none; background: none; font: inherit; font-size: var(--fs-footnote); font-weight: 600; color: var(--tint); cursor: pointer; }
+.more:hover { text-decoration: underline; }
+.it-enter-active { transition: opacity 0.25s var(--ease), transform 0.4s var(--spring-soft); }
+.it-enter-from { opacity: 0; transform: translateY(-6px); }
+.it-leave-active { transition: opacity 0.15s var(--ease); }
+.it-leave-to { opacity: 0; }
 .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--c); }
 .cr-grp ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .cr-grp li { display: flex; gap: 10px; padding: 10px 12px; border-radius: 12px; transition: background 0.2s var(--ease), opacity 0.2s var(--ease); }
@@ -167,5 +199,5 @@ ins { text-decoration: none; }
 .tag { flex-shrink: 0; height: 22px; padding: 0 8px; display: inline-flex; align-items: center; border-radius: var(--r-tag); font-size: var(--fs-footnote); font-weight: 600; color: var(--c); background: color-mix(in srgb, var(--c) 12%, transparent); }
 .tag.confirmed { --c: var(--fix); } .tag.rewritten { --c: var(--tint); } .tag.disabled { --c: var(--text-muted); }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .cr-grp { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .cr-grp { animation: none; } .it-enter-active { transition: opacity 0.15s linear; } .it-enter-from { transform: none; } }
 </style>

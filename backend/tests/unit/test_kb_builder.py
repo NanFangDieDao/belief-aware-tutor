@@ -128,11 +128,12 @@ def test_broken_and_oversized_files_fail_safely(tmp_path):
 
 
 def test_sections_and_chunks(files):
-    """TC-076（kb-2.0 起）：唯一的顶层标题不算章节；同一父标题下的小节都很短时合并，用父标题；长章节按段落拆成（一）（二）；片段约 400 字。"""
+    """TC-076（kb-2.0 起）：唯一的顶层标题不算章节；几百字的独立小节不合并（R8-03），同一父标题下的碎片合并；
+    长章节按段落拆成（一）（二）；片段约 400 字。"""
     secs = SP.sections(D.parse(str(files / 'a.pdf'), 'pdf'), '讲义')
-    assert [(s['title'], s['path'], s['kind']) for s in secs] == [('第4章 函数', '', 'body')]
-    assert secs[0]['loc_from'] == '第 1 页' and secs[0]['loc_to'] == '第 2 页'
-    assert '4.3 函数的默认参数' in secs[0]['text'] and '4.4 关键字参数' in secs[0]['text']
+    assert [(s['title'], s['path'], s['kind']) for s in secs] == [('4.3 函数的默认参数', '', 'body'), ('4.4 关键字参数', '', 'body')]
+    assert (secs[0]['loc_from'], secs[1]['loc_to']) == ('第 1 页', '第 2 页')
+    assert 'def f' in secs[0]['text'] and '4.4 关键字参数' not in secs[0]['text']
     pp = SP.sections(D.parse(str(files / 'a.pptx'), 'pptx'), '讲义')
     assert [(s['title'], s['loc_from'], s['loc_to']) for s in pp] == [('默认参数、关键字参数', '第 1 张', '第 3 张')]
     assert SP.sections([{'k': 'p', 't': '没有标题的讲义。', 'loc': '第 1 行'}], '整份讲义')[0]['title'] == '整份讲义'

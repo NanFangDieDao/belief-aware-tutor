@@ -47,11 +47,15 @@ if (after >= before) errors.push(`确认后待确认条目没有减少：${befor
 await page.screenshot({ path: `${outDir}/L2-confirmed.png` })
 
 // 一键处理（N8-07）：模型给出处理意见，过目后接受
+const left0 = await page.getByRole('button', { name: '确认', exact: true }).count()
 await page.locator('[data-test=review-start]').click()
 await page.locator('[data-test=review-accept]').waitFor({ timeout: 120000 })
 await page.waitForTimeout(700)
+// R8-05：处理意见打开时下面的待确认列表收起；每条可看原文
+if (await page.getByRole('button', { name: '确认', exact: true }).count()) errors.push('处理意见打开时待确认列表没有收起')
+const quote = page.locator('[data-test=claim-review] [data-test=source-quote] button').first()
+if (await quote.count()) { await quote.click(); await page.waitForTimeout(300) } else errors.push('处理意见没有原文')
 await page.screenshot({ path: `${outDir}/L2b-review.png`, fullPage: true })
-const left0 = await page.getByRole('button', { name: '确认', exact: true }).count()
 await page.locator('[data-test=review-accept]').click()
 await page.getByText(/条已生效/).first().waitFor({ timeout: 10000 })
 await page.waitForTimeout(900)

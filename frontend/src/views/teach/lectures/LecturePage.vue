@@ -57,6 +57,10 @@ async function load() {
 }
 onMounted(load)
 
+// 一键处理的意见打开时收起下面的待确认列表（R8-05），可以再展开
+const reviewOpen = ref(false)
+const showList = ref(false)
+
 // 开放范围（N8-05）：新讲义默认不开放，导入完成后在页首直接选；已开放的显示一句“开放给…”，点开可改
 const scopeOpen = ref(false)
 const askScope = computed(() => !!d.value?.current && !importing.value && (scopeOpen.value || scopeEmpty(d.value.scope)))
@@ -386,7 +390,12 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
       </ul>
 
       <div v-else>
-        <ClaimReview v-if="d.current && !d.is_sample" :version-id="d.current.id" :pending="summary?.pending || 0" @changed="onReviewed" />
+        <ClaimReview v-if="d.current && !d.is_sample" :version-id="d.current.id" :pending="(summary?.pending || 0) + (summary?.misconceptions_pending || 0)"
+                     @changed="onReviewed" @open="reviewOpen = $event" />
+        <button v-if="reviewOpen" class="list-toggle" type="button" :aria-expanded="showList" @click="showList = !showList">
+          {{ showList ? '收起待确认列表' : `待确认列表（${pendingRows?.length ?? 0} 个知识点）` }}
+        </button>
+        <template v-if="!reviewOpen || showList">
         <div v-if="reasons.length" class="reasons">
           <span class="label">待确认的原因</span>
           <span v-for="[r, n] in reasons" :key="r" class="reason">{{ r }} <b class="num">{{ n }}</b></span>
@@ -399,6 +408,7 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
             <TopicPanel v-if="topics[t.id]" :topic="topics[t.id]" pending-only @changed="onChanged" />
           </li>
         </ul>
+        </template>
       </div>
     </section>
     <p v-else-if="!importing" class="empty">还没有内容</p>
@@ -446,6 +456,8 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
 .why { margin: 6px 0 0 36px; font-size: var(--fs-footnote); color: var(--drift-soft); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .src { margin: 10px 0 4px 36px; padding: 14px 16px; border-radius: var(--r-card); background: var(--surface-2); white-space: pre-wrap; line-height: 1.7; font-size: var(--fs-subhead); max-height: 420px; overflow: auto; }
 .tp-in { margin: 12px 0 4px 24px; }
+.list-toggle { justify-self: start; margin: 0 0 12px; padding: 0; border: none; background: none; font: inherit; font-size: var(--fs-footnote); font-weight: 600; color: var(--text-muted); cursor: pointer; }
+.list-toggle:hover { color: var(--tint); }
 .reasons { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
 .reason { height: 26px; padding: 0 10px; display: inline-flex; gap: 6px; align-items: center; border-radius: var(--r-pill); background: var(--fill); font-size: var(--fs-footnote); }
 .ptitle { margin: 6px 0 10px; font-size: var(--fs-headline); }

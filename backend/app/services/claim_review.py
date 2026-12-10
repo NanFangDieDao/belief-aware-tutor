@@ -95,16 +95,22 @@ class ClaimReviewService:
 
     def _view(self, s, v) -> dict:
         t = s.get(Task, v.review_task_id) if v.review_task_id else None
-        items = []
+        items, paras = [], {}
         if t is not None:
             for pr in s.scalars(select(ClaimProposal).where(ClaimProposal.task_id == t.id).order_by(ClaimProposal.id)):
                 c = self._target(s, pr)
                 tp = s.get(Topic, c.topic_id)
                 d = _l(pr.detail_json, {})
+                if tp.section_id not in paras:
+                    sec = s.get(Section, tp.section_id)
+                    paras[tp.section_id] = SP.paragraphs(sec.text if sec else '')
+                pp = paras[tp.section_id]
+                src = [n for n in (_l(pr.src_json, None) or _l(c.src_json, []) or []) if isinstance(n, int) and 1 <= n <= len(pp)][:4]
                 items.append({'id': pr.id, 'claim_id': c.id, 'kind': 'claim' if pr.claim_id else 'misconception', 'code': c.code,
                               'topic_id': tp.id, 'topic': tp.name, 'before': c.text, 'before_probe': getattr(c, 'probe', None),
                               'action': pr.action, 'outcome': pr.outcome, 'text': pr.text, 'probe': pr.probe, 'reason': pr.reason,
-                              'why': d.get('why'), 'status': pr.status, 'to_status': d.get('status'), 'stale': bool(d.get('stale'))})
+                              'why': d.get('why'), 'status': pr.status, 'to_status': d.get('status'), 'stale': bool(d.get('stale')),
+                              'source': [{'n': n, 'text': pp[n - 1]} for n in src]})
         counts = {k: sum(1 for x in items if x['outcome'] == k and x['status'] != 'reverted')
                   for k in ('confirmed', 'rewritten', 'disabled', 'needs_you')}
         return {'version_id': v.id, 'pending': self._pending_count(s, v.id), 'counts': counts, 'items': items,

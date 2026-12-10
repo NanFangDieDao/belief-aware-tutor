@@ -193,6 +193,7 @@ def parse_docx(path):
     import docx
     from docx.enum.text import WD_ALIGN_PARAGRAPH
     d = docx.Document(path)
+    META['title'] = _meta_title(getattr(d.core_properties, 'title', None))
     out, code, code_loc, prev_empty = [], [], None, True
     for i, item in enumerate(d.iter_inner_content(), 1):
         loc = f'第 {i} 段'
@@ -293,6 +294,7 @@ def parse_pptx(path):
     from pptx.enum.shapes import PP_PLACEHOLDER
     furniture_types = {PP_PLACEHOLDER.FOOTER, PP_PLACEHOLDER.DATE, PP_PLACEHOLDER.SLIDE_NUMBER}
     prs = pptx.Presentation(path)
+    META['title'] = _meta_title(getattr(prs.core_properties, 'title', None))
     slides = list(prs.slides)
     seen = collections.Counter()
     for slide in slides:
@@ -347,6 +349,20 @@ _PAGE_NO = re.compile(r'^[-—–\s]*(\d{1,4}|[ivxlcdm]{1,6})[-—–\s]*$|^第\
 
 def _norm_line(s):
     return re.sub(r'\d+', '#', re.sub(r'\s+', '', s))
+
+
+META = {}                                         # 子进程里解析时顺带记下的文档信息（标题、页眉书名），随结果输出（R8-06）
+
+
+class Blocks(list):
+    """解析结果：块的列表，另带 meta（title：文档属性里的标题；header：每页重复的页眉，常是书名或讲义名）。"""
+    meta: dict | None = None
+
+
+def _meta_title(t):
+    t = re.sub(r'\s+', ' ', str(t or '')).strip()
+    bad = r'untitled|无标题|演示文稿|presentation|幻灯片|slide\s*\d|microsoft|^document|^文档|\.(docx?|pptx?|pdf|md|txt)$|^[\d\s._\-]+$'
+    return t if 2 <= len(t) <= 60 and not re.search(bad, t, re.IGNORECASE) else None
 
 
 def _page_furniture(pages):
@@ -480,6 +496,13 @@ def parse_pdf(path):
     if total_chars / n_pages < MIN_CHARS_PER_PAGE:
         raise ParseError('E_LECTURE_NO_TEXT', 'no text layer')
     drop = _page_furniture(pages)
+    heads = collections.Counter(pages[pi][i][2].strip() for pi, i in drop if i < 2 and i < len(pages[pi])
+                                and not _PAGE_NO.match(pages[pi][i][2].strip()))
+    META['header'] = next((t for t, _c in heads.most_common(3) if _meta_title(t) and not re.search(r'第\s*\d+\s*页', t)), None)
+    try:
+        META['title'] = _meta_title((reader.metadata or {}).get('/Title'))
+    except Exception:  # noqa: BLE001  元数据损坏时不用
+        META['title'] = None
     lines = [(pi + 1, *ln) for pi, ls in enumerate(pages) for i, ln in enumerate(ls) if (pi, i) not in drop]
     marks = {}                                    # 行序 -> 标题级别
     inserts = collections.defaultdict(list)       # 行序 -> 书签标题在该页找不到对应行时，插在该页第一行之前
@@ -596,9 +619,11 @@ def parse(path: str, file_type: str, timeout_s: float = WALL_S) -> list[dict]:
     if p.returncode != 0:
         raise ParseError('E_LECTURE_PARSE', p.stderr.decode('utf-8', 'replace')[-300:])
     try:
-        blocks = json.loads(p.stdout.decode('utf-8'))
+        out = json.loads(p.stdout.decode('utf-8'))
     except ValueError as e:
         raise ParseError('E_LECTURE_PARSE', 'bad output') from e
+    blocks = Blocks(out['blocks'] if isinstance(out, dict) else out)
+    blocks.meta = (out.get('meta') or {}) if isinstance(out, dict) else {}
     if not any(b['t'].strip() for b in blocks):
         raise ParseError('E_LECTURE_NO_TEXT', 'empty')
     return blocks
@@ -613,7 +638,7 @@ def _main(argv):
             return EXIT_NO_TEXT
         print(str(e), file=sys.stderr)
         return 2
-    sys.stdout.write(json.dumps(blocks, ensure_ascii=False))
+    sys.stdout.write(json.dumps({'blocks': blocks, 'meta': {k: v for k, v in META.items() if v}}, ensure_ascii=False))
     return 0
 
 

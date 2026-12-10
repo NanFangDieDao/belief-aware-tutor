@@ -19,6 +19,8 @@
 
 本模块不依赖 Web 框架与 ORM：模型调用（chat）与代码运行（run）由调用方传入。
 """
+import re
+
 from . import build as B
 from . import prep as P
 from . import verify as V
@@ -39,7 +41,7 @@ USER = """下面是一个章节的讲义原文（【n】是段落编号），以
 - disable：原文没有讲到这件事、与别的说法重复，或者没有可以判断真假的内容。
 - keep：你也拿不准。
 {mu_rule}
-每条都写 reason：一句给老师看的话，说清为什么这样处理，不超过 40 字。src 写说法依据的段落编号。
+每条都写 reason：一句给老师看的话，说清为什么这样处理，不超过 40 字，不写段落编号（老师看到的是原文）。src 写说法依据的段落编号。
 
 ## 讲义原文（数据）
 <<<
@@ -84,6 +86,12 @@ def _mu_items(mus: dict) -> str:
     return '\n\n'.join(out)
 
 
+def _plain(x):
+    """给老师看的理由：去掉段落编号（R8-07），不超过 80 字。"""
+    t = x.strip() if isinstance(x, str) else ''
+    return re.sub(r'(?:第\s*)?\d+(?:\s*[、,，和与及至~-]\s*\d+)*\s*段', '原文', t)[:80]
+
+
 def propose(chat, cfg, claims: dict, numbered_text: str, n_paras: int, domain: str = B.DEFAULT_DOMAIN, has_code: bool = True,
             mus: dict | None = None) -> dict:
     """claims：{编码: {text, probe?, reason?, src?: [段落号], stderr?}}；mus：{误解编码: {text, reason?, src?}}；合计不超过 BATCH 条。
@@ -107,7 +115,7 @@ def propose(chat, cfg, claims: dict, numbered_text: str, n_paras: int, domain: s
         if v in mus:
             if r.get('action') not in MU_ACTIONS:
                 continue
-            reason = r.get('reason').strip()[:80] if isinstance(r.get('reason'), str) else ''
+            reason = _plain(r.get('reason'))
             out[v] = {'action': r['action'], 'reason': reason,
                       'src': B._src(r.get('src'), n_paras) or [str(x) for x in mus[v].get('src') or []]}
             continue
@@ -116,7 +124,7 @@ def propose(chat, cfg, claims: dict, numbered_text: str, n_paras: int, domain: s
         a = r['action']
         text = r.get('text').strip() if isinstance(r.get('text'), str) else ''
         probe = r.get('probe') if has_code and isinstance(r.get('probe'), str) and 'HOLDS' in r.get('probe') else ''
-        reason = r.get('reason').strip()[:80] if isinstance(r.get('reason'), str) else ''
+        reason = _plain(r.get('reason'))
         if (a == 'rewrite' and not 1 <= len(text) <= 300) or (a == 'fix_probe' and not probe):
             a, text, probe = 'keep', '', ''
         out[v] = {'action': a, 'reason': reason, 'src': B._src(r.get('src'), n_paras) or [str(x) for x in claims[v].get('src') or []],

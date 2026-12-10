@@ -2179,6 +2179,11 @@ export interface components {
              * @default false
              */
             stale: boolean;
+            /**
+             * Source
+             * @default []
+             */
+            source: components["schemas"]["SourcePara"][];
         };
         /** ReviewOut */
         ReviewOut: {
@@ -2377,6 +2382,13 @@ export interface components {
             effective: number;
             /** Pending */
             pending: number;
+        };
+        /** SourcePara */
+        SourcePara: {
+            /** N */
+            n: number;
+            /** Text */
+            text: string;
         };
         /** StudentRef */
         StudentRef: {

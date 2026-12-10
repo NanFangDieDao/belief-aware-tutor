@@ -59,6 +59,33 @@ def numbering(text: str):
     return None, ''
 
 
+_CN_VAL = {c: i for i, c in enumerate('零一二三四五六七八九', 0)} | {'〇': 0, '两': 2}
+
+
+def ordinal(prefix: str) -> int | None:
+    """编号前缀里的序号：“第一章”“二、”“Chapter 3”“（四）”→ 1、2、3、4；没有或认不出时为 None。"""
+    m = re.search(r'\d+', prefix or '')
+    if m:
+        return int(m.group(0))
+    m = re.search(r'[一二三四五六七八九十百零〇两]+', prefix or '')
+    if not m:
+        return None
+    t, n = m.group(0), 0
+    if '百' in t:
+        return None
+    if '十' in t:
+        a, _, b = t.partition('十')
+        n = (_CN_VAL.get(a, 1) if a else 1) * 10 + (_CN_VAL.get(b, 0) if b else 0)
+        return n
+    for c in t:
+        n = n * 10 + _CN_VAL.get(c, 0)
+    return n or None
+
+
+# 顶层编号体例：序号接着上一个顶层标题往下数时（第一章 → 二、→ Chapter 3），算同一级
+_TOP_KEYS = ('part', 'chap', 'cn', 'roman', 'd1', 'arc')
+
+
 def _feat(b):
     return b.get('f') or {}
 
@@ -145,10 +172,17 @@ def candidates(blocks):
 
 
 def rule_levels(cands):
-    """样式栈定层级：{块序号: 层级}。"""
-    stack, levels = [], {}
+    """样式栈定层级：{块序号: 层级}。编号体例混用时，序号接着上一个顶层标题往下数的新体例（第一章 → 二、→ Chapter 3）
+    算顶层（对抗式审查 R8-02）。"""
+    stack, levels, top = [], {}, None                       # top：最近一个顶层标题的序号
     for i, c in cands:
         style = (c['prom'], c['key'])
+        n = ordinal(c.get('prefix', '')) if c['key'] in _TOP_KEYS else None
+        if style not in stack and stack and top is not None and n == top + 1 and stack[0][0] <= c['prom']:
+            stack[:] = [style]
+            levels[i] = 1
+            top = n
+            continue
         if style in stack:
             del stack[stack.index(style) + 1:]
         elif c['key'] is None and any(s[0] == c['prom'] for s in stack):
@@ -167,6 +201,8 @@ def rule_levels(cands):
                 stack.pop()                                  # 不如它突出的出栈；同样突出、没有编号的不当编号标题的上级
             stack.append(style)
         levels[i] = min(len(stack), 6)
+        if levels[i] == 1:
+            top = n
     return levels
 
 

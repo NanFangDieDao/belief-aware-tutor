@@ -5,8 +5,11 @@
   整棵子树标为“已略过”（kind=skipped，记原因），不进知识整理，教师可以恢复。
 - 只有一个顶层标题且占了几乎全部内容时（书名、讲义名），它不算章节，也不进标题路径。
 - 粒度：子树不超过 6000 字时整体作为一个章节；更长的按下一级标题拆开，本级标题下自己的正文够多时单独成节，
-  不够时并入第一个下级章节；没有下级标题的超长章节按段落拆成“（一）（二）”。相邻的同级小章节（都不足 600 字）合并，
-  合并了同一父标题下全部小节时用父标题，否则用“A、B”（超过三节时用父标题）。
+  不够时并入第一个下级章节；没有下级标题的超长章节按段落拆成“（一）（二）”。只合并同一父标题下相邻的碎片（都不足 150 字），
+  合并了同一父标题下全部小节时用父标题，否则用“A、B”（超过两节时用父标题，没有父标题时用“A 等 N 节”）。
+- 章节里的非正文：下级标题是参考文献、习题答案等的整棵子树单独略过；章节末尾以“参考文献”“课后习题答案：”开头的段落起，
+  到章节结束单独略过（对抗式审查 R8-01）。封面（第一节、不足 60 字、没有成句的文字）、致谢与结束页（“谢谢！”“Q&A”）略过；
+  合并后仍不足 30 字的章节略过（R8-04）。
 - 章节标题只用本节标题；上级标题另记为路径（path），检索片段的标题用“路径 › 标题”。
 - 片段约 400 字，不在代码块、表格中间断开，相邻片段重叠 1 句；每个片段记出处（首块的出处）。
 """
@@ -17,6 +20,9 @@ from algorithms.kb_builder import structure as ST
 
 SECTION_MAX = 6000
 SECTION_MIN = 600
+MERGE_MIN = 150                     # 不足这个字数的同一父标题下的相邻碎片才合并（R8-03）
+TINY = 30                           # 合并后仍不足这个字数的章节不作为学习章节（R8-04）
+COVER_MAX = 60
 CHUNK_TARGET = 400
 PIECE = 600                         # 找主题断点时超长段落按句拆成的块的上限
 TOPIC_TARGET = 3500                 # 没有标题的讲稿超过这个字数时按主题分节
@@ -33,7 +39,8 @@ _FRONT = [
     ('索引', r'索\s*引|index'),
     ('简介', r'内容(简介|提要)|作者简介|关于作者|about\s+the\s+authors?'),
     ('后记', r'后\s*记|跋|afterword'),
-    ('习题答案', r'(习题|练习|课后题)?(参考)?答案|附录.{0,8}答案|answers?(\s+to\s+exercises)?'),
+    ('习题答案', r'(课后|章末|本章)?(习题|练习|课后题|思考题)?(参考)?答案|附录.{0,8}答案|answers?(\s+to\s+exercises)?'),
+    ('结束页', r'(谢\s*谢|感谢(您的)?(聆听|观看|收看|关注|大家)|thank\s*you|thanks|q\s*&\s*a|问答|答疑|the\s+end|再见|欢迎提问)[!！。.~～]*'),
 ]
 _FRONT_RE = [(why, re.compile(rf'^({pat})\s*([（(]\s*续\s*\d*\s*[）)])?$', re.IGNORECASE)) for why, pat in _FRONT]
 _CN_NUM = '一二三四五六七八九十'
@@ -102,9 +109,14 @@ def _first_idx(blocks, default=0):
 def front_matter(title: str, text: str = '', later_titles=(), position=0.0, before_main=False) -> str | None:
     """非正文的原因（目录、前言……）；是正文时返回 None。先看内容（structure.content_kind），再看标题；
     带章节编号的“1.1 简介”“第一章 前言”这类是正文。"""
-    why = ST.content_kind(text, later_titles, position, before_main)
-    if why:
-        return why
+    by_text = ST.content_kind(text, later_titles, position, before_main)
+    by_title = _title_kind(title)
+    if by_text and by_title and by_text != by_title:          # 前言与目录在同一节：两样都写上（R8-08）
+        return f'{by_title}、{by_text}'
+    return by_text or by_title
+
+
+def _title_kind(title):
     raw = (title or '').strip()
     t = _NUMBERING.sub('', raw).strip(' :：')
     numbered = t != raw.strip(' :：')
@@ -114,6 +126,32 @@ def front_matter(title: str, text: str = '', later_titles=(), position=0.0, befo
                 return None
             return why
     return None
+
+
+_LEAD = re.compile(r'^\s*([^：:\n]{2,14})\s*[：:]')
+
+
+def _tail_cut(blocks):
+    """章节末尾的非正文（R8-01）：从后半部分第一个以“参考文献”“课后习题答案：”等开头的段落（或本身就是这样一行的标题）起，
+    到章节结束算非正文。返回 (正文块, 非正文块, 原因)；没有时非正文块为空。"""
+    n = len(blocks)
+    for k in range(max(1, n // 2), n):
+        t = blocks[k]['t'].strip()
+        if not t:
+            continue
+        first = t.split('\n', 1)[0].strip()
+        m = _LEAD.match(first)
+        why = _title_kind(first) if len(first) <= 16 else None
+        if not why and m:
+            why = _title_kind(m.group(1))
+        if not why and re.match(r'^\s*\[1\]', first):
+            why = ST.content_kind(_join_text(blocks[k:]))
+            why = why if why == '参考文献' else None
+        if why and why not in ('前言', '简介', '目录'):
+            body = blocks[:k]
+            if any(b['t'].strip() and not heading_level(b) for b in body):
+                return body, blocks[k:], why
+    return blocks, [], None
 
 
 def _join_text(blocks):
@@ -220,6 +258,15 @@ def _select(node, path, out, parent_id, ctx):
             out += _split_long(node.title, path, node.body, parent_id)
             return
     if node.size() <= SECTION_MAX:
+        aside = [(c, _front(c, ctx)) for c in node.children]
+        if any(w for _c, w in aside):                  # 下级标题里的参考文献、习题答案等单独略过（R8-01）
+            keep = list(node.body)
+            for c, w in aside:
+                if not w:
+                    keep += c.blocks(True)
+            out.append(_entry(node.title, path, keep, parent=parent_id))
+            out += [_entry(c.title, path + [node.title], c.blocks(), 'skipped', w, parent=parent_id) for c, w in aside if w]
+            return
         out.append(_entry(node.title, path, node.blocks(), parent=parent_id))
         return
     own = [b for b in node.body if b['t'].strip()]
@@ -236,15 +283,15 @@ def _select(node, path, out, parent_id, ctx):
 
 
 def _merge_small(entries):
-    """相邻的同级小章节（都不足 SECTION_MIN 字）向后合并，直到够长、遇到别的父标题、较长的章节或会超过 SECTION_MAX。"""
+    """同一父标题下相邻的碎片（都不足 MERGE_MIN 字）向后合并，直到够长、遇到别的父标题或较长的章节（R8-03：
+    结构明确的独立主题即使只有几百字也不合并）。"""
     out, i = [], 0
     while i < len(entries):
         e = entries[i]
         group, size, j = [e], len(e['text']), i + 1
-        while e['kind'] == 'body' and size < SECTION_MIN and j < len(entries):
+        while e['kind'] == 'body' and len(e['text']) < MERGE_MIN and size < SECTION_MIN and j < len(entries):
             f = entries[j]
-            if f['kind'] != 'body' or f['_parent'] != e['_parent'] or f['path'] != e['path'] or len(f['text']) >= SECTION_MIN \
-                    or size + len(f['text']) > SECTION_MAX:
+            if f['kind'] != 'body' or f['_parent'] != e['_parent'] or f['path'] != e['path'] or len(f['text']) >= MERGE_MIN:
                 break
             group.append(f)
             size += len(f['text'])
@@ -256,12 +303,13 @@ def _merge_small(entries):
         parent = e['_parent']
         titles = [g['title'] for g in group]
         path = e['path'].split(SEP) if e['path'] else []
-        if parent and parent[2] == len(group) and parent[1]:          # 父标题下的小节全部并入：用父标题
-            title, path = parent[1], path[:-1] if path and path[-1] == parent[1] else path
-        elif len(titles) <= 3:
+        whole = parent and parent[2] == len(group) and parent[1]
+        if whole or (len(titles) > 2 and parent and parent[1] and path and path[-1] == parent[1]):
+            title, path = parent[1], path[:-1] if path and path[-1] == parent[1] else path   # 全部并入或超过两节：用父标题
+        elif len(titles) <= 2:
             title = '、'.join(titles)
         else:
-            title = f'{titles[0]}～{titles[-1]}'
+            title = f'{titles[0]}等 {len(titles)} 节'
         blocks = []
         for g in group:
             blocks += [{'k': 'h6', 't': g['title'], 'loc': g['loc_from']}] + g['blocks']
@@ -280,12 +328,46 @@ def structured(blocks: list[dict], ask=None) -> list[dict]:
 def sections(blocks: list[dict], fallback_title: str, ask=None) -> list[dict]:
     """返回 [{n, title, path, text, blocks, loc_from, loc_to, kind: body|skipped, skip_reason}]，按原文顺序。
     ask(提示) -> 模型回复：可选；没有可靠结构时用来整理候选标题的层级、给按主题分出的节起标题。"""
+    return sections_and_title(blocks, fallback_title, ask)[0]
+
+
+def sections_and_title(blocks: list[dict], fallback_title: str, ask=None):
+    """同 sections，另返回从文档本身认出的讲义标题（书名、封面标题、首页最大字号的一行；认不出为 None，R8-06）。"""
+    raw = blocks
     blocks = [{**b, '_i': i} for i, b in enumerate(structured(blocks, ask))]
     ctx = _Ctx(blocks, ask)
     root = _tree(blocks)
+    book = None
     # 书名、讲义名这类唯一的顶层标题（全部内容都在它下面）不算章节，也不进路径
     while not [b for b in root.body if b['t'].strip()] and len(root.children) == 1 and root.children[0].children:
         root = root.children[0]
+        book = book or root.title
+    secs = _sections(root, blocks, ctx, fallback_title, ask)
+    return secs, _doc_title(book, secs, raw)
+
+
+def _doc_title(book, secs, raw):
+    """讲义标题：文档属性里的标题、唯一的顶层标题（书名）、每页页眉的书名、封面标题、首页最大字号的一行，依次取第一个像样的。"""
+    ok = lambda t: t and 2 <= len(t) <= 60 and not _title_kind(t) and not re.fullmatch(r'[\d\s.\-—_/|·]+', t)
+    meta = getattr(raw, 'meta', None) or {}
+    for t in (meta.get('title'), book, meta.get('header')):
+        if ok(t):
+            return t.strip()
+    first = secs[0] if secs else None
+    if first and first['kind'] == 'skipped' and first['skip_reason'] in ('封面', '只有标题，没有正文') and ok(first['title']):
+        sub = re.sub(r'\s+', ' ', first['text']).strip()
+        return f"{first['title']} · {sub}" if first['skip_reason'] == '封面' and 2 <= len(sub) <= 24 else first['title']
+    page = [b for b in raw[:40] if b.get('loc') and b.get('loc') == (raw[0].get('loc') if raw else None)]
+    sized = [(b.get('f', {}).get('sz') or 0, b['t'].strip()) for b in page if b.get('k') in ('p', 'h1', 'h2') and '\n' not in b['t'].strip()]
+    body = sorted(sz for sz, _t in sized if sz) or [0]
+    if sized:
+        sz, t = max(sized, key=lambda x: x[0])
+        if sz and sz >= 1.3 * body[len(body) // 2] and ok(t) and not ST.numbering(t)[0]:
+            return t
+    return None
+
+
+def _sections(root, blocks, ctx, fallback_title, ask):
     out = []
     lead = [b for b in root.body if b['t'].strip()]
     if lead and not root.children:                      # 全文没有标题：按主题分节
@@ -303,7 +385,28 @@ def sections(blocks: list[dict], fallback_title: str, ask=None) -> list[dict]:
 
 
 def _finish(entries):
-    entries = _merge_small([e for e in entries if e['text'] or e['kind'] == 'skipped'])
+    cut = []
+    for e in entries:
+        if e['kind'] == 'body':
+            body, tail, why = _tail_cut(e['blocks'])
+            if tail:
+                cut.append(_entry(e['title'], e['path'].split(SEP) if e['path'] else [], body, parent=e['_parent']))
+                head = tail[0]['t'].strip().split('\n', 1)[0]
+                title = _LEAD.match(head).group(1).strip() if _LEAD.match(head) else (head if len(head) <= 16 else why)
+                cut.append(_entry(title, e['path'].split(SEP) if e['path'] else [], tail, 'skipped', why, parent=e['_parent']))
+                continue
+        cut.append(e)
+    entries = _merge_small([e for e in cut if e['text'] or e['kind'] == 'skipped'])
+    first = next((k for k, e in enumerate(entries) if e['kind'] == 'body'), None)
+    for k, e in enumerate(entries):
+        if e['kind'] != 'body':
+            continue
+        size = len(re.sub(r'\s+', '', e['text']))
+        if k == first and k <= 1 and size - len(re.sub(r'\s+', '', e['title'])) < COVER_MAX and len(entries) > 2 \
+                and not ST.numbering(e['title'])[0] and not re.search(r'[。！？!?；;]', e['text']):
+            e.update(kind='skipped', skip_reason='封面')             # 封面：开头很短、没有成句的文字（课程名、日期、教师）
+        elif size < TINY and len(entries) > 1:
+            e.update(kind='skipped', skip_reason='内容太少')
     for n, e in enumerate(entries, 1):
         e['n'] = n
         e.pop('_parent', None)
