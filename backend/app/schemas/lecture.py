@@ -59,12 +59,30 @@ class SectionRow(BaseModel):
     pending: int
 
 
+class ScopeRef(BaseModel):
+    id: int
+    name: str
+
+
+class ScopeUser(BaseModel):
+    id: int
+    login_name: str
+
+
+class LectureScopeOut(BaseModel):
+    """讲义开放给谁（N8-05）：三项都空表示还没开放给学生。"""
+    all: bool = False
+    groups: list[ScopeRef] = []
+    users: list[ScopeUser] = []
+
+
 class LectureOut(BaseModel):
     id: int
     title: str
     is_sample: bool
     status: str
     created_at: str
+    scope: LectureScopeOut = LectureScopeOut()
     current: VersionOut | None = None
     latest: VersionOut | None = None
 

@@ -27,6 +27,7 @@ from app.services.health import HealthService
 from app.services.insights import InsightsService
 from app.services.kb import KbService
 from app.services.lecture import LectureService
+from app.services.scope import ScopeService
 from app.services.tasks import TaskService
 from app.services.tutor import TutorService
 
@@ -50,6 +51,7 @@ class Container:
         self.index = RetrievalIndex(self.db)
         self.lectures = LectureService(self.db, self.bus, self.gateway, self.sandbox, self.kb, self.index, settings.data_dir)
         self.reviews = ClaimReviewService(self.db, self.bus, self.lectures)
+        self.scope = ScopeService(self.db)
         self.task_runner = TaskRunner(self.db, self.bus,
                                       handlers={'checkup': self.checkups, 'audit': self.audits, 'lecture_import': self.lectures,
                                                 'claim_review': self.reviews},

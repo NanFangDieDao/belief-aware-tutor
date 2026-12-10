@@ -17,6 +17,8 @@ from app.core.clock import parse
 from app.core.errors import AppError
 from app.db.models import (
     Chunk,
+    CourseGroup,
+    CourseGroupMember,
     CourseMember,
     Event,
     Exercise,
@@ -143,6 +145,17 @@ class InsightsService:
             CourseMember.course_id == cid, CourseMember.role == 'student',
             ~CourseMember.user_id.in_(select(Invite.user_id).where(Invite.batch.startswith(EVAL_BATCH), Invite.user_id.is_not(None))))
 
+    def _who(self, cid, group=None):
+        """统计对象：课程中的真实学生；给了班级时只取这个班（第 8 轮 N8-05 按班级筛选）。"""
+        q = self._real_students(cid)
+        if group:
+            q = q.where(CourseMember.user_id.in_(select(CourseGroupMember.user_id).where(CourseGroupMember.group_id == group)))
+        return q
+
+    def _check_group(self, s, cid, group):
+        if group and s.scalar(select(CourseGroup.course_id).where(CourseGroup.id == group)) != cid:
+            raise AppError('E_VALIDATION', detail={'fields': ['group']})
+
     def _mu_index(self, s, cid) -> dict:
         """课程的误解：编码 → 文字、典型说法、知识点与章节（同一编码取最新一条）。"""
         out = {}
@@ -167,8 +180,8 @@ class InsightsService:
         return self.kb.rt
 
     # ---------------------------------------------------------------- 学情概况（FR-DSH-01）
-    def _day_stats(self, cid, day: dt.date) -> dict:
-        key = (cid, day.isoformat())
+    def _day_stats(self, cid, day: dt.date, group=None) -> dict:
+        key = (cid, day.isoformat(), group)
         cacheable = day < self._today()
         if cacheable:
             with self._lock:
@@ -176,6 +189,8 @@ class InsightsService:
                     return self._cache[key]
         a, b = day_bounds_utc(day)
         live = and_(Session.course_id == cid, Session.origin == 'live')
+        if group:
+            live = and_(live, Session.user_id.in_(self._who(cid, group)))
         with self.db.tx() as s:
             t = s.execute(select(func.count(), func.count(func.distinct(Session.user_id)), func.count(func.distinct(Session.id)),
                                  func.sum(case((Turn.n_rewrites > 0, 1), else_=0)))
@@ -186,7 +201,7 @@ class InsightsService:
                             .join(Session, Session.id == Exercise.session_id)
                             .where(live, Submission.created_at >= a, Submission.created_at < b)).one()
             unc = s.scalar(select(func.count()).select_from(Event).join(Session, Session.id == Event.session_id)
-                           .where(Event.course_id == cid, Session.origin == 'live', Event.type == 'uncovered',
+                           .where(Event.course_id == cid, live, Event.type == 'uncovered',
                                   Event.created_at >= a, Event.created_at < b))
         out = {'date': day.isoformat(), 'turns': t[0], 'students': t[1], 'conversations': t[2], 'rewritten': int(t[3] or 0),
                'submissions': sub[0], 'passed': int(sub[1] or 0), 'uncovered': unc}
@@ -195,33 +210,38 @@ class InsightsService:
                 self._cache[key] = out
         return out
 
-    def overview(self, p, cid, frm=None, to=None):
+    def overview(self, p, cid, frm=None, to=None, group=None):
         self._member(p, cid)
         start, end = self._range(frm, to)
-        days = [self._day_stats(cid, start + dt.timedelta(days=i)) for i in range((end - start).days + 1)]
+        with self.db.tx() as s:
+            self._check_group(s, cid, group)
+        days = [self._day_stats(cid, start + dt.timedelta(days=i), group) for i in range((end - start).days + 1)]
         total = {k: sum(d[k] for d in days) for k in ('turns', 'submissions', 'passed', 'uncovered', 'rewritten')}
         a, b = day_bounds_utc(start)[0], day_bounds_utc(end)[1]
         with self.db.tx() as s:
             n_st, n_conv = s.execute(select(func.count(func.distinct(Session.user_id)), func.count(func.distinct(Session.id)))
                                      .select_from(Turn).join(Session, Session.id == Turn.session_id)
                                      .where(Session.course_id == cid, Session.origin == 'live', Turn.status == 'done',
+                                            Session.user_id.in_(self._who(cid, group)),
                                             Turn.created_at >= a, Turn.created_at < b)).one()
         total.update(students=n_st, conversations=n_conv, pass_rate=_rate(total['passed'], total['submissions']))
         return {'from': start.isoformat(), 'to': end.isoformat(), 'total': total, 'trend': days}
 
     # ---------------------------------------------------------------- 常见误解（FR-DSH-02）
-    def misconceptions(self, p, cid):
+    def misconceptions(self, p, cid, group=None):
         self._member(p, cid)
         week_ago, _ = day_bounds_utc(self._today() - dt.timedelta(days=6))
         with self.db.tx() as s:
+            self._check_group(s, cid, group)
             idx = self._mu_index(s, cid)
             held = s.execute(select(StudentMuCurrent.mu_id, StudentMuCurrent.user_id, StudentMuCurrent.last_turn_id)
                              .where(StudentMuCurrent.course_id == cid, StudentMuCurrent.active == 1,
-                                    StudentMuCurrent.user_id.in_(self._real_students(cid)))).all()
+                                    StudentMuCurrent.user_id.in_(self._who(cid, group)))).all()
             # 7 天前的人数：每个学生每个误解取 7 天前最后一次估计
             rows = s.execute(select(Session.user_id, StudentMu.mu_id, StudentMu.level)
                              .join(Turn, Turn.id == StudentMu.turn_id).join(Session, Session.id == StudentMu.session_id)
-                             .where(Session.course_id == cid, Session.origin == 'live', Turn.created_at < week_ago)
+                             .where(Session.course_id == cid, Session.origin == 'live', Turn.created_at < week_ago,
+                                    Session.user_id.in_(self._who(cid, group)))
                              .order_by(Turn.created_at, StudentMu.id)).all()
             last = {}
             for uid, mu, lv in rows:
@@ -250,7 +270,7 @@ class InsightsService:
         return items
 
     # ---------------------------------------------------------------- 薄弱章节（FR-DSH-03）
-    def weak_sections(self, p, cid):
+    def weak_sections(self, p, cid, group=None, lecture=None):
         """当前课程知识中的全部章节及其学情：学过人数、练习提交与通过率、持有误解的学生数。
 
         排序：持有误解的人数多的在前，其次通过率低的在前（没有提交的排在有提交的之后），再按讲义顺序。
@@ -260,15 +280,16 @@ class InsightsService:
             kv = self.tutor._current_kv(s, cid)
             if kv is None:
                 return []
-            secs = self.tutor._sections(s, cid, kv)
-            real = self._real_students(cid)
+            self._check_group(s, cid, group)
+            secs = self.tutor._sections(s, cid, kv, {lecture} if lecture else None)
+            real = self._who(cid, group)
             learners = dict(s.execute(select(ProgressTopic.topic_id, func.count()).where(
                 ProgressTopic.course_id == cid, ProgressTopic.user_id.in_(real)).group_by(ProgressTopic.topic_id)).all())
             subs = {tid: (n, int(ok or 0)) for tid, n, ok in s.execute(
                 select(Exercise.topic_id, func.count(),
                        func.sum(ALL_PASS))
                 .join(Exercise, Exercise.id == Submission.exercise_id).join(Session, Session.id == Exercise.session_id)
-                .where(Session.course_id == cid, Session.origin == 'live').group_by(Exercise.topic_id))}
+                .where(Session.course_id == cid, Session.origin == 'live', Session.user_id.in_(real)).group_by(Exercise.topic_id))}
             mis = dict(s.execute(select(StudentMuCurrent.topic_id, func.count(func.distinct(StudentMuCurrent.user_id)))
                                  .where(StudentMuCurrent.course_id == cid, StudentMuCurrent.active == 1,
                                         StudentMuCurrent.user_id.in_(real)).group_by(StudentMuCurrent.topic_id)).all())
@@ -288,10 +309,12 @@ class InsightsService:
         return out
 
     # ---------------------------------------------------------------- 讲义未覆盖的提问（FR-DSH-04）
-    def uncovered(self, p, cid, frm=None, to=None, page=1, size=20):
+    def uncovered(self, p, cid, frm=None, to=None, page=1, size=20, group=None):
         self._member(p, cid)
         a, b = self._bounds(frm, to)
         cond = [Event.course_id == cid, Event.type == 'uncovered', Session.origin == 'live']
+        if group:
+            cond.append(Session.user_id.in_(self._who(cid, group)))
         if a:
             cond += [Event.created_at >= a, Event.created_at < b]
         with self.db.tx() as s:
@@ -305,12 +328,20 @@ class InsightsService:
         return {'items': items, 'total': total, 'page': page, 'size': size}
 
     # ---------------------------------------------------------------- 对话记录（FR-DSH-05）
-    def conversations(self, p, cid, student=None, section=None, rewritten=None, frm=None, to=None, page=1, size=20):
+    def conversations(self, p, cid, student=None, section=None, rewritten=None, frm=None, to=None, page=1, size=20,
+                      group=None, lecture=None):
         self._member(p, cid)
         a, b = self._bounds(frm, to)
         cond = [Session.course_id == cid, Session.origin == 'live', Session.n_turns > 0]
         if student:
             cond.append(Session.user_id == student)
+        if group:
+            cond.append(Session.user_id.in_(self._who(cid, group)))
+        if lecture:                                      # 用到过这份讲义的对话（检索到它的片段）
+            cond.append(Session.id.in_(select(Turn.session_id).join(TurnRetrieval, TurnRetrieval.turn_id == Turn.id)
+                                       .join(Chunk, Chunk.id == TurnRetrieval.chunk_id)
+                                       .join(LectureVersion, LectureVersion.id == Chunk.version_id)
+                                       .where(LectureVersion.lecture_id == lecture)))
         if a:
             cond += [Session.last_active_at >= a, Session.started_at < b]
         with self.db.tx() as s:
@@ -454,7 +485,7 @@ class InsightsService:
                 'prompt_version': t.prompt_version}
 
     # ---------------------------------------------------------------- 学生（FR-DSH-06）
-    def students(self, p, cid, frm=None, to=None):
+    def students(self, p, cid, frm=None, to=None, group=None):
         self._member(p, cid)
         a, b = self._bounds(frm, to)
         tc = [Session.course_id == cid, Session.origin == 'live', Turn.status == 'done']
@@ -463,7 +494,8 @@ class InsightsService:
             tc += [Turn.created_at >= a, Turn.created_at < b]
             sc += [Submission.created_at >= a, Submission.created_at < b]
         with self.db.tx() as s:
-            users = s.scalars(select(User).where(User.id.in_(self._real_students(cid))).order_by(User.login_name)).all()
+            self._check_group(s, cid, group)
+            users = s.scalars(select(User).where(User.id.in_(self._who(cid, group))).order_by(User.login_name)).all()
             act = {uid: (nc, nt) for uid, nc, nt in s.execute(
                 select(Session.user_id, func.count(func.distinct(Session.id)), func.count()).select_from(Turn)
                 .join(Session, Session.id == Turn.session_id).where(*tc).group_by(Session.user_id))}

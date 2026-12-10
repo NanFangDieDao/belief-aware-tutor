@@ -21,7 +21,7 @@ from sqlalchemy import func, select, update
 
 from app.core.clock import after, parse, utcnow
 from app.core.errors import AppError
-from app.db.models import AdminLog, AuthSession, Course, CourseConfig, CourseMember, Invite, User
+from app.db.models import AdminLog, AuthSession, Course, CourseConfig, CourseGroup, CourseGroupMember, CourseMember, Invite, User
 
 ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 PREFIX = {'student': ('S', 3), 'teacher': ('T', 2)}
@@ -246,7 +246,7 @@ class AuthService:
         return login, code
 
     def create_invites(self, teacher: Principal, course_id: int, role: str, count: int, batch: str,
-                       expires_at: str | None = None) -> list[dict]:
+                       expires_at: str | None = None, group_id: int | None = None, group: str | None = None) -> list[dict]:
         """教师为所在课程生成学生或教师邀请码（FR-AUTH-04）；教师邀请码使用后即为该课程的协作教师。"""
         self.require_teacher(teacher, course_id)
         if role not in PREFIX or not 1 <= count <= 200 or not BATCH_RE.match(batch or ''):
@@ -258,10 +258,28 @@ class AuthService:
                 raise AppError('E_NOT_FOUND')
             if s.scalar(select(func.count()).select_from(Invite).where(Invite.batch == batch)):
                 raise AppError('E_VALIDATION', '批次名已存在。', {'fields': ['batch']})
+            gid = self._invite_group(s, course_id, group_id, group or batch) if role == 'student' else None
             out = [self.create_user(s, role, course_id, batch, teacher.id, expires_at) for _ in range(count)]
+            if gid is not None:                                   # 新学生进入所选班级（N8-05）
+                ids = s.scalars(select(User.id).where(User.login_name.in_([login for login, _c in out]))).all()
+                s.add_all(CourseGroupMember(group_id=gid, user_id=u) for u in ids)
             s.add(AdminLog(user_id=teacher.id, action='invite.create', target=batch,
                            detail_json=json.dumps({'role': role, 'course_id': course_id, 'count': count}), created_at=utcnow()))
         return [{'login_name': login, 'invite_code': code} for login, code in out]
+
+    @staticmethod
+    def _invite_group(s, course_id, group_id, name) -> int:
+        if group_id is not None:
+            g = s.get(CourseGroup, group_id)
+            if g is None or g.course_id != course_id:
+                raise AppError('E_VALIDATION', detail={'fields': ['group_id']})
+            return g.id
+        g = s.scalar(select(CourseGroup).where(CourseGroup.course_id == course_id, CourseGroup.name == name.strip()))
+        if g is None:
+            g = CourseGroup(course_id=course_id, name=name.strip()[:40], created_at=utcnow())
+            s.add(g)
+            s.flush()
+        return g.id
 
     def _batch_rows(self, s, course_id, batch):
         return s.execute(select(User, Invite).join(Invite, Invite.user_id == User.id)

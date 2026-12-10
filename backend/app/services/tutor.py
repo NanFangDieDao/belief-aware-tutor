@@ -56,6 +56,7 @@ from app.db.models import (
 )
 from app.services.checkup import resolve_level
 from app.services.guard import RouteTracker, bound_chat, review_cfg
+from app.services.scope import allowed_lectures
 
 log = logging.getLogger('app.tutor')
 MAX_TEXT, MAX_CODE = 4000, 20000
@@ -266,10 +267,18 @@ class TutorService:
                     'total': total, 'page': page, 'size': size}
 
     # ================================================================ 开场建议与学习进度（DOC-04 5.9）
-    def _progress_rows(self, s, uid, cid, kv):
-        """学习进度摘要（给规划与开场建议用）：[{topic, topic_id, name, state, rank}]，至多 10 条。"""
+    def _allow_versions(self, s, kv, allow) -> set[int] | None:
+        """学习范围内的讲义在这个知识版本里对应的讲义版本编号；allow 为 None（不限）时返回 None。"""
+        if allow is None:
+            return None
+        return set(s.scalars(select(KbVersionLecture.lecture_version_id).join(LectureVersion, LectureVersion.id == KbVersionLecture.lecture_version_id)
+                             .where(KbVersionLecture.kb_version_id == kv.id, LectureVersion.lecture_id.in_(allow))))
+
+    def _progress_rows(self, s, uid, cid, kv, allow=None):
+        """学习进度摘要（给规划与开场建议用）：[{topic, topic_id, name, state, rank}]，至多 10 条。allow：学习范围（讲义编号）。"""
         snap = json.loads(kv.runtime_json)
-        code_of = {m['id']: c for c, m in (snap.get('topics') or {}).items()}
+        lvs = self._allow_versions(s, kv, allow)
+        code_of = {m['id']: c for c, m in (snap.get('topics') or {}).items() if lvs is None or m.get('lecture_version_id') in lvs}
         names = snap['rt'].get('unit_names', {})
         rows = {}
         for pt in s.scalars(select(ProgressTopic).where(ProgressTopic.user_id == uid, ProgressTopic.course_id == cid)):
@@ -287,12 +296,13 @@ class TutorService:
                 r.update(state='可能仍有误解', rank=1)
         return sorted(rows.values(), key=lambda r: (r['rank'], -_ts(r.get('at'))))[:10]
 
-    def _sections(self, s, cid, kv):
-        """当前知识版本所含讲义的章节目录（讲义按上传先后，示例讲义排在最后）。"""
-        vids = [v for (v,) in s.execute(select(LectureVersion.id).join(Lecture, Lecture.id == LectureVersion.lecture_id)
-                                        .where(LectureVersion.id.in_(select(KbVersionLecture.lecture_version_id)
-                                                                     .where(KbVersionLecture.kb_version_id == kv.id)))
-                                        .order_by(Lecture.is_sample, Lecture.id))]
+    def _sections(self, s, cid, kv, allow=None):
+        """当前知识版本所含讲义的章节目录（讲义按上传先后，示例讲义排在最后）；allow 不为 None 时只列学习范围内的讲义。"""
+        q = (select(LectureVersion.id).join(Lecture, Lecture.id == LectureVersion.lecture_id)
+             .where(LectureVersion.id.in_(select(KbVersionLecture.lecture_version_id).where(KbVersionLecture.kb_version_id == kv.id))))
+        if allow is not None:
+            q = q.where(Lecture.id.in_(allow))
+        vids = [v for (v,) in s.execute(q.order_by(Lecture.is_sample, Lecture.id))]
         out = []
         for vid in vids:
             lec = s.scalar(select(Lecture).join(LectureVersion, LectureVersion.lecture_id == Lecture.id).where(LectureVersion.id == vid))
@@ -303,11 +313,12 @@ class TutorService:
 
     def _suggestions(self, s, uid, cid, kv) -> list[dict]:
         out = []
-        prog = self._progress_rows(s, uid, cid, kv)
+        allow = allowed_lectures(s, uid, cid)
+        prog = self._progress_rows(s, uid, cid, kv, allow)
         for r in prog:
             if r['state'] in ('练习未通过', '可能仍有误解') and len(out) < 2:
                 out.append({'label': f"再练一下：{r['name']}", 'text': f"我想再练一下「{r['name']}」，可以出一道练习吗？"})
-        secs = [x for x in self._sections(s, cid, kv) if x['topic_id']]
+        secs = [x for x in self._sections(s, cid, kv, allow) if x['topic_id']]
         seen = {r['topic_id'] for r in prog}
         last = max(((x, r) for r in prog for x in secs if x['topic_id'] == r['topic_id']), key=lambda xr: xr[1]['at'] or '',
                    default=None)
@@ -342,7 +353,8 @@ class TutorService:
         kv = self._current_kv(s, cid)
         if kv is None:
             return {'lectures': [], 'summary': {'sections': 0, 'learned': 0, 'practiced': 0, 'review': 0}}
-        prog = {r['topic_id']: r for r in self._progress_rows(s, uid, cid, kv)}
+        allow = allowed_lectures(s, uid, cid)
+        prog = {r['topic_id']: r for r in self._progress_rows(s, uid, cid, kv, allow)}
         pts = {pt.topic_id: pt for pt in s.scalars(select(ProgressTopic).where(ProgressTopic.user_id == uid,
                                                                               ProgressTopic.course_id == cid))}
         held = collections.defaultdict(list)
@@ -351,7 +363,7 @@ class TutorService:
                                                              StudentMuCurrent.active == 1).order_by(StudentMuCurrent.mu_id)):
                 held[m.topic_id].append({'mu_id': m.mu_id, 'text': mu_texts.get(m.mu_id, m.mu_id), 'level': m.level})
         lectures = {}
-        for x in self._sections(s, cid, kv):
+        for x in self._sections(s, cid, kv, allow):
             if not x['topic_id']:
                 continue
             pt, r = pts.get(x['topic_id']), prog.get(x['topic_id'])
@@ -436,10 +448,12 @@ class TutorService:
                 sec = s.get(Section, section_id)
                 if sec is None or sec.topic_id is None:
                     raise AppError('E_VALIDATION', '这一节没有可以出题的内容。', {'fields': ['section_id']})
-                lec_course = s.scalar(select(Lecture.course_id).join(LectureVersion, LectureVersion.lecture_id == Lecture.id)
-                                      .where(LectureVersion.id == sec.version_id))
-                if lec_course != sess.course_id:
+                lec = s.scalar(select(Lecture).join(LectureVersion, LectureVersion.lecture_id == Lecture.id)
+                               .where(LectureVersion.id == sec.version_id))
+                if lec.course_id != sess.course_id:
                     raise AppError('E_FORBIDDEN')
+                if sess.origin == 'live' and lec.id not in allowed_lectures(s, p.id, sess.course_id):
+                    raise AppError('E_FORBIDDEN', '这一节现在不在你的学习范围里。')
                 title, tcode = _short(sec.title), s.get(Topic, sec.topic_id).code
             else:
                 tcode = None
@@ -560,8 +574,11 @@ class TutorService:
             if sub and sub.get('topic_id'):
                 tp = s.get(Topic, sub['topic_id'])
                 ctx['exercise_topic'] = tp.code if tp else None
-            if ctx['kv'] and ctx['origin'] == 'live':
-                ctx['progress'] = self._progress_rows(s, sess.user_id, sess.course_id, s.get(KbVersion, ctx['kv']))
+            if ctx['kv'] and ctx['origin'] == 'live':                # 学习范围每轮重新取，改了范围立即生效（N8-05）
+                kv = s.get(KbVersion, ctx['kv'])
+                ctx['allow'] = allowed_lectures(s, sess.user_id, sess.course_id)
+                ctx['allow_lv'] = self._allow_versions(s, kv, ctx['allow'])
+                ctx['progress'] = self._progress_rows(s, sess.user_id, sess.course_id, kv, ctx['allow'])
             return ctx, tutor_m, rev_m, cfg
 
     def _process(self, tid):
@@ -610,10 +627,18 @@ class TutorService:
         code_of = {m['id']: c for c, m in topics.items()}
         if state.scope is None:                          # 1.x 会话接着聊：原单元即检查范围（DOC-06 8.1 第 4 步）
             state.scope = {'kb_version': ctx['kv'], 'active': list(state.units), 'archived': {}, 'last_hit': {}}
+        lvs, allow = ctx.get('allow_lv'), ctx.get('allow')
+        if lvs is not None:                              # 学习范围（N8-05）：移出范围的讲义不再检索、不再核对
+            out = {c for c, m in topics.items() if m.get('lecture_version_id') not in lvs}
+            if out & set(state.units):
+                fg_step.extend_scope(fg, state, drop=[c for c in state.units if c in out])
+            state.scope['active'] = [c for c in state.scope.get('active') or [] if c not in out]
         req = (ctx['agent0'].get('request') or {}).get('exercise')
+        if req and lvs is not None and req.get('topic') and topics.get(req['topic'], {}).get('lecture_version_id') not in lvs:
+            req = {**req, 'topic': None}
         sub = ctx['agent0'].get('submission')
         deps = AgentDeps(fg=fg, review_cfg={**review_cfg(rev_m), 'purpose': 'review'},
-                         search=lambda q, k: self.lectures.search_kv(ctx['course_id'], ctx['kv'], q, k),
+                         search=lambda q, k: self.lectures.search_kv(ctx['course_id'], ctx['kv'], q, k, allow),
                          run_code=lambda text: self._run_student_code(text, emit), sandbox=self._sandbox_dict, code_of=code_of,
                          names=rt.get('unit_names', {}), progress=ctx.get('progress') or [], exercises=ctx['exercises'],
                          exercise_specs=ctx.get('exercise_specs') or [],

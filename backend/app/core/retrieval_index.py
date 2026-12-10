@@ -194,11 +194,16 @@ class RetrievalIndex:
                 for k in [k for k in self._vec if k[0] == kv]:
                     self._vec.pop(k, None)
 
-    def search(self, s, kv: int, query: str, k: int = 5, model_id: int | None = None, qvec=None) -> list[dict]:
-        """返回 [{chunk_id, text, lecture, lecture_id, section, section_n, page, topic_id, score, source, allow}]，按分数从高到低。"""
-        kw = self.keyword(s, kv, query)
-        vec = self.vector(s, kv, model_id, qvec) if model_id and qvec is not None else []
-        fused = rrf(kw, vec)[:k] if vec else [(c, 1.0 / (RRF_K + r), 'fts') for r, c in enumerate(kw[:k], 1)]
+    def search(self, s, kv: int, query: str, k: int = 5, model_id: int | None = None, qvec=None,
+               lectures: set[int] | None = None) -> list[dict]:
+        """返回 [{chunk_id, text, lecture, lecture_id, section, section_n, page, topic_id, score, source, allow}]，按分数从高到低。
+        lectures 不为空时只返回这些讲义里的片段（学生的学习范围，N8-05），候选放宽到每路 100 条再筛。"""
+        n = TOP_EACH if lectures is None else TOP_EACH * 5
+        kw = self.keyword(s, kv, query, n)
+        vec = self.vector(s, kv, model_id, qvec, n) if model_id and qvec is not None else []
+        fused = rrf(kw, vec) if vec else [(c, 1.0 / (RRF_K + r), 'fts') for r, c in enumerate(kw, 1)]
+        if lectures is None:
+            fused = fused[:k]
         if not fused:
             return []
         ids = ','.join(str(int(c)) for c, _s, _src in fused)
@@ -206,8 +211,10 @@ class RetrievalIndex:
         out = []
         for c, sc, src in fused:
             r = rows.get(c)
-            if r is None:
+            if r is None or (lectures is not None and r.lecture_id not in lectures):
                 continue
+            if len(out) >= k:
+                break
             out.append({'chunk_id': c, 'text': r.text, 'lecture': r.lecture, 'lecture_id': r.lecture_id, 'section': r.title,
                         'section_n': r.n, 'page': r.loc, 'topic_id': r.topic_id, 'score': round(sc, 6), 'source': src,
                         'allow': json.loads(r.injection_ok_json) if r.injection_ok_json else []})

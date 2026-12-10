@@ -38,6 +38,8 @@ class InviteIn(BaseModel):
     count: int = Field(ge=1, le=200)
     batch: str = Field(min_length=1, max_length=40, pattern=r'^[\w\-]+$')
     expires_at: str | None = Field(default=None, pattern=r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$')
+    group_id: int | None = None                                    # 学生邀请码：放进已有的班级（N8-05）
+    group: str | None = Field(default=None, min_length=1, max_length=40)   # 或新建这个班级；都不给时新建与批次同名的班级
 
 
 class InviteCode(BaseModel):

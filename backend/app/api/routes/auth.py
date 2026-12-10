@@ -94,7 +94,7 @@ def teachers(cid: int, p: Principal = Depends(require_course_teacher), c=Depends
 
 @router.post('/courses/{cid}/invites', response_model=InviteCreated)
 def create_invites(cid: int, body: InviteIn, p: Principal = Depends(require_course_teacher), c=Depends(container)):
-    items = c.auth.create_invites(p, cid, body.role, body.count, body.batch, body.expires_at)
+    items = c.auth.create_invites(p, cid, body.role, body.count, body.batch, body.expires_at, body.group_id, body.group)
     return InviteCreated(batch=body.batch, items=items)
 
 

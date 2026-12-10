@@ -72,6 +72,38 @@ class Course(Base):
     name: Mapped[str] = nn()
     unit_ids_json: Mapped[str] = nn()
     created_at: Mapped[str] = nn()
+    # 课程领域（迁移 0008，第 8 轮 N8-01）：由第一份讲义推断，教师可改；domain_auto 为 1 时还没被教师改过
+    domain: Mapped[str | None] = mapped_column(Text)
+    has_code: Mapped[int] = nn(Integer, default=1, server_default='1')
+    domain_auto: Mapped[int] = nn(Integer, default=1, server_default='1')
+
+
+class CourseGroup(Base):
+    """班级（迁移 0008，N8-05）：一门课里的学生分组，可改名；一个学生可在多个班级。"""
+    __tablename__ = 'course_group'
+    __table_args__ = (UniqueConstraint('course_id', 'name'),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    course_id: Mapped[int] = fk('course.id', nullable=False)
+    name: Mapped[str] = nn()
+    created_at: Mapped[str] = nn()
+
+
+class CourseGroupMember(Base):
+    __tablename__ = 'course_group_member'
+    __table_args__ = (PrimaryKeyConstraint('group_id', 'user_id'), Index(None, 'user_id'))
+    group_id: Mapped[int] = mapped_column(Integer, ForeignKey('course_group.id'))
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey('user.id'))
+
+
+class LectureScope(Base):
+    """讲义开放给谁（迁移 0008，N8-05）：all 全体学生 / group 某个班级 / user 某个学生；没有记录的讲义不对学生开放。"""
+    __tablename__ = 'lecture_scope'
+    __table_args__ = (enum_check('target', ('all', 'group', 'user')), UniqueConstraint('lecture_id', 'target', 'target_id'),
+                      Index(None, 'lecture_id'))
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    lecture_id: Mapped[int] = fk('lecture.id', nullable=False)
+    target: Mapped[str] = nn()
+    target_id: Mapped[int | None] = mapped_column(Integer)
 
 
 class Invite(Base):
@@ -662,6 +694,7 @@ class Exercise(Base):
     starter_code: Mapped[str] = nn()
     tests_json: Mapped[str] = nn()
     reference: Mapped[str] = nn()
+    kind: Mapped[str] = nn(default='code', server_default='code')     # code / choice / fill / short（迁移 0008，N8-01）
     difficulty: Mapped[str] = nn()
     attempts: Mapped[int] = nn(Integer)
     status: Mapped[str] = nn()

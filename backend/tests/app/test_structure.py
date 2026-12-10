@@ -23,7 +23,7 @@ def test_migration_matches_models(container):
         assert conn.exec_driver_sql('PRAGMA journal_mode').scalar() == 'wal'
         assert conn.exec_driver_sql('PRAGMA foreign_keys').scalar() == 1
     names = inspect(container.db.engine).get_table_names()
-    assert len([n for n in names if not n.startswith('chunk_fts')]) == 41   # 40 张表 + alembic_version（迁移 0004 新增 4 张，0007 新增 1 张）
+    assert len([n for n in names if not n.startswith('chunk_fts')]) == 44   # 43 张表 + alembic_version（迁移 0004 新增 4 张，0007 新增 1 张，0008 新增 3 张）
     assert 'chunk_fts' in names                                             # FTS5 三元组索引（迁移 0003）
 
 
@@ -186,4 +186,36 @@ def test_migration_0006_section_injection_ok(tmp_path):
     assert 'injection_ok_json' not in {col['name'] for col in inspect(eng).get_columns('section')}
     migrate(eng, 'head')
     assert 'injection_ok_json' in {col['name'] for col in inspect(eng).get_columns('section')}
+    eng.dispose()
+
+
+def test_migration_0008_scope_seed(tmp_path):
+    """TC-155（迁移部分）：已有课程记为 Python、已有讲义开放给全体、已有学生邀请批次各成一个班级（测评批次除外）；可回退再升回。"""
+    from app.db.database import make_engine, migrate
+    eng = make_engine(str(tmp_path / 'd.db'))
+    migrate(eng, '0007')
+    t = '2026-12-01T00:00:00Z'
+    with eng.begin() as c:
+        x = c.exec_driver_sql
+        x(f"INSERT INTO course (id, name, unit_ids_json, created_at) VALUES (1, 'c', '[]', '{t}')")
+        x(f"INSERT INTO user (id, login_name, display_name, role, secret_hash, disabled, created_at) VALUES "
+          f"(1, 'T01', 'T01', 'teacher', 'x', 0, '{t}'), (2, 'S01', 'S01', 'student', 'x', 0, '{t}'), "
+          f"(3, 'S02', 'S02', 'student', 'x', 0, '{t}'), (4, 'S03', 'S03', 'student', 'x', 0, '{t}')")
+        x(f"INSERT INTO course_member (course_id, user_id, role, created_at) VALUES (1, 1, 'teacher', '{t}'), "
+          f"(1, 2, 'student', '{t}'), (1, 3, 'student', '{t}'), (1, 4, 'student', '{t}')")
+        x(f"INSERT INTO invite (user_id, course_id, batch, created_by, created_at) VALUES (2, 1, '秋季一班', 1, '{t}'), "
+          f"(3, 1, '秋季一班', 1, '{t}'), (4, 1, 'eval-1', 1, '{t}')")
+        x(f"INSERT INTO lecture (id, course_id, title, is_sample, status, created_by, created_at) VALUES "
+          f"(1, 1, 'L', 0, 'active', 1, '{t}')")
+    migrate(eng, 'head')
+    with eng.connect() as c:
+        x = c.exec_driver_sql
+        assert x('SELECT domain, has_code, domain_auto FROM course').one() == ('Python', 1, 0)
+        assert x('SELECT lecture_id, target, target_id FROM lecture_scope').all() == [(1, 'all', None)]
+        assert x('SELECT name FROM course_group').all() == [('秋季一班',)]
+        assert sorted(r[0] for r in x('SELECT user_id FROM course_group_member')) == [2, 3]
+    migrate(eng, '0007', True)
+    assert 'domain' not in {col['name'] for col in inspect(eng).get_columns('course')}
+    assert 'lecture_scope' not in inspect(eng).get_table_names()
+    migrate(eng, 'head')
     eng.dispose()
