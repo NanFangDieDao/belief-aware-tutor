@@ -144,6 +144,7 @@ class ClaimOut(BaseModel):
     reason: str | None = None
     negation: str | None = None
     evidence: dict | None = None
+    src: list[int] = []                      # 依据段落号（kb-2.0）
     updated_at: str
 
 
@@ -155,6 +156,7 @@ class MisconceptionOut(BaseModel):
     phrasings: list[str]
     status: str
     reason: str | None = None
+    src: list[int] = []
 
 
 class ExcerptOut(BaseModel):

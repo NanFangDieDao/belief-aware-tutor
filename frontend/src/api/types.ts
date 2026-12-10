@@ -145,5 +145,6 @@ export interface LectureSummary {
   sections: number; skipped?: number; sections_failed: number; chunks: number; topics: number; claims: number; verified_exec: number; verified_source: number
   confirmed?: number; pending: number; misconceptions: number; misconceptions_pending: number; dropped_constraints: number; dropped_excerpts: number
   pending_reasons: Record<string, number>
+  coverage?: number | null; faith_checked?: number; faith_rewritten?: number; faith_dropped?: number; probes_repaired?: number
   injections?: { section: string; n: number; sentence: string }[]
 }

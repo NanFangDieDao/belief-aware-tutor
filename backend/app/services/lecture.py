@@ -811,11 +811,12 @@ class LectureService:
                 'section': {'id': sec.id, 'n': sec.n, 'title': sec.title}, 'version': {'id': v.id, 'version_no': v.version_no},
                 'claims': [{'id': c.id, 'code': c.code, 'text': c.text, 'kind': c.kind, 'probe': c.probe, 'status': c.status,
                             'value': c.value, 'reason': c.reason, 'negation': (prep.get('negations') or {}).get(c.code),
-                            'evidence': self._evidence(c, prep, cache), 'updated_at': c.updated_at} for c in claims],
+                            'evidence': self._evidence(c, prep, cache), 'src': _l(c.src_json, []), 'updated_at': c.updated_at} for c in claims],
                 'relations': _l(t.constraints_json, []),
                 'dropped_relations': prep.get('dropped_constraints', []),
                 'misconceptions': [{'id': m.id, 'code': m.code, 'text': m.text, 'implies': _l(m.implies_json, {}),
-                                    'phrasings': _l(m.phrasings_json, []), 'status': m.status, 'reason': m.reason} for m in mus],
+                                    'phrasings': _l(m.phrasings_json, []), 'status': m.status, 'reason': m.reason,
+                                    'src': _l(m.src_json, [])} for m in mus],
                 'excerpts': [{'id': e.id, 'code': e.code, 'text': e.text, 'source': e.source, 'loc': e.loc, 'status': e.status} for e in exs]}
 
     @staticmethod

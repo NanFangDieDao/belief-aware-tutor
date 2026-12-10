@@ -1363,6 +1363,11 @@ export interface components {
             evidence?: {
                 [key: string]: unknown;
             } | null;
+            /**
+             * Src
+             * @default []
+             */
+            src: number[];
             /** Updated At */
             updated_at: string;
         };
@@ -1791,6 +1796,11 @@ export interface components {
             status: string;
             /** Reason */
             reason?: string | null;
+            /**
+             * Src
+             * @default []
+             */
+            src: number[];
         };
         /** MisconceptionPatch */
         MisconceptionPatch: {

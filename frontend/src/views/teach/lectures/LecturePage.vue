@@ -269,7 +269,7 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
     </section>
 
     <div v-if="summary" class="grid grid-4 tiles">
-      <StatTile label="知识点" :value="summary.topics" :hint="`来自 ${summary.sections} 节${summary.skipped ? `，略过 ${summary.skipped} 处` : ''}`" icon="book" tone="series" :index="0" />
+      <StatTile label="知识点" :value="summary.topics" :hint="`来自 ${summary.sections} 节${summary.coverage != null ? ` · 原文覆盖 ${Math.round(summary.coverage * 100)}%` : ''}`" icon="book" tone="series" :index="0" />
       <StatTile label="已生效条目" :value="effective" :hint="`代码验证 ${summary.verified_exec} · 讲义原文 ${summary.verified_source}${summary.confirmed ? ` · 你确认 ${summary.confirmed}` : ''}`" icon="check" tone="fix" :index="1" />
       <StatTile label="待确认" :value="pendingCount" icon="question" tone="pressure" :index="2" />
       <StatTile label="讲义片段" :value="summary.chunks" icon="bubble" tone="evidence" :index="3" />
