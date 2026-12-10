@@ -1,4 +1,4 @@
-"""学生删除对话（第 8 轮 N8-03；TC-163～TC-165）。
+"""学生删除对话（第 8 轮 N8-03；TC-163～TC-165，R8-12 的 TC-170）。
 
 - TC-163 删除一段含练习、提交、改写、分析原因的对话：表里不再有这段对话的任何记录（含调用记录与分析任务），外键核对通过；
   教师端对话记录、详情、学情、学生页、导出随之变化；只来自这段对话的学习进度与当前误解去掉，其余按剩下的对话重算。
@@ -34,7 +34,7 @@ from app.db.models import (
     TurnVersion,
 )
 from tests.app.test_teacher_api import API, chat, course, find_change, practiced, wait_audit  # noqa: F401  course、practiced 为夹具
-from tests.app.test_tutor_api import container, ready  # noqa: F401
+from tests.app.test_tutor_api import container, new_conv, ready, turn  # noqa: F401
 
 PER_SESSION = (Turn, Event, StanceEntry, StudentMu, SessionState, Exercise)
 
@@ -109,7 +109,7 @@ def test_delete_conversation_everywhere(practiced):  # noqa: F811
     ov0 = tc.get(f'{API}/courses/1/insights/overview').json()['total']
     st0 = tc.get(f'{API}/courses/1/students/{uid}').json()
     assert any(e['id'] == ex['id'] for e in st0['exercises'])
-    assert s2.delete(f'{API}/conversations/{sid1}').status_code == 403      # 别人的对话不能删
+    assert s2.delete(f'{API}/conversations/{sid1}').status_code == 404      # 别人的对话不能删，也不透露它存在（R8-15）
     assert tc.delete(f'{API}/conversations/{sid1}').status_code == 403      # 教师端不能删
 
     assert s1.delete(f'{API}/conversations/{sid1}').status_code == 204
@@ -185,3 +185,26 @@ def test_delete_while_generating(ready):  # noqa: F811
         gate.set()
     assert sent_after == []                                                # 删除后没有再发出模型请求
     assert _left(c, sid, tids, []) == {}
+
+
+def test_deleted_ids_not_reused(ready):  # noqa: F811
+    """TC-170（R8-12）：A 删除最新一段对话后，B 新建的对话、新发的轮次不复用已删的编号；B 的事件流里只有 B 自己这一轮；
+    已删对话的事件主题立即清掉，之后发往它们的事件一律忽略。"""
+    client, s1, s2 = ready
+    c = client.container
+    secret = '（S001）我这次期中挂了，默认列表每次调用都会重新创建吧？'
+    sid = new_conv(s1)['id']
+    tid, _ = turn(s1, sid, secret)
+    assert c.bus.history(f'turn:{tid}')
+    assert s1.delete(f'{API}/conversations/{sid}').status_code == 204
+    assert c.bus.history(f'turn:{tid}') == []
+    c.bus.publish(f'turn:{tid}', 'stage', {'stage': 'drafting'})           # 迟到的事件不会重新建起主题
+    assert c.bus.history(f'turn:{tid}') == []
+    sid2 = new_conv(s2)['id']
+    assert sid2 > sid
+    tid2, ev = turn(s2, sid2, '默认参数什么时候求值？')
+    assert tid2 > tid
+    assert all('S001' not in json.dumps(e.get('data'), ensure_ascii=False) for e in ev)
+    assert [e['event'] for e in ev].count('final') == 1 and ev[-1]['data']['turn_id'] == tid2
+    view = s2.get(f'{API}/conversations/{sid2}').json()
+    assert 'S001' not in json.dumps(view, ensure_ascii=False)

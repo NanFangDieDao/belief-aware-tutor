@@ -23,6 +23,7 @@ from algorithms.adapters.events import extract_events
 from algorithms.agent import AGENT_VERSION
 from algorithms.agent import domain as D
 from algorithms.agent import exercise as EX
+from algorithms.agent import guards as GD
 from algorithms.agent import inline_code as INLINE
 from algorithms.agent import practice as PRA
 from algorithms.agent.orchestrator import AgentDeps, StudentInput, run_turn
@@ -165,6 +166,9 @@ def offer_topic(plan: dict | None, ctx: dict, out: dict, agent: dict) -> str | N
     recent = ctx.get('recent') or {}
     if recent.get(ctx['seq'] - 1) or any(tp in v for v in recent.values()):
         return None
+    cited = set(out.get('cited') or [])                 # 只给这一轮或上一轮回复真正引用过的知识点（R8-14）
+    if tp not in {h.get('topic') for h in out.get('hits') or [] if h.get('n') in cited} | set(ctx.get('prev_cited') or ()):
+        return None
     return tp
 
 
@@ -241,10 +245,9 @@ class TutorService:
 
     def _owned(self, s, p, cid) -> Session:
         sess = s.get(Session, cid)
-        if sess is None or sess.archived == 2:          # 2：删除中（N8-03）
+        # 2：删除中（N8-03）。别人的对话也当作不存在，不透露这个编号有没有对话（R8-15）
+        if sess is None or sess.archived == 2 or sess.user_id != p.id:
             raise AppError('E_NOT_FOUND')
-        if sess.user_id != p.id:
-            raise AppError('E_FORBIDDEN')
         return sess
 
     def _title(self, sess):
@@ -305,6 +308,7 @@ class TutorService:
                     pass
         if busy is not None:
             self.bus.publish(f'turn:{busy}', 'error', {'code': 'E_INTERRUPTED', 'message': '', 'retryable': False}, close=True)
+        self.bus.forget(info['topics'])                     # 编号不复用之外再清掉旧主题，旧内容不会进别的事件流（R8-12）
         for f in self.on_delete:
             f(course_id)
         log.info('对话 %s 已删除：%s', cid, info)
@@ -683,9 +687,14 @@ class TutorService:
                     ctx['exercise_specs'].append({'title': e.title, 'tests': _l(e.tests_json, []), 'reference': e.reference})
             ctx['exercise_specs'] = ctx['exercise_specs'][-5:]
             ctx['recent'] = self._recent_practice(s, sess.id, t.seq)
-            ctx['sources'] = [x for (aj,) in s.execute(select(Turn.agent_json).where(Turn.session_id == sess.id, Turn.seq < t.seq,
-                                                                         Turn.agent_json.like('%"sources"%')).order_by(Turn.seq))
-                              for x in ((_l(aj, {}) or {}).get('sources') or []) if not x.get('carried')]   # R8-10
+            ctx['prev_cited'] = set(s.scalars(select(Topic.code).join(TurnRetrieval, TurnRetrieval.topic_id == Topic.id)
+                                              .join(Turn, Turn.id == TurnRetrieval.turn_id)
+                                              .where(Turn.session_id == sess.id, Turn.seq == t.seq - 1, TurnRetrieval.cited == 1)))
+            ctx['sources'] = [{**x, 'seq': sq} for (sq, aj) in s.execute(       # R8-10：前面核对过的引文与所在轮次
+                select(Turn.seq, Turn.agent_json).where(Turn.session_id == sess.id, Turn.seq < t.seq,
+                                                        Turn.seq >= t.seq - GD.CARRY_TURNS,      # 只沿用 3 轮内的（R8-13）
+                                                        Turn.agent_json.like('%"sources"%')).order_by(Turn.seq))
+                              for x in ((_l(aj, {}) or {}).get('sources') or []) if not x.get('carried')]
             if tutor_m is None or rev_m is None or tutor_m.disabled or rev_m.disabled:
                 raise AppError('E_CONFIG_INVALID')
             sub = agent0.get('submission')
@@ -762,7 +771,8 @@ class TutorService:
                 log.exception('轮次 %s 处理出错', tid, extra={'turn_id': tid})
             else:
                 log.warning('轮次 %s 失败：%s', tid, code, extra={'turn_id': tid})
-            self._fail(tid, code)
+            if self._fail(tid, code):
+                return
             retry = code not in ('E_CONFIG_INVALID', 'E_SANDBOX_UNAVAILABLE', 'E_KEY_ENV_MISSING')
             self.bus.publish(topic, 'error', {'code': code, 'message': AppError(code).message if code != 'E_INTERRUPTED' else '',
                                               'retryable': retry}, close=True)
@@ -819,19 +829,20 @@ class TutorService:
             if s.get(SessionState, (sid, 0)) is None:
                 s.add(SessionState(session_id=sid, after_seq=0, state_json=_j(d), state_hash=_hash(d), created_at=utcnow()))
 
-    def _fail(self, tid, code):
+    def _fail(self, tid, code) -> bool:
+        """记这一轮失败；返回 True 表示这一轮已随对话删除，不必再发错误事件。"""
         if self.cancels.dropped(tid):                          # 生成期间对话被删除（N8-03）：删掉留到现在的轮次与对话
             with self.db.tx() as s:
                 t = s.get(Turn, tid)
                 sess = s.get(Session, t.session_id) if t else None
-                if sess is not None:
-                    self.purger.purge(s, sess)
+                info = self.purger.purge(s, sess) if sess is not None else {'topics': []}
+            self.bus.forget([f'turn:{tid}', *info['topics']])
             self.cancels.forget(tid)
-            return
+            return True
         with self.db.tx() as s:
             t = s.get(Turn, tid)
             if t is None:
-                return
+                return True
             t.status, t.error_code, t.finished_at = 'failed', code, utcnow()
             s.execute(update(Session).where(Session.id == t.session_id, Session.busy_turn_id == tid).values(busy_turn_id=None))
 

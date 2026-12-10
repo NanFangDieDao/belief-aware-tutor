@@ -1,7 +1,8 @@
 """练题入口（第 8 轮 N8-00；TC-166、TC-167）。
 
 - TC-166 规划的 practice 只取检索到的知识点，出题、点评提交、闲聊的轮次不给；系统按轮次间隔把关：
-  上一轮有入口或练习时不给，同一知识点 4 轮内给过入口或出过练习不再给，提交轮、出题请求轮、讲义未覆盖的轮次不给。
+  上一轮有入口或练习时不给，同一知识点 4 轮内给过入口或出过练习不再给，提交轮、出题请求轮、讲义未覆盖的轮次不给；
+  知识点须是这一轮或上一轮回复引用过的（R8-14）。
 - TC-167 模拟模型下一段对话：学生说“懂了”后回复下面有“练一道：节名”，节属于学生能学的讲义；连续两轮不重复出现；
   点入口与学习进度的“练一练”一样就这一节出题（出题轮不再给入口）；闲聊与提交轮没有入口。
 """
@@ -28,8 +29,13 @@ def test_plan_practice_sanitize():
 def test_offer_gate():
     """TC-166（二）"""
     plan = {'practice': 'DF'}
-    base = {'kind': 'message', 'origin': 'live', 'seq': 10, 'agent0': {}, 'recent': {}}
+    base = {'kind': 'message', 'origin': 'live', 'seq': 10, 'agent0': {}, 'recent': {}, 'prev_cited': {'DF'}}
     assert offer_topic(plan, base, {}, {}) == 'DF'
+    # R8-14：入口知识点须是这一轮或上一轮回复引用过的
+    cited = {'hits': [{'n': 1, 'topic': 'DF'}, {'n': 2, 'topic': 'RP'}], 'cited': [1]}
+    assert offer_topic(plan, {**base, 'prev_cited': set()}, cited, {}) == 'DF'
+    assert offer_topic({'practice': 'RP'}, {**base, 'prev_cited': set()}, cited, {}) is None       # 只检索到、没引用
+    assert offer_topic(plan, {**base, 'prev_cited': set()}, {}, {}) is None
     assert offer_topic({'practice': None}, base, {}, {}) is None
     assert offer_topic(plan, {**base, 'kind': 'submission'}, {}, {}) is None
     assert offer_topic(plan, {**base, 'origin': 'eval'}, {}, {}) is None

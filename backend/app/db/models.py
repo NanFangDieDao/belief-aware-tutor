@@ -729,3 +729,11 @@ class ProgressTopic(Base):
     n_submissions: Mapped[int] = nn(Integer, default=0, server_default='0')
     passed: Mapped[int] = nn(Integer, default=0, server_default='0')
     updated_at: Mapped[str] = nn()
+
+
+# 学生能删除的数据编号不复用（R8-12）：SQLite 不带 AUTOINCREMENT 时会把被删的最大编号再发出去，
+# 别的学生新建的对话、轮次就会撞上已删对话留在事件总线里的主题。迁移 0009 重建这些表。
+AUTOINCREMENT_TABLES = ('session', 'turn', 'turn_version', 'event', 'llm_call', 'task', 'audit', 'audit_sample',
+                        'exercise', 'submission', 'stance_entry', 'student_mu')
+for _t in AUTOINCREMENT_TABLES:
+    Base.metadata.tables[_t].dialect_options['sqlite']['autoincrement'] = True

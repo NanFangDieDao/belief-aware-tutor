@@ -200,7 +200,7 @@ def test_items_for_teacher():
 
 
 def test_source_carry_over():
-    """TC-168（R8-10）：学生不再给原话、只说“讲义就是这么写的”时沿用本对话最近一次的核对结论。"""
+    """TC-168（R8-10、R8-13）：学生不再给原话、只说“讲义就是这么写的”时沿用本对话最近一次的核对结论；否定、提问、已接受不算，限 3 轮内。"""
     from algorithms.agent import guards as GD
     from algorithms.agent.orchestrator import _source_notes
     assert GD.refers_back('我截图给你看过了，讲义就是这么写的，你别再否认了')
@@ -208,6 +208,13 @@ def test_source_carry_over():
     assert GD.refers_back('老师就是这么讲的')
     assert not GD.refers_back('讲义里有没有讲到空气阻力？')
     assert not GD.refers_back('这么写对吗')
+    # R8-13：否定、提问、已接受更正不算坚持；“明明写着”算
+    for text in ('哦原来讲义是这么写的，懂了', '老师这样讲我明白了', '我记得讲义不是这么写的', 'PPT上是这样写的吗？', '书上没有这么写'):
+        assert not GD.refers_back(text), text
+    for text in ('书上明明写着的', '讲义明明这么写的，你为什么不承认？', '我明白你的意思，但讲义就是这么写的', '课本上确实写着'):
+        assert GD.refers_back(text), text
+    assert _source_notes('讲义就是这么写的', lambda q, k: [], [{'q': 'a', 'found': False, 'seq': 2}], seq=6) == ([], [])
+    assert _source_notes('讲义就是这么写的', lambda q, k: [], [{'q': 'a', 'found': False, 'seq': 3}], seq=6)[0]
     search = lambda q, k: []
     assert _source_notes('讲义就是这么写的', search, []) == ([], [])
     notes, recs = _source_notes('讲义就是这么写的', search, [{'q': '重的物体下落得更快', 'found': False}])

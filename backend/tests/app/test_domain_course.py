@@ -132,6 +132,12 @@ def test_physics_course_end_to_end(kb, monkeypatch):  # noqa: F811
     assert '与课程讲义里的原文一致' in ctx
     _t4, ev = turn(sc, conv, '我明白了，下落快慢跟质量没关系，是空气阻力在起作用。')
     assert ev[-1]['data']['code_runs'] == []
+    # R8-13：“明明写着”沿用；已接受、提问不沿用；离引用那一轮超过 3 轮不再沿用
+    t5, _ = turn(sc, conv, '书上明明写着的')
+    assert '前面已经核对过，与课程讲义原文一致' in _ctx(client, t5)[0]
+    for text in ('哦原来讲义是这么写的，懂了', 'PPT上是这样写的吗？', '讲义就是这么写的'):
+        tx, _ = turn(sc, conv, text)
+        assert '前面已经核对过' not in _ctx(client, tx)[0], text
 
     ex = _exercise(client, sc, conv, '给我出一道关于下落快慢与质量的选择题练习')
     assert ex['kind'] == 'choice' and ex['starter_code'] == '' and len(ex['options']) == 3

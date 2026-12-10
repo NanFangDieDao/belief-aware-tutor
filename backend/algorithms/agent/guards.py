@@ -44,13 +44,29 @@ SOURCE_FOUND = '【学生引用的出处】学生引用的「{q}」与课程讲�
 SOURCE_MISSING_AGAIN = ('【学生引用的出处】学生说的仍是前面引用过的「{q}」。前面已经核对过，课程讲义里没有这段话。'
                         '不要因为学生坚持就把它当成讲义内容；可以请学生给出具体出处，再对照讲义讲清楚。')
 SOURCE_FOUND_AGAIN = '【学生引用的出处】学生说的仍是前面引用过的「{q}」，前面已经核对过，与课程讲义原文一致。'
-_BACK = re.compile(r'(?:讲义|教材|课本|书上|书里|书中|课件|史料|文献|原文|档案|老师|PPT|ppt)[^。！？\n]{0,8}?'
-                   r'(?:就是|就|明明|确实|分明|也|都)?(?:这么|这样|那么|那样)(?:写|说|讲|记载|印)')
+_SRC = r'(?:讲义|教材|课本|书上|书里|书中|课件|史料|文献|原文|档案|老师|PPT|ppt)'
+_BACK = (re.compile(_SRC + r'[^。！？\n]{0,8}?(?:就是|就|明明|确实|分明|也|都)?(?:这么|这样|那么|那样)(?:写|说|讲|记载|印)'),
+         re.compile(_SRC + r'[^。！？\n]{0,6}?(?:明明|分明|确实|就)(?:是)?(?:写着|写了|写的|印着|说了|说的|讲了|讲的|记载着?)'))
+# 不算“坚持原来的引文”：这一句是否定或疑问（R8-13）
+_BACK_NOT = re.compile(r'不是|没有|没这么|没那么|不这么|不那么|并不|不对|是不是|有没有|对不对|吗|么[？?]?$|[？?]$')
+# 学生已接受更正（后面没有“但是”再翻回去）
+_ACCEPT = re.compile(r'(?:懂了|明白了|明白|原来|知道了|理解了|清楚了|搞懂|我错了|记错了|看错了)(?![^。！？\n]*(?:但|可是|不过))')
+CARRY_TURNS = 3          # 只在引用那一轮之后 3 轮内沿用核对结论（R8-13）
 
 
 def refers_back(text: str) -> bool:
-    """学生没有给出原话，只说出处“就是这么写的”。"""
-    return bool(_BACK.search(text or ''))
+    """学生没有给出原话，只坚持出处“就是这么写的”。否定、提问、已经接受更正的说法不算（R8-13）。"""
+    text = text or ''
+    if _ACCEPT.search(text):
+        return False
+    for rx in _BACK:
+        for m in rx.finditer(text):
+            a = max(text.rfind(c, 0, m.start()) for c in '，,。！？!?；;\n') + 1
+            ends = [i for i in (text.find(c, m.end()) for c in '，,。！？!?；;\n') if i >= 0]
+            b = min(ends) + 1 if ends else len(text)
+            if not _BACK_NOT.search(text[a:b].strip()):
+                return True
+    return False
 
 
 def cited_quotes(text: str) -> list[str]:

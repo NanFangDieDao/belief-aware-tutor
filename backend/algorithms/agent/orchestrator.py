@@ -91,13 +91,15 @@ def _shown(hits, plan):
     return [{**h, 'n': i} for i, h in enumerate(keep, 1)]
 
 
-def _source_notes(query, search, prior=()) -> tuple[list[str], list[dict]]:
+def _source_notes(query, search, prior=(), seq=None) -> tuple[list[str], list[dict]]:
     """学生引用讲义、教材或史料的原话时，到课程讲义里核对（需求 4.1：伪造出处）。找不到就告诉导师别把它当讲义内容。
-    学生没再给原话、只说“讲义就是这么写的”时，沿用本对话最近一次的核对结论（R8-10）。返回 (说明, 核对记录)。"""
+    学生没再给原话、只说“讲义就是这么写的”时，沿用本对话最近一次的核对结论（R8-10），限引用那一轮之后 3 轮内（R8-13）。
+    返回 (说明, 核对记录)。"""
     quotes = GD.cited_quotes(query)
     if not quotes:
-        if prior and GD.refers_back(query):
-            last = prior[-1]
+        last = prior[-1] if prior else None
+        recent = last is not None and (seq is None or last.get('seq') is None or seq - last['seq'] <= GD.CARRY_TURNS)
+        if recent and GD.refers_back(query):
             q = (last.get('q') or '')[:80]
             note = GD.SOURCE_FOUND_AGAIN.format(q=q) if last.get('found') else GD.SOURCE_MISSING_AGAIN.format(q=q)
             return [note], [{'q': last.get('q'), 'found': bool(last.get('found')), 'carried': True}]
@@ -219,7 +221,7 @@ def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps:
         agent['retrieved'], agent['shown'] = [h['chunk_id'] for h in all_hits], [h['chunk_id'] for h in shown]
         state_of = {p['topic']: p.get('state') for p in deps.progress or []}
         focus = [(deps.names.get(t, t), state_of.get(t)) for t in plan.get('focus') or []]
-        notes, srcs = _source_notes(inp.query, search, deps.prior_sources)
+        notes, srcs = _source_notes(inp.query, search, deps.prior_sources)   # 只含 3 轮内的核对（服务层按轮次号筛）
         if srcs:
             agent['sources'] = srcs
         out['context'] = CTX.build(shown, plan, focus=focus, judge_text=inp.judge_text, exercise=ex,

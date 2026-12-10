@@ -41,6 +41,7 @@ class EventBus:
     def __init__(self, loop: asyncio.AbstractEventLoop | None = None):
         self.loop = loop
         self.topics: dict[str, _Topic] = {}
+        self.gone: set[str] = set()       # 已删除对话的主题：不再接受事件（R8-12）
         self._lock = threading.Lock()
 
     def bind(self, loop):
@@ -49,6 +50,8 @@ class EventBus:
     def publish(self, topic: str, type_: str, data: dict | None = None, close: bool = False):
         """线程安全，可从任意线程调用。close=True 表示这是该主题的最后一个事件。"""
         with self._lock:
+            if topic in self.gone:
+                return
             t = self.topics.setdefault(topic, _Topic())
             if t.closed:
                 return
@@ -72,6 +75,19 @@ class EventBus:
                 new = _Topic()
                 new.events = list(t.events)
                 self.topics[topic] = new
+
+    def forget(self, topics):
+        """删除对话时立即丢弃这些主题及其历史，之后发往它们的事件一律忽略（R8-12）。正在订阅的连接随之结束。"""
+        ended = []
+        with self._lock:
+            for name in topics:
+                self.gone.add(name)
+                t = self.topics.pop(name, None)
+                if t is not None and not t.closed:
+                    t.closed = True
+                    ended += list(t.subs)
+        for q, loop in ended:
+            _deliver(q, loop, None)
 
     def _drop(self, name, t):
         with self._lock:

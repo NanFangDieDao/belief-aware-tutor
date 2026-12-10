@@ -357,7 +357,7 @@ def test_other_student_forbidden(ready):
                         ('post', f'/conversations/{cid}/exercises')]:
         body = {'text': 'x', 'value': 1, 'code': 'print(1)'}
         r = getattr(s2, method)(f'{API}{url}', **({'json': body} if method in ('post', 'patch') else {}))
-        assert r.status_code == 403 and r.json()['error']['code'] == 'E_FORBIDDEN', url
+        assert r.status_code == 404 and r.json()['error']['code'] == 'E_NOT_FOUND', url     # 别人的对话当作不存在（R8-15）
     assert client.post(f'{API}/conversations/{cid}/turns', json={'text': 'x'}).status_code == 403
 
 

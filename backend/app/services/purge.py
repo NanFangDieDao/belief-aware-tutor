@@ -134,7 +134,7 @@ class Purger:
         s.flush()
         n_pt = self._redo_progress(s, uid, cid, touched, code_id, cache) if touched else 0
         return {'turns': len(tids), 'audits': len(aids), 'mu_recomputed': n_mu, 'progress_recomputed': n_pt,
-                'running_tasks': running}
+                'running_tasks': running, 'topics': [f'turn:{t}' for t in tids] + [f'audit:{a}' for a in aids]}
 
     def _redo_mu(self, s, uid, cid, turn_ids) -> int:
         """最近一次来自这段对话的当前误解改取其他对话里最近的估计（这段对话的 StudentMu 已删）。"""
