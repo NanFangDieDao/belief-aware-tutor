@@ -246,3 +246,44 @@ class SearchHit(BaseModel):
     topic_id: int | None = None
     score: float
     source: str
+
+
+# ---------------------------------------------------------------- 一键处理待确认（第 8 轮 N8-07）
+class ReviewItem(BaseModel):
+    id: int
+    claim_id: int                       # 说法或误解的编号，见 kind
+    kind: str = 'claim'                 # claim / misconception
+    code: str
+    topic_id: int
+    topic: str
+    before: str
+    before_probe: str | None = None
+    action: str
+    outcome: str
+    text: str | None = None
+    probe: str | None = None
+    reason: str | None = None
+    why: str | None = None
+    status: str
+    to_status: str | None = None
+    stale: bool = False
+
+
+class ReviewTask(BaseModel):
+    id: int
+    status: str
+    done: int
+    total: int
+
+
+class ReviewOut(BaseModel):
+    version_id: int
+    pending: int
+    counts: dict[str, int]
+    items: list[ReviewItem]
+    task: ReviewTask | None = None
+    accepted: bool = False
+
+
+class ReviewAccept(BaseModel):
+    exclude: list[int] = Field(default_factory=list, max_length=2000)

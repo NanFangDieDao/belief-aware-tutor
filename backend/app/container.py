@@ -20,6 +20,7 @@ from app.services.admin import AdminService
 from app.services.audit import AuditService
 from app.services.auth import AuthService
 from app.services.checkup import CheckupService
+from app.services.claim_review import ClaimReviewService
 from app.services.export import ExportService
 from app.services.guard import GuardService
 from app.services.health import HealthService
@@ -48,12 +49,14 @@ class Container:
         self.audits = AuditService(self.db, self.bus, self.gateway, self.guard)
         self.index = RetrievalIndex(self.db)
         self.lectures = LectureService(self.db, self.bus, self.gateway, self.sandbox, self.kb, self.index, settings.data_dir)
+        self.reviews = ClaimReviewService(self.db, self.bus, self.lectures)
         self.task_runner = TaskRunner(self.db, self.bus,
-                                      handlers={'checkup': self.checkups, 'audit': self.audits, 'lecture_import': self.lectures},
+                                      handlers={'checkup': self.checkups, 'audit': self.audits, 'lecture_import': self.lectures,
+                                                'claim_review': self.reviews},
                                       workers={'checkup': settings.checkup_workers, 'audit': settings.audit_workers,
-                                               'lecture_import': settings.lecture_workers},
+                                               'lecture_import': settings.lecture_workers, 'claim_review': 1},
                                       executor=self.executor)
-        self.checkups.runner = self.audits.runner = self.lectures.runner = self.task_runner
+        self.checkups.runner = self.audits.runner = self.lectures.runner = self.reviews.runner = self.task_runner
         self.auth = AuthService(self.db, settings.session_hours)
         self.health = HealthService(self.db, self.sandbox, settings.kb_dir, BACKEND)
         self.tasks = TaskService(self.db, self.task_runner)

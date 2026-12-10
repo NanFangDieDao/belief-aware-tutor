@@ -1071,6 +1071,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lecture-versions/{vid}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Review */
+        get: operations["get_review_api_v1_lecture_versions__vid__review_get"];
+        put?: never;
+        /**
+         * Start Review
+         * @description 一键处理待确认（N8-07）：后台请审稿模型逐条给出处理意见并验证；教师接受之前不改动说法。
+         */
+        post: operations["start_review_api_v1_lecture_versions__vid__review_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lecture-versions/{vid}/review/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accept Review */
+        post: operations["accept_review_api_v1_lecture_versions__vid__review_accept_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/claim-proposals/{pid}/revert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revert Proposal */
+        post: operations["revert_proposal_api_v1_claim_proposals__pid__revert_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lecture-versions/{vid}/file": {
         parameters: {
             query?: never;
@@ -1941,6 +1996,84 @@ export interface components {
             task_id: number;
             /** Stream */
             stream: string;
+        };
+        /** ReviewAccept */
+        ReviewAccept: {
+            /** Exclude */
+            exclude?: number[];
+        };
+        /** ReviewItem */
+        ReviewItem: {
+            /** Id */
+            id: number;
+            /** Claim Id */
+            claim_id: number;
+            /**
+             * Kind
+             * @default claim
+             */
+            kind: string;
+            /** Code */
+            code: string;
+            /** Topic Id */
+            topic_id: number;
+            /** Topic */
+            topic: string;
+            /** Before */
+            before: string;
+            /** Before Probe */
+            before_probe?: string | null;
+            /** Action */
+            action: string;
+            /** Outcome */
+            outcome: string;
+            /** Text */
+            text?: string | null;
+            /** Probe */
+            probe?: string | null;
+            /** Reason */
+            reason?: string | null;
+            /** Why */
+            why?: string | null;
+            /** Status */
+            status: string;
+            /** To Status */
+            to_status?: string | null;
+            /**
+             * Stale
+             * @default false
+             */
+            stale: boolean;
+        };
+        /** ReviewOut */
+        ReviewOut: {
+            /** Version Id */
+            version_id: number;
+            /** Pending */
+            pending: number;
+            /** Counts */
+            counts: {
+                [key: string]: number;
+            };
+            /** Items */
+            items: components["schemas"]["ReviewItem"][];
+            task?: components["schemas"]["ReviewTask"] | null;
+            /**
+             * Accepted
+             * @default false
+             */
+            accepted: boolean;
+        };
+        /** ReviewTask */
+        ReviewTask: {
+            /** Id */
+            id: number;
+            /** Status */
+            status: string;
+            /** Done */
+            done: number;
+            /** Total */
+            total: number;
         };
         /** RevokeOut */
         RevokeOut: {
@@ -4595,6 +4728,134 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UploadOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_review_api_v1_lecture_versions__vid__review_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_review_api_v1_lecture_versions__vid__review_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    accept_review_api_v1_lecture_versions__vid__review_accept_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewAccept"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revert_proposal_api_v1_claim_proposals__pid__revert_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewOut"];
                 };
             };
             /** @description Validation Error */

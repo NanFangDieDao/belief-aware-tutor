@@ -148,3 +148,15 @@ export interface LectureSummary {
   coverage?: number | null; faith_checked?: number; faith_rewritten?: number; faith_dropped?: number; probes_repaired?: number
   injections?: { section: string; n: number; sentence: string }[]
 }
+
+// 一键处理待确认（第 8 轮 N8-07）
+export type ReviewOutcome = 'confirmed' | 'rewritten' | 'disabled' | 'needs_you'
+export interface ReviewItem {
+  id: number; claim_id: number; kind: 'claim' | 'misconception'; code: string; topic_id: number; topic: string; before: string; before_probe?: string | null
+  action: string; outcome: ReviewOutcome; text?: string | null; probe?: string | null; reason?: string | null; why?: string | null
+  status: 'proposed' | 'accepted' | 'reverted'; to_status?: string | null; stale?: boolean
+}
+export interface ReviewOut {
+  version_id: number; pending: number; counts: Record<ReviewOutcome, number>; items: ReviewItem[]
+  task: { id: number; status: string; done: number; total: number } | null; accepted: boolean
+}

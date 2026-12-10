@@ -8,6 +8,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'v
 import { ElMessageBox } from 'element-plus'
 import { useRoute } from 'vue-router'
 import ImportProgress from '@/components/ImportProgress.vue'
+import ClaimReview from '@/components/ClaimReview.vue'
 import Icon from '@/components/Icon.vue'
 import LectureBadge from '@/components/LectureBadge.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
@@ -75,6 +76,10 @@ async function toggleTopic(tid: number) {
 function onChanged(t: TopicOut) {
   topics[t.id] = t
   api.get<LectureDetail>(`/lectures/${lid}`).then((x) => { d.value = x }).catch(() => {})
+}
+async function onReviewed() {
+  for (const k of Object.keys(topics)) delete topics[Number(k)]
+  await load()
 }
 function setTab(t: typeof tab.value) {
   tab.value = t
@@ -361,6 +366,7 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
       </ul>
 
       <div v-else>
+        <ClaimReview v-if="d.current && !d.is_sample" :version-id="d.current.id" :pending="summary?.pending || 0" @changed="onReviewed" />
         <div v-if="reasons.length" class="reasons">
           <span class="label">待确认的原因</span>
           <span v-for="[r, n] in reasons" :key="r" class="reason">{{ r }} <b class="num">{{ n }}</b></span>

@@ -343,7 +343,7 @@ class AdminLog(Base):
 
 # ---------------------------------------------------------------- 3.5 后台任务、体检与复盘
 TASK_STATUS = ('queued', 'running', 'paused', 'done', 'failed', 'cancelled')
-TASK_KINDS = ('checkup', 'audit', 'lecture_import')
+TASK_KINDS = ('checkup', 'audit', 'lecture_import', 'claim_review')
 
 
 class Task(Base):
@@ -481,6 +481,7 @@ class LectureVersion(Base):
     size_bytes: Mapped[int | None] = mapped_column(Integer)
     note: Mapped[str | None] = mapped_column(Text)
     base_version_id: Mapped[int | None] = mapped_column(Integer)     # 重新切分所依据的版本（N8-04）
+    review_task_id: Mapped[int | None] = mapped_column(Integer)      # 最近一次一键处理待确认的任务（N8-07）
     status: Mapped[str] = nn()
     task_id: Mapped[int | None] = fk('task.id')
     builder_version: Mapped[str | None] = mapped_column(Text)
@@ -560,7 +561,7 @@ class Claim(Base):
 
 
 class ClaimProposal(Base):
-    """一键处理待确认（迁移 0007，N8-07）：模型给出的处理意见与验证结果；教师接受后才改动说法。"""
+    """一键处理待确认（迁移 0007，N8-07）：模型对一条说法或误解给出的处理意见与验证结果；教师接受后才生效。"""
     __tablename__ = 'claim_proposal'
     __table_args__ = (enum_check('action', ('fix_probe', 'confirm', 'rewrite', 'disable', 'keep')),
                       enum_check('outcome', ('confirmed', 'rewritten', 'disabled', 'needs_you')),
@@ -568,7 +569,8 @@ class ClaimProposal(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     task_id: Mapped[int] = fk('task.id', nullable=False, index=True)
     version_id: Mapped[int] = fk('lecture_version.id', nullable=False, index=True)
-    claim_id: Mapped[int] = fk('claim.id', nullable=False)
+    claim_id: Mapped[int | None] = fk('claim.id')                       # 说法与误解二选一
+    misconception_id: Mapped[int | None] = fk('misconception.id')
     action: Mapped[str] = nn()
     outcome: Mapped[str] = nn()
     text: Mapped[str | None] = mapped_column(Text)

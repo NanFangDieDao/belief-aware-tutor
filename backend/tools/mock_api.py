@@ -135,6 +135,32 @@ def repair_reply(user):
     return json.dumps({'probes': out}, ensure_ascii=False)
 
 
+def review_reply(user):
+    """一键处理待确认（N8-07）：说法里有“【停用】”的建议停用，“【拿不准】”的留给教师，“【改写】”的改写；
+    带验证代码的给出能运行的新代码；其余判为可以确认（误解给出能纠正它的第 1 段）。讲义原文含“【处理坏】”时回坏 JSON。"""
+    if '【处理坏】' in user.split('<<<', 1)[1].split('>>>', 1)[0]:
+        return '处理不了'
+    items = {}
+    for block in re.split(r'\n+(?=\[[^\]]+\] )', user.split('## 待处理的说法', 1)[1].split('## 输出', 1)[0].strip()):
+        m = re.search(r'^\[([^\]]+)\] (.+?)(?:（依据段落|$)', block, re.MULTILINE)
+        if not m:
+            continue
+        code, text = m.group(1), m.group(2)
+        if '【停用】' in text:
+            items[code] = {'action': 'disable', 'reason': '原文没有讲到这件事'}
+        elif '【拿不准】' in text:
+            items[code] = {'action': 'keep', 'reason': '原文对这一点说得不清楚'}
+        elif code.startswith('M-'):
+            items[code] = {'action': 'confirm', 'src': ['1'], 'reason': '第 1 段能纠正它'}
+        elif '【改写】' in text:
+            items[code] = {'action': 'rewrite', 'text': text.replace('【改写】', '') + '（改写）', 'src': ['1'], 'reason': '说法范围比原文大'}
+        elif '```python' in block:
+            items[code] = {'action': 'fix_probe', 'probe': "print('HOLDS=True')", 'reason': '原来的代码会报错'}
+        else:
+            items[code] = {'action': 'confirm', 'reason': '与原文一致'}
+    return json.dumps({'items': items}, ensure_ascii=False)
+
+
 def plan_reply(user):
     """规划（plan-1.2）的模拟回复：学生提到“练习”就出题，知识点取第一条检索结果的；
     检索结果与学生消息没有一个相同的二字词时判讲义未覆盖；寒暄、情绪、问导师能做什么、无关话题判为 talk。"""
@@ -236,6 +262,8 @@ class H(BaseHTTPRequestHandler):
             else:
                 rows = re.findall(r'^(\d+)\. .*?｜规则层级 (\d+)｜', user, re.MULTILINE)
                 content = json.dumps({'levels': {k: int(v) for k, v in rows}}, ensure_ascii=False)
+        elif '知识整理助手' in system and '还没能自动核实的条目' in user:
+            content = review_reply(user)
         elif '知识整理助手' in system and '还没有引用到这些段落' in user:
             content = kb_supplement(user)
         elif '讲义核对助手' in system:

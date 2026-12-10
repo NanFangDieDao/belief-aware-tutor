@@ -17,6 +17,8 @@ from app.schemas.lecture import (
     LecturePatch,
     MisconceptionPatch,
     RetryOut,
+    ReviewAccept,
+    ReviewOut,
     SearchHit,
     SectionOut,
     TopicOut,
@@ -106,6 +108,27 @@ def relayout(vid: int, body: LayoutIn, p: Principal = Depends(teacher), c=Depend
 def resplit(lid: int, p: Principal = Depends(teacher), c=Depends(container)):
     """按现在的规则重新切分当前版本（N8-04）。"""
     return c.lectures.resplit(p, lid)
+
+
+@router.get('/lecture-versions/{vid}/review', response_model=ReviewOut)
+def get_review(vid: int, p: Principal = Depends(teacher), c=Depends(container)):
+    return c.reviews.get(p, vid)
+
+
+@router.post('/lecture-versions/{vid}/review', response_model=ReviewOut, status_code=202)
+def start_review(vid: int, p: Principal = Depends(teacher), c=Depends(container)):
+    """一键处理待确认（N8-07）：后台请审稿模型逐条给出处理意见并验证；教师接受之前不改动说法。"""
+    return c.reviews.start(p, vid)
+
+
+@router.post('/lecture-versions/{vid}/review/accept', response_model=ReviewOut)
+def accept_review(vid: int, body: ReviewAccept, p: Principal = Depends(teacher), c=Depends(container)):
+    return c.reviews.accept(p, vid, body.exclude)
+
+
+@router.post('/claim-proposals/{pid}/revert', response_model=ReviewOut)
+def revert_proposal(pid: int, p: Principal = Depends(teacher), c=Depends(container)):
+    return c.reviews.revert(p, pid)
 
 
 @router.get('/lecture-versions/{vid}/file')

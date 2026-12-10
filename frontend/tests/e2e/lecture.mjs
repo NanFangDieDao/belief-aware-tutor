@@ -1,5 +1,5 @@
 // 讲义导入的界面流程（DOC-04 6.5；TC-075、080、081 的界面部分）：教师上传一份 Markdown 讲义，等待导入完成，
-// 在“待确认”里确认一条说法；再在“章节”里把一节拆开并应用（N8-04）。读取 tools/demo.py 写出的 demo.json。
+// 在“待确认”里确认一条说法，再一键处理其余的并接受（N8-07）；再在“章节”里把一节拆开并应用（N8-04）。读取 tools/demo.py 写出的 demo.json。
 // 用法：node tests/e2e/lecture.mjs <demo.json> <截图目录>
 import { mkdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -39,6 +39,19 @@ await page.waitForTimeout(600)
 const after = await page.getByRole('button', { name: '确认', exact: true }).count()
 if (after >= before) errors.push(`确认后待确认条目没有减少：${before} → ${after}`)
 await page.screenshot({ path: `${outDir}/L2-confirmed.png` })
+
+// 一键处理（N8-07）：模型给出处理意见，过目后接受
+await page.locator('[data-test=review-start]').click()
+await page.locator('[data-test=review-accept]').waitFor({ timeout: 120000 })
+await page.waitForTimeout(700)
+await page.screenshot({ path: `${outDir}/L2b-review.png`, fullPage: true })
+const left0 = await page.getByRole('button', { name: '确认', exact: true }).count()
+await page.locator('[data-test=review-accept]').click()
+await page.getByText(/条已生效/).first().waitFor({ timeout: 10000 })
+await page.waitForTimeout(900)
+const left1 = await page.getByRole('button', { name: '确认', exact: true }).count()
+if (left1 >= left0) errors.push(`接受处理意见后待确认没有减少：${left0} → ${left1}`)
+await page.screenshot({ path: `${outDir}/L2c-reviewed.png` })
 
 // 调整切分（N8-04）：两小节合成了一节，用“拆开…”在“5.2 字典”前拆开，应用后生成新版本
 await page.getByRole('tab', { name: /章节/ }).click()
