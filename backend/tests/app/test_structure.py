@@ -23,7 +23,7 @@ def test_migration_matches_models(container):
         assert conn.exec_driver_sql('PRAGMA journal_mode').scalar() == 'wal'
         assert conn.exec_driver_sql('PRAGMA foreign_keys').scalar() == 1
     names = inspect(container.db.engine).get_table_names()
-    assert len([n for n in names if not n.startswith('chunk_fts')]) == 40   # 39 张表 + alembic_version（迁移 0004 新增 4 张）
+    assert len([n for n in names if not n.startswith('chunk_fts')]) == 41   # 40 张表 + alembic_version（迁移 0004 新增 4 张，0007 新增 1 张）
     assert 'chunk_fts' in names                                             # FTS5 三元组索引（迁移 0003）
 
 

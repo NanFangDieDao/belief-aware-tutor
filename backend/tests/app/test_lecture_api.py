@@ -50,14 +50,16 @@ def append_to(x, lst=[]):
 
 关键字参数按名字传递。调用时可以不按位置顺序书写，代码更清楚。
 
-## 前言【空】
+## 课堂说明【空】
 
-本讲义供课堂使用。
+本讲义供课堂使用。【空】
 """
 
 
 @pytest.fixture
-def kb(lead, mock_api):
+def kb(lead, mock_api, monkeypatch):
+    from algorithms.kb_builder import split as SP
+    monkeypatch.setattr(SP, 'SECTION_MIN', 0)          # 这份测试讲义各节都很短，沿用一节一个知识点；合并短小节见 test_kb_builder
     client, cid, _ = lead
     with open(mock_api, encoding='utf-8') as f:
         base = yaml.safe_load(f)['defaults']['base_url']
@@ -150,8 +152,7 @@ def test_import_builds_and_verifies(kb):
 
     d = client.get(f'{API}/lectures/{out["lecture_id"]}').json()
     assert d['title'] == '讲义' and d['current']['version_no'] == 1
-    assert [s['title'] for s in d['sections']] == ['Python 程序设计 › 函数的默认参数', 'Python 程序设计 › 关键字参数',
-                                                   'Python 程序设计 › 前言【空】']
+    assert [s['title'] for s in d['sections']] == ['函数的默认参数', '关键字参数', '课堂说明【空】']   # 书名不再作前缀（N8-04）
     assert d['sections'][2]['topic'] is None and d['sections'][2]['status'] == 'built'
 
     tid = d['sections'][0]['topic']['id']
@@ -311,7 +312,7 @@ def test_search_keyword_and_vector(kb):
     both = client.get(f'{API}/courses/{cid}/search', params={'q': '位置 名字'}).json()
     assert both and '位置' in both[0]['text'] and '名字' in both[0]['text']
     one = client.get(f'{API}/courses/{cid}/search', params={'q': '列表 课堂'}).json()      # 两个词分别在两节
-    assert {h['section'].split(' › ')[-1] for h in one} >= {'函数的默认参数', '前言【空】'}
+    assert {h['section'].split(' › ')[-1] for h in one} >= {'函数的默认参数', '课堂说明【空】'}
     mixed = client.get(f'{API}/courses/{cid}/search', params={'q': '默认参数 可变'}).json()      # 三字组与两字词同时用
     assert mixed and '默认参数' in mixed[0]['text'] + mixed[0]['section']
 

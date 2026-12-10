@@ -296,7 +296,7 @@ class TutorService:
         out = []
         for vid in vids:
             lec = s.scalar(select(Lecture).join(LectureVersion, LectureVersion.lecture_id == Lecture.id).where(LectureVersion.id == vid))
-            for sec in s.scalars(select(Section).where(Section.version_id == vid).order_by(Section.n)):
+            for sec in s.scalars(select(Section).where(Section.version_id == vid, Section.kind == 'body').order_by(Section.n)):
                 out.append({'lecture_id': lec.id, 'lecture': lec.title, 'sample': bool(lec.is_sample), 'section_id': sec.id,
                             'n': sec.n, 'title': sec.title, 'topic_id': sec.topic_id})
         return out

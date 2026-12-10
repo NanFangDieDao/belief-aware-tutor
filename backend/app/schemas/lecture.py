@@ -49,6 +49,10 @@ class SectionRow(BaseModel):
     error: str | None = None
     loc_from: str | None = None
     loc_to: str | None = None
+    kind: str = 'body'
+    skip_reason: str | None = None
+    path: str | None = None
+    size: int = 0
     topic: TopicBrief | None = None
     claims: int
     effective: int
@@ -97,6 +101,10 @@ class SectionOut(BaseModel):
     error: str | None = None
     loc_from: str | None = None
     loc_to: str | None = None
+    kind: str = 'body'
+    skip_reason: str | None = None
+    path: str | None = None
+    paragraphs: list[str] = []
     lecture: Ref
     version: dict
     topic_id: int | None = None
@@ -194,6 +202,18 @@ class ExcerptPatch(BaseModel):
 class RetryOut(BaseModel):
     task_id: int
     stream: str
+
+
+class LayoutOp(BaseModel):
+    """讲义页调整切分（N8-04）：改标题、略过、恢复、与下一节合并、在第 at 段之前拆开（at 从 2 起）。"""
+    op: Literal['rename', 'skip', 'restore', 'merge', 'split']
+    n: int = Field(ge=1)
+    title: str | None = Field(default=None, min_length=1, max_length=120)
+    at: int | None = Field(default=None, ge=2)
+
+
+class LayoutIn(BaseModel):
+    ops: list[LayoutOp] = Field(min_length=1, max_length=50)
 
 
 class InjectionOk(BaseModel):

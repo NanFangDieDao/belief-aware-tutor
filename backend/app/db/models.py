@@ -505,6 +505,9 @@ class Section(Base):
     error: Mapped[str | None] = mapped_column(Text)
     topic_id: Mapped[int | None] = mapped_column(Integer, ForeignKey('topic.id', use_alter=True))
     injection_ok_json: Mapped[str | None] = mapped_column(Text)     # 教师标为正常内容的句子（迁移 0006，R5-12）
+    kind: Mapped[str] = nn(default='body', server_default='body')      # body 学习章节 / skipped 已略过（迁移 0007，N8-04）
+    skip_reason: Mapped[str | None] = mapped_column(Text)
+    path: Mapped[str | None] = mapped_column(Text)                     # 上级标题路径
 
 
 class Chunk(Base):
@@ -552,6 +555,31 @@ class Claim(Base):
     updated_by: Mapped[int | None] = fk('user.id')
     created_at: Mapped[str] = nn()
     updated_at: Mapped[str] = nn()
+    src_json: Mapped[str | None] = mapped_column(Text)                 # 依据段落编号（迁移 0007，N8-06）
+
+
+class ClaimProposal(Base):
+    """一键处理待确认（迁移 0007，N8-07）：模型给出的处理意见与验证结果；教师接受后才改动说法。"""
+    __tablename__ = 'claim_proposal'
+    __table_args__ = (enum_check('action', ('fix_probe', 'confirm', 'rewrite', 'disable', 'keep')),
+                      enum_check('outcome', ('confirmed', 'rewritten', 'disabled', 'needs_you')),
+                      enum_check('status', ('proposed', 'accepted', 'reverted')))
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    task_id: Mapped[int] = fk('task.id', nullable=False, index=True)
+    version_id: Mapped[int] = fk('lecture_version.id', nullable=False, index=True)
+    claim_id: Mapped[int] = fk('claim.id', nullable=False)
+    action: Mapped[str] = nn()
+    outcome: Mapped[str] = nn()
+    text: Mapped[str | None] = mapped_column(Text)
+    probe: Mapped[str | None] = mapped_column(Text)
+    src_json: Mapped[str | None] = mapped_column(Text)
+    value: Mapped[int | None] = mapped_column(Integer)
+    reason: Mapped[str | None] = mapped_column(Text)
+    detail_json: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = nn(default='proposed', server_default='proposed')
+    decided_by: Mapped[int | None] = fk('user.id')
+    decided_at: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[str] = nn()
 
 
 class Misconception(Base):
