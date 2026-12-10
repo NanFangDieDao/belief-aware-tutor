@@ -69,7 +69,7 @@ async function practice(sec: ProgressSection) {
 
     <div v-if="!data" class="surface panel" style="margin-top: 16px"><div class="skel-rows"><span v-for="i in 6" :key="i" class="skel" /></div></div>
     <div v-else-if="!data.lectures.length" class="surface panel empty" style="margin-top: 16px">
-      <Icon name="book" :size="28" /><p>还没有讲义</p>
+      <Icon name="book" :size="28" /><p>还没有可学的讲义</p>
     </div>
     <section v-for="lec in data?.lectures || []" :key="lec.id" class="surface panel lec rise">
       <div class="panel-head">

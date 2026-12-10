@@ -2,6 +2,7 @@
 // 学生（DOC-07 3.0 第 5.4 节，FR-DSH-06）：匿名账号、最近活动、对话数、练习通过率、持有误解数。时间范围在工具栏中部。
 import { computed, onMounted, ref, watch } from 'vue'
 import Icon from '@/components/Icon.vue'
+import GroupFilter from '@/components/teach/GroupFilter.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
 import ToolbarItems from '@/components/ToolbarItems.vue'
 import { api } from '@/api/client'
@@ -16,10 +17,10 @@ const ins = useInsights()
 const cid = computed(() => auth.course?.id)
 const rows = ref<StudentRow[] | null>(null)
 async function load() {
-  try { rows.value = await api.get<StudentRow[]>(`/courses/${cid.value}/students`, ins.range) } catch (e) { toastError(e) }
+  try { rows.value = await api.get<StudentRow[]>(`/courses/${cid.value}/students`, { ...ins.range, group: ins.group }) } catch (e) { toastError(e) }
 }
 onMounted(load)
-watch(() => ins.days, load)
+watch(() => [ins.days, ins.group], load)
 const pct = (x: number | null) => (x === null ? '—' : `${Math.round(x * 100)}%`)
 </script>
 
@@ -30,6 +31,7 @@ const pct = (x: number | null) => (x === null ? '—' : `${Math.round(x * 100)}%
         <h1>学生</h1>
         <p>{{ rows ? `${rows.length} 名学生` : '\u00a0' }}</p>
       </div>
+      <GroupFilter bare />
       <ToolbarItems area="center">
         <SegmentedControl v-model="ins.days" label="时间范围" :options="[{ value: 7, label: '7 天' }, { value: 30, label: '30 天' }, { value: 90, label: '90 天' }, { value: 0, label: '全部' }]" />
       </ToolbarItems>

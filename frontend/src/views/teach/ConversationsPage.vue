@@ -4,6 +4,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Icon from '@/components/Icon.vue'
+import GroupFilter from '@/components/teach/GroupFilter.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
 import ToolbarItems from '@/components/ToolbarItems.vue'
 import { api } from '@/api/client'
@@ -35,7 +36,7 @@ async function load() {
     data.value = await api.get<Page<ConvRow>>(`/courses/${cid.value}/conversations`, {
       ...ins.range, page: page.value, size: SIZE,
       ...(ins.student ? { student: ins.student } : {}), ...(ins.section ? { section: ins.section } : {}),
-      ...(ins.rewritten ? { rewritten: 'true' } : {}),
+      ...(ins.rewritten ? { rewritten: 'true' } : {}), group: ins.group, lecture: ins.lecture,
     })
   } catch (e) { toastError(e) }
 }
@@ -46,7 +47,7 @@ onMounted(async () => {
     api.get<WeakSection[]>(`/courses/${cid.value}/insights/weak-sections`).catch(() => []),
   ])
 })
-watch(() => [ins.days, ins.student, ins.section, ins.rewritten], () => {
+watch(() => [ins.days, ins.student, ins.section, ins.rewritten, ins.group, ins.lecture], () => {
   page.value = 1
   router.replace({ query: { ...(ins.student ? { student: ins.student } : {}), ...(ins.section ? { section: ins.section } : {}), ...(ins.rewritten ? { rewritten: '1' } : {}) } })
   load()
@@ -62,8 +63,12 @@ const byLecture = computed(() => {
   }
   return [...m.entries()]
 })
-const filtered = computed(() => !!(ins.student || ins.section || ins.rewritten))
-function clear() { ins.student = null; ins.section = null; ins.rewritten = false }
+const lectures = computed(() => [...new Map(sections.value.map((s) => [s.lecture_id, s.lecture])).entries()])
+// 选了讲义时，章节只列这份讲义的；已选的章节不属于它就清掉
+const sectionGroups = computed(() => byLecture.value.filter(([, secs]) => !ins.lecture || secs[0].lecture_id === ins.lecture))
+watch(() => ins.lecture, (l) => { if (l && ins.section && !sections.value.some((s) => s.section_id === ins.section && s.lecture_id === l)) ins.section = null })
+const filtered = computed(() => !!(ins.student || ins.section || ins.rewritten || ins.group || ins.lecture))
+function clear() { ins.student = null; ins.section = null; ins.rewritten = false; ins.group = null; ins.lecture = null }
 </script>
 
 <template>
@@ -78,16 +83,23 @@ function clear() { ins.student = null; ins.section = null; ins.rewritten = false
     </div>
 
     <div class="filters surface rise" role="group" aria-label="筛选">
+      <GroupFilter />
       <label class="f"><span class="label">学生</span>
         <select v-model.number="ins.student" class="select">
           <option :value="null">全部学生</option>
           <option v-for="s in students" :key="s.id" :value="s.id">{{ s.login_name }}</option>
         </select>
       </label>
+      <label v-if="lectures.length > 1" class="f"><span class="label">讲义</span>
+        <select v-model.number="ins.lecture" class="select" data-test="lecture-filter">
+          <option :value="null">全部讲义</option>
+          <option v-for="[id, name] in lectures" :key="id" :value="id">{{ name }}</option>
+        </select>
+      </label>
       <label class="f grow"><span class="label">章节</span>
         <select v-model.number="ins.section" class="select">
           <option :value="null">全部章节</option>
-          <optgroup v-for="[lec, secs] in byLecture" :key="lec" :label="lec">
+          <optgroup v-for="[lec, secs] in sectionGroups" :key="lec" :label="lec">
             <option v-for="s in secs" :key="s.section_id" :value="s.section_id">{{ s.n }}. {{ s.title }}</option>
           </optgroup>
         </select>

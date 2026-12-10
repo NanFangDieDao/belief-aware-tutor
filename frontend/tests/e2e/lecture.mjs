@@ -1,4 +1,4 @@
-// 讲义导入的界面流程（DOC-04 6.5；TC-075、080、081 的界面部分）：教师上传一份 Markdown 讲义，等待导入完成，
+// 讲义导入的界面流程（DOC-04 6.5；TC-075、080、081 的界面部分）：教师上传一份 Markdown 讲义，等待导入完成，选开放给谁，
 // 在“待确认”里确认一条说法，再一键处理其余的并接受（N8-07）；再在“章节”里把一节拆开并应用（N8-04）。读取 tools/demo.py 写出的 demo.json。
 // 用法：node tests/e2e/lecture.mjs <demo.json> <截图目录>
 import { mkdirSync, readFileSync } from 'node:fs'
@@ -29,6 +29,12 @@ await page.locator('input[type=file]').setInputFiles(file)
 await page.waitForURL((u) => /\/teach\/lectures\/\d+$/.test(u.pathname), { timeout: 30000 })
 await page.screenshot({ path: `${outDir}/L1-importing.png` })
 await page.locator('.tile').first().waitFor({ timeout: 120000 })                // 导入完成后出现质量摘要
+// 新讲义默认不开放（N8-05）：导入完成后页首问开放给谁，选“全体学生”保存
+await page.locator('[data-test=scope-panel]').waitFor({ timeout: 10000 })
+await page.screenshot({ path: `${outDir}/L1b-scope.png` })
+await page.locator('[data-test=scope-save]').click()
+await page.locator('[data-test=scope-line]').waitFor({ timeout: 10000 })
+if (!(await page.locator('[data-test=scope-line]').textContent()).includes('全体学生')) errors.push('保存后没有显示开放给全体学生')
 await page.getByRole('tab', { name: /待确认/ }).click()
 const confirm = page.getByRole('button', { name: '确认', exact: true }).first()
 await confirm.waitFor({ timeout: 10000 })

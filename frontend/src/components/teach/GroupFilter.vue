@@ -1,0 +1,31 @@
+<script setup lang="ts">
+// 按班级筛选（第 8 轮 N8-05）：学情、学生、对话记录共用，选中的班级记在筛选条件里。课程还没有班级时不显示。
+import { onMounted, ref } from 'vue'
+import { api } from '@/api/client'
+import type { GroupsOut } from '@/api/types'
+import { useAuth } from '@/stores/auth'
+import { useInsights } from '@/stores/insights'
+
+defineProps<{ bare?: boolean }>()
+const auth = useAuth()
+const ins = useInsights()
+const groups = ref<GroupsOut['groups']>([])
+onMounted(async () => {
+  groups.value = (await api.get<GroupsOut>(`/courses/${auth.course?.id}/groups`).catch(() => null))?.groups || []
+  if (ins.group && !groups.value.some((g) => g.id === ins.group)) ins.group = null
+})
+</script>
+
+<template>
+  <label v-if="groups.length" class="f" data-test="group-filter">
+    <span v-if="!bare" class="label">班级</span>
+    <select v-model.number="ins.group" class="select" :aria-label="bare ? '班级' : undefined">
+      <option :value="null">全部班级</option>
+      <option v-for="g in groups" :key="g.id" :value="g.id">{{ g.name }}</option>
+    </select>
+  </label>
+</template>
+
+<style scoped>
+.f { display: grid; gap: 4px; min-width: 140px; }
+</style>

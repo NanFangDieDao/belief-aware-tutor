@@ -8,10 +8,11 @@ import SegmentedControl from '@/components/SegmentedControl.vue'
 import SemTag from '@/components/SemTag.vue'
 import SettingsTabs from '@/components/teach/SettingsTabs.vue'
 import { api } from '@/api/client'
-import type { ConfigLevel, CourseConfigView, CourseCreated, ModelRow } from '@/api/types'
+import type { ConfigLevel, CourseConfigView, CourseCreated, LectureOut, ModelRow } from '@/api/types'
 import { stagger } from '@/composables/useMotion'
 import { useAuth } from '@/stores/auth'
 import { fmtTime, toastError, toastInfo, toastOk } from '@/ui'
+import { scopeEmpty, scopeLabel } from '@/utils/scope'
 
 const auth = useAuth()
 const cid = computed(() => auth.course?.id)
@@ -23,6 +24,12 @@ const saving = ref(false)
 const advanced = ref(false)
 const newCourse = reactive({ open: false, name: '', busy: false, copy: true, sample: false })
 const rename = reactive({ open: false, name: '', busy: false })
+// 每份讲义开放给谁（N8-05）：在这里一眼看全，点进讲义修改
+const lectures = ref<LectureOut[] | null>(null)
+async function loadLectures() {
+  lectures.value = await api.get<LectureOut[]>(`/courses/${cid.value}/lectures`).catch(() => [])
+}
+onMounted(loadLectures)
 
 // 新建课程（U4-01、U4-02）：默认沿用当前课程的设置，建完即可给学生用；示例讲义按需勾选，默认不启用
 async function createCourse() {
@@ -209,6 +216,18 @@ async function save() {
         <p v-if="!hist.length" class="empty">还没有配置</p>
       </section>
     </div>
+    <section v-if="lectures && lectures.length" class="surface panel rise opens" style="--i: 2" data-test="lecture-scopes">
+      <div class="panel-head"><h2>讲义开放给</h2><RouterLink to="/teach/settings/people" class="small">管理班级</RouterLink></div>
+      <ul class="op-list">
+        <li v-for="l in lectures" :key="l.id">
+          <RouterLink :to="`/teach/lectures/${l.id}`" class="op-row">
+            <span class="op-title">{{ l.title }}<span v-if="l.status === 'disabled'" class="dim">（已停用）</span></span>
+            <span class="op-who" :class="{ closed: scopeEmpty(l.scope) }">{{ scopeLabel(l.scope) }}</span>
+            <Icon name="chevron-right" :size="14" class="chev" />
+          </RouterLink>
+        </li>
+      </ul>
+    </section>
   </div>
 </template>
 
@@ -239,5 +258,14 @@ async function save() {
 .hist { list-style: none; margin: 0; padding: 0; border-radius: var(--r-card); background: var(--surface-2); overflow: hidden; }
 .hist li { display: flex; gap: 14px; align-items: flex-start; padding: 10px 14px; }
 .hist li + li { border-top: 1px solid var(--divider); }
+.opens { margin-top: 16px; }
+.op-list { list-style: none; margin: 0; padding: 0; border-radius: var(--r-card); background: var(--surface-2); overflow: hidden; }
+.op-list li + li { border-top: 1px solid var(--divider); }
+.op-row { display: flex; align-items: center; gap: 12px; padding: 11px 14px; color: inherit; text-decoration: none; transition: background 0.15s var(--ease); }
+.op-row:hover { background: var(--fill); }
+.op-title { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.op-who { color: var(--text-2); font-size: var(--fs-subhead); flex-shrink: 0; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.op-who.closed { color: var(--pressure); font-weight: 600; }
+.chev { color: var(--text-dim); flex-shrink: 0; }
 .ver { font-size: var(--fs-headline); font-weight: 700; color: var(--tint); min-width: 36px; }
 </style>

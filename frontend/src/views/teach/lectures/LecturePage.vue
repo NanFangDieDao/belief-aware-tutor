@@ -9,6 +9,7 @@ import { ElMessageBox } from 'element-plus'
 import { useRoute } from 'vue-router'
 import ImportProgress from '@/components/ImportProgress.vue'
 import ClaimReview from '@/components/ClaimReview.vue'
+import ScopePicker from '@/components/teach/ScopePicker.vue'
 import Icon from '@/components/Icon.vue'
 import LectureBadge from '@/components/LectureBadge.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
@@ -16,11 +17,12 @@ import StatTile from '@/components/StatTile.vue'
 import ToolbarItems from '@/components/ToolbarItems.vue'
 import TopicPanel from '@/components/TopicPanel.vue'
 import { api, upload } from '@/api/client'
-import type { LectureDetail, LectureSummary, SectionOut, SectionRow, TopicOut, TopicRow, UploadOut } from '@/api/types'
+import type { LectureDetail, LectureScope, LectureSummary, SectionOut, SectionRow, TopicOut, TopicRow, UploadOut } from '@/api/types'
 import { useLectureImport } from '@/composables/useLectureImport'
 import { stagger } from '@/composables/useMotion'
 import { useAuth } from '@/stores/auth'
 import { confirmAction, fmtTime, toastError, toastOk } from '@/ui'
+import { scopeEmpty, scopeLabel } from '@/utils/scope'
 
 const route = useRoute()
 const auth = useAuth()
@@ -54,6 +56,15 @@ async function load() {
   } catch (e) { toastError(e) }
 }
 onMounted(load)
+
+// 开放范围（N8-05）：新讲义默认不开放，导入完成后在页首直接选；已开放的显示一句“开放给…”，点开可改
+const scopeOpen = ref(false)
+const askScope = computed(() => !!d.value?.current && !importing.value && (scopeOpen.value || scopeEmpty(d.value.scope)))
+function onScope(s: LectureScope) {
+  if (d.value) d.value.scope = s
+  scopeOpen.value = false
+  toastOk(scopeEmpty(s) ? '已设为不开放' : `已开放给${scopeLabel(s)}`)
+}
 
 async function loadPending() {
   pendingRows.value = await api.get<TopicRow[]>(`/courses/${auth.course?.id}/topics`, { lecture: lid, status: 'pending' }).catch((e) => { toastError(e); return [] })
@@ -248,6 +259,9 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
             <template v-if="d.is_sample"> · 示例</template><template v-if="d.status === 'disabled'"> · 已停用</template>
           </span>
           <h1>{{ d.title }}</h1>
+          <button v-if="d.current && !scopeEmpty(d.scope) && !scopeOpen" class="scope-line" type="button" data-test="scope-line" @click="scopeOpen = true">
+            <Icon name="people" :size="14" />开放给{{ scopeLabel(d.scope) }}<Icon name="pencil" :size="12" class="ed" />
+          </button>
         </div>
       </div>
       <ToolbarItems area="trailing">
@@ -259,6 +273,12 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
     </div>
     <input ref="picker" class="sr-only" type="file" accept=".pdf,.docx,.pptx,.md,.markdown,.txt" tabindex="-1" aria-hidden="true" @change="onPick">
 
+    <Transition name="drop-in">
+      <section v-if="askScope" class="surface panel scope-panel" :class="{ fresh: scopeEmpty(d.scope) }" data-test="scope-panel">
+        <h2>{{ scopeEmpty(d.scope) ? '开放给哪些学生？' : '开放给' }}</h2>
+        <ScopePicker :lecture-id="d.id" :scope="d.scope" :cancel="!scopeEmpty(d.scope)" @saved="onScope" @cancel="scopeOpen = false" />
+      </section>
+    </Transition>
     <section v-if="sending !== null || importing" class="surface panel prog rise">
       <div class="panel-head"><h2>{{ sending !== null ? '正在上传' : `正在导入第 ${importing!.version_no} 版` }}</h2>
         <button v-if="importing?.task" class="btn btn-plain btn-sm" type="button" @click="cancelImport">取消导入</button></div>
@@ -389,6 +409,17 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
 
 <style scoped>
 .head { display: flex; align-items: center; gap: 14px; }
+.scope-line { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; padding: 2px 8px 2px 6px; border: none; border-radius: var(--r-pill); background: transparent; color: var(--text-muted); font: inherit; font-size: var(--fs-footnote); cursor: pointer; transition: background 0.15s var(--ease), color 0.15s var(--ease); }
+.scope-line .ed { opacity: 0; transition: opacity 0.15s var(--ease); }
+.scope-line:hover, .scope-line:focus-visible { background: var(--fill); color: var(--text); }
+.scope-line:hover .ed, .scope-line:focus-visible .ed { opacity: 1; }
+.scope-panel { margin-bottom: 20px; }
+.scope-panel h2 { margin-bottom: 12px; }
+.scope-panel.fresh { border-color: color-mix(in srgb, var(--tint) 35%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--tint) 8%, transparent); }
+.drop-in-enter-active { transition: opacity 0.22s var(--ease), transform 0.5s var(--spring-soft); }
+.drop-in-leave-active { transition: opacity 0.15s var(--ease), transform 0.15s var(--ease-in); }
+.drop-in-enter-from { opacity: 0; transform: translateY(-10px) scale(0.985); }
+.drop-in-leave-to { opacity: 0; transform: translateY(-6px); }
 .prog { margin-bottom: 20px; display: grid; gap: 10px; }
 .prog .panel-head { margin-bottom: 0; }
 .note { margin: 0; }

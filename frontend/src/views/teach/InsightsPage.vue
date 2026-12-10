@@ -4,6 +4,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import DataBar from '@/components/DataBar.vue'
 import CourseNotReady from '@/components/teach/CourseNotReady.vue'
+import GroupFilter from '@/components/teach/GroupFilter.vue'
 import Icon from '@/components/Icon.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
 import StatTile from '@/components/StatTile.vue'
@@ -34,11 +35,12 @@ function rangeOf(n: number) {
 
 async function load() {
   try {
-    const q = range.value
+    const g = { group: ins.group }
+    const q = { ...range.value, ...g }
     ;[ov.value, mus.value, weak.value, unc.value] = await Promise.all([
       api.get<Overview>(`/courses/${cid.value}/insights/overview`, q),
-      api.get<MuInsight[]>(`/courses/${cid.value}/insights/misconceptions`),
-      api.get<WeakSection[]>(`/courses/${cid.value}/insights/weak-sections`),
+      api.get<MuInsight[]>(`/courses/${cid.value}/insights/misconceptions`, g),
+      api.get<WeakSection[]>(`/courses/${cid.value}/insights/weak-sections`, g),
       api.get<Page<UncoveredRow>>(`/courses/${cid.value}/insights/uncovered`, { ...q, size: 8 }),
     ])
   } catch (e) { toastError(e) }
@@ -46,19 +48,21 @@ async function load() {
 async function moreUncovered() {
   if (!unc.value) return
   try {
-    const next = await api.get<Page<UncoveredRow>>(`/courses/${cid.value}/insights/uncovered`, { ...range.value, size: 8, page: unc.value.page + 1 })
+    const next = await api.get<Page<UncoveredRow>>(`/courses/${cid.value}/insights/uncovered`, { ...range.value, group: ins.group, size: 8, page: unc.value.page + 1 })
     unc.value = { ...next, items: [...unc.value.items, ...next.items] }
   } catch (e) { toastError(e) }
 }
 onMounted(load)
-watch(() => ins.days, load)
+watch(() => [ins.days, ins.group], load)
 
 const pct = (x: number | null | undefined) => (x === null || x === undefined ? null : Math.round(x * 100))
 const spark = (k: 'students' | 'conversations' | 'submissions' | 'uncovered') => ov.value?.trend.map((d) => d[k])
 const passSpark = computed(() => ov.value?.trend.map((d) => (d.submissions ? d.passed / d.submissions : 0)))
 const md = (d: string) => { const [, m, day] = d.split('-'); return `${Number(m)}月${Number(day)}日` }
 const muMax = computed(() => Math.max(1, ...(mus.value || []).map((m) => m.students)))
-const weakRows = computed(() => (weak.value || []).filter((w) => w.weak).slice(0, 6))
+// 薄弱章节可以只看一份讲义（N8-05）；讲义列表取自返回的章节
+const weakLectures = computed(() => [...new Map((weak.value || []).map((w) => [w.lecture_id, w.lecture])).entries()])
+const weakRows = computed(() => (weak.value || []).filter((w) => w.weak && (!ins.lecture || w.lecture_id === ins.lecture)).slice(0, 6))
 const where = (x: { lecture?: string; section?: string }) => (x.section ? `${x.lecture ? `《${x.lecture}》` : ''}${x.section}` : '')
 </script>
 
@@ -69,6 +73,7 @@ const where = (x: { lecture?: string; section?: string }) => (x.section ? `${x.l
         <h1>学情</h1>
         <p>{{ ov ? `${md(ov.from)} – ${md(ov.to)}` : '\u00a0' }}</p>
       </div>
+      <GroupFilter bare />
       <ToolbarItems area="center">
         <SegmentedControl v-model="days" label="时间范围" :options="[{ value: 7, label: '7 天' }, { value: 30, label: '30 天' }, { value: 90, label: '90 天' }]" />
       </ToolbarItems>
@@ -114,7 +119,12 @@ const where = (x: { lecture?: string; section?: string }) => (x.section ? `${x.l
       </section>
 
       <section class="surface panel rise" style="--i: 3">
-        <div class="panel-head"><h2>薄弱章节</h2></div>
+        <div class="panel-head"><h2>薄弱章节</h2>
+          <select v-if="weakLectures.length > 1" v-model.number="ins.lecture" class="select sel-sm" aria-label="讲义">
+            <option :value="null">全部讲义</option>
+            <option v-for="[id, name] in weakLectures" :key="id" :value="id">{{ name }}</option>
+          </select>
+        </div>
         <div v-if="!weak" class="list-skel" aria-hidden="true"><span v-for="i in 4" :key="i" class="skel" /></div>
         <ul v-else-if="weakRows.length" class="grouped weak">
           <li v-for="(w, i) in weakRows" :key="w.section_id" :style="stagger(i)">
@@ -151,6 +161,7 @@ const where = (x: { lecture?: string; section?: string }) => (x.section ? `${x.l
 
 <style scoped>
 .mt { margin-top: 16px; }
+.sel-sm { width: auto; max-width: 220px; height: 30px; font-size: var(--fs-footnote); }
 .list-skel { display: grid; gap: 14px; } .list-skel .skel { height: 38px; }
 .empty .ico { color: var(--text-dim); margin-bottom: 6px; }
 .mu-top { display: flex; width: 100%; align-items: baseline; gap: 8px; margin-bottom: 6px; padding: 0; border: none; background: none; font: inherit; font-size: var(--fs-callout); color: var(--text); text-align: left; cursor: pointer; }

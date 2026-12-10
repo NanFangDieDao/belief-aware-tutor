@@ -141,6 +141,11 @@ export type ExcerptOut = S['ExcerptOut']
 export type UploadOut = S['UploadOut']
 export type KbVersionRow = S['KbVersionRow']
 export type SearchHit = S['SearchHit']
+// 班级与学习范围（第 8 轮 N8-05）
+export type LectureScope = S['LectureScopeOut']
+export type GroupsOut = S['GroupsOut']
+export type GroupRow = S['GroupRow']
+export type ScopeOut = S['ScopeOut']
 export interface LectureSummary {
   sections: number; skipped?: number; sections_failed: number; chunks: number; topics: number; claims: number; verified_exec: number; verified_source: number
   confirmed?: number; pending: number; misconceptions: number; misconceptions_pending: number; dropped_constraints: number; dropped_excerpts: number

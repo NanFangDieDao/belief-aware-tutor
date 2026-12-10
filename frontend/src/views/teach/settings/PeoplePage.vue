@@ -6,15 +6,22 @@ import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import Icon from '@/components/Icon.vue'
 import CourseNotReady from '@/components/teach/CourseNotReady.vue'
+import GroupsPanel from '@/components/teach/GroupsPanel.vue'
 import SettingsTabs from '@/components/teach/SettingsTabs.vue'
 import { api } from '@/api/client'
-import type { InviteBatch, InviteCreated, TeacherRow } from '@/api/types'
+import type { GroupsOut, InviteBatch, InviteCreated, TeacherRow } from '@/api/types'
 import { useAuth } from '@/stores/auth'
 import { confirmAction, fmtTime, toastError, toastOk } from '@/ui'
 
 interface Made { data: InviteCreated; role: 'student' | 'teacher'; downloaded: boolean; course: string }
 const auth = useAuth()
-const form = reactive({ role: 'student' as 'student' | 'teacher', count: 30, batch: '', expires: '' })
+// 学生放进哪个班级：已有班级的 id，或新建（班级名留空时与批次同名）
+const form = reactive({ role: 'student' as 'student' | 'teacher', count: 30, batch: '', expires: '', group: 'new' as 'new' | number, groupName: '' })
+const groups = ref<GroupsOut | null>(null)
+async function loadGroups() {
+  try { groups.value = await api.get<GroupsOut>(`/courses/${auth.course?.id}/groups`) } catch (e) { toastError(e) }
+}
+onMounted(loadGroups)
 const made = ref<Made[]>([])
 const lookup = ref('')
 const batch = ref<InviteBatch | null>(null)
@@ -33,7 +40,8 @@ async function create() {
     && !(await confirmAction('保存设置后学生才能开始对话。', '仍要生成学生邀请码？', '仍然生成', '取消'))) return
   busy.value = true
   try {
-    const data = await api.post<InviteCreated>(`${base()}/invites`, { role: form.role, count: form.count, batch: form.batch,
+    const cls = form.role !== 'student' ? {} : form.group === 'new' ? { group: form.groupName.trim() || form.batch } : { group_id: form.group }
+    const data = await api.post<InviteCreated>(`${base()}/invites`, { role: form.role, count: form.count, batch: form.batch, ...cls,
       expires_at: form.expires ? new Date(form.expires + 'T23:59:59+08:00').toISOString().replace(/\.\d{3}Z$/, 'Z') : null })
     const m = reactive<Made>({ data, role: form.role, downloaded: false, course: auth.course?.name || '' })
     made.value.unshift(m)
@@ -41,6 +49,8 @@ async function create() {
     toastOk(`已生成 ${data.items.length} 个账号`)
     // 下一批要换新的批次名；右侧直接显示刚生成的这一批
     form.batch = ''
+    form.groupName = ''
+    if (m.role === 'student') await loadGroups()
     lookup.value = data.batch
     await find()
     if (m.role === 'teacher') await loadTeachers()
@@ -91,6 +101,7 @@ async function revoke() {
         </li>
       </ul>
     </section>
+    <GroupsPanel :data="groups" @update="groups = $event" />
     <CourseNotReady />
     <div class="grid grid-2">
       <form class="surface panel form rise" @submit.prevent="create">
@@ -102,6 +113,15 @@ async function revoke() {
         <div class="grid grid-2">
           <label class="field"><span>批次名</span><input v-model="form.batch" class="input num" required maxlength="40" pattern="[\w\-]+" placeholder="2026-spring-a" /></label>
           <label class="field"><span>有效期至（可选）</span><input v-model="form.expires" class="input num" type="date" /></label>
+        </div>
+        <div v-if="form.role === 'student'" class="grid grid-2">
+          <label class="field"><span>放进班级</span>
+            <select v-model="form.group" class="select" data-test="invite-group">
+              <option value="new">新建班级</option>
+              <option v-for="g in groups?.groups || []" :key="g.id" :value="g.id">{{ g.name }}（{{ g.members.length }} 人）</option>
+            </select>
+          </label>
+          <label v-if="form.group === 'new'" class="field"><span>班级名</span><input v-model="form.groupName" class="input" maxlength="40" :placeholder="form.batch || '与批次同名'" /></label>
         </div>
         <button class="btn btn-primary" type="submit" :disabled="busy || !form.batch">生成</button>
         <p v-if="made.length" class="dim">邀请码只显示这一次</p>
