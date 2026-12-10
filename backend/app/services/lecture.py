@@ -99,8 +99,10 @@ def apply_layout(layout: list[dict], ops: list[dict]) -> list[dict]:
             if not 2 <= at <= len(paras):
                 raise AppError('E_VALIDATION', detail={'fields': ['at']})
             head, tail = '\n\n'.join(paras[:at - 1]), '\n\n'.join(paras[at - 1:])
-            x.update(text=head, src=None)
-            out.insert(i + 1, {**x, 'title': (op.get('title') or '').strip() or f"{x['title']}（续）", 'text': tail, 'src': None})
+            lf, lt = x.get('loc_from'), x.get('loc_to')
+            x.update(text=head, src=None, loc_to=lf)            # 段落没有各自的出处：前半段记起点，后半段记终点
+            out.insert(i + 1, {**x, 'title': (op.get('title') or '').strip() or f"{x['title']}（续）", 'text': tail, 'src': None,
+                               'loc_from': lt or lf, 'loc_to': lt or lf})
     return out
 
 
@@ -511,12 +513,13 @@ class LectureService:
                         'misconceptions': {m.code: {'status': m.status} for m in mus},
                         'dropped_constraints': prep.get('dropped_constraints', []), 'dropped_docs': prep.get('dropped_excerpts', [])})
         out = PL.summarize(res)
-        out['sections'] = len(secs)
+        out['sections'] = sum(x.kind == 'body' for x in secs)
+        out['skipped'] = sum(x.kind == 'skipped' for x in secs)          # 目录、前言等已略过的部分（N8-04）
         out['sections_failed'] = sum(x.status == 'failed' for x in secs)
         out['chunks'] = s.scalar(select(func.count()).select_from(Chunk).where(Chunk.version_id == vid))
         # 像是写给 AI 的句子（R5-01）：整理知识点与辅导时都已略去，列出来请教师看一眼
         out['injections'] = [{'section': sec.title, 'n': sec.n, 'sentence': x[:200]} for sec in sorted(secs, key=lambda x: x.n)
-                             for x in INJ.find(sec.text or '', _l(sec.injection_ok_json, []))][:20]
+                             if sec.kind == 'body' for x in INJ.find(sec.text or '', _l(sec.injection_ok_json, []))][:20]
         return out
 
     def _refresh_summary(self, s, t):

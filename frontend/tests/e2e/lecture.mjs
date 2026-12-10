@@ -1,5 +1,5 @@
 // 讲义导入的界面流程（DOC-04 6.5；TC-075、080、081 的界面部分）：教师上传一份 Markdown 讲义，等待导入完成，
-// 在“待确认”里确认一条说法。读取 tools/demo.py 写出的 demo.json。
+// 在“待确认”里确认一条说法；再在“章节”里把一节拆开并应用（N8-04）。读取 tools/demo.py 写出的 demo.json。
 // 用法：node tests/e2e/lecture.mjs <demo.json> <截图目录>
 import { mkdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -11,7 +11,7 @@ const demo = JSON.parse(readFileSync(demoPath, 'utf-8'))
 mkdirSync(outDir, { recursive: true })
 const errors = []
 
-const file = { name: '列表与字典.md', mimeType: 'text/markdown', buffer: Buffer.from('# 第 5 章 容器\n\n## 5.1 列表\n\n列表是可变序列。可以用 append 在末尾添加元素。切片会得到一个新的列表。\n\n## 5.2 字典\n\n字典按键存取值。键必须是可哈希的对象。从 Python 3.7 起字典保持插入顺序。\n') }
+const file = { name: `列表与字典-${Date.now()}.md`, mimeType: 'text/markdown', buffer: Buffer.from('# 第 5 章 容器\n\n## 5.1 列表\n\n列表是可变序列。可以用 append 在末尾添加元素。切片会得到一个新的列表。\n\n## 5.2 字典\n\n字典按键存取值。键必须是可哈希的对象。从 Python 3.7 起字典保持插入顺序。\n\n<!-- ' + Date.now() + ' -->\n') }
 
 const browser = await chromium.launch()
 const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'zh-CN' })).newPage()
@@ -34,11 +34,28 @@ const confirm = page.getByRole('button', { name: '确认', exact: true }).first(
 await confirm.waitFor({ timeout: 10000 })
 const before = await page.getByRole('button', { name: '确认', exact: true }).count()
 await confirm.click()
-await page.getByText('已确认，辅导中开始使用这一条').waitFor({ timeout: 10000 })
+await page.getByText('已确认', { exact: true }).first().waitFor({ timeout: 10000 })
 await page.waitForTimeout(600)
 const after = await page.getByRole('button', { name: '确认', exact: true }).count()
 if (after >= before) errors.push(`确认后待确认条目没有减少：${before} → ${after}`)
 await page.screenshot({ path: `${outDir}/L2-confirmed.png` })
+
+// 调整切分（N8-04）：两小节合成了一节，用“拆开…”在“5.2 字典”前拆开，应用后生成新版本
+await page.getByRole('tab', { name: /章节/ }).click()
+const rows0 = await page.locator('[data-test=section-row]').count()
+await page.locator('[data-test=section-more]').first().click()
+await page.locator('[data-test=op-split]').click()
+await page.locator('[data-test=cut-at]').nth(1).click()
+await page.locator('[data-test=adjust-bar]').waitFor()
+await page.screenshot({ path: `${outDir}/L3-adjust.png` })
+if (await page.locator('[data-test=section-row]').count() !== rows0 + 1) errors.push('拆开后章节数没有加一')
+await page.locator('[data-test=apply-layout]').click()
+await page.getByText('第 2 版', { exact: false }).first().waitFor({ timeout: 120000 })
+await page.locator('.tile').first().waitFor({ timeout: 120000 })
+await page.waitForTimeout(800)
+const titles = await page.locator('[data-test=section-row] .st-title').allTextContents()
+if (!titles.some((t) => t.includes('（续）'))) errors.push(`拆开后的章节标题不对：${titles.join(' / ')}`)
+await page.screenshot({ path: `${outDir}/L4-adjusted.png` })
 await browser.close()
 
 if (errors.length) { console.error('发现问题：\n' + errors.join('\n')); process.exit(1) }

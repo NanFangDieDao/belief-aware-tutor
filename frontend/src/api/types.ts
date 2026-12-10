@@ -142,7 +142,7 @@ export type UploadOut = S['UploadOut']
 export type KbVersionRow = S['KbVersionRow']
 export type SearchHit = S['SearchHit']
 export interface LectureSummary {
-  sections: number; sections_failed: number; chunks: number; topics: number; claims: number; verified_exec: number; verified_source: number
+  sections: number; skipped?: number; sections_failed: number; chunks: number; topics: number; claims: number; verified_exec: number; verified_source: number
   confirmed?: number; pending: number; misconceptions: number; misconceptions_pending: number; dropped_constraints: number; dropped_excerpts: number
   pending_reasons: Record<string, number>
   injections?: { section: string; n: number; sentence: string }[]

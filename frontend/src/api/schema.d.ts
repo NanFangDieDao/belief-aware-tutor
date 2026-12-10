@@ -1011,6 +1011,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lecture-versions/{vid}/sections/{n}/injection-ok": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Injection Ok
+         * @description 把一句误判的“像是写给 AI 的话”标为正常内容，并重新整理这一节（R5-12）。
+         */
+        post: operations["injection_ok_api_v1_lecture_versions__vid__sections__n__injection_ok_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lecture-versions/{vid}/layout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Relayout
+         * @description 调整切分（N8-04）：改标题、略过、恢复、合并、拆开；生成新版本，只重新整理受影响的章节。
+         */
+        post: operations["relayout_api_v1_lecture_versions__vid__layout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lectures/{lid}/resplit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resplit
+         * @description 按现在的规则重新切分当前版本（N8-04）。
+         */
+        post: operations["resplit_api_v1_lectures__lid__resplit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lecture-versions/{vid}/file": {
         parameters: {
             query?: never;
@@ -1558,6 +1618,14 @@ export interface components {
                 [key: string]: unknown;
             } | null;
         };
+        /**
+         * InjectionOk
+         * @description 把识别为“像是写给 AI 的话”的一句标为正常讲义内容（R5-12）。
+         */
+        InjectionOk: {
+            /** Sentence */
+            sentence: string;
+        };
         /** InviteBatch */
         InviteBatch: {
             /** Batch */
@@ -1628,6 +1696,28 @@ export interface components {
             claims: number;
             /** Misconceptions */
             misconceptions: number;
+        };
+        /** LayoutIn */
+        LayoutIn: {
+            /** Ops */
+            ops: components["schemas"]["LayoutOp"][];
+        };
+        /**
+         * LayoutOp
+         * @description 讲义页调整切分（N8-04）：改标题、略过、恢复、与下一节合并、在第 at 段之前拆开（at 从 2 起）。
+         */
+        LayoutOp: {
+            /**
+             * Op
+             * @enum {string}
+             */
+            op: "rename" | "skip" | "restore" | "merge" | "split";
+            /** N */
+            n: number;
+            /** Title */
+            title?: string | null;
+            /** At */
+            at?: number | null;
         };
         /** LectureDetail */
         LectureDetail: {
@@ -1913,6 +2003,20 @@ export interface components {
             loc_from?: string | null;
             /** Loc To */
             loc_to?: string | null;
+            /**
+             * Kind
+             * @default body
+             */
+            kind: string;
+            /** Skip Reason */
+            skip_reason?: string | null;
+            /** Path */
+            path?: string | null;
+            /**
+             * Paragraphs
+             * @default []
+             */
+            paragraphs: string[];
             lecture: components["schemas"]["Ref"];
             /** Version */
             version: {
@@ -1939,6 +2043,20 @@ export interface components {
             loc_from?: string | null;
             /** Loc To */
             loc_to?: string | null;
+            /**
+             * Kind
+             * @default body
+             */
+            kind: string;
+            /** Skip Reason */
+            skip_reason?: string | null;
+            /** Path */
+            path?: string | null;
+            /**
+             * Size
+             * @default 0
+             */
+            size: number;
             topic?: components["schemas"]["TopicBrief"] | null;
             /** Claims */
             claims: number;
@@ -4365,6 +4483,108 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RetryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    injection_ok_api_v1_lecture_versions__vid__sections__n__injection_ok_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vid: number;
+                n: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InjectionOk"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    relayout_api_v1_lecture_versions__vid__layout_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LayoutIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resplit_api_v1_lectures__lid__resplit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadOut"];
                 };
             };
             /** @description Validation Error */
