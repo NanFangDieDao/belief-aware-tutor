@@ -11,7 +11,7 @@ import { api } from '@/api/client'
 import type { ConfigLevel, CourseConfigView, CourseCreated, LectureOut, ModelRow } from '@/api/types'
 import { stagger } from '@/composables/useMotion'
 import { useAuth } from '@/stores/auth'
-import { fmtTime, toastError, toastInfo, toastOk } from '@/ui'
+import { confirmAction, fmtTime, toastError, toastInfo, toastOk } from '@/ui'
 import { scopeEmpty, scopeLabel } from '@/utils/scope'
 
 const auth = useAuth()
@@ -42,7 +42,7 @@ async function createCourse() {
     if (c.configured) toastOk('已创建')
     else toastInfo('已创建，保存设置后学生才能使用')
     Object.assign(newCourse, { open: false, name: '', copy: true, sample: false })
-    await load()
+    window.location.reload()                              // 与切换课程一样整页按新课程取数（U9-01）
   } catch (e) { toastError(e) } finally { newCourse.busy = false }
 }
 // 修改课程名（U4-11）
@@ -57,6 +57,23 @@ async function saveRename() {
     rename.open = false
     toastOk('已改名')
   } catch (e) { toastError(e) } finally { rename.busy = false }
+}
+
+// 归档与恢复（U9-06）：归档的课程在课程列表里收起，学生端不再列出；可以随时恢复
+const archived = computed(() => !!auth.course?.archived)
+async function setArchived(on: boolean) {
+  const name = auth.course?.name || ''
+  if (on && !(await confirmAction('学生将看不到这门课，可以随时恢复。', `归档《${name}》？`, '归档', '取消'))) return
+  try {
+    await api.patch(`/courses/${cid.value}`, { archived: on })
+    toastOk(on ? '已归档' : '已恢复')
+    if (on) {
+      await auth.load()
+      const next = auth.me?.courses.find((x) => !x.archived)
+      if (next) auth.selectCourse(next.id)
+      window.location.reload()
+    } else await auth.load()
+  } catch (e) { toastError(e) }
 }
 
 // 学科与有没有代码（N8-01）：第一份讲义导入后自动填写，可以改；没有代码的课程，学生端不出现代码面板
@@ -147,6 +164,7 @@ async function save() {
         <span class="eyebrow">课程<template v-if="cur"> · 当前设置 <span class="num">v{{ cur.version }}</span></template></span>
         <h1 class="cname">{{ auth.course?.name }}
           <button v-if="!rename.open" class="btn btn-ghost btn-sm" type="button" @click="startRename">改名</button>
+          <button v-if="!archived" class="btn btn-ghost btn-sm" type="button" data-test="course-archive" @click="setArchived(true)">归档</button>
         </h1>
       </div>
       <button class="btn btn-ghost btn-sm" type="button" :aria-expanded="newCourse.open" @click="newCourse.open = !newCourse.open">新建课程…</button>
@@ -169,7 +187,7 @@ async function save() {
       <label class="field sub-name"><span>学科</span>
         <input v-model="subject.domain" class="input" maxlength="12" placeholder="导入讲义后自动填写" />
       </label>
-      <label class="sw-row"><input v-model="subject.has_code" type="checkbox" class="switch" role="switch" />有 Python 代码</label>
+      <label class="sw-row"><input v-model="subject.has_code" type="checkbox" class="switch" role="switch" />有编程练习</label>
       <span class="spacer" />
       <Transition name="fade">
         <span v-if="subjectDirty" class="sub-act">
@@ -178,6 +196,11 @@ async function save() {
         </span>
       </Transition>
     </form>
+    <div v-if="archived" class="notice rise" data-test="course-archived">
+      <Icon name="archive" :size="18" />
+      <div><b>这门课已归档</b></div>
+      <button class="btn btn-tinted btn-sm" type="button" @click="setArchived(false)">恢复</button>
+    </div>
     <div v-if="hist.length === 0 && !loadingCfg" class="notice rise" role="alert">
       <Icon name="alert" :size="18" />
       <div><b>保存设置后学生才能使用</b></div>
@@ -277,6 +300,7 @@ async function save() {
 .notice > :first-child { color: var(--pressure); flex-shrink: 0; margin-top: 2px; }
 .notice div { display: grid; gap: 2px; }
 .notice span { color: var(--text-muted); font-size: var(--fs-subhead); }
+.notice > .btn { margin-left: auto; align-self: center; }
 .rec-line { display: flex; gap: 10px; align-items: center; margin-top: -8px; }
 .small { font-size: var(--fs-footnote); margin: 0; }
 .warn { color: var(--pressure); }

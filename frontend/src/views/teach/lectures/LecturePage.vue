@@ -1,12 +1,12 @@
 <script setup lang="ts">
 // 讲义详情（DOC-07 3.0 第 5.4 节）：导入进度或质量摘要；标签视图“章节 / 知识点 / 待确认”。
 // 章节可展开原文；知识点展开为说法、关系、误解、摘录；待确认里集中处理需要老师确认的条目。
-// 工具栏末端：重新切分…、上传新版本…、停用讲义（停用可再启用，不算破坏性操作，但仍说明后果）。
+// 工具栏末端：重新切分…、上传新版本…、停用讲义（停用可再启用，不算破坏性操作，但仍说明后果）、删除…（不能恢复，U9-06）。
 // 调整切分（第 8 轮 N8-04）：章节行的“更多”菜单里改名、与下一节合并、拆开、略过或恢复；先在页面上排好，
 // 底部操作条“应用”后一次生成新版本，没变的章节和已确认的说法沿用。目录、前言等已略过的部分淡显在原位置。
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { ElMessageBox } from 'element-plus'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import ImportProgress from '@/components/ImportProgress.vue'
 import ClaimReview from '@/components/ClaimReview.vue'
 import ScopePicker from '@/components/teach/ScopePicker.vue'
@@ -25,6 +25,7 @@ import { confirmAction, fmtTime, toastError, toastOk } from '@/ui'
 import { scopeEmpty, scopeLabel } from '@/utils/scope'
 
 const route = useRoute()
+const router = useRouter()
 const auth = useAuth()
 const lid = Number(route.params.lid)
 const d = ref<LectureDetail | null>(null)
@@ -134,6 +135,24 @@ async function toggleLecture() {
     await api.patch(`/lectures/${lid}`, { status: disabling ? 'disabled' : 'active' })
     toastOk(disabling ? '已停用' : '已启用')
     await load()
+  } catch (e) { toastError(e) }
+}
+// 删除讲义（U9-06）：不能恢复；学生的对话保留，对它的引用去掉
+// 没有代码的课程不显示“代码验证”（U9-04）
+const effHint = computed(() => {
+  const x = summary.value
+  if (!x) return ''
+  const parts = [...(auth.course?.has_code !== false ? [`代码验证 ${x.verified_exec}`] : []), `讲义原文 ${x.verified_source}`,
+    ...(x.confirmed ? [`你确认 ${x.confirmed}`] : [])]
+  return parts.join(' · ')
+})
+async function removeLecture() {
+  if (!d.value) return
+  if (!(await confirmAction('删除后不能恢复，学生对话里对它的引用也会去掉。', `删除《${d.value.title}》？`, '删除讲义', '取消', true))) return
+  try {
+    await api.del(`/lectures/${lid}`)
+    toastOk('已删除')
+    router.push('/teach/lectures')
   } catch (e) { toastError(e) }
 }
 async function onPick(e: Event) {
@@ -273,6 +292,7 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
         <button v-if="!d.is_sample && d.current" class="btn btn-ghost" type="button" data-test="resplit" :disabled="!canAdjust || !!draft" @click="resplit">重新切分…</button>
         <button v-if="!d.is_sample" class="btn btn-ghost" type="button" :disabled="!!importing || sending !== null" @click="picker?.click()">上传新版本…</button>
         <button class="btn btn-ghost" type="button" @click="toggleLecture">{{ d.status === 'active' ? '停用讲义' : '启用讲义' }}</button>
+        <button v-if="!d.is_sample" class="btn btn-ghost btn-danger" type="button" data-test="lecture-delete" :disabled="!!importing" @click="removeLecture">删除…</button>
       </ToolbarItems>
     </div>
     <input ref="picker" class="sr-only" type="file" accept=".pdf,.docx,.pptx,.md,.markdown,.txt" tabindex="-1" aria-hidden="true" @change="onPick">
@@ -299,7 +319,7 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
 
     <div v-if="summary" class="grid grid-4 tiles">
       <StatTile label="知识点" :value="summary.topics" :hint="`来自 ${summary.sections} 节${summary.coverage != null ? ` · 原文覆盖 ${Math.round(summary.coverage * 100)}%` : ''}`" icon="book" tone="series" :index="0" />
-      <StatTile label="已生效条目" :value="effective" :hint="`代码验证 ${summary.verified_exec} · 讲义原文 ${summary.verified_source}${summary.confirmed ? ` · 你确认 ${summary.confirmed}` : ''}`" icon="check" tone="fix" :index="1" />
+      <StatTile label="已生效条目" :value="effective" :hint="effHint" icon="check" tone="fix" :index="1" />
       <StatTile label="待确认" :value="pendingCount" icon="question" tone="pressure" :index="2" />
       <StatTile label="讲义片段" :value="summary.chunks" icon="bubble" tone="evidence" :index="3" />
     </div>

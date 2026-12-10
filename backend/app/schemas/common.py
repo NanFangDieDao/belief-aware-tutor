@@ -19,6 +19,7 @@ class CourseOut(BaseModel):
     domain: str | None = None       # 课程领域（N8-01）：由第一份讲义推断，教师可改；还没确定时为空
     has_code: bool = True           # 课程里有没有可运行的 Python 代码；没有时学生端不显示代码面板和运行
     domain_auto: bool = False       # 领域还是推断出来的（教师没有改过）
+    archived: bool = False          # 已归档（U9-06）：教师端课程列表收起；学生端不列出
 
 
 class LoginIn(BaseModel):
@@ -64,6 +65,14 @@ class InviteRow(BaseModel):
     last_login_at: str | None
 
 
+class BatchRow(BaseModel):
+    batch: str
+    role: str
+    count: int
+    active: int                      # 仍有效的账号数
+    created_at: str
+
+
 class InviteBatch(BaseModel):
     batch: str
     items: list[InviteRow]
@@ -80,6 +89,7 @@ class CourseRename(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=60)
     domain: str | None = Field(default=None, min_length=1, max_length=12)
     has_code: bool | None = None
+    archived: bool | None = None    # 归档或恢复（U9-06）
 
 
 class CourseCreated(BaseModel):

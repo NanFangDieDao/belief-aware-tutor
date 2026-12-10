@@ -76,6 +76,8 @@ class Course(Base):
     domain: Mapped[str | None] = mapped_column(Text)
     has_code: Mapped[int] = nn(Integer, default=1, server_default='1')
     domain_auto: Mapped[int] = nn(Integer, default=1, server_default='1')
+    # 归档（迁移 0010，第 9 轮 U9-06）：教师端课程列表收起，学生端不再列出，可恢复
+    archived: Mapped[int] = nn(Integer, default=0, server_default='0')
 
 
 class CourseGroup(Base):

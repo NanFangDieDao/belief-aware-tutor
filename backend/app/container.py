@@ -71,6 +71,7 @@ class Container:
         self.admin = AdminService(self.db, self.gateway, checkups=self.checkups, key_envs=settings.model_key_envs)
         self.insights = InsightsService(self.db, self.kb, self.audits, self.guard, self.tutor)
         self.tutor.on_delete.append(self.insights.forget)
+        self.lectures.on_delete.append(self.insights.forget)
         self.tutor.task_runner = self.task_runner
         self.tutor.cancels = self.tutor.purger.cancels = self.cancels
         self.exports = ExportService(self.db, settings.data_dir, self.executor)

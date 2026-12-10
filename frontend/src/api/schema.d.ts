@@ -138,6 +138,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/courses/{cid}/invite-batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Invite Batches */
+        get: operations["invite_batches_api_v1_courses__cid__invite_batches_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/courses/{cid}/invites/{batch}/revoke": {
         parameters: {
             query?: never;
@@ -957,7 +974,8 @@ export interface paths {
         get: operations["lecture_api_v1_lectures__lid__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Delete Lecture */
+        delete: operations["delete_lecture_api_v1_lectures__lid__delete"];
         options?: never;
         head?: never;
         /** Patch Lecture */
@@ -1374,6 +1392,19 @@ export interface components {
             /** Version Idx */
             version_idx: number;
         };
+        /** BatchRow */
+        BatchRow: {
+            /** Batch */
+            batch: string;
+            /** Role */
+            role: string;
+            /** Count */
+            count: number;
+            /** Active */
+            active: number;
+            /** Created At */
+            created_at: string;
+        };
         /** Best */
         Best: {
             /** Passed */
@@ -1662,6 +1693,11 @@ export interface components {
              * @default false
              */
             domain_auto: boolean;
+            /**
+             * Archived
+             * @default false
+             */
+            archived: boolean;
         };
         /**
          * CourseRename
@@ -1674,6 +1710,8 @@ export interface components {
             domain?: string | null;
             /** Has Code */
             has_code?: boolean | null;
+            /** Archived */
+            archived?: boolean | null;
         };
         /** ExcerptOut */
         ExcerptOut: {
@@ -3031,6 +3069,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InviteCreated"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    invite_batches_api_v1_courses__cid__invite_batches_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchRow"][];
                 };
             };
             /** @description Validation Error */
@@ -4789,6 +4858,35 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["LectureDetail"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_lecture_api_v1_lectures__lid__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

@@ -20,6 +20,8 @@ const box = ref<HTMLElement>()
 const best = computed(() => props.ex.best)
 const allRight = computed(() => !!best.value && best.value.passed === best.value.total)
 const KIND: Record<string, string> = { choice: '选择', fill: '填空', short: '简答' }
+// 标题本身就是题型（“选一选”“填一填”“说一说”）时不再重复题型标签（U9-08）
+const sameAsKind = computed(() => ['选一选', '填一填', '说一说', '选择题', '填空题', '简答题'].includes((props.ex.title || '').trim()))
 // 填空题题面按 ____ 拆开，空位处放输入框
 const parts = computed(() => props.ex.statement.split('____'))
 const ready = computed(() => props.ex.kind === 'choice' ? !!choice.value
@@ -46,7 +48,7 @@ async function submit() {
       <div class="main">
         <div class="head">
           <h3>{{ ex.title }}</h3>
-          <span class="tag">{{ KIND[ex.kind] }}</span>
+          <span v-if="!sameAsKind" class="tag">{{ KIND[ex.kind] }}</span>
           <span class="diff" :class="{ hard: ex.difficulty === '提高' }">{{ ex.difficulty }}</span>
         </div>
         <p v-if="!open" class="stmt">{{ ex.statement }}</p>

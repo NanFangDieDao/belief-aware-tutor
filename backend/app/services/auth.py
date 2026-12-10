@@ -206,12 +206,15 @@ class AuthService:
 
     def courses(self, principal: Principal) -> list[dict]:
         with self.db.tx() as s:
-            rows = s.scalars(select(Course).where(Course.id.in_(principal.course_ids)).order_by(Course.id)).all()
+            q = select(Course).where(Course.id.in_(principal.course_ids))
+            if principal.role != 'teacher':                  # 归档的课程不再列给学生（U9-06）
+                q = q.where(Course.archived == 0)
+            rows = s.scalars(q.order_by(Course.id)).all()
             done = set(s.scalars(select(CourseConfig.course_id).where(CourseConfig.course_id.in_([c.id for c in rows]))).all())
             return [{'id': c.id, 'name': c.name, 'configured': c.id in done, **course_domain(c)} for c in rows]
 
     def rename_course(self, teacher: Principal, cid: int, name: str | None = None, domain: str | None = None,
-                      has_code: bool | None = None) -> dict:
+                      has_code: bool | None = None, archived: bool | None = None) -> dict:
         """修改课程名（U4-11）、课程领域与有没有代码（N8-01），本课程教师可改。改过领域后不再由讲义推断。"""
         self.require_teacher(teacher, cid)
         if name is not None:
@@ -233,6 +236,10 @@ class AuthService:
                 c.domain, c.domain_auto = domain, 0
             if has_code is not None:
                 c.has_code, c.domain_auto = int(has_code), 0
+            if archived is not None and int(archived) != c.archived:
+                c.archived = int(archived)
+                s.add(AdminLog(user_id=teacher.id, action='course.archive' if archived else 'course.restore', target=f'course:{cid}',
+                               detail_json=json.dumps({'name': c.name}, ensure_ascii=False), created_at=utcnow()))
             after = {'name': c.name, 'domain': c.domain, 'has_code': bool(c.has_code)}
             changed = {k: {'from': before[k], 'to': after[k]} for k in before if before[k] != after[k]}
             if changed:
@@ -303,6 +310,20 @@ class AuthService:
         return s.execute(select(User, Invite).join(Invite, Invite.user_id == User.id)
                          .where(Invite.batch == batch, Invite.course_id == course_id).order_by(User.login_name)).all()
 
+    def batches(self, teacher: Principal, course_id: int) -> list[dict]:
+        """本课程的邀请批次（U9-07）：批次名、角色、账号数、仍有效的数目、生成时间，新的在前。评估批次不列。"""
+        self.require_teacher(teacher, course_id)
+        with self.db.tx() as s:
+            members = set(s.scalars(select(CourseMember.user_id).where(CourseMember.course_id == course_id)))
+            out: dict[str, dict] = {}
+            for u, inv in s.execute(select(User, Invite).join(Invite, Invite.user_id == User.id)
+                                    .where(Invite.course_id == course_id, ~Invite.batch.startswith('eval:'))):
+                b = out.setdefault(inv.batch, {'batch': inv.batch, 'role': u.role, 'count': 0, 'active': 0, 'created_at': inv.created_at, 'last': 0})
+                b['count'] += 1
+                b['active'] += int(not u.disabled and u.id in members)
+                b['created_at'], b['last'] = max(b['created_at'], inv.created_at), max(b['last'], inv.id)
+            return [{k: v for k, v in b.items() if k != 'last'} for b in sorted(out.values(), key=lambda x: x['last'], reverse=True)]
+
     def list_batch(self, teacher: Principal, course_id: int, batch: str) -> list[dict]:
         self.require_teacher(teacher, course_id)
         with self.db.tx() as s:
@@ -356,7 +377,7 @@ class AuthService:
             raise AppError('E_VALIDATION', detail={'fields': ['name']})
         now = utcnow()
         with self.db.tx() as s:
-            c = Course(name=name, unit_ids_json=json.dumps(unit_ids), created_at=now)
+            c = Course(name=name, unit_ids_json=json.dumps(unit_ids), created_at=now, has_code=0)   # 学科与有无代码待第一份讲义推断（U9-01）
             s.add(c)
             s.flush()
             s.add(CourseMember(course_id=c.id, user_id=teacher.id, role='teacher', created_at=now))
@@ -376,4 +397,4 @@ class AuthService:
 
 
 def course_domain(c: Course) -> dict:
-    return {'domain': c.domain or None, 'has_code': bool(c.has_code), 'domain_auto': bool(c.domain_auto)}
+    return {'domain': c.domain or None, 'has_code': bool(c.has_code), 'domain_auto': bool(c.domain_auto), 'archived': bool(c.archived)}

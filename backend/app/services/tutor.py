@@ -134,6 +134,13 @@ def own_correction(chosen: dict, state, turn_no: int) -> bool:
     return quote[:20] in prior
 
 
+def _drop_marks(text, ns):
+    """讲义删除后，正文里指向它的【n】略去（第 9 轮 U9-06）。"""
+    if not text or not ns:
+        return text
+    return re.sub(r'【(\d{1,2})】', lambda m: '' if int(m.group(1)) in set(ns) else m.group(0), text)
+
+
 def student_turn_view(t: Turn, fg_log: dict | None = None, exercise: dict | None = None) -> dict:
     """学生视图（ADR-012）：学生消息、终稿、引用、练习、显式修正的旧说法与代码运行结果。"""
     fgl = fg_log if fg_log is not None else (_l(t.fg_log_json, {}) or {}).get('fg', {})
@@ -143,7 +150,7 @@ def student_turn_view(t: Turn, fg_log: dict | None = None, exercise: dict | None
     present = bool(t.explicit_correction)
     agent = _l(t.agent_json, {}) or {}
     return {'turn_id': t.id, 'seq': t.seq, 'kind': t.kind or 'message', 'status': t.status, 'student_text': t.student_text,
-            'code': t.code_attached, 'text': t.final_text, 'feedback': t.feedback, 'error_code': t.error_code,
+            'code': t.code_attached, 'text': _drop_marks(t.final_text, agent.get('dropped_cites')), 'feedback': t.feedback, 'error_code': t.error_code,
             'correction': {'present': present, 'old_quote': (chosen.get('correction_quote') or None) if present else None,
                            'prior': (t.seq or 1) > 1},
             'code_runs': [{'ok': r['ok'], 'stdout': r['stdout'], 'stderr': r['stderr']} for r in _l(t.code_runs_json, [])],
@@ -215,7 +222,8 @@ class TutorService:
             raise AppError('E_FORBIDDEN')
         self._rate(p.id, 'conversation', CONVS_PER_MINUTE)
         with self.db.tx() as s:
-            if s.get(Course, cid) is None:
+            course = s.get(Course, cid)
+            if course is None or (course.archived and p.role != 'teacher'):     # 归档的课程不再开新对话（U9-06）
                 raise AppError('E_NOT_FOUND')
             cfg = self.current_config(s, cid)
             if cfg is None:

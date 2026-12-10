@@ -75,6 +75,11 @@ def patch_lecture(lid: int, body: LecturePatch, p: Principal = Depends(teacher),
     return c.lectures.patch_lecture(p, lid, body.model_dump(exclude_unset=True))
 
 
+@router.delete('/lectures/{lid}', status_code=204)
+def delete_lecture(lid: int, p: Principal = Depends(teacher), c=Depends(container)):
+    c.lectures.delete_lecture(p, lid)
+
+
 @router.get('/lecture-versions/{vid}', response_model=VersionOut)
 def version(vid: int, p: Principal = Depends(teacher), c=Depends(container)):
     return c.lectures.version(p, vid)

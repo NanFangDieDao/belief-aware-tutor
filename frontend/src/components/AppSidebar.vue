@@ -16,6 +16,9 @@ const groups = computed(() => NAV[auth.role || ''] || [])
 const home = computed(() => HOME[auth.role || ''] || '/login')
 function go() { if (compact.value) toggleSidebar(false) }
 const courses = computed(() => auth.me?.courses ?? [])
+// 归档的课程收在列表末尾的“已归档”里（U9-06）
+const active = computed(() => courses.value.filter((c) => !c.archived))
+const shelved = computed(() => courses.value.filter((c) => c.archived))
 // 切换课程后重新进入当前页面，让各页按新课程重新取数
 function switchCourse(e: Event) {
   auth.selectCourse(Number((e.target as HTMLSelectElement).value))
@@ -53,7 +56,10 @@ onBeforeUnmount(() => ro?.disconnect())
       <label v-if="courses.length > 1" class="course-switch">
         <span class="sr-only">切换课程</span>
         <select class="select" :value="auth.course?.id" @change="switchCourse">
-          <option v-for="c in courses" :key="c.id" :value="c.id">{{ c.name }}</option>
+          <option v-for="c in active" :key="c.id" :value="c.id">{{ c.name }}</option>
+          <optgroup v-if="shelved.length" label="已归档">
+            <option v-for="c in shelved" :key="c.id" :value="c.id">{{ c.name }}</option>
+          </optgroup>
         </select>
       </label>
       <div v-for="(g, gi) in groups" :key="gi" class="group">

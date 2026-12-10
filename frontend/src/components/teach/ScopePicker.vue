@@ -20,9 +20,13 @@ const data = ref<GroupsOut | null>(null)
 const q = ref('')
 const saving = ref(false)
 
+// 还没开放时不预选任何一项（U9-02）：先给“开放给全体学生”，另可选班级或学生
+const unopened = computed(() => !props.scope.all && !props.scope.groups.length && !props.scope.users.length)
+const choosing = ref(false)
 function reset() {
   const s = props.scope
-  mode.value = s.all || (!s.groups.length && !s.users.length) ? 'all' : s.groups.length ? 'groups' : 'users'
+  choosing.value = false
+  mode.value = s.all ? 'all' : s.groups.length || !s.users.length ? 'groups' : 'users'
   groups.value = new Set(s.groups.map((x) => x.id))
   users.value = new Map(s.users.map((x) => [x.id, x.login_name]))
 }
@@ -59,6 +63,10 @@ const reach = computed(() => {
   users.value.forEach((_, id) => ids.add(id))
   return ids.size
 })
+function openAll() {
+  mode.value = 'all'
+  save()
+}
 async function save() {
   saving.value = true
   try {
@@ -70,7 +78,14 @@ async function save() {
 </script>
 
 <template>
-  <div class="scope" data-test="scope-picker">
+  <div v-if="unopened && !choosing" class="scope quick" data-test="scope-picker">
+    <span class="dim">还没有开放给学生</span>
+    <span class="sp" />
+    <button v-if="cancel" class="btn btn-plain" type="button" :disabled="saving" @click="emit('cancel')">取消</button>
+    <button class="btn btn-ghost" type="button" data-test="scope-choose" :disabled="saving" @click="choosing = true">选班级或学生…</button>
+    <button class="btn btn-primary" type="button" data-test="scope-all" :disabled="saving" @click="openAll">{{ saving ? '正在开放…' : '开放给全体学生' }}</button>
+  </div>
+  <div v-else class="scope" data-test="scope-picker">
     <SegmentedControl v-model="mode" label="开放给" :options="[{ value: 'all', label: '全体学生' }, { value: 'groups', label: '选班级' }, { value: 'users', label: '选学生' }]" />
     <Transition name="fade" mode="out-in">
       <div v-if="mode === 'groups'" key="g" class="pane">
@@ -96,7 +111,7 @@ async function save() {
     <div class="foot">
       <span class="dim">{{ reach === null ? '' : reach ? `${reach} 名学生可以用` : '学生暂时看不到' }}</span>
       <span class="sp" />
-      <button v-if="cancel" class="btn btn-plain" type="button" :disabled="saving" @click="emit('cancel')">取消</button>
+      <button v-if="cancel || choosing" class="btn btn-plain" type="button" :disabled="saving" @click="choosing ? reset() : emit('cancel')">取消</button>
       <button class="btn btn-primary" type="button" data-test="scope-save" :disabled="saving" @click="save">{{ saving ? '正在保存…' : '保存' }}</button>
     </div>
   </div>
@@ -104,6 +119,8 @@ async function save() {
 
 <style scoped>
 .scope { display: grid; gap: 14px; }
+.scope.quick { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.scope.quick .sp { flex: 1; }
 .scope > :first-child { max-width: 440px; }
 .pane { display: grid; gap: 10px; min-height: 40px; }
 .chips, .picked { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }

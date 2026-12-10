@@ -9,7 +9,7 @@ import CourseNotReady from '@/components/teach/CourseNotReady.vue'
 import GroupsPanel from '@/components/teach/GroupsPanel.vue'
 import SettingsTabs from '@/components/teach/SettingsTabs.vue'
 import { api } from '@/api/client'
-import type { GroupsOut, InviteBatch, InviteCreated, TeacherRow } from '@/api/types'
+import type { BatchRow, GroupsOut, InviteBatch, InviteCreated, TeacherRow } from '@/api/types'
 import { useAuth } from '@/stores/auth'
 import { confirmAction, fmtTime, toastError, toastOk } from '@/ui'
 
@@ -25,6 +25,17 @@ onMounted(loadGroups)
 const made = ref<Made[]>([])
 const lookup = ref('')
 const batch = ref<InviteBatch | null>(null)
+// 本课程的账号批次（U9-07）：列出来点开看，不用记批次名
+const batches = ref<BatchRow[] | null>(null)
+async function loadBatches() {
+  try { batches.value = await api.get<BatchRow[]>(`/courses/${auth.course?.id}/invite-batches`) } catch (e) { toastError(e); batches.value = [] }
+}
+onMounted(loadBatches)
+async function pick(name: string) {
+  if (batch.value?.batch === name) { batch.value = null; return }
+  lookup.value = name
+  await find()
+}
 const busy = ref(false)
 const ROLE = { student: '学生', teacher: '协作教师' } as const
 const teachers = ref<TeacherRow[]>([])
@@ -52,7 +63,7 @@ async function create() {
     form.groupName = ''
     if (m.role === 'student') await loadGroups()
     lookup.value = data.batch
-    await find()
+    await Promise.all([find(), loadBatches()])
     if (m.role === 'teacher') await loadTeachers()
   } catch (e) { toastError(e) } finally { busy.value = false }
 }
@@ -83,7 +94,7 @@ async function revoke() {
   try {
     const r = await api.post<{ revoked: number }>(`${base()}/invites/${encodeURIComponent(batch.value.batch)}/revoke`)
     toastOk(`已作废 ${r.revoked} 个账号`)
-    await find()
+    await Promise.all([find(), loadBatches()])
   } catch (e) { toastError(e) }
 }
 </script>
@@ -142,11 +153,19 @@ async function revoke() {
         </TransitionGroup>
       </form>
       <section class="surface panel rise" style="--i: 1">
-        <h2>查看批次</h2>
-        <form class="row look" @submit.prevent="find">
-          <input v-model="lookup" class="input num" placeholder="批次名" required aria-label="要查看的批次名" />
-          <button class="btn btn-ghost" type="submit">查看</button>
-        </form>
+        <h2>账号批次</h2>
+        <div v-if="!batches" class="skel-rows"><span v-for="i in 2" :key="i" class="skel" /></div>
+        <p v-else-if="!batches.length" class="dim">还没有生成过账号</p>
+        <ul v-else class="b-list" data-test="batches">
+          <li v-for="b in batches" :key="b.batch">
+            <button class="b-row" type="button" :aria-expanded="batch?.batch === b.batch" @click="pick(b.batch)">
+              <Icon name="chevron" :size="13" class="caret" :class="{ on: batch?.batch === b.batch }" />
+              <span class="num b-name">{{ b.batch }}</span><span class="muted">{{ ROLE[b.role as 'student' | 'teacher'] ?? b.role }}</span>
+              <span class="spacer" />
+              <span class="muted small num">{{ b.active === b.count ? `${b.count} 个` : `有效 ${b.active} / ${b.count}` }} · {{ fmtTime(b.created_at) }}</span>
+            </button>
+          </li>
+        </ul>
         <template v-if="batch">
           <div class="row"><span class="muted">{{ batch.items.length }} 个账号</span><span class="spacer" /><button class="btn btn-ghost btn-sm btn-danger" type="button" @click="revoke">作废整批</button></div>
           <div class="table-wrap">
@@ -172,6 +191,12 @@ async function revoke() {
 .made-enter-from { opacity: 0; transform: translateY(-8px) scale(0.98); }
 .made-move { transition: transform 0.45s var(--sheet); }
 .codes { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 4px 12px; font-size: var(--fs-subhead); }
-.look { margin: 12px 0; flex-wrap: nowrap; }
+.b-list { list-style: none; margin: 10px 0 12px; padding: 0; display: grid; gap: 2px; }
+.b-row { width: 100%; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 10px; border: none; border-radius: var(--r-btn);
+  background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: background 0.18s var(--ease); }
+.b-row:hover { background: var(--fill); }
+.b-name { font-weight: 600; }
+.caret { transition: transform 0.25s var(--ease); color: var(--text-dim); }
+.caret.on { transform: rotate(90deg); }
 .off { color: var(--drift-soft); } .on { color: var(--fix); }
 </style>

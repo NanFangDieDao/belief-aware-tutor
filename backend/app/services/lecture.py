@@ -16,7 +16,7 @@ import re
 import threading
 import time
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 
 import algorithms
 from algorithms.agent import domain as D
@@ -163,6 +163,7 @@ class LectureService:
         self.db, self.bus, self.gateway, self.sandbox, self.kb, self.index = db, bus, gateway, sandbox, kb, index
         self.data_dir, self.runner = data_dir, runner
         self._kv_lock = threading.Lock()
+        self.on_delete: list = []                         # 删除讲义后（清学情缓存等）
 
     # ================================================================ 权限与通用
     @staticmethod
@@ -891,6 +892,77 @@ class LectureService:
                 verb = '停用' if lec.status == 'disabled' else '启用'
                 self._new_kb_version(s, lec.course_id, f'{verb}讲义《{lec.title}》', p.id, merge=False)
             return self._lecture_view(s, lec)
+
+    def delete_lecture(self, p, lid) -> dict:
+        """删除讲义（第 9 轮 U9-06）：讲义的各版本、章节、片段、知识点与条目一并删除，课程知识出新版本；
+        学生的对话保留，去掉对这份讲义的引用、练一道入口与学习进度里对应的节。示例讲义只能停用；导入或一键处理进行中不能删。"""
+        from app.db.models import ClaimProposal, Exercise, ProgressTopic, StudentMuCurrent, Turn, TurnRetrieval
+        with self.db.tx() as s:
+            lec = self._lecture(s, p, lid)
+            if lec.is_sample:
+                raise AppError('E_TASK_STATE', '示例讲义只能停用。')
+            vers = s.scalars(select(LectureVersion).where(LectureVersion.lecture_id == lid)).all()
+            vids = [v.id for v in vers]
+            busy_tasks = [t for v in vers for t in (v.task_id, v.review_task_id) if t]
+            if s.scalar(select(func.count()).select_from(Task).where(Task.id.in_(busy_tasks or [-1]), Task.status.in_(ACTIVE))):
+                raise AppError('E_TASK_STATE', '讲义还在处理，结束后再删除。')
+            cid, title, was_active = lec.course_id, lec.title, lec.status == 'active'
+            files = [v.file_path for v in vers if v.file_path]
+            sec_ids = list(s.scalars(select(Section.id).where(Section.version_id.in_(vids or [-1]))))
+            chunk_ids = set(s.scalars(select(Chunk.id).where(Chunk.version_id.in_(vids or [-1]))))
+            topic_ids = list(s.scalars(select(Topic.id).where(Topic.section_id.in_(sec_ids or [-1]))))
+            if was_active:                                       # 先出不含这份讲义的课程知识版本
+                lec.status = 'disabled'
+                s.flush()
+                self._new_kb_version(s, cid, f'删除讲义《{title}》', p.id, merge=False)
+            # 对话里对这份讲义的引用与练一道入口去掉（正文里的【n】在视图里随之略去）
+            n_turns = 0
+            for t in s.scalars(select(Turn).join(TurnRetrieval, TurnRetrieval.turn_id == Turn.id)
+                               .where(TurnRetrieval.chunk_id.in_(chunk_ids or [-1])).distinct()):
+                a = json.loads(t.agent_json or '{}') or {}
+                gone = [c['n'] for c in a.get('citations') or [] if c.get('chunk_id') in chunk_ids]
+                if gone or any(r.get('chunk_id') in chunk_ids for r in a.get('references') or []):
+                    a['citations'] = [c for c in a.get('citations') or [] if c.get('chunk_id') not in chunk_ids]
+                    a['references'] = [r for r in a.get('references') or [] if r.get('chunk_id') not in chunk_ids]
+                    a['dropped_cites'] = sorted(set(a.get('dropped_cites') or []) | set(gone))
+                    t.agent_json, n_turns = _j(a), n_turns + 1
+            for t in s.scalars(select(Turn).where(Turn.agent_json.like('%"offer"%'))):
+                a = json.loads(t.agent_json or '{}') or {}
+                if (a.get('offer') or {}).get('section_id') in sec_ids:
+                    a.pop('offer')
+                    t.agent_json = _j(a)
+            s.execute(delete(TurnRetrieval).where(TurnRetrieval.chunk_id.in_(chunk_ids or [-1])))
+            if topic_ids:
+                s.execute(update(TurnRetrieval).where(TurnRetrieval.topic_id.in_(topic_ids)).values(topic_id=None))
+                s.execute(update(Exercise).where(Exercise.topic_id.in_(topic_ids)).values(topic_id=None))
+                s.execute(update(StudentMuCurrent).where(StudentMuCurrent.topic_id.in_(topic_ids)).values(topic_id=None))
+                s.execute(delete(ProgressTopic).where(ProgressTopic.topic_id.in_(topic_ids)))
+                s.execute(update(Section).where(Section.id.in_(sec_ids)).values(topic_id=None))
+            s.execute(delete(ClaimProposal).where(ClaimProposal.version_id.in_(vids or [-1])))
+            if topic_ids:
+                s.execute(update(Claim).where(Claim.topic_id.in_(topic_ids)).values(replaces_id=None))
+                s.execute(update(Misconception).where(Misconception.topic_id.in_(topic_ids)).values(replaces_id=None))
+                for m in (Excerpt, Claim, Misconception):
+                    s.execute(delete(m).where(m.topic_id.in_(topic_ids)))
+                s.execute(delete(Topic).where(Topic.id.in_(topic_ids)))
+            s.execute(delete(Chunk).where(Chunk.version_id.in_(vids or [-1])))
+            s.execute(delete(Section).where(Section.version_id.in_(vids or [-1])))
+            s.execute(delete(KbVersionLecture).where(KbVersionLecture.lecture_version_id.in_(vids or [-1])))
+            lec.current_version_id = None
+            s.flush()
+            s.execute(delete(LectureVersion).where(LectureVersion.lecture_id == lid))
+            s.execute(delete(LectureScope).where(LectureScope.lecture_id == lid))
+            s.execute(delete(Lecture).where(Lecture.id == lid))
+            self._log(s, p, 'lecture.delete', f'lecture:{lid}', {'title': title, 'versions': len(vids), 'turns': n_turns})
+        self.index.invalidate()
+        for rel in files:
+            try:
+                os.remove(os.path.join(self.data_dir, rel))
+            except OSError:
+                pass
+        for f in self.on_delete:
+            f(cid)
+        return {'turns': n_turns}
 
     def injection_ok(self, p, vid, n, sentence):
         """教师把一句误判的“像是写给 AI 的话”标为正常内容（R5-12）：记入章节，重新整理这一节使它参与知识构建；

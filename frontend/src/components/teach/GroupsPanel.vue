@@ -61,7 +61,7 @@ const drop = (g: GroupRow, id: number) => run(api.patch<GroupsOut>(`/groups/${g.
       <button class="btn btn-ghost btn-sm" type="button" :disabled="busy" data-test="group-new" @click="create"><Icon name="plus" :size="14" />新建班级</button>
     </div>
     <div v-if="!data" class="skel-rows"><span v-for="i in 2" :key="i" class="skel" /></div>
-    <p v-else-if="!data.groups.length" class="dim">生成学生账号时会按批次建好班级，也可以先建好再选</p>
+    <p v-else-if="!data.groups.length" class="dim">还没有班级</p>
     <ul v-else class="g-list">
       <li v-for="g in data.groups" :key="g.id">
         <div class="g-row">
