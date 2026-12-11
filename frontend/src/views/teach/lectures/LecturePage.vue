@@ -181,7 +181,9 @@ const queued = computed(() => {
 const importStep = computed(() => {
   const v = importing.value!
   if (queued.value) return v.queue_ahead ? `排队中 · 前面还有 ${v.queue_ahead} 份` : '排队中'
-  return states[v.id]?.step || STEP[v.status] || STEP.queued
+  const st = states[v.id]
+  if (st && st.status !== 'queued') return st.step
+  return v.status === 'queued' && v.task?.status === 'running' ? STEP.parsing : STEP[v.status] || STEP.queued   // 还没收到事件
 })
 let queuePoll = 0
 function pollQueue() {                                     // 排队时隔几秒刷新一次位置
@@ -298,7 +300,7 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
         <LectureBadge :id="d.id" :type="shown?.file_type" :size="52" />
         <div>
           <span class="eyebrow">
-            <template v-if="d.current">第 {{ d.current.version_no }} 版 · {{ d.current.file_name }}</template><template v-else>尚未导入成功</template>
+            <template v-if="d.current || shown">第 {{ (d.current || shown)!.version_no }} 版 · {{ (d.current || shown)!.file_name }}</template>
             <template v-if="d.is_sample"> · 示例</template><template v-if="d.status === 'disabled'"> · 已停用</template>
           </span>
           <h1>{{ d.title }}</h1>

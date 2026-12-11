@@ -239,6 +239,8 @@ class TaskRunner:
                     stop.append('yield')
 
         await asyncio.gather(*(one(it) for it in todo))
+        if stop and stop[0] == 'yield' and ran[0] >= len(todo):
+            stop.pop(0)                                # 最后一片恰好做完：不放回队尾，直接收尾
         if stop and stop[0] == 'yield':
             flag = self._flags.pop(task.id, None)
             if flag:                                   # 放回队尾之前收到的暂停、取消照常生效

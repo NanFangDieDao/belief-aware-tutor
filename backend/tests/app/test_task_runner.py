@@ -342,3 +342,21 @@ def test_fair_two_workers_never_share_a_task(db):
     for t, n in zip(ids, (9, 7, 3, 1), strict=True):
         assert sorted(k for tt, k in h.order if tt == t) == list(range(n))
     assert sorted(h.finalized) == sorted(ids)
+
+
+def test_fair_last_slice_finishes_instead_of_requeue(db):
+    """TC-177：最后一片恰好做完全部工作项时直接收尾，不再放回队尾。"""
+    async def main():
+        with cf.ThreadPoolExecutor(4) as ex:
+            a, b = new_task(db), new_task(db)
+            h = FairHandler({a: 1, b: 1})
+            h.slice_s = 0.0                            # 每做完一项都到了一片的时限
+            bus = EventBus(asyncio.get_running_loop())
+            r = TaskRunner(db, bus, {'checkup': h}, {'checkup': 1}, ex)
+            await r.start()
+            for t in (a, b):
+                await wait_for(db, t, {'done'})
+            await r.stop()
+            return h, a, [e for e in bus.history(f'checkup:{a}') if e.type == 'progress']
+    h, a, prog = asyncio.run(main())
+    assert h.finalized[0] == a and not any((e.data or {}).get('status') == 'queued' for e in prog)
