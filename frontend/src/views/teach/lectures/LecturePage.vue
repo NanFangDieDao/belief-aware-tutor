@@ -4,7 +4,7 @@
 // 工具栏末端：重新切分…、上传新版本…、停用讲义（停用可再启用，不算破坏性操作，但仍说明后果）、删除…（不能恢复，U9-06）。
 // 调整切分（第 8 轮 N8-04）：章节行的“更多”菜单里改名、与下一节合并、拆开、略过或恢复；先在页面上排好，
 // 底部操作条“应用”后一次生成新版本，没变的章节和已确认的说法沿用。目录、前言等已略过的部分淡显在原位置。
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessageBox } from 'element-plus'
 import { useRoute, useRouter } from 'vue-router'
 import ImportProgress from '@/components/ImportProgress.vue'
@@ -169,6 +169,26 @@ async function onPick(e: Event) {
   } catch (err) { toastError(err) } finally { sending.value = null }
 }
 const STEP: Record<string, string> = { queued: '排队中', parsing: '读取文件', building: '整理知识点' }
+// 排队（U9-11）：新讲义写前面还有几份；大讲义轮转放回队尾时也写“排队中”，进度数字保留
+const queued = computed(() => {
+  const v = importing.value
+  if (!v) return false
+  const st = states[v.id]
+  if (st && st.status !== 'queued') return false
+  if (st && st.total > 0) return true                     // 事件流说放回了队尾
+  return v.task?.status === 'queued'                      // 还没收到事件：按任务状态
+})
+const importStep = computed(() => {
+  const v = importing.value!
+  if (queued.value) return v.queue_ahead ? `排队中 · 前面还有 ${v.queue_ahead} 份` : '排队中'
+  return states[v.id]?.step || STEP[v.status] || STEP.queued
+})
+let queuePoll = 0
+function pollQueue() {                                     // 排队时隔几秒刷新一次位置
+  window.clearTimeout(queuePoll)
+  if (queued.value) queuePoll = window.setTimeout(async () => { await load(); pollQueue() }, 8000)
+}
+watch(queued, (q) => { if (q) pollQueue() }, { immediate: true })
 
 // ---------------------------------------------------------------- 调整切分
 type Op = { op: 'rename' | 'skip' | 'restore' | 'merge' | 'split'; n: number; title?: string; at?: number }
@@ -185,7 +205,7 @@ const rows = computed<Row[]>(() => draft.value || (d.value?.sections || []).map(
 const closeMenu = (e: Event) => { if (!(e.target as HTMLElement).closest?.('.row-menu, .more')) menuFor.value = null }
 const onEsc = (e: KeyboardEvent) => { if (e.key === 'Escape' && menuFor.value !== null) { menuFor.value = null; e.stopPropagation() } }
 onMounted(() => { document.addEventListener('pointerdown', closeMenu); document.addEventListener('keydown', onEsc, true) })
-onBeforeUnmount(() => { document.removeEventListener('pointerdown', closeMenu); document.removeEventListener('keydown', onEsc, true) })
+onBeforeUnmount(() => { document.removeEventListener('pointerdown', closeMenu); document.removeEventListener('keydown', onEsc, true); window.clearTimeout(queuePoll) })
 
 function toggleMenu(key: string) {
   menuFor.value = menuFor.value === key ? null : key
@@ -307,8 +327,8 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
       <div class="panel-head"><h2>{{ sending !== null ? '正在上传' : `正在导入第 ${importing!.version_no} 版` }}</h2>
         <button v-if="importing?.task" class="btn btn-plain btn-sm" type="button" @click="cancelImport">取消导入</button></div>
       <ImportProgress v-if="sending !== null" :done="Math.round(sending * 100)" :total="100" step="正在上传文件" />
-      <ImportProgress v-else :done="states[importing!.id]?.done || importing!.task?.done || 0" :total="states[importing!.id]?.total || 0"
-                      :step="states[importing!.id]?.step || STEP[importing!.status] || STEP.queued" />
+      <ImportProgress v-else :done="states[importing!.id]?.done || importing!.task?.done || 0"
+                      :total="states[importing!.id]?.total || (importing!.status === 'building' ? importing!.task?.total : 0) || 0" :step="importStep" />
       <p class="dim note">可以先离开这个页面</p>
     </section>
     <section v-else-if="d.latest && ['failed', 'cancelled'].includes(d.latest.status)" class="surface panel fail rise">

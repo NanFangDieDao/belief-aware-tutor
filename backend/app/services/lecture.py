@@ -158,6 +158,7 @@ class LectureService:
     kind = 'lecture_import'
     parallelism = 2                    # 同一导入任务内同时构建的章节数
     progress_every = 1
+    fair = True                        # 轮转：大讲义做完一片就让排队的讲义先做（U9-11）
 
     def __init__(self, db, bus, gateway, sandbox, kb, index, data_dir, runner=None):
         self.db, self.bus, self.gateway, self.sandbox, self.kb, self.index = db, bus, gateway, sandbox, kb, index
@@ -734,6 +735,7 @@ class LectureService:
         return {'id': v.id, 'version_no': v.version_no, 'file_name': v.file_name, 'file_type': v.file_type, 'size_bytes': v.size_bytes,
                 'note': v.note, 'status': status, 'error_code': v.error_code, 'error': v.error, 'summary': _l(v.summary_json),
                 'task': {'id': t.id, 'status': t.status, 'done': t.progress_done, 'total': t.progress_total} if t else None,
+                'queue_ahead': self.runner.queue_ahead(s, t) if self.runner and t is not None else None,
                 'created_at': v.created_at, 'finished_at': v.finished_at, 'stream': f'/api/v1/lecture-versions/{v.id}/stream'}
 
     def _lecture_view(self, s, lec: Lecture) -> dict:

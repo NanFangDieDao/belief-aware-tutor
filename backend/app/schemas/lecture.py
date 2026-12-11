@@ -30,6 +30,7 @@ class VersionOut(BaseModel):
     error: str | None = None
     summary: dict | None = None
     task: TaskBrief | None = None
+    queue_ahead: int | None = None     # 排队中时前面还有几份（含正在整理的，U9-11）
     created_at: str
     finished_at: str | None = None
     stream: str

@@ -43,6 +43,7 @@ class Item:
 class ClaimReviewService:
     kind = 'claim_review'
     parallelism = 2
+    fair = True                        # 轮转（U9-11）
     progress_every = 1
 
     def __init__(self, db, bus, lectures, runner=None):
@@ -98,7 +99,7 @@ class ClaimReviewService:
     def _view(self, s, v) -> dict:
         t = s.get(Task, v.review_task_id) if v.review_task_id else None
         items, paras = [], {}
-        if t is not None:
+        if t is not None and t.status not in ACTIVE:      # 处理完一整批才给教师过目（U9-11 轮转后不出现半批）
             for pr in s.scalars(select(ClaimProposal).where(ClaimProposal.task_id == t.id).order_by(ClaimProposal.id)):
                 c = self._target(s, pr)
                 tp = s.get(Topic, c.topic_id)

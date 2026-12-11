@@ -2,6 +2,7 @@
 接受时可以去掉个别条目，一次生成课程知识新版本；接受后的每一条仍可单独撤回。"""
 import time
 
+from app.db.models import Task
 from tests.app.test_lecture_api import API, container, imported, kb, upload, wait  # noqa: F401  container、kb 是夹具
 
 MARKED = """# 标记讲义
@@ -50,6 +51,13 @@ def test_review_accept_exclude_and_revert(kb):  # noqa: F811
     res = _run(client, vid)
     assert res['task']['status'] == 'done'
     assert len(res['items']) == n0
+    c = client.container                                                    # U9-11：处理没完成（含轮转放回队尾）时不给半批意见
+    with c.db.tx() as s:
+        s.get(Task, res['task']['id']).status = 'queued'
+    mid = client.get(f'{API}/lecture-versions/{vid}/review').json()
+    assert mid['items'] == [] and sum(mid['counts'].values()) == 0
+    with c.db.tx() as s:
+        s.get(Task, res['task']['id']).status = 'done'
     fixed = [x for x in res['items'] if x['action'] == 'fix_probe']
     assert fixed and all(x['outcome'] == 'rewritten' and x['to_status'] == 'verified_exec' for x in fixed)
     assert all(x['status'] == 'proposed' for x in res['items'])

@@ -3,6 +3,7 @@ import asyncio
 import concurrent.futures as cf
 import dataclasses
 import threading
+import time
 
 import pytest
 from sqlalchemy import select
@@ -231,3 +232,113 @@ def test_priority_order(db):
             await r.stop()
     asyncio.run(main())
     assert order == [1, 2]
+
+
+# ---------------------------------------------------------------- 轮转（U9-11，TC-176、TC-177）
+class FairHandler(CountHandler):
+    fair = True
+    slice_items = 4
+    slice_s = 60.0
+    parallelism = 2
+
+    def __init__(self, sizes, fail_in=None, **kw):
+        super().__init__(0, **kw)
+        self.sizes = sizes                             # 任务编号 → 工作项数
+        self.fail_in = fail_in                         # 只在这个任务里让 fail 中的工作项失败
+        self.order: list = []                          # （任务编号，工作项）按完成顺序
+
+    def plan(self, t):
+        return [Item(i) for i in range(self.sizes[t.id])]
+
+    def run_item(self, t, item):
+        if self.fail_in is not None and t.id != self.fail_in:
+            if self.gate:
+                self.gate(item)
+            with self.lock:
+                self.runs.append(item.key)
+                self.done.setdefault(t.id, set()).add(item.key)
+                self.order.append((t.id, item.key))
+            return
+        super().run_item(t, item)
+        with self.lock:
+            self.order.append((t.id, item.key))
+
+
+def test_fair_rotation_lets_small_task_finish_first(db):
+    """TC-176：大任务做完一片就放回队尾，后到的小任务先完成；大任务接着做完，不重复任何工作项。"""
+    async def main():
+        with cf.ThreadPoolExecutor(4) as ex:
+            started = threading.Event()
+
+            def gate(item):
+                started.set()
+                time.sleep(0.03)                       # 让大任务的工作项需要一点时间
+            big = new_task(db)
+            h = FairHandler({}, gate=gate)
+            h.sizes[big] = 20
+            r, bus = runner(db, h, ex)
+            await r.start()
+            await asyncio.get_running_loop().run_in_executor(None, started.wait, 2)
+            small = new_task(db)
+            h.sizes[small] = 2
+            r.notify('checkup')
+            ts = await wait_for(db, small, {'done'})
+            tb_mid = status(db, big)
+            tb = await wait_for(db, big, {'done'})
+            await r.stop()
+            return h, big, small, ts, tb_mid, tb, [e for e in bus.history(f'checkup:{big}') if e.type == 'progress']
+    h, big, small, ts, tb_mid, tb, prog = asyncio.run(main())
+    assert tb_mid.progress_done < 20                                  # 小任务完成时大任务还没做完
+    assert ts.progress_done == 2 and tb.progress_done == 20
+    assert sorted(k for t, k in h.order if t == big) == list(range(20))   # 不重复、不遗漏
+    assert h.finalized == [small, big]
+    assert any((e.data or {}).get('status') == 'queued' for e in prog)   # 放回队尾时推送排队状态
+
+
+def test_fair_rotation_failures_carry_over_and_queue_ahead(db):
+    """TC-177：轮转时失败过的工作项不在每片重试，失败数跨片累计；排队位置按领取顺序计算（含正在做的）。"""
+    async def main():
+        with cf.ThreadPoolExecutor(4) as ex:
+            gate_ev = threading.Event()
+            started = threading.Event()
+
+            def gate(item):
+                started.set()
+                gate_ev.wait(3)
+            a = new_task(db)
+            h = FairHandler({a: 40}, fail_in=a, fail=(0,), gate=gate)
+            r, _bus = runner(db, h, ex)
+            await r.start()
+            await asyncio.get_running_loop().run_in_executor(None, started.wait, 2)
+            b, c = new_task(db), new_task(db)
+            h.sizes[b] = h.sizes[c] = 1
+            with db.tx() as s:
+                ahead = (r.queue_ahead(s, s.get(Task, a)), r.queue_ahead(s, s.get(Task, b)), r.queue_ahead(s, s.get(Task, c)))
+            gate_ev.set()
+            for t in (a, b, c):
+                await wait_for(db, t, {'done'})
+            await r.stop()
+            return h, a, ahead, status(db, a)
+    h, a, ahead, ta = asyncio.run(main())
+    assert ahead == (None, 1, 2)                       # 正在做的不算排队；b 前面 1 个（a），c 前面 2 个
+    assert sum(1 for t, k in h.order if t == a) == 39 and h.runs.count(0) == 3     # 失败的那项只试了一次（另两次是 b、c 的第 0 项）
+    assert ta.progress_done == 39 and '1 个工作项失败' in (ta.error or '')
+
+
+def test_fair_two_workers_never_share_a_task(db):
+    """TC-177：两个工作协程轮转时不会领到同一个任务，各任务的工作项都只做一次。"""
+    async def main():
+        with cf.ThreadPoolExecutor(6) as ex:
+            ids = [new_task(db) for _ in range(4)]
+            h = FairHandler({i: n for i, n in zip(ids, (9, 7, 3, 1), strict=True)})
+            bus = EventBus(asyncio.get_running_loop())
+            r = TaskRunner(db, bus, {'checkup': h}, {'checkup': 2}, ex)
+            await r.start()
+            for t in ids:
+                await wait_for(db, t, {'done'})
+            await r.stop()
+            return h, ids
+    h, ids = asyncio.run(main())
+    for t, n in zip(ids, (9, 7, 3, 1), strict=True):
+        assert sorted(k for tt, k in h.order if tt == t) == list(range(n))
+    assert sorted(h.finalized) == sorted(ids)

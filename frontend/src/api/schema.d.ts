@@ -2788,6 +2788,8 @@ export interface components {
                 [key: string]: unknown;
             } | null;
             task?: components["schemas"]["TaskBrief"] | null;
+            /** Queue Ahead */
+            queue_ahead?: number | null;
             /** Created At */
             created_at: string;
             /** Finished At */
