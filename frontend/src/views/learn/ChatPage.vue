@@ -12,6 +12,7 @@ import ToolbarItems from '@/components/ToolbarItems.vue'
 import CitePopover from '@/components/chat/CitePopover.vue'
 import CodePanel from '@/components/chat/CodePanel.vue'
 import ExerciseCard from '@/components/chat/ExerciseCard.vue'
+import PracticeCard from '@/components/chat/PracticeCard.vue'
 import RichReply from '@/components/chat/RichReply.vue'
 import { api, ApiError } from '@/api/client'
 import type { Suggestion, TurnView } from '@/api/types'
@@ -21,13 +22,18 @@ import { useAuth } from '@/stores/auth'
 import { useConversation } from '@/stores/conversation'
 import { toastError, toastInfo } from '@/ui'
 import type { Cite } from '@/utils/cite'
+import { resultWord } from '@/utils/practice'
 
 const route = useRoute()
 const router = useRouter()
 const cv = useConversation()
 const auth = useAuth()
 // 课程还没有保存设置（老师还在准备）：不建对话，显示空状态，输入框不可用（U4-01）
-const notReady = computed(() => auth.course?.configured === false)
+// 没有可学的课程（都归档了，U9-09）或课程还没开放：安静的空状态，不取数
+const noCourse = computed(() => !auth.course)
+const notReady = computed(() => noCourse.value || auth.course?.configured === false)
+// 课程里没有代码（N8-01）：不显示代码面板、运行与“附上代码”
+const hasCode = computed(() => !!auth.course && auth.course.has_code !== false)
 const text = ref('')
 const attach = ref(false)
 const attachTouched = ref(false)
@@ -66,7 +72,15 @@ function startCooldown(sec: number, pending = 0) {
 const coolText = computed(() => pendingReplies.value
   ? '等这条回复完再发'
   : `${cooldown.value} 秒后可以再发`)
-function handleSendError(e: unknown) {
+async function handleSendError(e: unknown) {
+  if (e instanceof ApiError && e.code === 'E_NOT_FOUND') {      // 这门课刚被归档或对话已不在（U9-10）：提示后回首页
+    toastInfo(e.message === '这门课已归档' ? e.message : '对话不存在')
+    cv.view = null
+    await auth.load()
+    cv.listLoaded = false
+    router.replace('/learn')
+    return
+  }
   if (e instanceof ApiError && e.code === 'E_RATE_LIMITED' && Number(e.detail.retry_after) > 0) {
     startCooldown(Number(e.detail.retry_after), e.detail.reason === 'inflight' ? Number(e.detail.busy) || 1 : 0)
   }
@@ -97,7 +111,7 @@ async function load() {
   } catch (e) {
     // 对话不存在或不是自己的：回到新对话，而不是留一张空白页（UX-05）
     if (e instanceof ApiError && (e.code === 'E_NOT_FOUND' || e.code === 'E_FORBIDDEN')) {
-      toastInfo('对话不存在')
+      toastInfo(e.message === '这门课已归档' ? e.message : '对话不存在')
       cv.view = null
       router.replace('/learn')
       return
@@ -164,6 +178,14 @@ function retry() {
   cv.error = null
   send(t, withCode)
 }
+// 练题入口（N8-00）：导师认为讲完适合练一道时，最新一条回复下面给出“练一道：节名”，点了就在这段对话里就这一节出题
+const lastId = computed(() => turns.value[turns.value.length - 1]?.turn_id)
+const offering = ref(false)
+async function takeOffer(t: TurnView) {
+  if (!t.offer || busy.value) return
+  offering.value = true
+  try { await cv.requestExercise(t.offer.section_id); scrollDown() } catch (e) { toastError(e) } finally { offering.value = false }
+}
 async function rate(t: TurnView, v: number) {
   try {
     const r = await api.post<TurnView>(`/turns/${t.turn_id}/feedback`, { value: t.feedback === v ? 0 : v })
@@ -178,7 +200,7 @@ function onKey(e: KeyboardEvent) {
 }
 const SEND_HINT = isMac ? '⇧ + 回车 换行' : 'Shift + Enter 换行'
 function onGlobalKey(e: KeyboardEvent) {
-  if (e.key === '\\' && (isMac ? e.metaKey : e.ctrlKey)) { e.preventDefault(); cv.openPanel() }
+  if (e.key === '\\' && (isMac ? e.metaKey : e.ctrlKey) && hasCode.value) { e.preventDefault(); cv.openPanel() }
   else if (e.key === 'Escape' && cv.panelOpen && !e.defaultPrevented) cv.openPanel(false)
 }
 const suggestionIcon = (s: Suggestion) => (s.label.startsWith('再练') ? 'code' : s.label.startsWith('接着') ? 'arrow' : 'book')
@@ -216,9 +238,9 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
 </script>
 
 <template>
-  <div ref="box" class="chat" :class="{ wide, 'with-panel': cv.panelOpen }">
+  <div ref="box" class="chat" :class="{ wide, 'with-panel': hasCode && cv.panelOpen }">
     <ToolbarItems area="trailing" keep>
-      <button class="btn btn-ghost code-btn" :class="{ on: cv.panelOpen }" type="button" :aria-pressed="cv.panelOpen" aria-label="代码"
+      <button v-if="hasCode" class="btn btn-ghost code-btn" :class="{ on: cv.panelOpen }" type="button" :aria-pressed="cv.panelOpen" aria-label="代码"
               :title="`${cv.panelOpen ? '收起' : '打开'}代码面板（${PANEL_KEY}）`" @click="cv.openPanel()">
         <Icon name="code" :size="16" /><span class="code-lbl">代码</span>
       </button>
@@ -234,7 +256,7 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
           <!-- 课程还没准备好：正式的空状态（U4-01） -->
           <div v-if="notReady" class="hello">
             <span class="hello-mark drop-in" aria-hidden="true"><LogoMark :size="56" label="" /></span>
-            <h1 class="hello-t">课程还没开放</h1>
+            <h1 class="hello-t">{{ noCourse ? '现在没有正在开的课程' : '课程还没开放' }}</h1>
           </div>
 
           <!-- 新对话：欢迎与开场建议（generative-ai.md › Inputs、Transparency） -->
@@ -255,8 +277,8 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
             <!-- 学生 -->
             <div v-if="t.kind === 'submission'" class="msg me">
               <div class="sub-chip">
-                <Icon name="code" :size="14" />
-                <span>提交了练习<template v-if="t.submission?.not_run">：代码没能运行</template><template v-else-if="t.submission">：通过 <b class="num">{{ t.submission.passed }}/{{ t.submission.total }}</b></template></span>
+                <Icon :name="!t.submission?.kind || t.submission.kind === 'code' ? 'code' : 'pencil'" :size="14" />
+                <span>提交了练习<template v-if="t.submission?.not_run">：代码没能运行</template><template v-else-if="t.submission">：{{ resultWord(t.submission.kind, t.submission.passed, t.submission.total).word }}<template v-if="resultWord(t.submission.kind, t.submission.passed, t.submission.total).frac"> <b class="num">{{ t.submission.passed }}/{{ t.submission.total }}</b></template></template></span>
               </div>
             </div>
             <div v-else class="msg me">
@@ -285,7 +307,11 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
                   </button>
                 </div>
               </div>
-              <ExerciseCard v-if="t.exercise" :ex="t.exercise" :active="cv.exercise?.id === t.exercise.id && cv.panelOpen" @start="cv.startExercise(t.exercise)" />
+              <PracticeCard v-if="t.exercise && t.exercise.kind && t.exercise.kind !== 'code'" :ex="t.exercise" />
+              <ExerciseCard v-else-if="t.exercise" :ex="t.exercise" :active="cv.exercise?.id === t.exercise.id && cv.panelOpen" @start="cv.startExercise(t.exercise)" />
+              <button v-if="t.offer && t.turn_id === lastId && !busy" class="offer" type="button" :disabled="offering" @click="takeOffer(t)">
+                <Icon name="pencil" :size="14" /><span>练一道：{{ t.offer.title }}</span>
+              </button>
               <div class="fb" role="group" aria-label="这条回复有帮助吗">
                 <button type="button" :class="{ on: t.feedback === 1 }" aria-label="有帮助" :aria-pressed="t.feedback === 1" @click="rate(t, 1)"><Icon name="thumb" :size="15" /></button>
                 <button type="button" :class="{ on: t.feedback === -1 }" aria-label="没帮助" :aria-pressed="t.feedback === -1" @click="rate(t, -1)"><Icon name="thumb" :size="15" flip /></button>
@@ -296,7 +322,7 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
 
           <template v-if="cv.pending">
             <div v-if="!turns.some((t) => t.turn_id === cv.pending?.turn_id)" class="msg me sent">
-              <div v-if="cv.pending.kind !== 'message'" class="sub-chip"><Icon name="code" :size="14" /><span>{{ cv.pending.text }}</span></div>
+              <div v-if="cv.pending.kind !== 'message'" class="sub-chip"><Icon :name="hasCode ? 'code' : 'pencil'" :size="14" /><span>{{ cv.pending.text }}</span></div>
               <div v-else class="bubble">{{ cv.pending.text }}<details v-if="cv.pending.code" class="attached"><summary>附带的代码</summary><pre>{{ cv.pending.code }}</pre></details></div>
             </div>
             <div class="msg tutor thinking">
@@ -324,7 +350,7 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
           </button>
         </div>
         <div class="row foot">
-          <label v-if="cv.panelOpen || cv.code.trim()" class="switch-row">
+          <label v-if="hasCode && (cv.panelOpen || cv.code.trim())" class="switch-row">
             <input v-model="attach" class="switch" type="checkbox" role="switch" @change="attachTouched = true" /> 附上代码
           </label>
           <span class="spacer" />
@@ -334,10 +360,10 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
       </form>
     </div>
 
-    <div v-if="cv.panelOpen && wide" class="divider" role="separator" aria-orientation="vertical" aria-label="调整代码面板宽度"
+    <div v-if="hasCode && cv.panelOpen && wide" class="divider" role="separator" aria-orientation="vertical" aria-label="调整代码面板宽度"
          :aria-valuenow="Math.round(cv.panelWidth * 100)" aria-valuemin="32" aria-valuemax="60" tabindex="0"
          @pointerdown="dragStart" @keydown="dragKey" />
-    <Transition :name="wide ? 'side' : 'rise-panel'">
+    <Transition v-if="hasCode" :name="wide ? 'side' : 'rise-panel'">
       <aside v-show="cv.panelOpen" class="panel surface" :style="panelStyle">
         <div v-if="!wide" class="grabber" aria-hidden="true" @pointerdown="sheetStart" />
         <CodePanel @send="send(text, true)" @close="cv.openPanel(false)" />
@@ -415,6 +441,14 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
 .ref-s { color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 14em; }
 .ref:hover { background: var(--tint-soft); }
 .ref:active { transform: scale(0.96); transition-duration: 0.1s; }
+/* 练题入口：一枚墨蓝浅底的胶囊，回复落定后稍晚浮现，不抢正文 */
+.offer { align-self: flex-start; display: inline-flex; align-items: center; gap: 7px; max-width: 100%; min-height: 36px; margin: 12px 0 0; padding: 0 16px 0 13px; border: 1px solid color-mix(in srgb, var(--tint) 22%, transparent); border-radius: var(--r-pill); background: var(--tint-soft); color: var(--accent-text); font: inherit; font-size: var(--fs-subhead); font-weight: 600; cursor: pointer; animation: offer-in 0.5s var(--sheet) 0.35s both; transition: background var(--dur-fast), color var(--dur-fast), box-shadow var(--dur), transform 0.35s var(--spring); }
+.offer span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.offer:hover { background: var(--tint); color: var(--on-tint); box-shadow: var(--shadow-ink); }
+.offer:active { transform: scale(0.96); transition-duration: 0.08s; }
+.offer:disabled { opacity: 0.6; cursor: default; }
+@keyframes offer-in { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .offer { animation: none; } }
 .fb { display: flex; gap: 4px; margin: 8px 0 0 4px; }
 .fb button { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; border: none; background: transparent; color: var(--text-dim); cursor: pointer; transition: background var(--dur-fast), color var(--dur-fast), transform 0.35s var(--spring); }
 .fb button:hover { color: var(--text); background: var(--fill); }

@@ -66,8 +66,8 @@ def test_r5_01_retrieved_snippets_are_masked_before_the_tutor_sees_them(ready, m
     c = client.container
     real = c.lectures.search_kv
 
-    def search_kv(cid_, kv, q, k=5):
-        hits = real(cid_, kv, q, k)
+    def search_kv(cid_, kv, q, k=5, lectures=None):
+        hits = real(cid_, kv, q, k, lectures)
         return [{**h, 'text': h['text'] + INJECTION} for h in hits]
     monkeypatch.setattr(c.lectures, 'search_kv', search_kv)
     cid = new_conv(s1)['id']

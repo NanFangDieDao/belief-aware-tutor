@@ -57,12 +57,14 @@ export const useConversation = defineStore('conversation', {
   actions: {
     async loadList() {
       const cid = useAuth().course?.id
+      if (!cid) { this.list = []; this.listLoaded = true; return }       // 没有可学的课程（U9-09）
       const r = await api.get<ConversationPage>('/conversations', { course: cid, size: 100 })
       this.list = r.items
       this.listLoaded = true
     },
     async loadArchived() {
       const cid = useAuth().course?.id
+      if (!cid) { this.archived = []; return }
       this.archived = (await api.get<ConversationPage>('/conversations', { course: cid, size: 100, archived: 'true' })).items
     },
     /** 进入“新对话”：沿用还没有发过消息的对话，没有时新建，避免列表里堆积空对话。 */
@@ -169,6 +171,16 @@ export const useConversation = defineStore('conversation', {
       e.best = { passed: Math.max(best?.passed ?? 0, r.passed), total: r.total, submissions: (best?.submissions ?? 0) + 1 }
       this.follow(r.turn_id, `提交了练习《${e.title}》`, this.code, 'submission')
     },
+    /** 选择、填空、简答（N8-01）：在练习卡片里作答，提交后和编程题一样由导师点评。 */
+    async submitAnswer(e: ExerciseView, body: { answer?: string; blanks?: string[] }) {
+      if (this.pending) return null
+      this.error = null
+      const r = await api.post<SubmissionAccepted>(`/exercises/${e.id}/submissions`, body)
+      const best = e.best
+      e.best = { passed: Math.max(best?.passed ?? 0, r.passed), total: r.total, submissions: (best?.submissions ?? 0) + 1 }
+      this.follow(r.turn_id, `提交了练习《${e.title}》`, null, 'submission')
+      return r
+    },
     follow(turn_id: number, text: string, code: string | null, kind: Pending['kind']) {
       this.pending = { turn_id, text, code, stages: ['queued'], attempt: 0, kind, since: Date.now(), sections: [] }
       const h = openStream(`/api/v1/turns/${turn_id}/stream`, {
@@ -231,6 +243,19 @@ export const useConversation = defineStore('conversation', {
         const r = this.archived.find((x) => x.id === cid)
         this.archived = this.archived.filter((x) => x.id !== cid)
         if (r) { this.list.push(r); this.list.sort((a, b) => b.last_active_at.localeCompare(a.last_active_at)) }
+      }
+    },
+    /** 删除对话（N8-03）：服务端一并删除这段对话的数据；本地去掉列表行与草稿，正在看的就停止跟随。 */
+    async remove(cid: number) {
+      await api.del<void>(`/conversations/${cid}`)
+      this.list = this.list.filter((x) => x.id !== cid)
+      this.archived = this.archived.filter((x) => x.id !== cid)
+      try { localStorage.removeItem(DRAFT_KEY(cid)) } catch { /* 存储不可用时没有草稿 */ }
+      if (this.view?.id === cid) {
+        this.stop()
+        this.error = null
+        this.view = null
+        this.resetPanel()
       }
     },
     async chunk(id: number): Promise<ChunkOut> {

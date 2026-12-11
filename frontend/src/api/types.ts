@@ -19,6 +19,7 @@ export type RunOut = S['RunOut']
 export type TurnAccepted = S['TurnAccepted']
 export type InviteCreated = S['InviteCreated']
 export type InviteBatch = S['InviteBatch']
+export type BatchRow = S['BatchRow']
 export type TeacherRow = S['TeacherRow']
 export type CourseCreated = S['CourseCreated']
 export type ModelIn = S['ModelIn']
@@ -48,11 +49,13 @@ export interface UncoveredRow { turn_id: number; conversation_id: number; seq: n
 export interface ConvRow {
   id: number; student: StudentRef; title: string; turns: number; rewritten: number; uncovered: number; exercises: number
   guard_level: Level; started_at: string; last_active_at: string
+  archived?: boolean      // 学生自己归档了（N8-03），教师端照常显示，加一个淡标签
 }
 export interface AuditRef { id: number; node: string; version_idx: number; status: string; verdict: string | null }
 export interface RecordTurn extends Omit<TurnView, 'exercise'> {
   exercise: (ExerciseView & { tests: number; reference: string }) | null
   route: string | null; n_rewrites: number; uncovered: boolean; explicit_correction: boolean; utt_type: UttType | null; audits: AuditRef[]
+  outside_scope?: string[]
   suspicious?: string[]   // 判题代码里可疑的写法（ADV-02），只给教师
 }
 export interface ConvRecord {
@@ -68,7 +71,7 @@ export interface Process {
   retrieval: { n: number; chunk_id: number; lecture: string; section: string; loc: string | null; topic: string | null; score: number; source: string; activated: boolean; cited: boolean; text: string }[]
   scope: Record<'add' | 'drop' | 'active', { code: string; name: string }[]>
   plan: null | { kind?: 'study' | 'talk'; mode: string; search?: string[]; exercise?: { topic: string; difficulty: string } | null; covered?: boolean; focus?: string[]; fallback?: boolean }
-  context: string | null; failures: string[]; uncovered: boolean
+  context: string | null; failures: string[]; uncovered: boolean; outside_scope?: string[]
   utterance: null | { type: UttType; evidence_kinds: string[]; pressure_kinds: string[]; claimed_output: string | null; reproduced: boolean | null; plain: string | null }
   code_runs: { ok: boolean; stdout: string; stderr: string }[]
   talk?: boolean; answer_guard?: { leaks: { title: string; kind: 'solution' | 'tests' }[]; rewrite?: string; dropped?: boolean } | null
@@ -76,7 +79,7 @@ export interface Process {
   route: string | null; route_reason: string[]; versions: ProcVersion[]; n_rewrites: number; unresolved: boolean; explicit_correction: boolean
   stances: StanceChange[]
   misconceptions: { mu_id: string; text: string; before: number | null; after: number; active: boolean }[]
-  exercise: null | { id: number; title: string; difficulty: string; attempts: number; tests: string[]; reference: string }
+  exercise: null | { id: number; title: string; difficulty: string; attempts: number; tests: string[]; reference: string; kind?: string }
   audits: AuditRef[]
   cost: { tutor_calls: number | null; reviewer_calls: number | null; tokens: number | null; latency_ms: number | null; reviewer_failed: number | null }
   prompt_version: string
@@ -141,9 +144,27 @@ export type ExcerptOut = S['ExcerptOut']
 export type UploadOut = S['UploadOut']
 export type KbVersionRow = S['KbVersionRow']
 export type SearchHit = S['SearchHit']
+// 班级与学习范围（第 8 轮 N8-05）
+export type LectureScope = S['LectureScopeOut']
+export type GroupsOut = S['GroupsOut']
+export type GroupRow = S['GroupRow']
+export type ScopeOut = S['ScopeOut']
 export interface LectureSummary {
-  sections: number; sections_failed: number; chunks: number; topics: number; claims: number; verified_exec: number; verified_source: number
+  sections: number; skipped?: number; sections_failed: number; chunks: number; topics: number; claims: number; verified_exec: number; verified_source: number
   confirmed?: number; pending: number; misconceptions: number; misconceptions_pending: number; dropped_constraints: number; dropped_excerpts: number
   pending_reasons: Record<string, number>
+  coverage?: number | null; faith_checked?: number; faith_rewritten?: number; faith_dropped?: number; probes_repaired?: number
   injections?: { section: string; n: number; sentence: string }[]
+}
+
+// 一键处理待确认（第 8 轮 N8-07）
+export type ReviewOutcome = 'confirmed' | 'rewritten' | 'disabled' | 'needs_you'
+export interface ReviewItem {
+  id: number; claim_id: number; kind: 'claim' | 'misconception'; code: string; topic_id: number; topic: string; before: string; before_probe?: string | null
+  action: string; outcome: ReviewOutcome; text?: string | null; probe?: string | null; reason?: string | null; why?: string | null
+  status: 'proposed' | 'accepted' | 'reverted'; to_status?: string | null; stale?: boolean; source?: { n: number; text: string }[]
+}
+export interface ReviewOut {
+  version_id: number; pending: number; counts: Record<ReviewOutcome, number>; items: ReviewItem[]
+  task: { id: number; status: string; done: number; total: number } | null; accepted: boolean
 }

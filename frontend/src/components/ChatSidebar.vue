@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // 学生边栏（DOC-07 5.0 第 5.1 节）：对话列表。顶部是墨滴标志与课程，“新对话”（墨蓝实心按钮）与“学习进度”入口，
 // 下面按“今天、本周、更早”分组列出对话；当前对话持续高亮。
-// 每行的“更多”菜单可重命名与归档；归档的对话在列表末尾的“已归档”里，可以恢复（可撤销的操作不必确认）。
+// 每行的“更多”菜单可重命名、归档与删除；归档的对话在列表末尾的“已归档”里，可以恢复（可撤销的操作不必确认）；
+// 删除不能撤销，先确认（N8-03）。
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
@@ -10,7 +11,7 @@ import LogoMark from './LogoMark.vue'
 import { compact, toggleSidebar } from '@/composables/useShell'
 import { useAuth } from '@/stores/auth'
 import { useConversation } from '@/stores/conversation'
-import { toastError } from '@/ui'
+import { confirmAction, toastError } from '@/ui'
 import { groupByAge } from '@/utils/cite'
 
 const auth = useAuth()
@@ -56,6 +57,14 @@ async function archive(id: number) {
     if (currentId.value === id) router.push('/learn')
   } catch (e) { toastError(e) }
 }
+async function remove(id: number) {
+  menuFor.value = null
+  if (!await confirmAction('删除后不能恢复。', '删除这段对话？', '删除', '取消', true)) return
+  try {
+    await cv.remove(id)
+    if (currentId.value === id) router.push('/learn')
+  } catch (e) { toastError(e) }
+}
 async function toggleArchived() {
   showArchived.value = !showArchived.value
   if (showArchived.value) cv.loadArchived().catch(toastError)
@@ -79,7 +88,7 @@ const when = (ts: string) => {
         <span class="course">{{ auth.course?.name }}</span>
       </div>
       <div class="actions">
-        <button class="btn btn-primary new" type="button" :disabled="auth.course?.configured === false" @click="newChat"><Icon name="compose" :size="16" />新对话</button>
+        <button class="btn btn-primary new" type="button" :disabled="!auth.course || auth.course.configured === false" @click="newChat"><Icon name="compose" :size="16" />新对话</button>
         <RouterLink to="/learn/progress" class="item" :class="{ on: route.path === '/learn/progress' }"
                     :aria-current="route.path === '/learn/progress' ? 'page' : undefined" @click="go">
           <Icon name="target" :size="18" /><span>学习进度</span>
@@ -87,7 +96,7 @@ const when = (ts: string) => {
       </div>
 
       <div v-if="!cv.listLoaded" class="skel-rows" aria-hidden="true"><span v-for="i in 5" :key="i" class="skel" /></div>
-      <p v-else-if="!rows.length" class="empty-note">{{ auth.course?.configured === false ? '课程还没开放' : '还没有对话' }}</p>
+      <p v-else-if="!rows.length" class="empty-note">{{ !auth.course ? '' : auth.course.configured === false ? '课程还没开放' : '还没有对话' }}</p>
       <section v-for="g in groups" :key="g.label" class="group" :aria-label="g.label">
         <div class="g-title">{{ g.label }}</div>
         <TransitionGroup tag="ul" name="list">
@@ -102,6 +111,7 @@ const when = (ts: string) => {
               <div v-if="menuFor === c.id" class="row-menu glass" role="menu">
                 <button type="button" role="menuitem" @click="rename(c.id, c.title)"><Icon name="pencil" :size="15" />重命名…</button>
                 <button type="button" role="menuitem" @click="archive(c.id)"><Icon name="archive" :size="15" />归档</button>
+                <button type="button" role="menuitem" class="danger" @click="remove(c.id)"><Icon name="trash" :size="15" />删除…</button>
               </div>
             </Transition>
           </li>
@@ -117,6 +127,7 @@ const when = (ts: string) => {
           <li v-for="c in cv.archived" :key="c.id" class="conv archived">
             <RouterLink :to="`/learn/c/${c.id}`" class="conv-link" @click="go"><span class="t">{{ c.title || '新对话' }}</span></RouterLink>
             <button class="more" type="button" :aria-label="`恢复：${c.title || '新对话'}`" :title="'恢复到对话列表'" @click="restore(c.id)"><Icon name="restore" :size="16" /></button>
+            <button class="more" type="button" :aria-label="`删除：${c.title || '新对话'}`" title="删除" @click="remove(c.id)"><Icon name="trash" :size="16" /></button>
           </li>
         </ul>
       </div>
@@ -126,7 +137,7 @@ const when = (ts: string) => {
 
 <style scoped>
 /* 学生侧栏：与教师侧栏同一外观（面板左栏、发丝线）；“新对话”是墨蓝实心按钮；当前对话是一块浮起的近白纸片 */
-.sb { position: sticky; top: var(--frame); height: calc(100vh - 2 * var(--frame)); width: 268px; flex-shrink: 0; z-index: 30; border-right: 1px solid var(--border); border-radius: var(--r-window) 0 0 var(--r-window); }
+.sb { --sb-w: 268px; position: sticky; top: var(--frame); height: calc(100vh - 2 * var(--frame)); width: var(--sb-w); flex-shrink: 0; z-index: 30; border-right: 1px solid var(--border); border-radius: var(--r-window) 0 0 var(--r-window); }
 .sb-panel { position: relative; height: 100%; overflow-y: auto; padding: 22px 14px 14px; display: flex; flex-direction: column; }
 .who { display: flex; align-items: center; gap: 11px; padding: 0 8px 18px; }
 .course { display: block; min-width: 0; font-family: var(--font-display); font-size: var(--fs-callout); font-weight: 800; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -159,6 +170,9 @@ ul { position: relative; list-style: none; margin: 0; padding: 0; }
 .row-menu button { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 10px; border: none; border-radius: 9px; background: transparent; color: var(--text); font: inherit; font-size: var(--fs-subhead); cursor: pointer; text-align: left; }
 .row-menu button:hover, .row-menu button:focus-visible { background: var(--tint); color: var(--on-tint); outline: none; }
 .row-menu button:hover .ico, .row-menu button:focus-visible .ico { color: var(--on-tint); }
+/* 删除用朱色：平时只是文字与图标着色，悬停时朱色底（与“改正”的朱色同一色系） */
+.row-menu button.danger { color: var(--seal); }
+.row-menu button.danger:hover, .row-menu button.danger:focus-visible, .row-menu button.danger:hover .ico, .row-menu button.danger:focus-visible .ico { background: var(--seal); color: var(--on-tint); }
 /* 菜单从“更多”按钮的位置长出来（右上角为原点），弹簧收尾 */
 .menu-enter-active { transition: opacity 0.18s var(--ease), transform 0.4s var(--spring-soft); transform-origin: top right; }
 .menu-leave-active { transition: opacity 0.14s var(--ease), transform 0.14s var(--ease-in); transform-origin: top right; }

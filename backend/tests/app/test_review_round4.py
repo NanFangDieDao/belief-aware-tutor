@@ -57,7 +57,8 @@ def test_u4_02_sample_lecture_is_opt_in(kb):  # noqa: F811
 def test_u4_11_rename_course(kb):  # noqa: F811
     client, cid, _ = kb
     r = client.patch(f'{API}/courses/{cid}', json={'name': '  Python 程序设计（2027 春）  '})
-    assert r.status_code == 200 and r.json() == {'id': cid, 'name': 'Python 程序设计（2027 春）', 'configured': True}, r.text
+    assert r.status_code == 200 and r.json() == {'id': cid, 'name': 'Python 程序设计（2027 春）', 'configured': True,
+                                                 'domain': None, 'has_code': True, 'domain_auto': True, 'archived': False}, r.text
     assert client.get(f'{API}/me').json()['courses'][0]['name'] == 'Python 程序设计（2027 春）'
     assert client.patch(f'{API}/courses/{cid}', json={'name': ''}).status_code == 422
     assert client.patch(f'{API}/courses/999', json={'name': 'x'}).status_code == 403

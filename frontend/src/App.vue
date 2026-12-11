@@ -86,13 +86,24 @@ body.el-popup-parent--hidden .shell > .sb { filter: saturate(0.9); }
 .col::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 440px; z-index: -1; pointer-events: none; background: var(--wall); }
 main:focus { outline: none; }
 .scrim { position: fixed; inset: 0; z-index: 50; background: var(--scrim); backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); }
-/* 边栏收起：宽度让给内容，同时淡出并略微左移（一个进度驱动三个属性） */
-.sb-enter-active { transition: opacity 0.3s var(--ease), transform 0.55s var(--sheet), margin 0.55s var(--sheet); }
-.sb-leave-active { transition: opacity 0.2s var(--ease), transform 0.4s var(--sheet), margin 0.42s var(--sheet); }
-.sb-enter-from, .sb-leave-to { opacity: 0; transform: translateX(-24px); margin-left: -268px; }
-.scrim-enter-active, .scrim-leave-active { transition: opacity 0.25s; }
+/* 边栏收起与展开（N8-02）：边栏向左滑出，内容区同步展开；展开时反过来。
+   负外边距等于边栏自身宽度（--sb-w 由边栏设定），边栏与内容同一条曲线同时移动，不会先跳后动。
+   选择器带上 .shell > 才能盖过上面外壳的 transition（否则外边距与透明度会瞬间切换） */
+.shell > .sb.sb-enter-active { transition: margin-left 0.32s var(--sheet), transform 0.32s var(--sheet), opacity 0.22s var(--ease); }
+.shell > .sb.sb-leave-active { transition: margin-left 0.26s var(--sheet), transform 0.26s var(--sheet), opacity 0.2s var(--ease) 0.04s; }
+.shell > .sb.sb-enter-from, .shell > .sb.sb-leave-to { margin-left: calc(-1 * var(--sb-w, 268px)); transform: translateX(-16px); opacity: 0; }
+.scrim-enter-active { transition: opacity 0.3s var(--ease); }
+.scrim-leave-active { transition: opacity 0.22s var(--ease); }
 .scrim-enter-from, .scrim-leave-to { opacity: 0; }
-@media (max-width: 900px) { .sb-enter-from, .sb-leave-to { margin-left: 0; transform: translateX(-104%); opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { body.el-popup-parent--hidden .shell > .col { transform: none; } }
+/* 窄窗口：边栏是浮层抽屉，整块从左侧滑入滑出，遮罩同时淡入淡出 */
+@media (max-width: 900px) {
+  .shell > .sb.sb-enter-active { transition: transform 0.34s var(--sheet); }
+  .shell > .sb.sb-leave-active { transition: transform 0.26s var(--sheet); }
+  .shell > .sb.sb-enter-from, .shell > .sb.sb-leave-to { margin-left: 0; transform: translateX(-104%); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.el-popup-parent--hidden .shell > .col { transform: none; }
+  .shell > .sb.sb-enter-active, .shell > .sb.sb-leave-active, .scrim-enter-active, .scrim-leave-active { transition: none; }
+}
 @media print { .sb, .scrim, .frame { display: none !important; } }
 </style>

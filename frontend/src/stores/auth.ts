@@ -29,7 +29,8 @@ export const useAuth = defineStore('auth', {
     pickCourse() {
       const ids = this.me?.courses.map((c) => c.id) ?? []
       const r = remembered()
-      this.courseId = r && ids.includes(r) ? r : ids[0] ?? null
+      const first = this.me?.courses.find((c) => !c.archived)?.id ?? ids[0] ?? null    // 默认不进归档的课程（U9-06）
+      this.courseId = r && ids.includes(r) ? r : first
     },
     selectCourse(id: number) {
       this.courseId = id

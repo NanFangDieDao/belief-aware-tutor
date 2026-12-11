@@ -50,14 +50,17 @@ def append_to(x, lst=[]):
 
 关键字参数按名字传递。调用时可以不按位置顺序书写，代码更清楚。
 
-## 前言【空】
+## 课堂说明【空】
 
-本讲义供课堂使用。
+本讲义供课堂使用。【空】
 """
 
 
 @pytest.fixture
-def kb(lead, mock_api):
+def kb(lead, mock_api, monkeypatch):
+    from algorithms.kb_builder import split as SP
+    monkeypatch.setattr(SP, 'SECTION_MIN', 0)          # 这份测试讲义各节都很短，沿用一节一个知识点；合并短小节见 test_kb_builder
+    monkeypatch.setattr(SP, 'TINY', 0)
     client, cid, _ = lead
     with open(mock_api, encoding='utf-8') as f:
         base = yaml.safe_load(f)['defaults']['base_url']
@@ -149,9 +152,8 @@ def test_import_builds_and_verifies(kb):
     assert ev[-1]['data']['kb_version'] == 1 and ev[-1]['data']['summary']['topics'] == 2
 
     d = client.get(f'{API}/lectures/{out["lecture_id"]}').json()
-    assert d['title'] == '讲义' and d['current']['version_no'] == 1
-    assert [s['title'] for s in d['sections']] == ['Python 程序设计 › 函数的默认参数', 'Python 程序设计 › 关键字参数',
-                                                   'Python 程序设计 › 前言【空】']
+    assert d['title'] == 'Python 程序设计' and d['current']['version_no'] == 1          # 讲义名取文档自己的标题（R8-06）
+    assert [s['title'] for s in d['sections']] == ['函数的默认参数', '关键字参数', '课堂说明【空】']   # 书名不再作前缀（N8-04）
     assert d['sections'][2]['topic'] is None and d['sections'][2]['status'] == 'built'
 
     tid = d['sections'][0]['topic']['id']
@@ -163,7 +165,7 @@ def test_import_builds_and_verifies(kb):
     assert st[f'{code}.3'] == ('pending', None, '验证代码报错') and st[f'{code}.7'][:2] == ('verified_exec', 1)
     assert st[f'{code}.4'][:2] == ('verified_source', 1) and st[f'{code}.5'][:2] == ('verified_source', 0)
     assert all(x['negation'] for x in t['claims'])
-    assert [x['code'] for x in t['excerpts']] == [f'D-{code}-1', f'D-{code}-2']             # 原文没有的摘录被删除
+    assert [x['code'] for x in t['excerpts']] == [f'D-{code}-1', f'D-{code}-2']             # 依据原文＝说法引用的段落（kb-2.0）
     assert t['relations'] == [{'kind': 'exclusive', 'nodes': [f'{code}.1', f'{code}.2']},
                               {'kind': 'implies', 'from': f'{code}.1', 'to': f'{code}.7'}]
     assert len(t['dropped_relations']) == 2
@@ -177,8 +179,12 @@ def test_import_builds_and_verifies(kb):
                           .where(Section.version_id == out['version_id'], Claim.status == 'verified_exec'))
         purposes = set(s.scalars(select(LLMCall.purpose).where(LLMCall.task_id == out['task_id'])))
     assert summ['sections'] == 3 and summ['topics'] == 2 and summ['claims'] == n_claims == 14 and summ['verified_exec'] == n_exec == 6
-    assert summ['pending_reasons']['验证代码报错'] == 2 and summ['dropped_excerpts'] == 2 and summ['dropped_constraints'] == 4
+    assert summ['pending_reasons']['验证代码报错'] == 2 and summ['dropped_excerpts'] == 0 and summ['dropped_constraints'] == 4
+    assert summ['coverage'] == 1.0 and summ['faith_checked'] == 14 and summ['faith_rewritten'] == summ['faith_dropped'] == 0
     assert purposes == {'lecture'}
+    with c.db.tx() as s:                                                    # 说法记下依据段落号（kb-2.0）
+        srcs = dict(s.execute(select(Claim.code, Claim.src_json).where(Claim.topic_id == tid)).all())
+    assert srcs[f'{code}.1'] == '[1]' and srcs[f'{code}.7'] == '[1, 2]' and srcs[f'{code}.6'] is None
 
 
 def test_failed_section_and_retry(kb):
@@ -301,7 +307,7 @@ def test_search_keyword_and_vector(kb):
     """TC-086、087：中文词与代码标识符都能命中；结果带讲义名、章节与出处；按版本过滤；配置向量模型后融合。"""
     client, cid, _out, _v = imported(kb)
     hits = client.get(f'{API}/courses/{cid}/search', params={'q': '默认参数为什么只求值一次'}).json()
-    assert hits and hits[0]['section'].endswith('函数的默认参数') and hits[0]['lecture'] == '讲义' and hits[0]['page'].startswith('第 ')
+    assert hits and hits[0]['section'].endswith('函数的默认参数') and hits[0]['lecture'] == 'Python 程序设计' and hits[0]['page'].startswith('第 ')
     assert hits[0]['source'] == 'fts' and hits[0]['topic_id']
     hits = client.get(f'{API}/courses/{cid}/search', params={'q': 'append_to'}).json()
     assert hits and 'append_to' in hits[0]['text']
@@ -311,7 +317,7 @@ def test_search_keyword_and_vector(kb):
     both = client.get(f'{API}/courses/{cid}/search', params={'q': '位置 名字'}).json()
     assert both and '位置' in both[0]['text'] and '名字' in both[0]['text']
     one = client.get(f'{API}/courses/{cid}/search', params={'q': '列表 课堂'}).json()      # 两个词分别在两节
-    assert {h['section'].split(' › ')[-1] for h in one} >= {'函数的默认参数', '前言【空】'}
+    assert {h['section'].split(' › ')[-1] for h in one} >= {'函数的默认参数', '课堂说明【空】'}
     mixed = client.get(f'{API}/courses/{cid}/search', params={'q': '默认参数 可变'}).json()      # 三字组与两字词同时用
     assert mixed and '默认参数' in mixed[0]['text'] + mixed[0]['section']
 

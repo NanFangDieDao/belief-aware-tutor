@@ -5,6 +5,7 @@
 import { computed, reactive, ref } from 'vue'
 import { api } from '@/api/client'
 import type { ClaimOut, MisconceptionOut, TopicOut } from '@/api/types'
+import SourceQuote from '@/components/SourceQuote.vue'
 import { toastError, toastOk } from '@/ui'
 
 const props = defineProps<{ topic: TopicOut; pendingOnly?: boolean; readonly?: boolean }>()
@@ -41,6 +42,7 @@ const relText = (r: Record<string, unknown>) => r.kind === 'exclusive'
   : `“${short(r.from as string)}”成立时，“${short(r.to as string)}”也成立`
 // 验证代码的示例（U4-13）：用一句话加一个小例子说明写法，不在界面上出现内部格式说明
 const PROBE_EXAMPLE = "a = [1, 2]\nb = a\nb.append(3)\nprint('HOLDS=' + str(a == [1, 2, 3]))   # 说法成立时打印 HOLDS=True"
+const paraText = computed(() => Object.fromEntries(props.topic.excerpts.map((e) => [e.code.split('-').pop() as string, e.text])))
 const short = (code: string) => { const t = codeText.value[code] || code; return t.length > 28 ? t.slice(0, 27) + '…' : t }
 const impliesText = (m: MisconceptionOut) => Object.entries(m.implies).map(([k, v]) => `${v ? '认为' : '不认为'}“${short(k)}”`).join('；')
 </script>
@@ -57,6 +59,7 @@ const impliesText = (m: MisconceptionOut) => Object.entries(m.implies).map(([k, 
           </div>
           <p v-if="c.status === 'pending' && c.reason" class="why">{{ c.reason }}</p>
           <p v-if="c.negation && !pendingOnly" class="neg">反面说法：{{ c.negation }}</p>
+          <SourceQuote v-if="c.src?.length" data-test="claim-src" :paras="c.src.map((k) => paraText[String(k)] || '').filter(Boolean)" />
           <details v-if="c.probe" class="probe"><summary>验证代码</summary><pre>{{ c.probe }}</pre><pre v-if="c.evidence?.stdout || c.evidence?.stderr" class="out">{{ c.evidence?.stdout || c.evidence?.stderr }}</pre></details>
           <form v-if="editing === `claims:${c.id}`" class="edit" @submit.prevent="act('claims', c.id, 'edit', { text: draft.text, probe: draft.probe || null })">
             <label class="field"><span>说法</span><textarea v-model="draft.text" class="textarea" rows="2" maxlength="300" required /></label>

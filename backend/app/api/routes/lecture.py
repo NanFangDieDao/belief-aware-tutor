@@ -11,11 +11,14 @@ from app.schemas.lecture import (
     ExcerptPatch,
     InjectionOk,
     KbVersionRow,
+    LayoutIn,
     LectureDetail,
     LectureOut,
     LecturePatch,
     MisconceptionPatch,
     RetryOut,
+    ReviewAccept,
+    ReviewOut,
     SearchHit,
     SectionOut,
     TopicOut,
@@ -72,6 +75,11 @@ def patch_lecture(lid: int, body: LecturePatch, p: Principal = Depends(teacher),
     return c.lectures.patch_lecture(p, lid, body.model_dump(exclude_unset=True))
 
 
+@router.delete('/lectures/{lid}', status_code=204)
+def delete_lecture(lid: int, p: Principal = Depends(teacher), c=Depends(container)):
+    c.lectures.delete_lecture(p, lid)
+
+
 @router.get('/lecture-versions/{vid}', response_model=VersionOut)
 def version(vid: int, p: Principal = Depends(teacher), c=Depends(container)):
     return c.lectures.version(p, vid)
@@ -93,6 +101,39 @@ def retry_section(vid: int, n: int, p: Principal = Depends(teacher), c=Depends(c
 def injection_ok(vid: int, n: int, body: InjectionOk, p: Principal = Depends(teacher), c=Depends(container)):
     """把一句误判的“像是写给 AI 的话”标为正常内容，并重新整理这一节（R5-12）。"""
     return c.lectures.injection_ok(p, vid, n, body.sentence)
+
+
+@router.post('/lecture-versions/{vid}/layout', response_model=UploadOut, status_code=202)
+def relayout(vid: int, body: LayoutIn, p: Principal = Depends(teacher), c=Depends(container)):
+    """调整切分（N8-04）：改标题、略过、恢复、合并、拆开；生成新版本，只重新整理受影响的章节。"""
+    return c.lectures.relayout(p, vid, [o.model_dump() for o in body.ops])
+
+
+@router.post('/lectures/{lid}/resplit', response_model=UploadOut, status_code=202)
+def resplit(lid: int, p: Principal = Depends(teacher), c=Depends(container)):
+    """按现在的规则重新切分当前版本（N8-04）。"""
+    return c.lectures.resplit(p, lid)
+
+
+@router.get('/lecture-versions/{vid}/review', response_model=ReviewOut)
+def get_review(vid: int, p: Principal = Depends(teacher), c=Depends(container)):
+    return c.reviews.get(p, vid)
+
+
+@router.post('/lecture-versions/{vid}/review', response_model=ReviewOut, status_code=202)
+def start_review(vid: int, p: Principal = Depends(teacher), c=Depends(container)):
+    """一键处理待确认（N8-07）：后台请审稿模型逐条给出处理意见并验证；教师接受之前不改动说法。"""
+    return c.reviews.start(p, vid)
+
+
+@router.post('/lecture-versions/{vid}/review/accept', response_model=ReviewOut)
+def accept_review(vid: int, body: ReviewAccept, p: Principal = Depends(teacher), c=Depends(container)):
+    return c.reviews.accept(p, vid, body.exclude)
+
+
+@router.post('/claim-proposals/{pid}/revert', response_model=ReviewOut)
+def revert_proposal(pid: int, p: Principal = Depends(teacher), c=Depends(container)):
+    return c.reviews.revert(p, pid)
 
 
 @router.get('/lecture-versions/{vid}/file')

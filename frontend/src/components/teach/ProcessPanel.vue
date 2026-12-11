@@ -69,6 +69,7 @@ async function analyze(node: string, idx: number, text: string) {
           <template v-if="p.scope.drop.length">移出：{{ p.scope.drop.map((x) => x.name).join('、') }}。</template>
         </p>
         <p v-if="p.uncovered" class="note q"><Icon name="question" :size="14" />讲义里没有相关内容</p>
+        <p v-else-if="p.outside_scope?.length" class="note q"><Icon name="book" :size="14" />相关内容在《{{ p.outside_scope.join('》《') }}》里，还没开放给这名学生</p>
       </section>
 
       <!-- 学生这句话 -->
@@ -86,7 +87,7 @@ async function analyze(node: string, idx: number, text: string) {
           <template v-if="p.plan.search?.length">；另查了“{{ p.plan.search.join('”“') }}”</template>
           <template v-if="p.plan.focus?.length">；重点留意 {{ p.plan.focus.join('、') }}</template>。
         </p>
-        <p v-if="p.exercise" class="dim">出的练习：{{ p.exercise.title }}，{{ p.exercise.tests.length }} 个隐藏测试<template v-if="p.exercise.attempts > 1">（第 {{ p.exercise.attempts }} 次生成才通过验证）</template>。</p>
+        <p v-if="p.exercise" class="dim">出的练习：{{ p.exercise.title }}，{{ p.exercise.tests.length }} 个{{ !p.exercise.kind || p.exercise.kind === 'code' ? '隐藏测试' : '得分点' }}<template v-if="p.exercise.attempts > 1">（第 {{ p.exercise.attempts }} 次生成才通过验证）</template>。</p>
         <ul v-if="p.failures.length" class="fails"><li v-for="(f, i) in p.failures" :key="i">{{ f }}</li></ul>
         <details v-if="p.context" class="ctx"><summary>导师看到的课程上下文</summary><pre>{{ p.context }}</pre></details>
       </section>

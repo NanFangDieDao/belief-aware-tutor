@@ -13,8 +13,11 @@ export function toastOk(message: string) {
   ElMessage({ type: 'success', message, grouping: true })
 }
 /** 确认框的按钮写出动作本身（alerts.md › Buttons：避免“确定”，用描述结果的动词）。 */
-export function confirmAction(message: string, title = '请确认', ok = '确定', cancel = '取消') {
-  return ElMessageBox.confirm(message, title, { confirmButtonText: ok, cancelButtonText: cancel, type: 'warning' })
+export function confirmAction(message: string, title = '请确认', ok = '确定', cancel = '取消', danger = false) {
+  return ElMessageBox.confirm(message, title, {
+    confirmButtonText: ok, cancelButtonText: cancel, type: 'warning',
+    confirmButtonClass: danger ? 'is-danger' : '',            // 不能恢复的动作用朱红按钮
+  })
     .then(() => true).catch(() => false)
 }
 /** 两个动作加关闭（关闭或按 Esc 表示都不做）：返回 'ok'、'alt' 或 null。 */

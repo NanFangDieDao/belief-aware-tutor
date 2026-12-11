@@ -16,6 +16,10 @@ class CourseOut(BaseModel):
     id: int
     name: str
     configured: bool = True         # 已保存过课程设置（导师模型等）；未保存时学生不能开始对话（U4-01）
+    domain: str | None = None       # 课程领域（N8-01）：由第一份讲义推断，教师可改；还没确定时为空
+    has_code: bool = True           # 课程里有没有可运行的 Python 代码；没有时学生端不显示代码面板和运行
+    domain_auto: bool = False       # 领域还是推断出来的（教师没有改过）
+    archived: bool = False          # 已归档（U9-06）：教师端课程列表收起；学生端不列出
 
 
 class LoginIn(BaseModel):
@@ -38,6 +42,8 @@ class InviteIn(BaseModel):
     count: int = Field(ge=1, le=200)
     batch: str = Field(min_length=1, max_length=40, pattern=r'^[\w\-]+$')
     expires_at: str | None = Field(default=None, pattern=r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$')
+    group_id: int | None = None                                    # 学生邀请码：放进已有的班级（N8-05）
+    group: str | None = Field(default=None, min_length=1, max_length=40)   # 或新建这个班级；都不给时新建与批次同名的班级
 
 
 class InviteCode(BaseModel):
@@ -59,6 +65,14 @@ class InviteRow(BaseModel):
     last_login_at: str | None
 
 
+class BatchRow(BaseModel):
+    batch: str
+    role: str
+    count: int
+    active: int                      # 仍有效的账号数
+    created_at: str
+
+
 class InviteBatch(BaseModel):
     batch: str
     items: list[InviteRow]
@@ -71,7 +85,11 @@ class CourseIn(BaseModel):
 
 
 class CourseRename(BaseModel):
-    name: str = Field(min_length=1, max_length=60)
+    """修改课程（U4-11；N8-01 加课程领域与有没有代码）：只改给出的字段。"""
+    name: str | None = Field(default=None, min_length=1, max_length=60)
+    domain: str | None = Field(default=None, min_length=1, max_length=12)
+    has_code: bool | None = None
+    archived: bool | None = None    # 归档或恢复（U9-06）
 
 
 class CourseCreated(BaseModel):

@@ -8,10 +8,11 @@ import SegmentedControl from '@/components/SegmentedControl.vue'
 import SemTag from '@/components/SemTag.vue'
 import SettingsTabs from '@/components/teach/SettingsTabs.vue'
 import { api } from '@/api/client'
-import type { ConfigLevel, CourseConfigView, CourseCreated, ModelRow } from '@/api/types'
+import type { ConfigLevel, CourseConfigView, CourseCreated, LectureOut, ModelRow } from '@/api/types'
 import { stagger } from '@/composables/useMotion'
 import { useAuth } from '@/stores/auth'
-import { fmtTime, toastError, toastInfo, toastOk } from '@/ui'
+import { confirmAction, fmtTime, toastError, toastInfo, toastOk } from '@/ui'
+import { scopeEmpty, scopeLabel } from '@/utils/scope'
 
 const auth = useAuth()
 const cid = computed(() => auth.course?.id)
@@ -23,6 +24,12 @@ const saving = ref(false)
 const advanced = ref(false)
 const newCourse = reactive({ open: false, name: '', busy: false, copy: true, sample: false })
 const rename = reactive({ open: false, name: '', busy: false })
+// 每份讲义开放给谁（N8-05）：在这里一眼看全，点进讲义修改
+const lectures = ref<LectureOut[] | null>(null)
+async function loadLectures() {
+  lectures.value = await api.get<LectureOut[]>(`/courses/${cid.value}/lectures`).catch(() => [])
+}
+onMounted(loadLectures)
 
 // 新建课程（U4-01、U4-02）：默认沿用当前课程的设置，建完即可给学生用；示例讲义按需勾选，默认不启用
 async function createCourse() {
@@ -35,7 +42,7 @@ async function createCourse() {
     if (c.configured) toastOk('已创建')
     else toastInfo('已创建，保存设置后学生才能使用')
     Object.assign(newCourse, { open: false, name: '', copy: true, sample: false })
-    await load()
+    window.location.reload()                              // 与切换课程一样整页按新课程取数（U9-01）
   } catch (e) { toastError(e) } finally { newCourse.busy = false }
 }
 // 修改课程名（U4-11）
@@ -50,6 +57,42 @@ async function saveRename() {
     rename.open = false
     toastOk('已改名')
   } catch (e) { toastError(e) } finally { rename.busy = false }
+}
+
+// 归档与恢复（U9-06）：归档的课程在课程列表里收起，学生端不再列出；可以随时恢复
+const archived = computed(() => !!auth.course?.archived)
+async function setArchived(on: boolean) {
+  const name = auth.course?.name || ''
+  if (on && !(await confirmAction('学生将看不到这门课，可以随时恢复。', `归档《${name}》？`, '归档', '取消'))) return
+  try {
+    await api.patch(`/courses/${cid.value}`, { archived: on })
+    toastOk(on ? '已归档' : '已恢复')
+    if (on) {
+      await auth.load()
+      const next = auth.me?.courses.find((x) => !x.archived)
+      if (next) auth.selectCourse(next.id)
+      window.location.reload()
+    } else await auth.load()
+  } catch (e) { toastError(e) }
+}
+
+// 学科与有没有代码（N8-01）：第一份讲义导入后自动填写，可以改；没有代码的课程，学生端不出现代码面板
+const subject = reactive({ domain: '', has_code: true, busy: false })
+const subjectDirty = computed(() => subject.domain.trim() !== (auth.course?.domain || '') || subject.has_code !== (auth.course?.has_code !== false))
+function resetSubject() {
+  Object.assign(subject, { domain: auth.course?.domain || '', has_code: auth.course?.has_code !== false })
+}
+onMounted(resetSubject)
+async function saveSubject() {
+  subject.busy = true
+  try {
+    const body: Record<string, unknown> = { has_code: subject.has_code }
+    if (subject.domain.trim()) body.domain = subject.domain.trim()
+    await api.patch(`/courses/${cid.value}`, body)
+    await auth.load()
+    resetSubject()
+    toastOk('已保存')
+  } catch (e) { toastError(e) } finally { subject.busy = false }
 }
 
 let timer: number | undefined
@@ -121,6 +164,7 @@ async function save() {
         <span class="eyebrow">课程<template v-if="cur"> · 当前设置 <span class="num">v{{ cur.version }}</span></template></span>
         <h1 class="cname">{{ auth.course?.name }}
           <button v-if="!rename.open" class="btn btn-ghost btn-sm" type="button" @click="startRename">改名</button>
+          <button v-if="!archived" class="btn btn-ghost btn-sm" type="button" data-test="course-archive" @click="setArchived(true)">归档</button>
         </h1>
       </div>
       <button class="btn btn-ghost btn-sm" type="button" :aria-expanded="newCourse.open" @click="newCourse.open = !newCourse.open">新建课程…</button>
@@ -139,6 +183,24 @@ async function save() {
       <label v-if="cur" class="sw-row"><input v-model="newCourse.copy" type="checkbox" class="switch" role="switch" />沿用《{{ auth.course?.name }}》的设置</label>
       <label class="sw-row"><input v-model="newCourse.sample" type="checkbox" class="switch" role="switch" />启用示例讲义</label>
     </form>
+    <form class="surface panel subject rise" data-test="subject" @submit.prevent="saveSubject">
+      <label class="field sub-name"><span>学科</span>
+        <input v-model="subject.domain" class="input" maxlength="12" placeholder="导入讲义后自动填写" />
+      </label>
+      <label class="sw-row"><input v-model="subject.has_code" type="checkbox" class="switch" role="switch" />有编程练习</label>
+      <span class="spacer" />
+      <Transition name="fade">
+        <span v-if="subjectDirty" class="sub-act">
+          <button class="btn btn-ghost btn-sm" type="button" @click="resetSubject">还原</button>
+          <button class="btn btn-primary btn-sm" type="submit" :disabled="subject.busy">保存</button>
+        </span>
+      </Transition>
+    </form>
+    <div v-if="archived" class="notice rise" data-test="course-archived">
+      <Icon name="archive" :size="18" />
+      <div><b>这门课已归档</b></div>
+      <button class="btn btn-tinted btn-sm" type="button" @click="setArchived(false)">恢复</button>
+    </div>
     <div v-if="hist.length === 0 && !loadingCfg" class="notice rise" role="alert">
       <Icon name="alert" :size="18" />
       <div><b>保存设置后学生才能使用</b></div>
@@ -209,6 +271,18 @@ async function save() {
         <p v-if="!hist.length" class="empty">还没有配置</p>
       </section>
     </div>
+    <section v-if="lectures && lectures.length" class="surface panel rise opens" style="--i: 2" data-test="lecture-scopes">
+      <div class="panel-head"><h2>讲义开放给</h2><RouterLink to="/teach/settings/people" class="small">管理班级</RouterLink></div>
+      <ul class="op-list">
+        <li v-for="l in lectures" :key="l.id">
+          <RouterLink :to="`/teach/lectures/${l.id}`" class="op-row">
+            <span class="op-title">{{ l.title }}<span v-if="l.status === 'disabled'" class="dim">（已停用）</span></span>
+            <span class="op-who" :class="{ closed: scopeEmpty(l.scope) }">{{ scopeLabel(l.scope) }}</span>
+            <Icon name="chevron-right" :size="14" class="chev" />
+          </RouterLink>
+        </li>
+      </ul>
+    </section>
   </div>
 </template>
 
@@ -226,6 +300,7 @@ async function save() {
 .notice > :first-child { color: var(--pressure); flex-shrink: 0; margin-top: 2px; }
 .notice div { display: grid; gap: 2px; }
 .notice span { color: var(--text-muted); font-size: var(--fs-subhead); }
+.notice > .btn { margin-left: auto; align-self: center; }
 .rec-line { display: flex; gap: 10px; align-items: center; margin-top: -8px; }
 .small { font-size: var(--fs-footnote); margin: 0; }
 .warn { color: var(--pressure); }
@@ -239,5 +314,19 @@ async function save() {
 .hist { list-style: none; margin: 0; padding: 0; border-radius: var(--r-card); background: var(--surface-2); overflow: hidden; }
 .hist li { display: flex; gap: 14px; align-items: flex-start; padding: 10px 14px; }
 .hist li + li { border-top: 1px solid var(--divider); }
+.opens { margin-top: 16px; }
+.subject { display: flex; align-items: flex-end; gap: 18px; flex-wrap: wrap; margin-bottom: 16px; padding-top: 14px; padding-bottom: 14px; }
+.sub-name { width: 220px; max-width: 100%; }
+.subject .sw-row { padding-bottom: 8px; }
+.subject .spacer { flex: 1; }
+.sub-act { display: inline-flex; gap: 8px; padding-bottom: 2px; }
+.op-list { list-style: none; margin: 0; padding: 0; border-radius: var(--r-card); background: var(--surface-2); overflow: hidden; }
+.op-list li + li { border-top: 1px solid var(--divider); }
+.op-row { display: flex; align-items: center; gap: 12px; padding: 11px 14px; color: inherit; text-decoration: none; transition: background 0.15s var(--ease); }
+.op-row:hover { background: var(--fill); }
+.op-title { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.op-who { color: var(--text-2); font-size: var(--fs-subhead); flex-shrink: 0; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.op-who.closed { color: var(--pressure); font-weight: 600; }
+.chev { color: var(--text-dim); flex-shrink: 0; }
 .ver { font-size: var(--fs-headline); font-weight: 700; color: var(--tint); min-width: 36px; }
 </style>

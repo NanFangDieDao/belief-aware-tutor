@@ -16,6 +16,9 @@ const groups = computed(() => NAV[auth.role || ''] || [])
 const home = computed(() => HOME[auth.role || ''] || '/login')
 function go() { if (compact.value) toggleSidebar(false) }
 const courses = computed(() => auth.me?.courses ?? [])
+// 归档的课程收在列表末尾的“已归档”里（U9-06）
+const active = computed(() => courses.value.filter((c) => !c.archived))
+const shelved = computed(() => courses.value.filter((c) => c.archived))
 // 切换课程后重新进入当前页面，让各页按新课程重新取数
 function switchCourse(e: Event) {
   auth.selectCourse(Number((e.target as HTMLSelectElement).value))
@@ -53,7 +56,10 @@ onBeforeUnmount(() => ro?.disconnect())
       <label v-if="courses.length > 1" class="course-switch">
         <span class="sr-only">切换课程</span>
         <select class="select" :value="auth.course?.id" @change="switchCourse">
-          <option v-for="c in courses" :key="c.id" :value="c.id">{{ c.name }}</option>
+          <option v-for="c in active" :key="c.id" :value="c.id">{{ c.name }}</option>
+          <optgroup v-if="shelved.length" label="已归档">
+            <option v-for="c in shelved" :key="c.id" :value="c.id">{{ c.name }}</option>
+          </optgroup>
         </select>
       </label>
       <div v-for="(g, gi) in groups" :key="gi" class="group">
@@ -70,7 +76,7 @@ onBeforeUnmount(() => ro?.disconnect())
 
 <style scoped>
 /* 侧栏属于面板本身：没有底色，右侧一道发丝线；选中项是一块浮起的近白纸片（带轻阴影），图标与文字变为墨蓝 */
-.sb { position: sticky; top: var(--frame); height: calc(100vh - 2 * var(--frame)); width: 252px; flex-shrink: 0; z-index: 30; border-right: 1px solid var(--border); border-radius: var(--r-window) 0 0 var(--r-window); }
+.sb { --sb-w: 252px; position: sticky; top: var(--frame); height: calc(100vh - 2 * var(--frame)); width: var(--sb-w); flex-shrink: 0; z-index: 30; border-right: 1px solid var(--border); border-radius: var(--r-window) 0 0 var(--r-window); }
 .sb-panel { position: relative; height: 100%; overflow-y: auto; padding: 22px 14px 16px; }
 .hl { position: absolute; left: 14px; right: 14px; top: 0; border-radius: var(--r-input); background: var(--surface-raised); box-shadow: 0 0 0 1px var(--border), 0 4px 12px -6px rgba(17, 26, 46, 0.18); pointer-events: none; }
 .hl.ready { transition: transform 0.55s var(--spring-soft), height 0.3s var(--ease-out); }

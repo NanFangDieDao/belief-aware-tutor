@@ -13,6 +13,7 @@ import { useLectureImport } from '@/composables/useLectureImport'
 import { stagger } from '@/composables/useMotion'
 import { useAuth } from '@/stores/auth'
 import { chooseAction, fmtTime, toastError, toastOk } from '@/ui'
+import { scopeEmpty, scopeLabel } from '@/utils/scope'
 
 const ACCEPT = '.pdf,.docx,.pptx,.md,.markdown,.txt'
 const MAX = 30 * 1024 * 1024
@@ -139,7 +140,7 @@ const sorted = computed(() => items.value || [])
               <ImportProgress v-if="inflight(l)" compact :done="states[inflight(l)!.id]?.done || 0" :total="states[inflight(l)!.id]?.total || 0"
                               :step="states[inflight(l)!.id]?.step || '排队中'" />
               <p v-else class="dim meta">
-                <template v-if="l.current">第 {{ l.current.version_no }} 版 · 导入于 {{ fmtTime(l.current.finished_at || l.current.created_at) }}</template>
+                <template v-if="l.current"><span class="open" :class="{ closed: scopeEmpty(l.scope) }" data-test="lecture-scope">{{ scopeEmpty(l.scope) ? '未开放' : `开放给${scopeLabel(l.scope)}` }}</span> · 第 {{ l.current.version_no }} 版 · 导入于 {{ fmtTime(l.current.finished_at || l.current.created_at) }}</template>
                 <template v-if="failedLatest(l)"><span class="err"> · 第 {{ failedLatest(l)!.version_no }} 版{{ failedLatest(l)!.status === 'cancelled' ? '已取消' : '导入失败' }}</span></template>
               </p>
             </div>
@@ -187,6 +188,8 @@ const sorted = computed(() => items.value || [])
 .tag { flex-shrink: 0; height: 20px; padding: 0 7px; display: inline-flex; align-items: center; border-radius: var(--r-tag); font-size: var(--fs-caption); font-weight: 600; color: var(--tint); background: color-mix(in srgb, var(--tint) 13%, transparent); }
 .muted-tag { color: var(--text-muted); background: var(--fill); }
 .meta { margin: 0; }
+.open { color: var(--text-2); }
+.open.closed { color: var(--pressure); font-weight: 600; }
 .sample-line { margin: 14px 4px 0; font-size: var(--fs-footnote); }
 .err { color: var(--drift-soft); }
 .counts { display: flex; gap: 18px; flex-shrink: 0; }

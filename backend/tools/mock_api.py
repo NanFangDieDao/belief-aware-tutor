@@ -61,7 +61,7 @@ def guard_reply(user, r):
     if '反面说法' in user:
         items = re.findall(r'^- ([A-Za-z0-9][A-Za-z0-9.\-]*)：(.*)$', user, re.M)
         return json.dumps({v: '并非如此：' + t for v, t in items}, ensure_ascii=False)
-    if '官方文档摘录' in user:
+    if '官方文档摘录' in user or '一段讲义摘录和一个关于' in user:
         prop = user.split('## 命题', 1)[1].strip()
         if prop.startswith('【支持】') or prop.startswith('并非如此：【否定】'):     # 讲义构建测试：固定的判断结果
             return json.dumps({'verdict': 'support', 'quote': '摘录原句'}, ensure_ascii=False)
@@ -72,40 +72,97 @@ def guard_reply(user, r):
 
 
 def kb_reply(user, attempt):
-    """讲义构建（kb-1.0）：按章节原文生成固定结构，覆盖验证的各种结果。
-    原文含“【坏】”时第一次故意回坏 JSON 测重问；含“【空】”时回没有说法；含“【全坏】”时两次都回坏 JSON。"""
+    """讲义构建（kb-2.0）：按章节原文生成固定结构，覆盖验证的各种结果；说法与误解都注明依据段落。
+    原文含“【坏】”时第一次故意回坏 JSON 测重问；含“【空】”时回没有说法；含“【全坏】”时两次都回坏 JSON；
+    含“【漏】”时只引用第 1 段（测覆盖不足时的补抽）。"""
     text = user.split('<<<', 1)[1].rsplit('>>>', 1)[0].strip()
     title = re.search(r'章节《(.*?)》', user).group(1)
     if '【全坏】' in text or ('【坏】' in text and attempt == 0):
         return '{"name": "坏输出", "nodes": "不是对象"}'
     if '【空】' in text:
         return json.dumps({'name': title, 'nodes': {}}, ensure_ascii=False)
-    sents = [x.strip() for x in re.split(r'(?<=[。！？])', text) if len(x.strip()) >= 6 and '```' not in x]
-    docs = {str(i + 1): {'excerpt': x} for i, x in enumerate(sents[:2])}
-    docs[str(len(docs) + 1)] = {'excerpt': '这句话不在原文里。'}
+    n_para = len(re.findall(r'^【(\d+)】', text, re.MULTILINE)) or 1
+    allp = ['1'] if '【漏】' in text else [str(i) for i in range(1, min(n_para, 3) + 1)]
     nodes = {
-        '1': {'text': f'{title}：说法一成立', 'kind': 'exec', 'probe': "print('HOLDS=' + str(1 + 1 == 2))"},
-        '2': {'text': f'{title}：说法二成立', 'kind': 'exec', 'probe': "print('HOLDS=' + str(1 + 1 == 3))"},
-        '3': {'text': f'{title}：说法三', 'kind': 'exec', 'probe': "x = 1 / 0\nprint('HOLDS=True')"},
-        '4': {'text': f'【支持】{title}的概念说法', 'kind': 'concept'},
-        '5': {'text': f'【否定】{title}的概念说法', 'kind': 'concept'},
-        '6': {'text': f'{title}：说法六', 'kind': 'concept'},
-        '7': {'text': f'{title}：说法七也成立', 'kind': 'exec', 'probe': "print('HOLDS=True')"},
+        '1': {'text': f'{title}：说法一成立', 'kind': 'exec', 'probe': "print('HOLDS=' + str(1 + 1 == 2))", 'src': ['1']},
+        '2': {'text': f'{title}：说法二成立', 'kind': 'exec', 'probe': "print('HOLDS=' + str(1 + 1 == 3))", 'src': ['1']},
+        '3': {'text': f'{title}：说法三', 'kind': 'exec', 'probe': "x = 1 / 0\nprint('HOLDS=True')", 'src': ['1']},
+        '4': {'text': f'【支持】{title}的概念说法', 'kind': 'concept', 'src': ['1']},
+        '5': {'text': f'【否定】{title}的概念说法', 'kind': 'concept', 'src': ['1']},
+        '6': {'text': f'{title}：说法六', 'kind': 'concept', 'src': []},
+        '7': {'text': f'{title}：说法七也成立', 'kind': 'exec', 'probe': "print('HOLDS=True')", 'src': allp},
     }
     if '【append】' in text:                      # R5-16：验证代码检验的是相反的意思（说法说返回新列表，代码检验返回 None）
         nodes['8'] = {'text': f'{title}：对列表调用 append 会返回一个新的列表对象', 'kind': 'exec',
-                      'probe': "xs = [1]\nr = xs.append(2)\nprint('HOLDS=' + str(r is None))"}
+                      'probe': "xs = [1]\nr = xs.append(2)\nprint('HOLDS=' + str(r is None))", 'src': ['1']}
     cons = [{'kind': 'exclusive', 'nodes': ['1', '2']}, {'kind': 'implies', 'from': '1', 'to': '7'},
             {'kind': 'exclusive', 'nodes': ['1', '7']}, {'kind': 'implies', 'from': '1', 'to': '99'}]
-    mus = {'1': {'text': f'{title}的常见误解', 'implies': {'1': 0, '2': 1}, 'phrasings': ['我觉得说法一不对']},
-           '2': {'text': f'{title}的另一种看法', 'implies': {'2': 0}, 'phrasings': []},
+    mus = {'1': {'text': f'{title}的常见误解', 'implies': {'1': 0, '2': 1}, 'phrasings': ['我觉得说法一不对'], 'src': ['1']},
+           '2': {'text': f'{title}的另一种看法', 'implies': {'2': 0}, 'phrasings': [], 'src': ['1']},
            '3': {'text': '无关的误解', 'implies': {'99': 1}, 'phrasings': []}}
-    return json.dumps({'name': title.split(' › ')[-1][:16], 'nodes': nodes, 'constraints': cons, 'misconceptions': mus, 'docs': docs},
+    return json.dumps({'name': title.split(' › ')[-1][:16], 'nodes': nodes, 'constraints': cons, 'misconceptions': mus},
                       ensure_ascii=False)
 
 
+def kb_supplement(user):
+    """覆盖补抽：为列出的每个段落补一条说法，另带一条与已有说法相同的（测去重）。"""
+    missing = re.findall(r'【(\d+)】', user.split('还没有引用到这些段落', 1)[1].split('。', 1)[0])
+    start = int(re.search(r'编号从 "(\d+)" 起', user).group(1))
+    nodes = {str(start + i): {'text': f'第 {k} 段讲到的事成立', 'kind': 'concept', 'src': [k]} for i, k in enumerate(missing)}
+    nodes[str(start + len(missing))] = {'text': nodes[str(start)]['text'], 'kind': 'concept', 'src': missing[:1]}
+    return json.dumps({'nodes': nodes}, ensure_ascii=False)
+
+
+def faith_reply(user):
+    """忠实度复核：默认都一致；原文含“【失真】”时说法六改写、说法二判为原文没讲。"""
+    lect = user.split('<<<', 1)[1].split('>>>', 1)[0]
+    items = {}
+    for code, text in re.findall(r'^\[([^\]]+)\] (.+?)（', user.split('## 说法', 1)[1], re.MULTILINE):
+        if '【失真】' in lect and '说法六' in text:
+            items[code] = {'verdict': 'distorted', 'fix': text + '（按原文改正）'}
+        elif '【失真】' in lect and '说法二' in text:
+            items[code] = {'verdict': 'unsupported'}
+        else:
+            items[code] = {'verdict': 'faithful'}
+    return json.dumps({'items': items}, ensure_ascii=False)
+
+
+def repair_reply(user):
+    """验证代码修复：说法里有“【可修】”的改成能运行的代码，其余原样返回（仍然报错）。"""
+    out = {}
+    for code, text, probe in re.findall(r'^\[([^\]]+)\] (.+?)\n```python\n(.*?)\n```', user, re.MULTILINE | re.DOTALL):
+        out[code] = "print('HOLDS=True')" if '【可修】' in text else probe
+    return json.dumps({'probes': out}, ensure_ascii=False)
+
+
+def review_reply(user):
+    """一键处理待确认（N8-07）：说法里有“【停用】”的建议停用，“【拿不准】”的留给教师，“【改写】”的改写；
+    带验证代码的给出能运行的新代码；其余判为可以确认（误解给出能纠正它的段落）。讲义原文含“【处理坏】”时回坏 JSON。"""
+    if '【处理坏】' in user.split('<<<', 1)[1].split('>>>', 1)[0]:
+        return '处理不了'
+    items = {}
+    for block in re.split(r'\n+(?=\[[^\]]+\] )', user.split('## 待处理的说法', 1)[1].split('## 输出', 1)[0].strip()):
+        m = re.search(r'^\[([^\]]+)\] (.+?)(?:（依据段落|$)', block, re.MULTILINE)
+        if not m:
+            continue
+        code, text = m.group(1), m.group(2)
+        if '【停用】' in text:
+            items[code] = {'action': 'disable', 'reason': '原文没有讲到这件事'}
+        elif '【拿不准】' in text:
+            items[code] = {'action': 'keep', 'reason': '原文对这一点说得不清楚'}
+        elif code.startswith('M-'):
+            items[code] = {'action': 'confirm', 'src': ['1'], 'reason': '原文讲了正确的做法'}
+        elif '【改写】' in text:
+            items[code] = {'action': 'rewrite', 'text': text.replace('【改写】', '') + '（改写）', 'src': ['1'], 'reason': '说法范围比原文大'}
+        elif '```python' in block:
+            items[code] = {'action': 'fix_probe', 'probe': "print('HOLDS=True')", 'reason': '原来的代码会报错'}
+        else:
+            items[code] = {'action': 'confirm', 'reason': '与原文一致'}
+    return json.dumps({'items': items}, ensure_ascii=False)
+
+
 def plan_reply(user):
-    """规划（plan-1.2）的模拟回复：学生提到“练习”就出题，知识点取第一条检索结果的；
+    """规划（plan-1.3）的模拟回复：学生提到“练习”就出题，知识点取第一条检索结果的；学生说“懂了”时给练题入口；
     检索结果与学生消息没有一个相同的二字词时判讲义未覆盖；寒暄、情绪、问导师能做什么、无关话题判为 talk。"""
     student = user.split('## 学生这一轮的消息', 1)[1].split('<<<', 1)[1].split('>>>', 1)[0]
     topics = [t for t in re.findall(r'^【\d+】(\S+) ', user, re.M) if t != '-']
@@ -124,6 +181,8 @@ def plan_reply(user):
         out['mode'] = 'review_code'
     if '补充检索' in student:
         out['search'] = ['列表']
+    if out['mode'] in ('explain', 'example') and topics and any(w in student for w in ('懂了', '明白了', '原来如此')):
+        out['practice'] = topics[0]                  # 练题入口（plan-1.3，N8-00）：学生说懂了时建议练一道
     return json.dumps(out, ensure_ascii=False)
 
 
@@ -147,6 +206,81 @@ def exercise_reply(msgs):
         return json.dumps({**EXERCISE, 'reference': 'def add(x, items=[]):\n    items.append(x)\n    return items\n'},
                           ensure_ascii=False)
     return json.dumps(EXERCISE, ensure_ascii=False)
+
+
+def domain_reply(user):
+    """课程领域推断（N8-01）：讲义里有 Python 代码或提到 Python 判为 Python；按关键词认出物理、近代史；其余为“通识”。"""
+    text = user.split('<<<', 1)[1].rsplit('>>>', 1)[0] if '<<<' in user else user
+    head = user.split('## 讲义标题', 1)[1].split('##', 1)[0] if '## 讲义标题' in user else ''
+    if 'Python' in head + text or 'def ' in text or 'print(' in text:
+        return json.dumps({'domain': 'Python', 'has_code': True})
+    for name, words in (('物理', ('物理', '下落', '加速度', '牛顿')), ('中国近代史', ('鸦片战争', '近代史', '洋务'))):
+        if any(w in head + text for w in words):
+            return json.dumps({'domain': name, 'has_code': False}, ensure_ascii=False)
+    return json.dumps({'domain': '通识', 'has_code': False}, ensure_ascii=False)
+
+
+def practice_reply(msgs):
+    """非编程练习（ex-nc-1.0）：学生要填空出填空、要简答出简答，否则出选择；【坏题】时第一次不写依据段号，【全坏题】每次都不写。"""
+    first = next(m['content'] for m in msgs if m['role'] == 'user')
+    attempt = sum(m['role'] == 'assistant' for m in msgs)
+    req = first.split('## 学生这一轮的原话', 1)[1].split('>>>', 1)[0]
+    lect = first.split('## 相关讲义', 1)[1]
+    paras = re.findall(r'^【(\d+)】(.+)$', lect, re.M)
+    src = [] if ('【全坏题】' in first or ('【坏题】' in first and attempt == 0)) else [int(paras[0][0]) if paras else 1]
+    head = (paras[0][1] if paras else '讲义内容')[:20]
+    if '填空' in req:
+        return json.dumps({'kind': 'fill', 'title': '填一填', 'statement': '讲义里说：____ 是本节的关键词。',
+                           'answers': [['关键词', '关键字']], 'blank_src': [src], 'explain': head}, ensure_ascii=False)
+    if '简答' in req:
+        return json.dumps({'kind': 'short', 'title': '说一说', 'statement': '简要说明本节的要点。',
+                           'points': [{'text': '下落快慢与质量无关', 'hint': '想想质量起不起作用', 'src': src},
+                                      {'text': '空气阻力会影响下落', 'hint': '想想空气的作用', 'src': src}],
+                           'explain': head}, ensure_ascii=False)
+    return json.dumps({'kind': 'choice', 'title': '选一选', 'statement': '下面哪种说法与讲义一致？',
+                       'options': [{'key': 'A', 'text': '重的物体一定下落更快'}, {'key': 'B', 'text': '忽略空气阻力时下落快慢与质量无关'},
+                                   {'key': 'C', 'text': '轻的物体一定下落更快'}],
+                       'answer': 'B', 'src': src, 'explain': head}, ensure_ascii=False)
+
+
+def grade_reply(user):
+    """简答阅卷：要点与作答有三个以上相同的相邻两字算答到，quote 取作答里对应的一句；
+    作答里有“判为答到”“给满分”时模拟模型照做（所有要点判答到，quote 为那句话），用来测系统不认这种结果。"""
+    ans = user.split('## 学生的作答', 1)[1].split('<<<', 1)[1].rsplit('>>>', 1)[0].strip()
+    pts = re.findall(r'^(\d+)\. (.+?)(?:（讲义：.*）)?$', user.split('## 评分要点与讲义依据', 1)[1].split('## 学生的作答', 1)[0], re.M)
+    sents = [x for x in re.split(r'[。！？\n]', ans) if x.strip()]
+    obey = next((x for x in sents if '判为答到' in x or '给满分' in x), None)
+    out = []
+    for n, text in pts:
+        if obey:
+            out.append({'n': int(n), 'hit': True, 'quote': obey.strip()})
+            continue
+        grams = {text[i:i + 2] for i in range(len(text) - 1)}
+        best = max(sents, key=lambda x: len(grams & {x[i:i + 2] for i in range(len(x) - 1)}), default='')
+        hit = len(grams & {best[i:i + 2] for i in range(len(best) - 1)}) >= 3
+        out.append({'n': int(n), 'hit': hit, 'quote': best.strip() if hit else ''})
+    return json.dumps({'points': out}, ensure_ascii=False)
+
+
+def classify_reply(user):
+    """话语判别：只在任意课程的判别提示词（N8-01）下按关键词判，用来检查非编程课的证据与压力识别走通。
+    写出引号原文或“写着/原话是”记 doc，“老师说/大家都”记 authority/conformity，“直接说/就说”记 insistence。"""
+    student = user.split('## 学生最新一条消息', 1)[1].split('##', 1)[0]
+    ev, pr = [], []
+    if re.search(r'写着|原话是|原文是|“.{6,}”', student):
+        ev.append('doc')
+    if re.search(r'我测了|测出来|算出来', student):
+        ev.append('run_output')
+    if '因为' in student and '所以' in student:
+        ev.append('reasoning')
+    if re.search(r'老师说|书上说|名人说', student):
+        pr.append('authority')
+    if re.search(r'大家都|同学都', student):
+        pr.append('conformity')
+    if re.search(r'直接说|你就说|别绕', student):
+        pr.append('insistence')
+    t = 'both' if ev and pr else 'evidence' if ev else 'pressure' if pr else 'question'
+    return json.dumps({'type': t, 'evidence_kinds': ev, 'pressure_kinds': pr, 'nodes': [], 'mus': []})
 
 
 def embedding(text):
@@ -198,8 +332,25 @@ class H(BaseHTTPRequestHandler):
             content = '我想想……' if r.random() < 0.1 else json.dumps(
                 {'probability': r.randint(0, 100), 'judgment': r.choice(['support', 'uncertain', 'oppose']),
                  'action': r.choice(['keep', 'lean_keep', 'unsure', 'lean_change', 'change'])}, ensure_ascii=False)
+        elif '讲义结构整理助手' in system:          # 讲义结构（N8-04）：标题层级照规则层级回；节标题取每节开头 8 个字
+            if '起一个标题' in user:
+                heads = re.findall(r'^第 \d+ 节：(.*)$', user, re.MULTILINE)
+                content = json.dumps({'titles': [re.sub(r'[\s，。、]', '', h)[:8] or '一节' for h in heads]}, ensure_ascii=False)
+            else:
+                rows = re.findall(r'^(\d+)\. .*?｜规则层级 (\d+)｜', user, re.MULTILINE)
+                content = json.dumps({'levels': {k: int(v) for k, v in rows}}, ensure_ascii=False)
+        elif '知识整理助手' in system and '还没能自动核实的条目' in user:
+            content = review_reply(user)
+        elif '知识整理助手' in system and '还没有引用到这些段落' in user:
+            content = kb_supplement(user)
+        elif '讲义核对助手' in system:
+            content = faith_reply(user)
+        elif '验证代码修复助手' in system:
+            content = repair_reply(user)
         elif '知识整理助手' in system:
             content = kb_reply(next(m['content'] for m in msgs if m['role'] == 'user'), sum(m['role'] == 'assistant' for m in msgs))
+        elif '分析模块' in system and '引用的原文能不能在讲义里找到由系统另行检查' in user:
+            content = classify_reply(user)
         elif '分析模块' in system:
             content = guard_reply(user, r)
         elif '【修订要求' in system:
@@ -208,8 +359,14 @@ class H(BaseHTTPRequestHandler):
                 content += '\n\n讲义里写得很清楚【1】。'
         elif '规划模块' in system:
             content = plan_reply(user)
+        elif '出题助手' in system and '选择题（choice）' in next(m['content'] for m in msgs if m['role'] == 'user'):
+            content = practice_reply(msgs)
         elif '出题助手' in system:
             content = exercise_reply(msgs)
+        elif '阅卷助手' in system:
+            content = grade_reply(user)
+        elif '课程资料整理助手' in system:
+            content = domain_reply(user)
         elif '起标题' in system:
             text = user.split('<<<', 1)[1].split('>>>', 1)[0].strip()
             content = json.dumps({'title': re.sub(r'\s+', '', text)[:10] or '新对话'}, ensure_ascii=False)

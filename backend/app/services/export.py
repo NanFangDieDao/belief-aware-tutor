@@ -96,7 +96,7 @@ class ExportService:
             self.status[eid]['status'] = 'failed'
 
     def _build(self, eid, course_id, frm, to):
-        cond = [Session.origin == 'live']
+        cond = [Session.origin == 'live', Session.archived != 2]          # 2：删除中（N8-03）
         if course_id is not None:
             cond.append(Session.course_id == course_id)
         if frm:

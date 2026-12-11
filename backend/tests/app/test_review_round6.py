@@ -20,7 +20,7 @@ def stages_of(events):
 def test_plan_kind_sanitized():
     hits = [{'n': 1, 'topic': 'DF'}]
     talk = PL.sanitize({'kind': 'talk', 'mode': 'explain', 'use': [1], 'covered': False, 'search': ['x']}, hits, [])
-    assert talk == {'kind': 'talk', 'mode': 'chat', 'search': [], 'exercise': None, 'covered': True, 'focus': [], 'use': []}
+    assert talk == {'kind': 'talk', 'mode': 'chat', 'search': [], 'exercise': None, 'practice': None, 'covered': True, 'focus': [], 'use': []}
     study = PL.sanitize({'mode': 'quiz', 'use': [1]}, hits, [])               # 没给 kind 按学习轮
     assert study['kind'] == 'study' and study['mode'] == 'quiz'
     assert PL.sanitize({'kind': 'study', 'mode': 'chat'}, hits, [])['mode'] == 'explain'

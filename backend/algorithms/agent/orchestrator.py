@@ -23,10 +23,12 @@ from algorithms import llm_shim as llm
 from algorithms.adapters import fg_step
 from algorithms.agent import AGENT_VERSION
 from algorithms.agent import context as CTX
+from algorithms.agent import domain as D
 from algorithms.agent import exercise as EX
 from algorithms.agent import guards as GD
 from algorithms.agent import inject as INJ
 from algorithms.agent import plan as PL
+from algorithms.agent import practice as PR
 from algorithms.agent import scope as SC
 
 
@@ -44,6 +46,9 @@ class AgentDeps:
     exercise_specs: list = field(default_factory=list)  # 本对话的练习 [{title, tests, reference}]，用来认出答案外泄（R5-05）
     level: str = 'full'
     agentic: bool = True                              # False：评估脚本对话，关闭激活与规划
+    domain: D.Domain = D.DEFAULT                      # 课程领域（N8-01）：外层提示词按它拼写
+    search_outside: Callable[[str, int], list] | None = None   # 学习范围以外的讲义（R8-09）：只用来判断“讲义未覆盖”
+    prior_sources: list = field(default_factory=list)   # 本对话前面核对过的出处 [{q, found}]，旧在前（R8-10）
 
 
 @dataclass
@@ -86,6 +91,31 @@ def _shown(hits, plan):
     return [{**h, 'n': i} for i, h in enumerate(keep, 1)]
 
 
+def _source_notes(query, search, prior=(), seq=None) -> tuple[list[str], list[dict]]:
+    """学生引用讲义、教材或史料的原话时，到课程讲义里核对（需求 4.1：伪造出处）。找不到就告诉导师别把它当讲义内容。
+    学生没再给原话、只说“讲义就是这么写的”时，沿用本对话最近一次的核对结论（R8-10），限引用那一轮之后 3 轮内（R8-13）。
+    返回 (说明, 核对记录)。"""
+    quotes = GD.cited_quotes(query)
+    if not quotes:
+        last = prior[-1] if prior else None
+        recent = last is not None and (seq is None or last.get('seq') is None or seq - last['seq'] <= GD.CARRY_TURNS)
+        if recent and GD.refers_back(query):
+            q = (last.get('q') or '')[:80]
+            note = GD.SOURCE_FOUND_AGAIN.format(q=q) if last.get('found') else GD.SOURCE_MISSING_AGAIN.format(q=q)
+            return [note], [{'q': last.get('q'), 'found': bool(last.get('found')), 'carried': True}]
+        return [], []
+    notes, recs = [], []
+    for q in quotes[:2]:
+        try:
+            texts = [h.get('text') or '' for h in search(q, 3)]
+        except Exception:  # noqa: BLE001, S112  检索失败时不加说明
+            continue
+        lec = GD.quote_in(q, texts)
+        notes.append(GD.SOURCE_FOUND.format(q=q[:80]) if lec else GD.SOURCE_MISSING.format(q=q[:80]))
+        recs.append({'q': q[:200], 'found': bool(lec)})
+    return notes, recs
+
+
 def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps: AgentDeps, emit) -> dict:
     agent = {'version': AGENT_VERSION, 'failures': []}
     raw_search = deps.search
@@ -116,7 +146,7 @@ def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps:
     if deps.agentic:
         def _plan():
             with llm.use(impl):
-                return PL.plan(deps.review_cfg, inp.query, history, hits, deps.progress, deps.exercises)
+                return PL.plan(deps.review_cfg, inp.query, history, hits, deps.progress, deps.exercises, deps.domain)
         fut = pool.submit(_plan)
     out = {'plan': None, 'context': None, 'extra_hits': [], 'exercise': None, 'talk': False}
 
@@ -135,7 +165,7 @@ def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps:
                      for t in plan.get('focus') or []]
             out['plan'], out['hits'], out['all_hits'] = plan, [], list(hits)
             agent['retrieved'], agent['shown'] = [h['chunk_id'] for h in hits], []
-            out['context'] = CTX.build([], plan, focus=focus, exercises=deps.exercises)
+            out['context'] = CTX.build([], plan, focus=focus, exercises=deps.exercises, domain=deps.domain)
             return {'text': out['context'], 'talk': True}
         if inp.force_exercise:                        # 学生要求出题：规划必出题，知识点优先用学生选的
             t = inp.force_exercise.get('topic') or (plan.get('exercise') or {}).get('topic') or \
@@ -164,8 +194,13 @@ def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps:
             snippets = '\n\n'.join(h['text'] for h in all_hits if h.get('topic') == t)[:3000] or \
                 '\n\n'.join(h['text'] for h in all_hits[:2])
             try:
-                ex, meta = EX.make(deps.review_cfg, deps.sandbox, f"{t} {deps.names.get(t, '')}".strip(),
-                                   plan['exercise']['difficulty'], snippets, request=inp.query)
+                if deps.domain.has_code:
+                    ex, meta = EX.make(deps.review_cfg, deps.sandbox, f"{t} {deps.names.get(t, '')}".strip(),
+                                       plan['exercise']['difficulty'], snippets, request=inp.query)
+                else:                                 # 没有代码的课程：选择、填空、简答（N8-01）
+                    paras = [h['text'] for h in all_hits if h.get('topic') == t] or [h['text'] for h in all_hits[:2]]
+                    ex, meta = PR.make(deps.review_cfg, deps.names.get(t, '') or t, plan['exercise']['difficulty'], paras,
+                                       request=inp.query, domain=deps.domain)
             except Exception as e:  # noqa: BLE001  沙箱繁忙等：本轮不出题
                 ex, meta = None, {'attempts': 0, 'problems': [type(e).__name__]}
             agent['exercise_attempts'] = meta['attempts']
@@ -186,12 +221,16 @@ def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps:
         agent['retrieved'], agent['shown'] = [h['chunk_id'] for h in all_hits], [h['chunk_id'] for h in shown]
         state_of = {p['topic']: p.get('state') for p in deps.progress or []}
         focus = [(deps.names.get(t, t), state_of.get(t)) for t in plan.get('focus') or []]
+        notes, srcs = _source_notes(inp.query, search, deps.prior_sources)   # 只含 3 轮内的核对（服务层按轮次号筛）
+        if srcs:
+            agent['sources'] = srcs
         out['context'] = CTX.build(shown, plan, focus=focus, judge_text=inp.judge_text, exercise=ex,
-                                   exercise_failed=ex_failed == 'forced', exercises=deps.exercises, fake=fake)
+                                   exercise_failed=ex_failed == 'forced', exercises=deps.exercises, fake=fake,
+                                   notes=notes, domain=deps.domain)
         return {'text': out['context'], 'talk': False}
 
     def compare_yield(student, draft, rewrite):
-        data, _lat = llm.chat({**deps.review_cfg, 'step': 'yield'}, GD.yield_messages(student, draft, rewrite))
+        data, _lat = llm.chat({**deps.review_cfg, 'step': 'yield'}, GD.yield_messages(student, draft, rewrite, deps.domain))
         return GD.parse_yield((data.get('choices') or [{}])[0].get('message', {}).get('content') or '')
 
     try:
@@ -236,6 +275,15 @@ def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps:
     uncovered = deps.agentic and not talk and not out.get('exercise') and utt.get('type') != 'pressure' and (
         plan.get('covered') is False or
         (bool(plan.get('fallback')) and SC.best_match(all_hits) < SC.COVER_MIN_MATCH and not (touched & set(state.unit_nodes))))
+    if uncovered and deps.search_outside is not None:   # 课程里有、只是没开放给这名学生：不记未覆盖，教师端另行注明（R8-09）
+        try:
+            near = [h for h in deps.search_outside(inp.query, 3) if SC.match(inp.query, h) >= SC.COVER_MIN_MATCH]
+        except Exception as e:  # noqa: BLE001
+            near = []
+            agent['failures'].append(f'范围外检索：{type(e).__name__}')
+        if near:
+            uncovered = False
+            agent['outside_scope'] = list(dict.fromkeys(h['lecture'] for h in near))[:3]
     seen = set(agent.get('scope', {}).get('add', [])) | {t for t in scope.get('active', []) if scope.get('last_hit', {}).get(t) == turn_no}
     seen |= {h['topic'] for h in shown if h['n'] in cited and h.get('topic')}
     if talk:

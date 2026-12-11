@@ -35,6 +35,11 @@ class Best(Strict):
     submissions: int
 
 
+class ChoiceOption(Strict):
+    key: str
+    text: str
+
+
 class ExerciseView(Strict):
     id: int
     title: str
@@ -43,6 +48,9 @@ class ExerciseView(Strict):
     difficulty: str
     status: str
     best: Best | None = None
+    kind: Literal['code', 'choice', 'fill', 'short'] = 'code'       # 非编程练习（N8-01）
+    options: list[ChoiceOption] | None = None                       # 选择题的选项
+    blanks: int | None = None                                       # 填空题的空数
 
 
 class FailedTest(Strict):
@@ -57,6 +65,13 @@ class SubmissionView(Strict):
     failed: list[FailedTest]
     error: str | None
     not_run: bool = False       # 代码没能运行（语法错误、导入失败），不列测试提示（U4-07）
+    kind: str = 'code'          # 练习类型：code / choice / fill / short（N8-01）
+
+
+class Offer(Strict):
+    """练题入口（N8-00）：导师认为这一轮讲完适合练一道时，在回复下面给出的节。"""
+    section_id: int
+    title: str
 
 
 class TurnView(Strict):
@@ -75,6 +90,7 @@ class TurnView(Strict):
     references: list[Citation]
     exercise: ExerciseView | None
     submission: SubmissionView | None
+    offer: Offer | None = None
     created_at: str
     finished_at: str | None
 
@@ -156,7 +172,10 @@ class ExerciseRequest(BaseModel):
 
 
 class SubmissionIn(BaseModel):
-    code: str = Field(min_length=1, max_length=20000)
+    """编程题交 code；选择题、简答题交 answer；填空题交 blanks（逐空）。"""
+    code: str | None = Field(default=None, min_length=1, max_length=20000)
+    answer: str | None = Field(default=None, min_length=1, max_length=4000)
+    blanks: list[str] | None = Field(default=None, max_length=5)
 
 
 class SubmissionAccepted(Strict):

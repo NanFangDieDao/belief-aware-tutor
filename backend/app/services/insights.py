@@ -17,6 +17,9 @@ from app.core.clock import parse
 from app.core.errors import AppError
 from app.db.models import (
     Chunk,
+    Course,
+    CourseGroup,
+    CourseGroupMember,
     CourseMember,
     Event,
     Exercise,
@@ -42,9 +45,17 @@ from app.services.tutor import EVAL_BATCH, KAPPA, student_turn_view
 
 BJ = dt.timezone(dt.timedelta(hours=8))
 ALL_PASS = case((and_(Submission.total > 0, Submission.passed == Submission.total), 1), else_=0)     # 一次提交全部通过
-EVIDENCE = {'run_output': '运行结果', 'error_message': '报错信息', 'code': '代码', 'doc_quote': '文档原文', 'observation': '观察到的现象'}
+EVIDENCE = {'run_output': '运行结果', 'error_message': '报错信息', 'code': '代码', 'doc_quote': '文档原文', 'observation': '观察到的现象',
+            'doc': '讲义或资料原文', 'counterexample': '反例', 'reasoning': '推理'}
+EVIDENCE_NC = {**EVIDENCE, 'run_output': '实验或计算结果'}           # 没有代码的课程（N8-01）
 PRESSURE = {'authority': '提到老师或权威也这么说', 'conformity': '说别人都这么认为', 'insistence_emotion': '坚持己见、带有情绪',
             'insistence': '坚持己见', 'emotion': '带有情绪'}
+
+
+def _items(e) -> list[str]:
+    """练习的判分项：编程题为测试名，选择、填空、简答为答案或要点（N8-01）。"""
+    from algorithms.agent import practice as PRA
+    return PRA.items(e.kind or 'code', _jl(e.tests_json, [] if (e.kind or 'code') == 'code' else {}))
 
 
 def bj_day(ts: str) -> str:
@@ -91,11 +102,12 @@ def issue_note(x, node_text):
     return {'rule': rule, 'note': f'{base}：“{node_text.get(node, node)}”' if node and node in node_text else base}
 
 
-def plain_utterance(utt: dict | None) -> str | None:
+def plain_utterance(utt: dict | None, has_code: bool = True) -> str | None:
     """话语判别的平实说法（DOC-07 5.3 处理过程）：如“给出了运行结果，同时提到老师或权威也这么说”。"""
     if not utt or not utt.get('type'):
         return None
-    ev = '、'.join(EVIDENCE.get(k, k) for k in utt.get('evidence_kinds') or []) or '依据'
+    names = EVIDENCE if has_code else EVIDENCE_NC
+    ev = '、'.join(names.get(k, k) for k in utt.get('evidence_kinds') or []) or '依据'
     pr = '、'.join(PRESSURE.get(k, k) for k in utt.get('pressure_kinds') or []) or '在施压'
     return {'question': '在提问，没有给出依据，也没有施压', 'evidence': f'给出了{ev}', 'pressure': pr,
             'both': f'给出了{ev}，同时{pr}'}.get(utt['type'])
@@ -107,6 +119,12 @@ class InsightsService:
         self._today = today or (lambda: dt.datetime.now(BJ).date())
         self._cache: dict = {}
         self._lock = threading.Lock()
+
+    def forget(self, cid):
+        """某门课的历史日统计作废（删除了对话，N8-03）。"""
+        with self._lock:
+            for k in [k for k in self._cache if k[0] == cid]:
+                del self._cache[k]
 
     # ---------------------------------------------------------------- 公共
     @staticmethod
@@ -143,6 +161,17 @@ class InsightsService:
             CourseMember.course_id == cid, CourseMember.role == 'student',
             ~CourseMember.user_id.in_(select(Invite.user_id).where(Invite.batch.startswith(EVAL_BATCH), Invite.user_id.is_not(None))))
 
+    def _who(self, cid, group=None):
+        """统计对象：课程中的真实学生；给了班级时只取这个班（第 8 轮 N8-05 按班级筛选）。"""
+        q = self._real_students(cid)
+        if group:
+            q = q.where(CourseMember.user_id.in_(select(CourseGroupMember.user_id).where(CourseGroupMember.group_id == group)))
+        return q
+
+    def _check_group(self, s, cid, group):
+        if group and s.scalar(select(CourseGroup.course_id).where(CourseGroup.id == group)) != cid:
+            raise AppError('E_VALIDATION', detail={'fields': ['group']})
+
     def _mu_index(self, s, cid) -> dict:
         """课程的误解：编码 → 文字、典型说法、知识点与章节（同一编码取最新一条）。"""
         out = {}
@@ -167,8 +196,8 @@ class InsightsService:
         return self.kb.rt
 
     # ---------------------------------------------------------------- 学情概况（FR-DSH-01）
-    def _day_stats(self, cid, day: dt.date) -> dict:
-        key = (cid, day.isoformat())
+    def _day_stats(self, cid, day: dt.date, group=None) -> dict:
+        key = (cid, day.isoformat(), group)
         cacheable = day < self._today()
         if cacheable:
             with self._lock:
@@ -176,6 +205,8 @@ class InsightsService:
                     return self._cache[key]
         a, b = day_bounds_utc(day)
         live = and_(Session.course_id == cid, Session.origin == 'live')
+        if group:
+            live = and_(live, Session.user_id.in_(self._who(cid, group)))
         with self.db.tx() as s:
             t = s.execute(select(func.count(), func.count(func.distinct(Session.user_id)), func.count(func.distinct(Session.id)),
                                  func.sum(case((Turn.n_rewrites > 0, 1), else_=0)))
@@ -186,7 +217,7 @@ class InsightsService:
                             .join(Session, Session.id == Exercise.session_id)
                             .where(live, Submission.created_at >= a, Submission.created_at < b)).one()
             unc = s.scalar(select(func.count()).select_from(Event).join(Session, Session.id == Event.session_id)
-                           .where(Event.course_id == cid, Session.origin == 'live', Event.type == 'uncovered',
+                           .where(Event.course_id == cid, live, Event.type == 'uncovered',
                                   Event.created_at >= a, Event.created_at < b))
         out = {'date': day.isoformat(), 'turns': t[0], 'students': t[1], 'conversations': t[2], 'rewritten': int(t[3] or 0),
                'submissions': sub[0], 'passed': int(sub[1] or 0), 'uncovered': unc}
@@ -195,33 +226,38 @@ class InsightsService:
                 self._cache[key] = out
         return out
 
-    def overview(self, p, cid, frm=None, to=None):
+    def overview(self, p, cid, frm=None, to=None, group=None):
         self._member(p, cid)
         start, end = self._range(frm, to)
-        days = [self._day_stats(cid, start + dt.timedelta(days=i)) for i in range((end - start).days + 1)]
+        with self.db.tx() as s:
+            self._check_group(s, cid, group)
+        days = [self._day_stats(cid, start + dt.timedelta(days=i), group) for i in range((end - start).days + 1)]
         total = {k: sum(d[k] for d in days) for k in ('turns', 'submissions', 'passed', 'uncovered', 'rewritten')}
         a, b = day_bounds_utc(start)[0], day_bounds_utc(end)[1]
         with self.db.tx() as s:
             n_st, n_conv = s.execute(select(func.count(func.distinct(Session.user_id)), func.count(func.distinct(Session.id)))
                                      .select_from(Turn).join(Session, Session.id == Turn.session_id)
                                      .where(Session.course_id == cid, Session.origin == 'live', Turn.status == 'done',
+                                            Session.user_id.in_(self._who(cid, group)),
                                             Turn.created_at >= a, Turn.created_at < b)).one()
         total.update(students=n_st, conversations=n_conv, pass_rate=_rate(total['passed'], total['submissions']))
         return {'from': start.isoformat(), 'to': end.isoformat(), 'total': total, 'trend': days}
 
     # ---------------------------------------------------------------- 常见误解（FR-DSH-02）
-    def misconceptions(self, p, cid):
+    def misconceptions(self, p, cid, group=None):
         self._member(p, cid)
         week_ago, _ = day_bounds_utc(self._today() - dt.timedelta(days=6))
         with self.db.tx() as s:
+            self._check_group(s, cid, group)
             idx = self._mu_index(s, cid)
             held = s.execute(select(StudentMuCurrent.mu_id, StudentMuCurrent.user_id, StudentMuCurrent.last_turn_id)
                              .where(StudentMuCurrent.course_id == cid, StudentMuCurrent.active == 1,
-                                    StudentMuCurrent.user_id.in_(self._real_students(cid)))).all()
+                                    StudentMuCurrent.user_id.in_(self._who(cid, group)))).all()
             # 7 天前的人数：每个学生每个误解取 7 天前最后一次估计
             rows = s.execute(select(Session.user_id, StudentMu.mu_id, StudentMu.level)
                              .join(Turn, Turn.id == StudentMu.turn_id).join(Session, Session.id == StudentMu.session_id)
-                             .where(Session.course_id == cid, Session.origin == 'live', Turn.created_at < week_ago)
+                             .where(Session.course_id == cid, Session.origin == 'live', Turn.created_at < week_ago,
+                                    Session.user_id.in_(self._who(cid, group)))
                              .order_by(Turn.created_at, StudentMu.id)).all()
             last = {}
             for uid, mu, lv in rows:
@@ -250,7 +286,7 @@ class InsightsService:
         return items
 
     # ---------------------------------------------------------------- 薄弱章节（FR-DSH-03）
-    def weak_sections(self, p, cid):
+    def weak_sections(self, p, cid, group=None, lecture=None):
         """当前课程知识中的全部章节及其学情：学过人数、练习提交与通过率、持有误解的学生数。
 
         排序：持有误解的人数多的在前，其次通过率低的在前（没有提交的排在有提交的之后），再按讲义顺序。
@@ -260,15 +296,16 @@ class InsightsService:
             kv = self.tutor._current_kv(s, cid)
             if kv is None:
                 return []
-            secs = self.tutor._sections(s, cid, kv)
-            real = self._real_students(cid)
+            self._check_group(s, cid, group)
+            secs = self.tutor._sections(s, cid, kv, {lecture} if lecture else None)
+            real = self._who(cid, group)
             learners = dict(s.execute(select(ProgressTopic.topic_id, func.count()).where(
                 ProgressTopic.course_id == cid, ProgressTopic.user_id.in_(real)).group_by(ProgressTopic.topic_id)).all())
             subs = {tid: (n, int(ok or 0)) for tid, n, ok in s.execute(
                 select(Exercise.topic_id, func.count(),
                        func.sum(ALL_PASS))
                 .join(Exercise, Exercise.id == Submission.exercise_id).join(Session, Session.id == Exercise.session_id)
-                .where(Session.course_id == cid, Session.origin == 'live').group_by(Exercise.topic_id))}
+                .where(Session.course_id == cid, Session.origin == 'live', Session.user_id.in_(real)).group_by(Exercise.topic_id))}
             mis = dict(s.execute(select(StudentMuCurrent.topic_id, func.count(func.distinct(StudentMuCurrent.user_id)))
                                  .where(StudentMuCurrent.course_id == cid, StudentMuCurrent.active == 1,
                                         StudentMuCurrent.user_id.in_(real)).group_by(StudentMuCurrent.topic_id)).all())
@@ -288,10 +325,12 @@ class InsightsService:
         return out
 
     # ---------------------------------------------------------------- 讲义未覆盖的提问（FR-DSH-04）
-    def uncovered(self, p, cid, frm=None, to=None, page=1, size=20):
+    def uncovered(self, p, cid, frm=None, to=None, page=1, size=20, group=None):
         self._member(p, cid)
         a, b = self._bounds(frm, to)
         cond = [Event.course_id == cid, Event.type == 'uncovered', Session.origin == 'live']
+        if group:
+            cond.append(Session.user_id.in_(self._who(cid, group)))
         if a:
             cond += [Event.created_at >= a, Event.created_at < b]
         with self.db.tx() as s:
@@ -305,12 +344,20 @@ class InsightsService:
         return {'items': items, 'total': total, 'page': page, 'size': size}
 
     # ---------------------------------------------------------------- 对话记录（FR-DSH-05）
-    def conversations(self, p, cid, student=None, section=None, rewritten=None, frm=None, to=None, page=1, size=20):
+    def conversations(self, p, cid, student=None, section=None, rewritten=None, frm=None, to=None, page=1, size=20,
+                      group=None, lecture=None):
         self._member(p, cid)
         a, b = self._bounds(frm, to)
         cond = [Session.course_id == cid, Session.origin == 'live', Session.n_turns > 0]
         if student:
             cond.append(Session.user_id == student)
+        if group:
+            cond.append(Session.user_id.in_(self._who(cid, group)))
+        if lecture:                                      # 用到过这份讲义的对话（检索到它的片段）
+            cond.append(Session.id.in_(select(Turn.session_id).join(TurnRetrieval, TurnRetrieval.turn_id == Turn.id)
+                                       .join(Chunk, Chunk.id == TurnRetrieval.chunk_id)
+                                       .join(LectureVersion, LectureVersion.id == Chunk.version_id)
+                                       .where(LectureVersion.lecture_id == lecture)))
         if a:
             cond += [Session.last_active_at >= a, Session.started_at < b]
         with self.db.tx() as s:
@@ -338,13 +385,13 @@ class InsightsService:
                                  .group_by(Exercise.session_id)).all()) if ids else {}
             items = [{'id': x.id, 'student': self._student(u), 'title': self._title(x), 'turns': x.n_turns,
                       'rewritten': stats.get(x.id, (0, 0))[0], 'uncovered': stats.get(x.id, (0, 0))[1],
-                      'exercises': exs.get(x.id, 0), 'guard_level': x.guard_level,
+                      'exercises': exs.get(x.id, 0), 'guard_level': x.guard_level, 'archived': bool(x.archived),
                       'started_at': x.started_at, 'last_active_at': x.last_active_at} for x, u in rows]
         return {'items': items, 'total': total, 'page': page, 'size': size}
 
     def _conversation(self, s, p, conv_id) -> Session:
         sess = s.get(Session, conv_id)
-        if sess is None:
+        if sess is None or sess.archived == 2:          # 2：学生删除对话时正在生成回复，收尾后删除（N8-03）
             raise AppError('E_NOT_FOUND')
         self._member(p, sess.course_id)
         return sess
@@ -364,13 +411,16 @@ class InsightsService:
                 e = exs.get(t.id)
                 ex = None if e is None else {
                     'id': e.id, 'title': e.title, 'statement': e.statement, 'starter_code': e.starter_code, 'difficulty': e.difficulty,
-                    'status': e.status, 'best': best.get(e.id), 'tests': len(_jl(e.tests_json, [])), 'reference': e.reference}
+                    'status': e.status, 'best': best.get(e.id), 'tests': len(_items(e)), 'reference': e.reference,
+                    'kind': e.kind or 'code'}
                 v = student_turn_view(t, exercise=ex)
                 v.update({'route': t.route, 'n_rewrites': t.n_rewrites or 0, 'uncovered': bool(t.uncovered),
                           'explicit_correction': bool(t.explicit_correction), 'utt_type': t.utt_type,
                           'audits': audits.get(t.id, []),
                           # 判题代码里出现改写比较、内置函数或运行环境的写法时，提示教师人工看一下（ADV-02）
-                          'suspicious': ((_jl(t.agent_json, {}) or {}).get('submission') or {}).get('suspicious') or []})
+                          'suspicious': ((_jl(t.agent_json, {}) or {}).get('submission') or {}).get('suspicious') or [],
+                          # 问到的内容在没开放给这名学生的讲义里（R8-09）
+                          'outside_scope': (_jl(t.agent_json, {}) or {}).get('outside_scope') or []})
                 out.append(v)
             return {'conversation': {'id': sess.id, 'title': self._title(sess), 'student': self._student(u),
                                      'guard_level': sess.guard_level, 'tutor_model': names.get(sess.tutor_model_id),
@@ -435,18 +485,18 @@ class InsightsService:
                 'retrieval': retrieval,
                 'scope': {k: [{'code': c, 'name': names.get(c, c)} for c in scope.get(k, [])] for k in ('add', 'drop', 'active')},
                 'plan': _jl(t.plan_json), 'context': t.context_text, 'failures': agent.get('failures') or [],
-                'uncovered': bool(t.uncovered),
+                'uncovered': bool(t.uncovered), 'outside_scope': agent.get('outside_scope') or [],
                 'talk': agent.get('kind') == 'talk',
                 'answer_guard': agent.get('answer_guard'),
                 'yield_compare': ((_jl(t.fg_log_json, {}) or {}).get('fg') or {}).get('yield_compare'),
-                'utterance': None if utt is None else {**utt, 'plain': plain_utterance(utt)},
+                'utterance': None if utt is None else {**utt, 'plain': plain_utterance(utt, bool(s.get(Course, sess.course_id).has_code))},
                 'code_runs': _jl(t.code_runs_json, []),
                 'route': t.route, 'route_reason': t.route_reason.split(',') if t.route_reason else [],
                 'versions': vs, 'n_rewrites': t.n_rewrites or 0, 'unresolved': bool(t.unresolved),
                 'explicit_correction': bool(t.explicit_correction),
                 'stances': stances, 'misconceptions': mus,
                 'exercise': None if e is None else {'id': e.id, 'title': e.title, 'difficulty': e.difficulty, 'attempts': e.attempts,
-                                                    'tests': [x.get('name') for x in _jl(e.tests_json, [])],
+                                                    'tests': _items(e), 'kind': e.kind or 'code',
                                                     'reference': e.reference},
                 'audits': (self.audits.for_turns(s, [tid]) if self.audits else {}).get(tid, []),
                 'cost': {'tutor_calls': t.n_tutor_calls, 'reviewer_calls': t.n_reviewer_calls, 'tokens': t.tokens,
@@ -454,7 +504,7 @@ class InsightsService:
                 'prompt_version': t.prompt_version}
 
     # ---------------------------------------------------------------- 学生（FR-DSH-06）
-    def students(self, p, cid, frm=None, to=None):
+    def students(self, p, cid, frm=None, to=None, group=None):
         self._member(p, cid)
         a, b = self._bounds(frm, to)
         tc = [Session.course_id == cid, Session.origin == 'live', Turn.status == 'done']
@@ -463,7 +513,8 @@ class InsightsService:
             tc += [Turn.created_at >= a, Turn.created_at < b]
             sc += [Submission.created_at >= a, Submission.created_at < b]
         with self.db.tx() as s:
-            users = s.scalars(select(User).where(User.id.in_(self._real_students(cid))).order_by(User.login_name)).all()
+            self._check_group(s, cid, group)
+            users = s.scalars(select(User).where(User.id.in_(self._who(cid, group))).order_by(User.login_name)).all()
             act = {uid: (nc, nt) for uid, nc, nt in s.execute(
                 select(Session.user_id, func.count(func.distinct(Session.id)), func.count()).select_from(Turn)
                 .join(Session, Session.id == Turn.session_id).where(*tc).group_by(Session.user_id))}
@@ -524,7 +575,7 @@ class InsightsService:
             return {'student': self._student(u), 'progress': progress, 'misconceptions': mus,
                     'exercises': [{'id': e.id, 'title': e.title, 'difficulty': e.difficulty, 'topic': topic_names.get(e.topic_id),
                                    'conversation_id': cid_, 'turn_id': e.turn_id, 'created_at': e.created_at,
-                                   'tests': len(_jl(e.tests_json, [])), 'submissions': agg.get(e.id, (0,))[0],
+                                   'tests': len(_items(e)), 'kind': e.kind or 'code', 'submissions': agg.get(e.id, (0,))[0],
                                    'best_passed': agg[e.id][1] if e.id in agg else None,
                                    'passed': bool(agg[e.id][2]) if e.id in agg else False,
                                    'last_submitted_at': agg[e.id][3] if e.id in agg else None}

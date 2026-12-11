@@ -57,6 +57,7 @@
 .el-message-box__btns .el-button { transition: transform 0.45s var(--spring), background var(--dur) !important; }
 .el-message-box__btns .el-button:active { transform: scale(0.97); transition-duration: 0.1s !important; }
 .el-message-box__btns .el-button--primary { background: var(--cta); border-color: var(--cta); color: var(--on-cta); box-shadow: var(--shadow-ink); }
+.el-message-box__btns .el-button--primary.is-danger { background: var(--seal); border-color: var(--seal); color: var(--surface-raised); box-shadow: none; }
 
 /* 抽屉：浮在右侧、四周留出 10px 的半透明面板 */
 .el-drawer.rtl {

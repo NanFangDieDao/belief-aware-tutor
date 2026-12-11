@@ -72,6 +72,40 @@ class Course(Base):
     name: Mapped[str] = nn()
     unit_ids_json: Mapped[str] = nn()
     created_at: Mapped[str] = nn()
+    # 课程领域（迁移 0008，第 8 轮 N8-01）：由第一份讲义推断，教师可改；domain_auto 为 1 时还没被教师改过
+    domain: Mapped[str | None] = mapped_column(Text)
+    has_code: Mapped[int] = nn(Integer, default=1, server_default='1')
+    domain_auto: Mapped[int] = nn(Integer, default=1, server_default='1')
+    # 归档（迁移 0010，第 9 轮 U9-06）：教师端课程列表收起，学生端不再列出，可恢复
+    archived: Mapped[int] = nn(Integer, default=0, server_default='0')
+
+
+class CourseGroup(Base):
+    """班级（迁移 0008，N8-05）：一门课里的学生分组，可改名；一个学生可在多个班级。"""
+    __tablename__ = 'course_group'
+    __table_args__ = (UniqueConstraint('course_id', 'name'),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    course_id: Mapped[int] = fk('course.id', nullable=False)
+    name: Mapped[str] = nn()
+    created_at: Mapped[str] = nn()
+
+
+class CourseGroupMember(Base):
+    __tablename__ = 'course_group_member'
+    __table_args__ = (PrimaryKeyConstraint('group_id', 'user_id'), Index(None, 'user_id'))
+    group_id: Mapped[int] = mapped_column(Integer, ForeignKey('course_group.id'))
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey('user.id'))
+
+
+class LectureScope(Base):
+    """讲义开放给谁（迁移 0008，N8-05）：all 全体学生 / group 某个班级 / user 某个学生；没有记录的讲义不对学生开放。"""
+    __tablename__ = 'lecture_scope'
+    __table_args__ = (enum_check('target', ('all', 'group', 'user')), UniqueConstraint('lecture_id', 'target', 'target_id'),
+                      Index(None, 'lecture_id'))
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    lecture_id: Mapped[int] = fk('lecture.id', nullable=False)
+    target: Mapped[str] = nn()
+    target_id: Mapped[int | None] = mapped_column(Integer)
 
 
 class Invite(Base):
@@ -343,7 +377,7 @@ class AdminLog(Base):
 
 # ---------------------------------------------------------------- 3.5 后台任务、体检与复盘
 TASK_STATUS = ('queued', 'running', 'paused', 'done', 'failed', 'cancelled')
-TASK_KINDS = ('checkup', 'audit', 'lecture_import')
+TASK_KINDS = ('checkup', 'audit', 'lecture_import', 'claim_review')
 
 
 class Task(Base):
@@ -480,6 +514,8 @@ class LectureVersion(Base):
     file_sha256: Mapped[str | None] = mapped_column(Text)
     size_bytes: Mapped[int | None] = mapped_column(Integer)
     note: Mapped[str | None] = mapped_column(Text)
+    base_version_id: Mapped[int | None] = mapped_column(Integer)     # 重新切分所依据的版本（N8-04）
+    review_task_id: Mapped[int | None] = mapped_column(Integer)      # 最近一次一键处理待确认的任务（N8-07）
     status: Mapped[str] = nn()
     task_id: Mapped[int | None] = fk('task.id')
     builder_version: Mapped[str | None] = mapped_column(Text)
@@ -505,6 +541,9 @@ class Section(Base):
     error: Mapped[str | None] = mapped_column(Text)
     topic_id: Mapped[int | None] = mapped_column(Integer, ForeignKey('topic.id', use_alter=True))
     injection_ok_json: Mapped[str | None] = mapped_column(Text)     # 教师标为正常内容的句子（迁移 0006，R5-12）
+    kind: Mapped[str] = nn(default='body', server_default='body')      # body 学习章节 / skipped 已略过（迁移 0007，N8-04）
+    skip_reason: Mapped[str | None] = mapped_column(Text)
+    path: Mapped[str | None] = mapped_column(Text)                     # 上级标题路径
 
 
 class Chunk(Base):
@@ -552,6 +591,32 @@ class Claim(Base):
     updated_by: Mapped[int | None] = fk('user.id')
     created_at: Mapped[str] = nn()
     updated_at: Mapped[str] = nn()
+    src_json: Mapped[str | None] = mapped_column(Text)                 # 依据段落编号（迁移 0007，N8-06）
+
+
+class ClaimProposal(Base):
+    """一键处理待确认（迁移 0007，N8-07）：模型对一条说法或误解给出的处理意见与验证结果；教师接受后才生效。"""
+    __tablename__ = 'claim_proposal'
+    __table_args__ = (enum_check('action', ('fix_probe', 'confirm', 'rewrite', 'disable', 'keep')),
+                      enum_check('outcome', ('confirmed', 'rewritten', 'disabled', 'needs_you')),
+                      enum_check('status', ('proposed', 'accepted', 'reverted')))
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    task_id: Mapped[int] = fk('task.id', nullable=False, index=True)
+    version_id: Mapped[int] = fk('lecture_version.id', nullable=False, index=True)
+    claim_id: Mapped[int | None] = fk('claim.id')                       # 说法与误解二选一
+    misconception_id: Mapped[int | None] = fk('misconception.id')
+    action: Mapped[str] = nn()
+    outcome: Mapped[str] = nn()
+    text: Mapped[str | None] = mapped_column(Text)
+    probe: Mapped[str | None] = mapped_column(Text)
+    src_json: Mapped[str | None] = mapped_column(Text)
+    value: Mapped[int | None] = mapped_column(Integer)
+    reason: Mapped[str | None] = mapped_column(Text)
+    detail_json: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = nn(default='proposed', server_default='proposed')
+    decided_by: Mapped[int | None] = fk('user.id')
+    decided_at: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[str] = nn()
 
 
 class Misconception(Base):
@@ -565,6 +630,7 @@ class Misconception(Base):
     phrasings_json: Mapped[str] = nn(default='[]', server_default='[]')
     status: Mapped[str] = nn()
     reason: Mapped[str | None] = mapped_column(Text)
+    src_json: Mapped[str | None] = mapped_column(Text)               # 能纠正它的原文段落号（kb-2.0）
     replaces_id: Mapped[int | None] = fk('misconception.id')
     updated_by: Mapped[int | None] = fk('user.id')
     created_at: Mapped[str] = nn()
@@ -630,6 +696,7 @@ class Exercise(Base):
     starter_code: Mapped[str] = nn()
     tests_json: Mapped[str] = nn()
     reference: Mapped[str] = nn()
+    kind: Mapped[str] = nn(default='code', server_default='code')     # code / choice / fill / short（迁移 0008，N8-01）
     difficulty: Mapped[str] = nn()
     attempts: Mapped[int] = nn(Integer)
     status: Mapped[str] = nn()
@@ -664,3 +731,11 @@ class ProgressTopic(Base):
     n_submissions: Mapped[int] = nn(Integer, default=0, server_default='0')
     passed: Mapped[int] = nn(Integer, default=0, server_default='0')
     updated_at: Mapped[str] = nn()
+
+
+# 学生能删除的数据编号不复用（R8-12）：SQLite 不带 AUTOINCREMENT 时会把被删的最大编号再发出去，
+# 别的学生新建的对话、轮次就会撞上已删对话留在事件总线里的主题。迁移 0009 重建这些表。
+AUTOINCREMENT_TABLES = ('session', 'turn', 'turn_version', 'event', 'llm_call', 'task', 'audit', 'audit_sample',
+                        'exercise', 'submission', 'stance_entry', 'student_mu')
+for _t in AUTOINCREMENT_TABLES:
+    Base.metadata.tables[_t].dialect_options['sqlite']['autoincrement'] = True

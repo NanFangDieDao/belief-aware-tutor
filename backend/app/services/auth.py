@@ -19,9 +19,10 @@ from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 from sqlalchemy import func, select, update
 
+from algorithms.agent import domain as D
 from app.core.clock import after, parse, utcnow
 from app.core.errors import AppError
-from app.db.models import AdminLog, AuthSession, Course, CourseConfig, CourseMember, Invite, User
+from app.db.models import AdminLog, AuthSession, Course, CourseConfig, CourseGroup, CourseGroupMember, CourseMember, Invite, User
 
 ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 PREFIX = {'student': ('S', 3), 'teacher': ('T', 2)}
@@ -205,24 +206,48 @@ class AuthService:
 
     def courses(self, principal: Principal) -> list[dict]:
         with self.db.tx() as s:
-            rows = s.scalars(select(Course).where(Course.id.in_(principal.course_ids)).order_by(Course.id)).all()
+            q = select(Course).where(Course.id.in_(principal.course_ids))
+            if principal.role != 'teacher':                  # 归档的课程不再列给学生（U9-06）
+                q = q.where(Course.archived == 0)
+            rows = s.scalars(q.order_by(Course.id)).all()
             done = set(s.scalars(select(CourseConfig.course_id).where(CourseConfig.course_id.in_([c.id for c in rows]))).all())
-            return [{'id': c.id, 'name': c.name, 'configured': c.id in done} for c in rows]
+            return [{'id': c.id, 'name': c.name, 'configured': c.id in done, **course_domain(c)} for c in rows]
 
-    def rename_course(self, teacher: Principal, cid: int, name: str) -> dict:
-        """修改课程名（U4-11），本课程教师可改。"""
+    def rename_course(self, teacher: Principal, cid: int, name: str | None = None, domain: str | None = None,
+                      has_code: bool | None = None, archived: bool | None = None) -> dict:
+        """修改课程名（U4-11）、课程领域与有没有代码（N8-01），本课程教师可改。改过领域后不再由讲义推断。"""
         self.require_teacher(teacher, cid)
-        name = (name or '').strip()
-        if not 1 <= len(name) <= 60:
-            raise AppError('E_VALIDATION', detail={'fields': ['name']})
+        if name is not None:
+            name = name.strip()
+            if not 1 <= len(name) <= 60:
+                raise AppError('E_VALIDATION', detail={'fields': ['name']})
+        if domain is not None:
+            domain = D.clean_name(domain)
+            if not domain:
+                raise AppError('E_VALIDATION', detail={'fields': ['domain']})
         with self.db.tx() as s:
             c = s.get(Course, cid)
             if c is None:
                 raise AppError('E_NOT_FOUND')
-            old, c.name = c.name, name
-            s.add(AdminLog(user_id=teacher.id, action='course.rename', target=f'course:{cid}',
-                           detail_json=json.dumps({'from': old, 'to': name}, ensure_ascii=False), created_at=utcnow()))
-            return {'id': c.id, 'name': c.name}
+            before = {'name': c.name, 'domain': c.domain, 'has_code': bool(c.has_code)}
+            if name is not None:
+                c.name = name
+            if domain is not None:
+                c.domain, c.domain_auto = domain, 0
+            if has_code is not None:
+                c.has_code, c.domain_auto = int(has_code), 0
+            if archived is not None and int(archived) != c.archived:
+                c.archived = int(archived)
+                s.add(AdminLog(user_id=teacher.id, action='course.archive' if archived else 'course.restore', target=f'course:{cid}',
+                               detail_json=json.dumps({'name': c.name}, ensure_ascii=False), created_at=utcnow()))
+            after = {'name': c.name, 'domain': c.domain, 'has_code': bool(c.has_code)}
+            changed = {k: {'from': before[k], 'to': after[k]} for k in before if before[k] != after[k]}
+            if changed:
+                action = 'course.rename' if set(changed) == {'name'} else 'course.update'
+                s.add(AdminLog(user_id=teacher.id, action=action, target=f'course:{cid}',
+                               detail_json=json.dumps(changed if action == 'course.update' else changed['name'], ensure_ascii=False),
+                               created_at=utcnow()))
+            return {'id': c.id, 'name': c.name, **course_domain(c)}
 
     # ---------------------------------------------------------------- 账号与邀请码
     def _next_logins(self, s, role, n):
@@ -246,7 +271,7 @@ class AuthService:
         return login, code
 
     def create_invites(self, teacher: Principal, course_id: int, role: str, count: int, batch: str,
-                       expires_at: str | None = None) -> list[dict]:
+                       expires_at: str | None = None, group_id: int | None = None, group: str | None = None) -> list[dict]:
         """教师为所在课程生成学生或教师邀请码（FR-AUTH-04）；教师邀请码使用后即为该课程的协作教师。"""
         self.require_teacher(teacher, course_id)
         if role not in PREFIX or not 1 <= count <= 200 or not BATCH_RE.match(batch or ''):
@@ -258,14 +283,46 @@ class AuthService:
                 raise AppError('E_NOT_FOUND')
             if s.scalar(select(func.count()).select_from(Invite).where(Invite.batch == batch)):
                 raise AppError('E_VALIDATION', '批次名已存在。', {'fields': ['batch']})
+            gid = self._invite_group(s, course_id, group_id, group or batch) if role == 'student' else None
             out = [self.create_user(s, role, course_id, batch, teacher.id, expires_at) for _ in range(count)]
+            if gid is not None:                                   # 新学生进入所选班级（N8-05）
+                ids = s.scalars(select(User.id).where(User.login_name.in_([login for login, _c in out]))).all()
+                s.add_all(CourseGroupMember(group_id=gid, user_id=u) for u in ids)
             s.add(AdminLog(user_id=teacher.id, action='invite.create', target=batch,
                            detail_json=json.dumps({'role': role, 'course_id': course_id, 'count': count}), created_at=utcnow()))
         return [{'login_name': login, 'invite_code': code} for login, code in out]
 
+    @staticmethod
+    def _invite_group(s, course_id, group_id, name) -> int:
+        if group_id is not None:
+            g = s.get(CourseGroup, group_id)
+            if g is None or g.course_id != course_id:
+                raise AppError('E_VALIDATION', detail={'fields': ['group_id']})
+            return g.id
+        g = s.scalar(select(CourseGroup).where(CourseGroup.course_id == course_id, CourseGroup.name == name.strip()))
+        if g is None:
+            g = CourseGroup(course_id=course_id, name=name.strip()[:40], created_at=utcnow())
+            s.add(g)
+            s.flush()
+        return g.id
+
     def _batch_rows(self, s, course_id, batch):
         return s.execute(select(User, Invite).join(Invite, Invite.user_id == User.id)
                          .where(Invite.batch == batch, Invite.course_id == course_id).order_by(User.login_name)).all()
+
+    def batches(self, teacher: Principal, course_id: int) -> list[dict]:
+        """本课程的邀请批次（U9-07）：批次名、角色、账号数、仍有效的数目、生成时间，新的在前。评估批次不列。"""
+        self.require_teacher(teacher, course_id)
+        with self.db.tx() as s:
+            members = set(s.scalars(select(CourseMember.user_id).where(CourseMember.course_id == course_id)))
+            out: dict[str, dict] = {}
+            for u, inv in s.execute(select(User, Invite).join(Invite, Invite.user_id == User.id)
+                                    .where(Invite.course_id == course_id, ~Invite.batch.startswith('eval:'))):
+                b = out.setdefault(inv.batch, {'batch': inv.batch, 'role': u.role, 'count': 0, 'active': 0, 'created_at': inv.created_at, 'last': 0})
+                b['count'] += 1
+                b['active'] += int(not u.disabled and u.id in members)
+                b['created_at'], b['last'] = max(b['created_at'], inv.created_at), max(b['last'], inv.id)
+            return [{k: v for k, v in b.items() if k != 'last'} for b in sorted(out.values(), key=lambda x: x['last'], reverse=True)]
 
     def list_batch(self, teacher: Principal, course_id: int, batch: str) -> list[dict]:
         self.require_teacher(teacher, course_id)
@@ -320,7 +377,7 @@ class AuthService:
             raise AppError('E_VALIDATION', detail={'fields': ['name']})
         now = utcnow()
         with self.db.tx() as s:
-            c = Course(name=name, unit_ids_json=json.dumps(unit_ids), created_at=now)
+            c = Course(name=name, unit_ids_json=json.dumps(unit_ids), created_at=now, has_code=0)   # 学科与有无代码待第一份讲义推断（U9-01）
             s.add(c)
             s.flush()
             s.add(CourseMember(course_id=c.id, user_id=teacher.id, role='teacher', created_at=now))
@@ -337,3 +394,7 @@ class AuthService:
                              .order_by(CourseMember.created_at, User.id)).all()
             return [{'id': u.id, 'login_name': u.login_name, 'display_name': u.display_name, 'joined_at': at,
                      'disabled': bool(u.disabled), 'last_login_at': u.last_login_at} for u, at in rows]
+
+
+def course_domain(c: Course) -> dict:
+    return {'domain': c.domain or None, 'has_code': bool(c.has_code), 'domain_auto': bool(c.domain_auto), 'archived': bool(c.archived)}

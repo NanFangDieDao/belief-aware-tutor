@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from app.api.deps import client_ip, container, current_user, optional_user, require_course_teacher, require_role
 from app.core.errors import AppError
 from app.schemas.common import (
+    BatchRow,
     CourseCreated,
     CourseIn,
     CourseOut,
@@ -83,7 +84,7 @@ def create_course(body: CourseIn, p: Principal = Depends(require_role('T')), c=D
 
 @router.patch('/courses/{cid}', response_model=CourseOut)
 def rename_course(cid: int, body: CourseRename, p: Principal = Depends(require_course_teacher), c=Depends(container)):
-    out = c.auth.rename_course(p, cid, body.name)
+    out = c.auth.rename_course(p, cid, body.name, body.domain, body.has_code, body.archived)
     return {**out, 'configured': any(x['configured'] for x in c.auth.courses(p) if x['id'] == cid)}
 
 
@@ -94,8 +95,13 @@ def teachers(cid: int, p: Principal = Depends(require_course_teacher), c=Depends
 
 @router.post('/courses/{cid}/invites', response_model=InviteCreated)
 def create_invites(cid: int, body: InviteIn, p: Principal = Depends(require_course_teacher), c=Depends(container)):
-    items = c.auth.create_invites(p, cid, body.role, body.count, body.batch, body.expires_at)
+    items = c.auth.create_invites(p, cid, body.role, body.count, body.batch, body.expires_at, body.group_id, body.group)
     return InviteCreated(batch=body.batch, items=items)
+
+
+@router.get('/courses/{cid}/invite-batches', response_model=list[BatchRow])
+def invite_batches(cid: int, p: Principal = Depends(require_course_teacher), c=Depends(container)):
+    return c.auth.batches(p, cid)
 
 
 @router.get('/courses/{cid}/invites', response_model=InviteBatch)

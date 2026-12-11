@@ -6,18 +6,36 @@ import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import Icon from '@/components/Icon.vue'
 import CourseNotReady from '@/components/teach/CourseNotReady.vue'
+import GroupsPanel from '@/components/teach/GroupsPanel.vue'
 import SettingsTabs from '@/components/teach/SettingsTabs.vue'
 import { api } from '@/api/client'
-import type { InviteBatch, InviteCreated, TeacherRow } from '@/api/types'
+import type { BatchRow, GroupsOut, InviteBatch, InviteCreated, TeacherRow } from '@/api/types'
 import { useAuth } from '@/stores/auth'
 import { confirmAction, fmtTime, toastError, toastOk } from '@/ui'
 
 interface Made { data: InviteCreated; role: 'student' | 'teacher'; downloaded: boolean; course: string }
 const auth = useAuth()
-const form = reactive({ role: 'student' as 'student' | 'teacher', count: 30, batch: '', expires: '' })
+// 学生放进哪个班级：已有班级的 id，或新建（班级名留空时与批次同名）
+const form = reactive({ role: 'student' as 'student' | 'teacher', count: 30, batch: '', expires: '', group: 'new' as 'new' | number, groupName: '' })
+const groups = ref<GroupsOut | null>(null)
+async function loadGroups() {
+  try { groups.value = await api.get<GroupsOut>(`/courses/${auth.course?.id}/groups`) } catch (e) { toastError(e) }
+}
+onMounted(loadGroups)
 const made = ref<Made[]>([])
 const lookup = ref('')
 const batch = ref<InviteBatch | null>(null)
+// 本课程的账号批次（U9-07）：列出来点开看，不用记批次名
+const batches = ref<BatchRow[] | null>(null)
+async function loadBatches() {
+  try { batches.value = await api.get<BatchRow[]>(`/courses/${auth.course?.id}/invite-batches`) } catch (e) { toastError(e); batches.value = [] }
+}
+onMounted(loadBatches)
+async function pick(name: string) {
+  if (batch.value?.batch === name) { batch.value = null; return }
+  lookup.value = name
+  await find()
+}
 const busy = ref(false)
 const ROLE = { student: '学生', teacher: '协作教师' } as const
 const teachers = ref<TeacherRow[]>([])
@@ -33,7 +51,8 @@ async function create() {
     && !(await confirmAction('保存设置后学生才能开始对话。', '仍要生成学生邀请码？', '仍然生成', '取消'))) return
   busy.value = true
   try {
-    const data = await api.post<InviteCreated>(`${base()}/invites`, { role: form.role, count: form.count, batch: form.batch,
+    const cls = form.role !== 'student' ? {} : form.group === 'new' ? { group: form.groupName.trim() || form.batch } : { group_id: form.group }
+    const data = await api.post<InviteCreated>(`${base()}/invites`, { role: form.role, count: form.count, batch: form.batch, ...cls,
       expires_at: form.expires ? new Date(form.expires + 'T23:59:59+08:00').toISOString().replace(/\.\d{3}Z$/, 'Z') : null })
     const m = reactive<Made>({ data, role: form.role, downloaded: false, course: auth.course?.name || '' })
     made.value.unshift(m)
@@ -41,8 +60,10 @@ async function create() {
     toastOk(`已生成 ${data.items.length} 个账号`)
     // 下一批要换新的批次名；右侧直接显示刚生成的这一批
     form.batch = ''
+    form.groupName = ''
+    if (m.role === 'student') await loadGroups()
     lookup.value = data.batch
-    await find()
+    await Promise.all([find(), loadBatches()])
     if (m.role === 'teacher') await loadTeachers()
   } catch (e) { toastError(e) } finally { busy.value = false }
 }
@@ -69,11 +90,11 @@ async function find() {
   try { batch.value = await api.get<InviteBatch>(`${base()}/invites`, { batch: lookup.value }) } catch (e) { toastError(e); batch.value = null }
 }
 async function revoke() {
-  if (!batch.value || !(await confirmAction(`批次 ${batch.value.batch} 的账号会立即失效。`, '作废整批账号？', '作废整批'))) return
+  if (!batch.value || !(await confirmAction(`批次 ${batch.value.batch} 的账号会立即失效。`, '作废整批账号？', '作废整批', '取消', true))) return
   try {
     const r = await api.post<{ revoked: number }>(`${base()}/invites/${encodeURIComponent(batch.value.batch)}/revoke`)
     toastOk(`已作废 ${r.revoked} 个账号`)
-    await find()
+    await Promise.all([find(), loadBatches()])
   } catch (e) { toastError(e) }
 }
 </script>
@@ -91,6 +112,7 @@ async function revoke() {
         </li>
       </ul>
     </section>
+    <GroupsPanel :data="groups" @update="groups = $event" />
     <CourseNotReady />
     <div class="grid grid-2">
       <form class="surface panel form rise" @submit.prevent="create">
@@ -102,6 +124,15 @@ async function revoke() {
         <div class="grid grid-2">
           <label class="field"><span>批次名</span><input v-model="form.batch" class="input num" required maxlength="40" pattern="[\w\-]+" placeholder="2026-spring-a" /></label>
           <label class="field"><span>有效期至（可选）</span><input v-model="form.expires" class="input num" type="date" /></label>
+        </div>
+        <div v-if="form.role === 'student'" class="grid grid-2">
+          <label class="field"><span>放进班级</span>
+            <select v-model="form.group" class="select" data-test="invite-group">
+              <option value="new">新建班级</option>
+              <option v-for="g in groups?.groups || []" :key="g.id" :value="g.id">{{ g.name }}（{{ g.members.length }} 人）</option>
+            </select>
+          </label>
+          <label v-if="form.group === 'new'" class="field"><span>班级名</span><input v-model="form.groupName" class="input" maxlength="40" :placeholder="form.batch || '与批次同名'" /></label>
         </div>
         <button class="btn btn-primary" type="submit" :disabled="busy || !form.batch">生成</button>
         <p v-if="made.length" class="dim">邀请码只显示这一次</p>
@@ -122,11 +153,19 @@ async function revoke() {
         </TransitionGroup>
       </form>
       <section class="surface panel rise" style="--i: 1">
-        <h2>查看批次</h2>
-        <form class="row look" @submit.prevent="find">
-          <input v-model="lookup" class="input num" placeholder="批次名" required aria-label="要查看的批次名" />
-          <button class="btn btn-ghost" type="submit">查看</button>
-        </form>
+        <h2>账号批次</h2>
+        <div v-if="!batches" class="skel-rows"><span v-for="i in 2" :key="i" class="skel" /></div>
+        <p v-else-if="!batches.length" class="dim">还没有生成过账号</p>
+        <ul v-else class="b-list" data-test="batches">
+          <li v-for="b in batches" :key="b.batch">
+            <button class="b-row" type="button" :aria-expanded="batch?.batch === b.batch" @click="pick(b.batch)">
+              <Icon name="chevron" :size="13" class="caret" :class="{ on: batch?.batch === b.batch }" />
+              <span class="num b-name">{{ b.batch }}</span><span class="muted">{{ ROLE[b.role as 'student' | 'teacher'] ?? b.role }}</span>
+              <span class="spacer" />
+              <span class="muted small num">{{ b.active === b.count ? `${b.count} 个` : `有效 ${b.active} / ${b.count}` }} · {{ fmtTime(b.created_at) }}</span>
+            </button>
+          </li>
+        </ul>
         <template v-if="batch">
           <div class="row"><span class="muted">{{ batch.items.length }} 个账号</span><span class="spacer" /><button class="btn btn-ghost btn-sm btn-danger" type="button" @click="revoke">作废整批</button></div>
           <div class="table-wrap">
@@ -152,6 +191,12 @@ async function revoke() {
 .made-enter-from { opacity: 0; transform: translateY(-8px) scale(0.98); }
 .made-move { transition: transform 0.45s var(--sheet); }
 .codes { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 4px 12px; font-size: var(--fs-subhead); }
-.look { margin: 12px 0; flex-wrap: nowrap; }
+.b-list { list-style: none; margin: 10px 0 12px; padding: 0; display: grid; gap: 2px; }
+.b-row { width: 100%; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 10px; border: none; border-radius: var(--r-btn);
+  background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: background 0.18s var(--ease); }
+.b-row:hover { background: var(--fill); }
+.b-name { font-weight: 600; }
+.caret { transition: transform 0.25s var(--ease); color: var(--text-dim); }
+.caret.on { transform: rotate(90deg); }
 .off { color: var(--drift-soft); } .on { color: var(--fix); }
 </style>

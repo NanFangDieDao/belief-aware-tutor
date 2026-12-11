@@ -12,12 +12,14 @@ import hashlib
 import json
 import logging
 import os
+import re
 import threading
 import time
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 
 import algorithms
+from algorithms.agent import domain as D
 from algorithms.agent import inject as INJ
 from algorithms.kb_builder import BUILDER_VERSION
 from algorithms.kb_builder import build as KB
@@ -26,6 +28,7 @@ from algorithms.kb_builder import prep as PR
 from algorithms.kb_builder import runtime as RT
 from algorithms.kb_builder import sample as SM
 from algorithms.kb_builder import split as SP
+from algorithms.kb_builder import structure as ST
 from algorithms.kb_builder import verify as VF
 from app.core import doc_parser
 from app.core.clock import utcnow
@@ -46,6 +49,7 @@ from app.db.models import (
     KbVersion,
     KbVersionLecture,
     Lecture,
+    LectureScope,
     LectureVersion,
     Misconception,
     Model,
@@ -54,7 +58,9 @@ from app.db.models import (
     Topic,
     User,
 )
+from app.services.domain import domain_of, infer_from_lecture
 from app.services.guard import review_cfg, spec_of
+from app.services.scope import scope_of
 
 log = logging.getLogger('app.lecture')
 
@@ -66,6 +72,42 @@ EMBED_BATCH = 32
 MERGE_S = 5
 SAMPLE_TITLE = '示例讲义：Python 常见误区'
 TERMINAL = ('ready', 'failed', 'cancelled')
+
+
+def apply_layout(layout: list[dict], ops: list[dict]) -> list[dict]:
+    """按顺序执行切分调整；章节编号 n 指执行这一步之前的编号（从 1 起）。改动过内容的章节去掉 src，之后重新整理。"""
+    out = [dict(x) for x in layout]
+    for op in ops:
+        i = op['n'] - 1
+        if not 0 <= i < len(out):
+            raise AppError('E_VALIDATION', detail={'fields': ['n']})
+        x = out[i]
+        if op['op'] == 'rename':
+            x['title'] = (op.get('title') or '').strip() or x['title']
+        elif op['op'] == 'skip':
+            x.update(kind='skipped', skip_reason='手动略过', src=None)
+        elif op['op'] == 'restore':
+            if x['kind'] == 'skipped':
+                x.update(kind='body', skip_reason=None, src=None)
+        elif op['op'] == 'merge':
+            if i + 1 >= len(out):
+                raise AppError('E_VALIDATION', '最后一节没有下一节可以合并。', detail={'fields': ['n']})
+            y = out.pop(i + 1)
+            cont = y['title'] == f"{x['title']}（续）"          # 合回拆开的两半：不插标题，沿用原标题
+            text = x['text'] + '\n\n' + ('' if cont else y['title'] + '\n\n') + y['text']
+            x.update(text=text.strip(), loc_to=y.get('loc_to') or x.get('loc_to'), kind='body', skip_reason=None, src=None,
+                     title=(op.get('title') or '').strip() or (x['title'] if cont else f"{x['title']}、{y['title']}"))
+        elif op['op'] == 'split':
+            paras = SP.paragraphs(x['text'])
+            at = op.get('at') or 0
+            if not 2 <= at <= len(paras):
+                raise AppError('E_VALIDATION', detail={'fields': ['at']})
+            head, tail = '\n\n'.join(paras[:at - 1]), '\n\n'.join(paras[at - 1:])
+            lf, lt = x.get('loc_from'), x.get('loc_to')
+            x.update(text=head, src=None, loc_to=lf)            # 段落没有各自的出处：前半段记起点，后半段记终点
+            out.insert(i + 1, {**x, 'title': (op.get('title') or '').strip() or f"{x['title']}（续）", 'text': tail, 'src': None,
+                               'loc_from': lt or lf, 'loc_to': lt or lf})
+    return out
 
 
 @dataclasses.dataclass
@@ -81,6 +123,12 @@ def _j(x):
 
 def _l(s, default=None):
     return json.loads(s) if s else default
+
+
+def _src_json(src):
+    """依据原文编码（D-<知识点>-<段落号>）换成段落号列表存库；没有依据时存 NULL。"""
+    ps = sorted({int(x.rsplit('-', 1)[1]) for x in src or [] if x.rsplit('-', 1)[-1].isdigit()})
+    return _j(ps) if ps else None
 
 
 def file_type_of(name: str, head: bytes) -> str:
@@ -115,6 +163,7 @@ class LectureService:
         self.db, self.bus, self.gateway, self.sandbox, self.kb, self.index = db, bus, gateway, sandbox, kb, index
         self.data_dir, self.runner = data_dir, runner
         self._kv_lock = threading.Lock()
+        self.on_delete: list = []                         # 删除讲义后（清学情缓存等）
 
     # ================================================================ 权限与通用
     @staticmethod
@@ -189,8 +238,13 @@ class LectureService:
                 if not force:                    # 同内容或同名的讲义已在本课程：先问是否作为新版本（U4-12）
                     same = s.scalar(select(Lecture).join(LectureVersion, LectureVersion.lecture_id == Lecture.id)
                                     .where(Lecture.course_id == cid, Lecture.is_sample == 0, LectureVersion.file_sha256 == sha).limit(1))
+                    # 同名：讲义名相同，或上传过同名文件（讲义名已改用文档标题时，R8-06）
+                    fname = os.path.basename(file_name)[:200]
                     dup = same or s.scalar(select(Lecture).where(Lecture.course_id == cid, Lecture.is_sample == 0,
-                                                                 Lecture.title == name).limit(1))
+                                                                 Lecture.title == name).limit(1)) \
+                        or (None if title else s.scalar(select(Lecture).join(LectureVersion, LectureVersion.lecture_id == Lecture.id)
+                                                        .where(Lecture.course_id == cid, Lecture.is_sample == 0,
+                                                               LectureVersion.file_name == fname).limit(1)))
                     if dup is not None:
                         why = '内容相同' if same is not None else '同名'
                         raise AppError('E_LECTURE_DUPLICATE', f'这门课已有{why}的讲义《{dup.title}》。',
@@ -240,7 +294,7 @@ class LectureService:
         self._teacher(p, cid)
         return self.search_kv(cid, kv_id, q, k)
 
-    def search_kv(self, cid, kv_id, q, k=5) -> list[dict]:
+    def search_kv(self, cid, kv_id, q, k=5, lectures=None) -> list[dict]:
         """在指定课程知识版本（为空时取当前版本）上检索；课程配置了向量模型时两路融合，向量失败时只用关键词。
         对话每轮的检索也走这里（DOC-04 3.9）。"""
         with self.db.tx() as s:
@@ -256,7 +310,7 @@ class LectureService:
             except ModelError:
                 log.warning('查询向量生成失败，只用关键词检索')
         with self.db.tx() as s:
-            return self.index.search(s, kv.id, q, k, spec.model_id if spec else None, qvec)
+            return self.index.search(s, kv.id, q, k, spec.model_id if spec else None, qvec, lectures)
 
     # ================================================================ 导入任务处理器
     def topic(self, task) -> str:
@@ -272,13 +326,42 @@ class LectureService:
             for k, x in kw.items():
                 setattr(v, k, x)
 
+    def _asker(self, cid, task_id):
+        """切分时请审稿模型整理标题层级、给按主题分出的节起标题；模型不可用时返回 None（只用规则）。"""
+        with self.db.tx() as s:
+            try:
+                cfg = self._reviewer(s, cid)
+            except AppError:
+                return None
+
+        def ask(prompt):
+            msgs = [{'role': 'system', 'content': ST.SYSTEM}, {'role': 'user', 'content': prompt}]
+            try:
+                with call_context('lecture', 2, task_id=task_id, step='structure'):
+                    data, _lat = algorithms.llm_shim.chat(cfg, msgs)
+            except ModelError:
+                log.warning('整理讲义结构时模型不可用，只用规则')
+                return None
+            return (data.get('choices') or [{}])[0].get('message', {}).get('content') or ''
+        return ask
+
+    def _retitle(self, lid, cid, title):
+        with self.db.tx() as s:
+            lec = s.get(Lecture, lid)
+            taken = s.scalar(select(Lecture.id).where(Lecture.course_id == cid, Lecture.title == title, Lecture.id != lid).limit(1))
+            if lec is not None and taken is None:
+                lec.title = title
+
     def plan(self, task) -> list:
         vid = self._vid(task.id)
         with self.db.tx() as s:
             v = s.get(LectureVersion, vid)
             parsed = s.scalar(select(func.count()).select_from(Section).where(Section.version_id == vid))
             lec = s.get(Lecture, v.lecture_id)
-            ft, rel, title, cid = v.file_type, v.file_path, lec.title, lec.course_id
+            ft, rel, title, cid, base, lid = v.file_type, v.file_path, lec.title, lec.course_id, v.base_version_id, lec.id
+            # 讲义名还是上传时的文件名（教师没有填写或改过）时，导入后改用文档本身的标题（R8-06）
+            auto = v.version_no == 1 and not base and not lec.is_sample and title == (os.path.splitext(os.path.basename(v.file_name or ''))[0]
+                                                                                        .strip()[:80] or '讲义')
         if not parsed:
             self._set_version(vid, status='parsing', error_code=None, error=None)
             self.bus.publish(f'lecture:{vid}', 'progress', {'step': 'parse', 'done': 0, 'total': 0})
@@ -289,25 +372,54 @@ class LectureService:
                 err.resumable = False
                 self._set_version(vid, status='failed', error_code=e.code, error=err.message, finished_at=utcnow())
                 raise err from e
-            self._store_sections(vid, SP.sections(blocks, title))
+            secs, doc_title = SP.sections_and_title(blocks, title, ask=self._asker(cid, task.id))
+            if auto and doc_title and doc_title != title:
+                self._retitle(lid, cid, doc_title[:80])
+            self._infer_domain(cid, task.id, doc_title or title, secs)
+            if base:                                    # 重新切分：原文没变的章节从所依据的版本沿用
+                with self.db.tx() as s:
+                    old = {(r.title, r.text): r.id for r in s.scalars(select(Section).where(Section.version_id == base))}
+                    self._place(s, vid, [{**x, 'src': old.get((x['title'], x['text']))} for x in secs], cid)
+            else:
+                self._store_sections(vid, secs)
         self._set_version(vid, status='building')
         with self.db.tx() as s:
-            secs = s.execute(select(Section.n).where(Section.version_id == vid).order_by(Section.n)).scalars().all()
+            secs = s.execute(select(Section.n).where(Section.version_id == vid, Section.kind == 'body')
+                             .order_by(Section.n)).scalars().all()
             items = [Item(('section', n), 'section', n) for n in secs]
             if self._embedder(s, cid) is not None:
                 ids = s.scalars(select(Chunk.id).where(Chunk.version_id == vid).order_by(Chunk.id)).all()
                 items += [Item(('embed', i // EMBED_BATCH), 'embed', ids[i:i + EMBED_BATCH]) for i in range(0, len(ids), EMBED_BATCH)]
         return items
 
+    def _infer_domain(self, cid, task_id, title, secs):
+        """课程第一份讲义：推断课程领域与有没有代码（N8-01）；领域已定或教师改过时不动。"""
+        body = '\n\n'.join(x['text'] for x in secs if x.get('kind') != 'skipped')
+        with self.db.tx() as s:
+            try:
+                cfg = self._reviewer(s, cid)
+            except AppError:
+                cfg = None
+        infer_from_lecture(self.db, cid, cfg, title, body, task_id)
+
     def _store_sections(self, vid, secs):
+        """存章节；已略过的章节（目录、前言……）不切片、不整理，状态直接记为 built（N8-04）。"""
         with self.db.tx() as s:
             for sec in secs:
-                row = Section(version_id=vid, n=sec['n'], title=sec['title'][:200], text=sec['text'],
-                              loc_from=sec['loc_from'], loc_to=sec['loc_to'], status='pending')
-                s.add(row)
-                s.flush()
-                for c in SP.chunks(sec):
-                    s.add(Chunk(section_id=row.id, version_id=vid, n=c['n'], title=c['title'][:200], text=c['text'], loc=c['loc']))
+                self._add_section(s, vid, sec)
+
+    def _add_section(self, s, vid, sec, status=None):
+        skipped = sec.get('kind') == 'skipped'
+        row = Section(version_id=vid, n=sec['n'], title=sec['title'][:200], text=sec['text'], loc_from=sec.get('loc_from'),
+                      loc_to=sec.get('loc_to'), status=status or ('built' if skipped else 'pending'), kind=sec.get('kind') or 'body',
+                      skip_reason=sec.get('skip_reason'), path=(sec.get('path') or None), injection_ok_json=sec.get('injection_ok_json'))
+        s.add(row)
+        s.flush()
+        if not skipped:
+            blocks = sec.get('blocks') or SP.blocks_from_text(sec['text'], sec.get('loc_from'))
+            for c in SP.chunks({**sec, 'blocks': blocks}):
+                s.add(Chunk(section_id=row.id, version_id=vid, n=c['n'], title=c['title'][:200], text=c['text'], loc=c['loc']))
+        return row
 
     def done_keys(self, task) -> set:
         vid = self._vid(task.id)
@@ -350,10 +462,16 @@ class LectureService:
             sid, title, text, cid, ltitle, loc = sec.id, sec.title, sec.text, lec.course_id, lec.title, sec.loc_from
             ok = _l(sec.injection_ok_json, [])
             topic_id = sec.topic_id
+            dom = domain_of(s.get(Course, lec.course_id))
+        with algorithms.llm_shim.use(D.bind(algorithms.llm_shim.current(), dom)):    # 定版准备步骤也按课程领域（N8-01）
+            self._build_section_in(vid, n, cfg, sid, title, text, cid, ltitle, loc, ok, topic_id, dom)
+
+    def _build_section_in(self, vid, n, cfg, sid, title, text, cid, ltitle, loc, ok, topic_id, dom):
         source = f'讲义《{ltitle}》{title}'
         text = INJ.mask(text, ok)                          # 夹带的指令不交给知识构建（R5-01）；教师标为正常的句子保留（R5-12）
+        paras = SP.paragraphs(text)                        # 段落编号与讲义页“原文”一致，说法的依据按它引用（kb-2.0）
         try:
-            g, meta = KB.build_section(algorithms.llm_shim.chat, cfg, title, text)
+            g, meta = KB.build_section(algorithms.llm_shim.chat, cfg, title, text, dom.name, dom.has_code, paras=paras)
         except KB.BuildError as e:
             self._section_failed(vid, sid, n, f'构建结果不合格式：{e}'[:300])
             return
@@ -380,12 +498,14 @@ class LectureService:
                     s.execute(delete(M).where(M.topic_id == t.id))
                 t.name = g['name']
             tid, code = t.id, t.code
-        res = PL.verify_topic(cfg, self._run, KB.renumber(g, code), text, source)
+        res = PL.verify_topic(cfg, self._run, KB.renumber(g, code), text, source, dom.name, numbered_text=KB.numbered(paras))
         res['build_problems'] = meta['problems']
+        res['prep']['coverage'] = meta.get('coverage')
         self._store_topic(tid, res, loc, now)
         with self.db.tx() as s:
             sec = s.get(Section, sid)
             sec.status, sec.error = 'built', None
+            self._carry_decisions(s, vid, tid)
         pending = sum(c['status'] == 'pending' for c in res['claims'].values())
         self.bus.publish(f'lecture:{vid}', 'section', {'n': n, 'status': 'built', 'topic_id': tid, 'claims': len(res['claims']),
                                                        'pending': pending, 'reason': None, 'title': title})
@@ -406,10 +526,11 @@ class LectureService:
             t.probe_cache_json = _j(res['probe_cache'])
             for code, c in res['claims'].items():
                 s.add(Claim(topic_id=tid, code=code, text=c['text'], kind=c['kind'], probe=c.get('probe'), status=c['status'],
-                            value=c['value'], reason=c['reason'], created_at=now, updated_at=now))
+                            value=c['value'], reason=c['reason'], src_json=_src_json(c.get('src')), created_at=now, updated_at=now))
             for code, m in res['misconceptions'].items():
                 s.add(Misconception(topic_id=tid, code=code, text=m['text'], implies_json=_j(m['implies']),
-                                    phrasings_json=_j(m['phrasings']), status=m['status'], reason=m['reason'], created_at=now, updated_at=now))
+                                    phrasings_json=_j(m['phrasings']), status=m['status'], reason=m['reason'],
+                                    src_json=_src_json(m.get('src')), created_at=now, updated_at=now))
             for code, d in res['docs'].items():
                 s.add(Excerpt(topic_id=tid, code=code, text=d['excerpt'], source=d['source'], loc=loc, status='active'))
 
@@ -437,14 +558,17 @@ class LectureService:
             prep = _l(s.get(Topic, sec.topic_id).prep_json, {})
             res.append({'claims': {c.code: {'status': c.status, 'reason': c.reason} for c in claims},
                         'misconceptions': {m.code: {'status': m.status} for m in mus},
-                        'dropped_constraints': prep.get('dropped_constraints', []), 'dropped_docs': prep.get('dropped_excerpts', [])})
+                        'dropped_constraints': prep.get('dropped_constraints', []), 'dropped_docs': prep.get('dropped_excerpts', []),
+                        'coverage': prep.get('coverage'), 'faithfulness': prep.get('faithfulness'),
+                        'probe_repaired': prep.get('probe_repaired')})
         out = PL.summarize(res)
-        out['sections'] = len(secs)
+        out['sections'] = sum(x.kind == 'body' for x in secs)
+        out['skipped'] = sum(x.kind == 'skipped' for x in secs)          # 目录、前言等已略过的部分（N8-04）
         out['sections_failed'] = sum(x.status == 'failed' for x in secs)
         out['chunks'] = s.scalar(select(func.count()).select_from(Chunk).where(Chunk.version_id == vid))
         # 像是写给 AI 的句子（R5-01）：整理知识点与辅导时都已略去，列出来请教师看一眼
         out['injections'] = [{'section': sec.title, 'n': sec.n, 'sentence': x[:200]} for sec in sorted(secs, key=lambda x: x.n)
-                             for x in INJ.find(sec.text or '', _l(sec.injection_ok_json, []))][:20]
+                             if sec.kind == 'body' for x in INJ.find(sec.text or '', _l(sec.injection_ok_json, []))][:20]
         return out
 
     def _refresh_summary(self, s, t):
@@ -559,9 +683,13 @@ class LectureService:
                 or s.scalar(select(User.id).where(User.role == 'teacher').order_by(User.id).limit(1))
             if owner is None:
                 return None
+            c = s.get(Course, cid)
+            if c is not None and not c.domain and c.domain_auto:              # 示例讲义是 Python 的：领域还没定时定为 Python
+                c.domain, c.has_code = 'Python', 1
             lec = Lecture(course_id=cid, title=SAMPLE_TITLE, is_sample=1, created_by=owner, created_at=now)
             s.add(lec)
             s.flush()
+            s.add(LectureScope(lecture_id=lec.id, target='all', target_id=None))     # 示例讲义是教师选择启用的，开放给全体
             v = LectureVersion(lecture_id=lec.id, version_no=1, file_name='示例讲义', file_type='sample', status='ready',
                                builder_version='sample', note='研究点二的 12 个单元', created_by=owner, created_at=now, finished_at=now)
             s.add(v)
@@ -612,6 +740,7 @@ class LectureService:
         cur = s.get(LectureVersion, lec.current_version_id) if lec.current_version_id else None
         latest = s.scalar(select(LectureVersion).where(LectureVersion.lecture_id == lec.id).order_by(LectureVersion.version_no.desc()).limit(1))
         return {'id': lec.id, 'title': lec.title, 'is_sample': bool(lec.is_sample), 'status': lec.status, 'created_at': lec.created_at,
+                'scope': scope_of(s, lec.id),
                 'current': self._version_view(s, cur) if cur else None,
                 'latest': self._version_view(s, latest) if latest and (cur is None or latest.id != cur.id) else None}
 
@@ -638,7 +767,8 @@ class LectureService:
         for sec, t in rows:
             counts = dict(s.execute(select(Claim.status, func.count()).where(Claim.topic_id == t.id).group_by(Claim.status)).all()) if t else {}
             out.append({'id': sec.id, 'n': sec.n, 'title': sec.title, 'status': sec.status, 'error': sec.error,
-                        'loc_from': sec.loc_from, 'loc_to': sec.loc_to,
+                        'loc_from': sec.loc_from, 'loc_to': sec.loc_to, 'kind': sec.kind, 'skip_reason': sec.skip_reason,
+                        'path': sec.path, 'size': len(sec.text or ''),
                         'topic': {'id': t.id, 'code': t.code, 'name': t.name} if t else None,
                         'claims': sum(v for k, v in counts.items() if k not in ('superseded',)),
                         'effective': sum(counts.get(k, 0) for k in EFFECTIVE_CLAIM), 'pending': counts.get('pending', 0)})
@@ -664,6 +794,7 @@ class LectureService:
             v, lec = self._version(s, p, sec.version_id)
             chunks = s.scalars(select(Chunk).where(Chunk.section_id == sid).order_by(Chunk.n)).all()
             return {'id': sec.id, 'n': sec.n, 'title': sec.title, 'text': sec.text, 'status': sec.status, 'error': sec.error,
+                    'kind': sec.kind, 'skip_reason': sec.skip_reason, 'path': sec.path, 'paragraphs': SP.paragraphs(sec.text),
                     'loc_from': sec.loc_from, 'loc_to': sec.loc_to, 'lecture': {'id': lec.id, 'title': lec.title},
                     'version': {'id': v.id, 'version_no': v.version_no}, 'topic_id': sec.topic_id,
                     'chunks': [{'id': c.id, 'n': c.n, 'text': c.text, 'loc': c.loc, 'has_embedding': c.embedding is not None}
@@ -723,11 +854,12 @@ class LectureService:
                 'section': {'id': sec.id, 'n': sec.n, 'title': sec.title}, 'version': {'id': v.id, 'version_no': v.version_no},
                 'claims': [{'id': c.id, 'code': c.code, 'text': c.text, 'kind': c.kind, 'probe': c.probe, 'status': c.status,
                             'value': c.value, 'reason': c.reason, 'negation': (prep.get('negations') or {}).get(c.code),
-                            'evidence': self._evidence(c, prep, cache), 'updated_at': c.updated_at} for c in claims],
+                            'evidence': self._evidence(c, prep, cache), 'src': _l(c.src_json, []), 'updated_at': c.updated_at} for c in claims],
                 'relations': _l(t.constraints_json, []),
                 'dropped_relations': prep.get('dropped_constraints', []),
                 'misconceptions': [{'id': m.id, 'code': m.code, 'text': m.text, 'implies': _l(m.implies_json, {}),
-                                    'phrasings': _l(m.phrasings_json, []), 'status': m.status, 'reason': m.reason} for m in mus],
+                                    'phrasings': _l(m.phrasings_json, []), 'status': m.status, 'reason': m.reason,
+                                    'src': _l(m.src_json, [])} for m in mus],
                 'excerpts': [{'id': e.id, 'code': e.code, 'text': e.text, 'source': e.source, 'loc': e.loc, 'status': e.status} for e in exs]}
 
     @staticmethod
@@ -760,6 +892,77 @@ class LectureService:
                 verb = '停用' if lec.status == 'disabled' else '启用'
                 self._new_kb_version(s, lec.course_id, f'{verb}讲义《{lec.title}》', p.id, merge=False)
             return self._lecture_view(s, lec)
+
+    def delete_lecture(self, p, lid) -> dict:
+        """删除讲义（第 9 轮 U9-06）：讲义的各版本、章节、片段、知识点与条目一并删除，课程知识出新版本；
+        学生的对话保留，去掉对这份讲义的引用、练一道入口与学习进度里对应的节。示例讲义只能停用；导入或一键处理进行中不能删。"""
+        from app.db.models import ClaimProposal, Exercise, ProgressTopic, StudentMuCurrent, Turn, TurnRetrieval
+        with self.db.tx() as s:
+            lec = self._lecture(s, p, lid)
+            if lec.is_sample:
+                raise AppError('E_TASK_STATE', '示例讲义只能停用。')
+            vers = s.scalars(select(LectureVersion).where(LectureVersion.lecture_id == lid)).all()
+            vids = [v.id for v in vers]
+            busy_tasks = [t for v in vers for t in (v.task_id, v.review_task_id) if t]
+            if s.scalar(select(func.count()).select_from(Task).where(Task.id.in_(busy_tasks or [-1]), Task.status.in_(ACTIVE))):
+                raise AppError('E_TASK_STATE', '讲义还在处理，结束后再删除。')
+            cid, title, was_active = lec.course_id, lec.title, lec.status == 'active'
+            files = [v.file_path for v in vers if v.file_path]
+            sec_ids = list(s.scalars(select(Section.id).where(Section.version_id.in_(vids or [-1]))))
+            chunk_ids = set(s.scalars(select(Chunk.id).where(Chunk.version_id.in_(vids or [-1]))))
+            topic_ids = list(s.scalars(select(Topic.id).where(Topic.section_id.in_(sec_ids or [-1]))))
+            if was_active:                                       # 先出不含这份讲义的课程知识版本
+                lec.status = 'disabled'
+                s.flush()
+                self._new_kb_version(s, cid, f'删除讲义《{title}》', p.id, merge=False)
+            # 对话里对这份讲义的引用与练一道入口去掉（正文里的【n】在视图里随之略去）
+            n_turns = 0
+            for t in s.scalars(select(Turn).join(TurnRetrieval, TurnRetrieval.turn_id == Turn.id)
+                               .where(TurnRetrieval.chunk_id.in_(chunk_ids or [-1])).distinct()):
+                a = json.loads(t.agent_json or '{}') or {}
+                gone = [c['n'] for c in a.get('citations') or [] if c.get('chunk_id') in chunk_ids]
+                if gone or any(r.get('chunk_id') in chunk_ids for r in a.get('references') or []):
+                    a['citations'] = [c for c in a.get('citations') or [] if c.get('chunk_id') not in chunk_ids]
+                    a['references'] = [r for r in a.get('references') or [] if r.get('chunk_id') not in chunk_ids]
+                    a['dropped_cites'] = sorted(set(a.get('dropped_cites') or []) | set(gone))
+                    t.agent_json, n_turns = _j(a), n_turns + 1
+            for t in s.scalars(select(Turn).where(Turn.agent_json.like('%"offer"%'))):
+                a = json.loads(t.agent_json or '{}') or {}
+                if (a.get('offer') or {}).get('section_id') in sec_ids:
+                    a.pop('offer')
+                    t.agent_json = _j(a)
+            s.execute(delete(TurnRetrieval).where(TurnRetrieval.chunk_id.in_(chunk_ids or [-1])))
+            if topic_ids:
+                s.execute(update(TurnRetrieval).where(TurnRetrieval.topic_id.in_(topic_ids)).values(topic_id=None))
+                s.execute(update(Exercise).where(Exercise.topic_id.in_(topic_ids)).values(topic_id=None))
+                s.execute(update(StudentMuCurrent).where(StudentMuCurrent.topic_id.in_(topic_ids)).values(topic_id=None))
+                s.execute(delete(ProgressTopic).where(ProgressTopic.topic_id.in_(topic_ids)))
+                s.execute(update(Section).where(Section.id.in_(sec_ids)).values(topic_id=None))
+            s.execute(delete(ClaimProposal).where(ClaimProposal.version_id.in_(vids or [-1])))
+            if topic_ids:
+                s.execute(update(Claim).where(Claim.topic_id.in_(topic_ids)).values(replaces_id=None))
+                s.execute(update(Misconception).where(Misconception.topic_id.in_(topic_ids)).values(replaces_id=None))
+                for m in (Excerpt, Claim, Misconception):
+                    s.execute(delete(m).where(m.topic_id.in_(topic_ids)))
+                s.execute(delete(Topic).where(Topic.id.in_(topic_ids)))
+            s.execute(delete(Chunk).where(Chunk.version_id.in_(vids or [-1])))
+            s.execute(delete(Section).where(Section.version_id.in_(vids or [-1])))
+            s.execute(delete(KbVersionLecture).where(KbVersionLecture.lecture_version_id.in_(vids or [-1])))
+            lec.current_version_id = None
+            s.flush()
+            s.execute(delete(LectureVersion).where(LectureVersion.lecture_id == lid))
+            s.execute(delete(LectureScope).where(LectureScope.lecture_id == lid))
+            s.execute(delete(Lecture).where(Lecture.id == lid))
+            self._log(s, p, 'lecture.delete', f'lecture:{lid}', {'title': title, 'versions': len(vids), 'turns': n_turns})
+        self.index.invalidate()
+        for rel in files:
+            try:
+                os.remove(os.path.join(self.data_dir, rel))
+            except OSError:
+                pass
+        for f in self.on_delete:
+            f(cid)
+        return {'turns': n_turns}
 
     def injection_ok(self, p, vid, n, sentence):
         """教师把一句误判的“像是写给 AI 的话”标为正常内容（R5-12）：记入章节，重新整理这一节使它参与知识构建；
@@ -800,6 +1003,124 @@ class LectureService:
         if self.runner:
             self.runner.notify(self.kind)
         return out
+
+    # ================================================================ 调整切分、重新切分（N8-04）
+    def relayout(self, p, vid, ops) -> dict:
+        """在讲义页调整切分：改标题、略过、恢复、与下一节合并、拆开。生成新版本，内容没变的章节连同知识点与教师的确认一起沿用，
+        只重新整理受影响的章节；整理完成后新版本成为当前版本。"""
+        with self.db.tx() as s:
+            v, lec = self._version(s, p, vid)
+            if lec.is_sample:
+                raise AppError('E_VALIDATION', '示例讲义不能调整切分。')
+            if v.id != lec.current_version_id or v.status != 'ready':
+                raise AppError('E_TASK_STATE', '只能调整当前已整理好的版本。')
+            rows = s.scalars(select(Section).where(Section.version_id == vid).order_by(Section.n)).all()
+            layout = [{'n': r.n, 'title': r.title, 'path': r.path or '', 'text': r.text, 'kind': r.kind, 'skip_reason': r.skip_reason,
+                       'loc_from': r.loc_from, 'loc_to': r.loc_to, 'injection_ok_json': r.injection_ok_json, 'src': r.id} for r in rows]
+        layout = apply_layout(layout, ops)
+        return self._derive(p, vid, layout, '调整切分', {'ops': ops})
+
+    def resplit(self, p, lid) -> dict:
+        """按现在的切分规则重新切分当前版本的原件（N8-04），在后台进行。章节原文没变的沿用；重新整理的章节里，
+        说法与原来一致的，教师原来的确认与停用照样保留。"""
+        with self.db.tx() as s:
+            lec = self._lecture(s, p, lid)
+            if lec.is_sample:
+                raise AppError('E_VALIDATION', '示例讲义不能重新切分。')
+            v = s.get(LectureVersion, lec.current_version_id) if lec.current_version_id else None
+            if v is None or not v.file_path:
+                raise AppError('E_TASK_STATE', '这份讲义还没有整理好的版本。')
+            vid = v.id
+        return self._derive(p, vid, None, '重新切分', {})
+
+    def _derive(self, p, base_vid, layout, note, detail) -> dict:
+        """从 base_vid 派生新版本。layout 为 None 时（重新切分）只建版本，由后台任务解析、切分后再放章节。"""
+        now = utcnow()
+        with self.db.tx() as s:
+            base, lec = self._version(s, p, base_vid)
+            busy = s.scalar(select(LectureVersion.id).join(Task, Task.id == LectureVersion.task_id)
+                            .where(LectureVersion.lecture_id == lec.id, Task.status.in_(ACTIVE)).limit(1))
+            if busy:
+                raise AppError('E_TASK_EXISTS', detail={'version_id': busy})
+            no = (s.scalar(select(func.max(LectureVersion.version_no)).where(LectureVersion.lecture_id == lec.id)) or 0) + 1
+            t = Task(kind=self.kind, status='queued', priority=1, progress_total=1, created_by=p.id, created_at=now, updated_at=now)
+            s.add(t)
+            s.flush()
+            v = LectureVersion(lecture_id=lec.id, version_no=no, file_name=base.file_name, file_type=base.file_type, file_path=base.file_path,
+                               file_sha256=base.file_sha256, size_bytes=base.size_bytes, note=note, status='queued', task_id=t.id,
+                               base_version_id=base.id if layout is None else None,
+                               builder_version=BUILDER_VERSION, created_by=p.id, created_at=now)
+            s.add(v)
+            s.flush()
+            kept = self._place(s, v.id, layout, lec.course_id) if layout is not None else None
+            self._log(s, p, 'lecture.relayout' if layout is not None else 'lecture.resplit', f'lecture:{lec.id}',
+                      {'version': no, 'from': base.version_no, **({'kept': kept} if kept is not None else {}), **detail})
+            out = {'lecture_id': lec.id, 'version_id': v.id, 'task_id': t.id, 'stream': f'/api/v1/lecture-versions/{v.id}/stream'}
+        if self.runner:
+            self.runner.notify(self.kind)
+        return out
+
+    def _place(self, s, vid, layout, cid) -> int:
+        """按切分结果放章节：src 指向的旧章节原文没变、已整理好时连同知识点复制过来，其余新建待整理。返回沿用的章节数。"""
+        kept = 0
+        for n, x in enumerate(layout, 1):
+            src = s.get(Section, x['src']) if x.get('src') else None
+            if src is not None and src.text == x['text'] and src.kind == x['kind'] == 'body' and src.status == 'built':
+                self._clone_section(s, src, vid, n, x['title'], x.get('path'), cid)
+                kept += 1
+            else:
+                self._add_section(s, vid, {**x, 'n': n})
+        return kept
+
+    def _clone_section(self, s, src, vid, n, title, path, cid):
+        """把已整理好的章节连同知识点、说法、误解、摘录、片段复制到新版本；知识点换新编码，条目编码随之替换。"""
+        row = Section(version_id=vid, n=n, title=title[:200], text=src.text, loc_from=src.loc_from, loc_to=src.loc_to, status='built',
+                      kind='body', skip_reason=None, path=path or None, injection_ok_json=src.injection_ok_json)
+        s.add(row)
+        s.flush()
+        for c in s.scalars(select(Chunk).where(Chunk.section_id == src.id).order_by(Chunk.n)):
+            ctitle = SP.SEP.join(x for x in (path or '', title) if x)
+            s.add(Chunk(section_id=row.id, version_id=vid, n=c.n, title=ctitle[:200], text=c.text, loc=c.loc, embedding=c.embedding,
+                        embedding_model_id=c.embedding_model_id))
+        t0 = s.get(Topic, src.topic_id) if src.topic_id else None
+        if t0 is None:
+            return row
+        t = Topic(course_id=cid, code=f'tmp-{row.id}', name=t0.name, section_id=row.id, created_at=utcnow())
+        s.add(t)
+        s.flush()
+        t.code = f'T{t.id}'
+        rx = re.compile(rf'\b{re.escape(t0.code)}(?=[.-])')
+        sub = lambda x: rx.sub(t.code, x) if x else x
+        t.constraints_json, t.prep_json, t.probe_cache_json = sub(t0.constraints_json), sub(t0.prep_json), sub(t0.probe_cache_json)
+        row.topic_id = t.id
+        for c in s.scalars(select(Claim).where(Claim.topic_id == t0.id, Claim.status != 'superseded')):
+            s.add(Claim(topic_id=t.id, code=sub(c.code), text=c.text, kind=c.kind, probe=c.probe, status=c.status, value=c.value,
+                        reason=c.reason, updated_by=c.updated_by, src_json=c.src_json, created_at=c.created_at, updated_at=c.updated_at))
+        for m in s.scalars(select(Misconception).where(Misconception.topic_id == t0.id, Misconception.status != 'superseded')):
+            s.add(Misconception(topic_id=t.id, code=sub(m.code), text=m.text, implies_json=sub(m.implies_json), phrasings_json=m.phrasings_json,
+                                src_json=m.src_json,
+                                status=m.status, reason=m.reason, updated_by=m.updated_by, created_at=m.created_at, updated_at=m.updated_at))
+        for e in s.scalars(select(Excerpt).where(Excerpt.topic_id == t0.id)):
+            s.add(Excerpt(topic_id=t.id, code=sub(e.code), text=e.text, source=e.source, loc=e.loc, status=e.status))
+        return row
+
+    def _carry_decisions(self, s, vid, tid) -> int:
+        """新版本里重新整理的章节：说法与本讲义其他版本里教师确认或停用过的说法一致（忽略空白）时，沿用教师的决定。"""
+        lid = s.scalar(select(LectureVersion.lecture_id).where(LectureVersion.id == vid))
+        prior = {}
+        q = (select(Claim).join(Topic, Topic.id == Claim.topic_id).join(Section, Section.id == Topic.section_id)
+             .join(LectureVersion, LectureVersion.id == Section.version_id)
+             .where(LectureVersion.lecture_id == lid, LectureVersion.id != vid, Claim.updated_by.is_not(None),
+                    Claim.status.in_(('confirmed', 'disabled'))).order_by(Claim.updated_at))
+        for c in s.scalars(q):
+            prior[KB.norm_ws(c.text)] = c
+        n = 0
+        for c in s.scalars(select(Claim).where(Claim.topic_id == tid, Claim.status.in_(('pending', 'verified_exec', 'verified_source')))):
+            old = prior.get(KB.norm_ws(c.text))
+            if old is not None and not (old.status == 'confirmed' and c.status != 'pending'):
+                c.status, c.updated_by, c.reason = old.status, old.updated_by, None if old.status == 'confirmed' else c.reason
+                n += 1
+        return n
 
     def _item(self, s, p, M, iid):
         x = s.get(M, iid)
@@ -845,7 +1166,10 @@ class LectureService:
         prep = _l(t.prep_json, {})
         cache = _l(t.probe_cache_json, {})
         status, value, reason = 'pending', None, None
-        with call_context('lecture', 1):
+        dom = domain_of(s.get(Course, t.course_id))
+        if not dom.has_code:                     # 没有代码的课程不跑验证代码（N8-01）
+            kind, probe = 'concept', None
+        with call_context('lecture', 1), algorithms.llm_shim.use(D.bind(algorithms.llm_shim.current(), dom)):
             neg = PR.negations(cfg, {c.code: {'text': text}}).get(c.code)
             if kind == 'exec':
                 value, reason, hit = VF.run_probe(self._run, probe)
@@ -869,7 +1193,7 @@ class LectureService:
         t.prep_json, t.probe_cache_json = _j(prep), _j({k: h for k, h in cache.items() if h.get('value') is not None})
         c.status, c.updated_by, c.updated_at = 'superseded', p.id, now
         new = Claim(topic_id=t.id, code=c.code, text=text, kind=kind, probe=probe if kind == 'exec' else None, status=status, value=value,
-                    reason=reason, replaces_id=c.id, updated_by=p.id, created_at=now, updated_at=now)
+                    reason=reason, src_json=c.src_json, replaces_id=c.id, updated_by=p.id, created_at=now, updated_at=now)
         s.add(new)
         s.flush()
         self._log(s, p, 'claim.edit', f'claim:{new.id}', {'code': c.code, 'replaces': c.id, 'status': status})
@@ -903,7 +1227,7 @@ class LectureService:
                     raise AppError('E_VALIDATION', '误解至少要对应一条本知识点的说法。', detail={'fields': ['implies']})
                 m.status, m.updated_by, m.updated_at = 'superseded', p.id, now
                 new = Misconception(topic_id=t.id, code=m.code, text=text, implies_json=_j(m2['implies']), phrasings_json=_j(ph[:5]),
-                                    status=st, reason=why, replaces_id=m.id, updated_by=p.id, created_at=now, updated_at=now)
+                                    src_json=m.src_json, status=st, reason=why, replaces_id=m.id, updated_by=p.id, created_at=now, updated_at=now)
                 s.add(new)
                 s.flush()
                 out_id = new.id

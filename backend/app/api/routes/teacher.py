@@ -16,32 +16,34 @@ PAGE, SIZE = Query(1, ge=1), Query(20, ge=1, le=100)
 
 # ---------------------------------------------------------------- 学情（FR-DSH-01~04）
 @router.get('/courses/{cid}/insights/overview')
-def overview(cid: int, frm: str | None = FROM, to: str | None = TO, p: Principal = Depends(staff), c=Depends(container)):
-    return c.insights.overview(p, cid, frm, to)
+def overview(cid: int, frm: str | None = FROM, to: str | None = TO, group: int | None = None, p: Principal = Depends(staff),
+             c=Depends(container)):
+    return c.insights.overview(p, cid, frm, to, group)
 
 
 @router.get('/courses/{cid}/insights/misconceptions')
-def misconceptions(cid: int, p: Principal = Depends(staff), c=Depends(container)):
-    return c.insights.misconceptions(p, cid)
+def misconceptions(cid: int, group: int | None = None, p: Principal = Depends(staff), c=Depends(container)):
+    return c.insights.misconceptions(p, cid, group)
 
 
 @router.get('/courses/{cid}/insights/weak-sections')
-def weak_sections(cid: int, p: Principal = Depends(staff), c=Depends(container)):
-    return c.insights.weak_sections(p, cid)
+def weak_sections(cid: int, group: int | None = None, lecture: int | None = None, p: Principal = Depends(staff),
+                  c=Depends(container)):
+    return c.insights.weak_sections(p, cid, group, lecture)
 
 
 @router.get('/courses/{cid}/insights/uncovered')
-def uncovered(cid: int, frm: str | None = FROM, to: str | None = TO, page: int = PAGE, size: int = SIZE,
+def uncovered(cid: int, frm: str | None = FROM, to: str | None = TO, page: int = PAGE, size: int = SIZE, group: int | None = None,
               p: Principal = Depends(staff), c=Depends(container)):
-    return c.insights.uncovered(p, cid, frm, to, page, size)
+    return c.insights.uncovered(p, cid, frm, to, page, size, group)
 
 
 # ---------------------------------------------------------------- 对话记录（FR-DSH-05）
 @router.get('/courses/{cid}/conversations')
 def conversations(cid: int, student: int | None = None, section: int | None = None, rewritten: bool | None = None,
                   frm: str | None = FROM, to: str | None = TO, page: int = PAGE, size: int = SIZE,
-                  p: Principal = Depends(staff), c=Depends(container)):
-    return c.insights.conversations(p, cid, student, section, rewritten, frm, to, page, size)
+                  group: int | None = None, lecture: int | None = None, p: Principal = Depends(staff), c=Depends(container)):
+    return c.insights.conversations(p, cid, student, section, rewritten, frm, to, page, size, group, lecture)
 
 
 @router.get('/conversations/{conv_id}/record')
@@ -56,8 +58,9 @@ def process(tid: int, p: Principal = Depends(staff), c=Depends(container)):
 
 # ---------------------------------------------------------------- 学生（FR-DSH-06）
 @router.get('/courses/{cid}/students')
-def students(cid: int, frm: str | None = FROM, to: str | None = TO, p: Principal = Depends(staff), c=Depends(container)):
-    return c.insights.students(p, cid, frm, to)
+def students(cid: int, frm: str | None = FROM, to: str | None = TO, group: int | None = None, p: Principal = Depends(staff),
+             c=Depends(container)):
+    return c.insights.students(p, cid, frm, to, group)
 
 
 @router.get('/courses/{cid}/students/{uid}')

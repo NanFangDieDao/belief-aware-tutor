@@ -20,6 +20,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from app.core.clock import utcnow
+from app.core.errors import AppError
 
 CONNECT_TIMEOUT = 10.0
 READ_TIMEOUT = {0: 120.0, 1: 300.0, 2: 300.0}
@@ -141,6 +142,7 @@ class LLMGateway:
     def __init__(self, recorder: Callable[[dict], int | None] | None = None, transport: httpx.BaseTransport | None = None,
                  sleep: Callable[[float], None] = time.sleep, environ=os.environ):
         self.recorder = recorder or (lambda _row: None)
+        self.cancelled: Callable[[int | None, int | None], bool] = lambda _turn, _task: False   # 所属对话已删除（N8-03）
         self.sleep = sleep
         self.environ = environ
         self._client = httpx.Client(transport=transport, trust_env=transport is None)
@@ -183,6 +185,8 @@ class LLMGateway:
 
     def chat(self, spec: ModelSpec, messages: list[dict]):
         ctx = current_context()
+        if self.cancelled(ctx.turn_id, ctx.task_id):     # 对话已被删除（N8-03）：不再发出请求
+            raise AppError('E_INTERRUPTED')
         if spec.endpoint_key not in self._gates:
             self.register(spec)
         row = {'purpose': ctx.purpose, 'step': ctx.step, 'model_id': spec.model_id, 'turn_id': ctx.turn_id,
@@ -212,6 +216,8 @@ class LLMGateway:
     def embed(self, spec: ModelSpec, texts: list[str]) -> list[list[float]]:
         """OpenAI 兼容的 /embeddings 接口（变更 C-017，讲义片段与查询的向量）。调用同样经闸门并记录。"""
         ctx = current_context()
+        if self.cancelled(ctx.turn_id, ctx.task_id):
+            raise AppError('E_INTERRUPTED')
         if spec.endpoint_key not in self._gates:
             self.register(spec)
         row = {'purpose': ctx.purpose, 'step': ctx.step, 'model_id': spec.model_id, 'turn_id': ctx.turn_id,
