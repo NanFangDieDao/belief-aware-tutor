@@ -7,6 +7,7 @@ import type { ExerciseView, SubmissionAccepted } from '@/api/types'
 import { useConversation } from '@/stores/conversation'
 import { toastError } from '@/ui'
 import { resultLabel, resultWord } from '@/utils/practice'
+import MathText from '@/components/chat/MathText.vue'
 
 const props = defineProps<{ ex: ExerciseView }>()
 const cv = useConversation()
@@ -51,7 +52,7 @@ async function submit() {
           <span v-if="!sameAsKind" class="tag">{{ KIND[ex.kind] }}</span>
           <span class="diff" :class="{ hard: ex.difficulty === '提高' }">{{ ex.difficulty }}</span>
         </div>
-        <p v-if="!open" class="stmt">{{ ex.statement }}</p>
+        <p v-if="!open" class="stmt"><MathText :text="ex.statement" /></p>
         <div v-if="best && !open" class="score" :class="{ ok: allRight }">
           <span v-if="allRight" class="okmark" aria-hidden="true"><Icon name="check" :size="11" /></span>
           <span class="num">{{ resultLabel(ex.kind, best.passed, best.total) }}</span>
@@ -68,16 +69,16 @@ async function submit() {
 
     <Transition name="unfold">
       <form v-if="open" ref="box" class="body" @submit.prevent="submit">
-        <p v-if="ex.kind !== 'fill'" class="q">{{ ex.statement }}</p>
+        <p v-if="ex.kind !== 'fill'" class="q"><MathText :text="ex.statement" /></p>
         <fieldset v-if="ex.kind === 'choice'" class="opts">
           <legend class="sr-only">选项</legend>
           <label v-for="o in ex.options || []" :key="o.key" class="opt" :class="{ on: choice === o.key }">
             <input v-model="choice" type="radio" :name="`ex-${ex.id}`" :value="o.key" />
-            <span class="key">{{ o.key }}</span><span class="txt">{{ o.text }}</span>
+            <span class="key">{{ o.key }}</span><MathText class="txt" :text="o.text" />
           </label>
         </fieldset>
         <p v-else-if="ex.kind === 'fill'" class="q fill">
-          <template v-for="(seg, i) in parts" :key="i">{{ seg }}<input v-if="i < parts.length - 1" v-model="blanks[i]" class="blank"
+          <template v-for="(seg, i) in parts" :key="i"><MathText :text="seg" /><input v-if="i < parts.length - 1" v-model="blanks[i]" class="blank"
                  type="text" maxlength="200" :aria-label="`第 ${i + 1} 空`" autocomplete="off" /></template>
         </p>
         <textarea v-else v-model="essay" class="essay" rows="5" maxlength="4000" placeholder="写下你的回答" aria-label="你的回答" />

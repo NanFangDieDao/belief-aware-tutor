@@ -384,6 +384,9 @@ def _page_furniture(pages):
     return drop
 
 
+_FILE_EXT = re.compile(r'\.(?:pdf|docx?|pptx?|txt|md|html?|epub|caj)\s*$', re.I)
+
+
 def _outline(reader):
     """PDF 书签目录：[(层级 1~6, 标题, 页序 0 起)]，按出现顺序。读不到时返回空列表。"""
     out = []
@@ -398,6 +401,7 @@ def _outline(reader):
                 page = reader.get_destination_page_number(it)
             except Exception:  # noqa: BLE001, S112  个别书签指向不存在的页面：跳过
                 continue
+            title = _FILE_EXT.sub('', title).strip()           # 合订本的书签常带原文件名后缀，如“版权页.pdf”（R10-10）
             if title and page is not None and page >= 0:
                 out.append((min(depth, 6), re.sub(r'\s+', ' ', title), page))
     try:

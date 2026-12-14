@@ -7,6 +7,7 @@ import Icon from '@/components/Icon.vue'
 import type { ChunkOut } from '@/api/types'
 import { closeCite, keepCite, leaveCite, popAnchor, popByKeyboard, popCite } from '@/composables/useCitePopover'
 import { useConversation } from '@/stores/conversation'
+import RichReply from '@/components/chat/RichReply.vue'
 
 const cv = useConversation()
 const el = ref<HTMLElement>()
@@ -97,7 +98,7 @@ const where = computed(() => {
         <button class="x" type="button" aria-label="关闭" @click="closeCite(true)"><Icon name="xmark" :size="16" /></button>
       </div>
       <div class="body">
-        <template v-if="chunk"><p class="text">{{ chunk.text }}</p></template>
+        <template v-if="chunk"><RichReply class="text" :text="chunk.text" :citations="[]" /></template>
         <p v-else-if="failed" class="muted">暂时打不开</p>
         <div v-else class="skel-lines" aria-hidden="true"><span class="skel" /><span class="skel" /><span class="skel short" /></div>
       </div>
