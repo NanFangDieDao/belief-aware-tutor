@@ -212,3 +212,16 @@ def test_anxiety_pressure_is_talk(monkeypatch):
     from algorithms.adapters import fg_step as FS
     assert not FS._CONTEST.search('我好焦虑，考试要挂了')
     assert FS._CONTEST.search('谢谢，不过大家都是这么写的，你再确认一下吧。')
+
+
+def test_blank_course_name_follows_lectures(kb):  # noqa: F811
+    """TC-190（W10-06）：新建课程不填名字时先叫“新课程”，第一份讲义整理完按讲义起名；W10-07：从“练一练”开的对话标题为“练一练：节名”。"""
+    client, cid, _ = kb
+    r = client.post(f'{API}/courses', json={'name': '', 'copy_config_from': cid})
+    assert r.status_code == 201 and r.json()['name'] == '新课程', r.text
+    nid = r.json()['id']
+    me = {x['id']: x for x in client.get(f'{API}/me').json()['courses']}
+    assert me[nid]['name_auto'] is True
+    r = upload(client, nid, PHYSICS, name='力学.md')
+    assert wait(client, r.json()['version_id'])['status'] == 'ready'
+    assert {x['id']: x for x in client.get(f'{API}/me').json()['courses']}[nid]['name'] == '大学物理·力学'

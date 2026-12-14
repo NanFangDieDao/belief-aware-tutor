@@ -196,4 +196,4 @@ def test_course_create_and_isolation(lead):
     stu = login(client, client.post(f'{API}/courses/{cid}/invites', json={'role': 'student', 'count': 1, 'batch': 's'}).json()['items'][0])
     assert stu.post(f'{API}/courses', json={'name': 'x'}).status_code == 403
     assert stu.get(f'{API}/courses').status_code == 403
-    assert client.post(f'{API}/courses', json={'name': ''}).status_code == 422
+    assert client.post(f'{API}/courses', json={'name': 'x' * 61}).status_code == 422   # 名字可不填（W10-06），但不能过长

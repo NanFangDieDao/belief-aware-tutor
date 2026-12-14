@@ -41,6 +41,9 @@ VERIFY_QUEUE_S, SOURCE_QUEUE, SOURCE_WAIT_S = 5.0, 8, 3.0
 BATCH_RE = re.compile(r'^[\w\-]{1,40}$')
 
 
+NEW_COURSE_NAME = '新课程'                  # 新建课程没填名字时的占位名（W10-06）
+
+
 @dataclasses.dataclass
 class Principal:
     id: int
@@ -373,11 +376,14 @@ class AuthService:
         if teacher.role != 'teacher':
             raise AppError('E_FORBIDDEN')
         name = (name or '').strip()
-        if not 1 <= len(name) <= 60:
+        if len(name) > 60:
             raise AppError('E_VALIDATION', detail={'fields': ['name']})
+        auto = 0 if name else 1                     # 没填课程名：先叫“新课程”，第一份讲义整理完按讲义起名（W10-06）
+        name = name or NEW_COURSE_NAME
         now = utcnow()
         with self.db.tx() as s:
-            c = Course(name=name, unit_ids_json=json.dumps(unit_ids), created_at=now, has_code=0)   # 学科与有无代码待第一份讲义推断（U9-01）
+            c = Course(name=name, unit_ids_json=json.dumps(unit_ids), created_at=now, has_code=0,   # 学科与有无代码待第一份讲义推断（U9-01）
+                       name_auto=auto)
             s.add(c)
             s.flush()
             s.add(CourseMember(course_id=c.id, user_id=teacher.id, role='teacher', created_at=now))

@@ -35,7 +35,7 @@ def test_scope_by_group_takes_effect_immediately(kb):  # noqa: F811
     lid, vid = r.json()['lecture_id'], r.json()['version_id']
     assert wait(client, vid)['status'] == 'ready'
     lec = client.get(f'{API}/courses/{cid}/lectures').json()[0]
-    assert lec['scope'] == {'all': False, 'groups': [], 'users': []}               # 新导入的讲义默认不开放
+    assert lec['scope'] == {'all': False, 'groups': [], 'users': [], 'closed': False}               # 新导入的讲义默认不开放
     assert _sections(a, cid) == [] and _sections(b, cid) == []
 
     r = client.put(f'{API}/lectures/{lid}/scope', json={'groups': [gid['一班']]})
@@ -57,7 +57,7 @@ def test_scope_by_group_takes_effect_immediately(kb):  # noqa: F811
     with client.container.db.tx() as s:
         assert '【课程讲义】' in s.get(Turn, tb2).context_text
 
-    assert client.put(f'{API}/lectures/{lid}/scope', json={}).json() == {'all': False, 'groups': [], 'users': []}
+    assert client.put(f'{API}/lectures/{lid}/scope', json={}).json() == {'all': False, 'groups': [], 'users': [], 'closed': True}
     ta2, _ = turn(a, ca, '再讲讲默认参数？')
     with client.container.db.tx() as s:
         assert '【课程讲义】' not in (s.get(Turn, ta2).context_text or '')

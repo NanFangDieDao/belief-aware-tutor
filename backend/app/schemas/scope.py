@@ -43,3 +43,4 @@ class ScopeOut(BaseModel):
     all: bool
     groups: list[GroupRef]
     users: list[StudentRef]
+    closed: bool = False

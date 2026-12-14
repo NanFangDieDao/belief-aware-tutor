@@ -21,7 +21,7 @@ const q = ref('')
 const saving = ref(false)
 
 // 还没开放时不预选任何一项（U9-02）：先给“开放给全体学生”，另可选班级或学生
-const unopened = computed(() => !props.scope.all && !props.scope.groups.length && !props.scope.users.length)
+const unopened = computed(() => !props.scope.all && !props.scope.groups.length && !props.scope.users.length && !props.scope.closed)
 const choosing = ref(false)
 function reset() {
   const s = props.scope

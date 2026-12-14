@@ -186,6 +186,12 @@ async function takeOffer(t: TurnView) {
   offering.value = true
   try { await cv.requestExercise(t.offer.section_id); scrollDown() } catch (e) { toastError(e) } finally { offering.value = false }
 }
+// 出题没成（W10-04）：回复下面一行固定提示，“再试一次”按原来那一节重出（认不出节时让导师自己挑）
+async function retryExercise(t: TurnView) {
+  if (!t.exercise_failed || busy.value) return
+  offering.value = true
+  try { await cv.requestExercise(t.exercise_failed.section_id ?? null); scrollDown() } catch (e) { toastError(e) } finally { offering.value = false }
+}
 async function rate(t: TurnView, v: number) {
   try {
     const r = await api.post<TurnView>(`/turns/${t.turn_id}/feedback`, { value: t.feedback === v ? 0 : v })
@@ -309,6 +315,9 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
               </div>
               <PracticeCard v-if="t.exercise && t.exercise.kind && t.exercise.kind !== 'code'" :ex="t.exercise" />
               <ExerciseCard v-else-if="t.exercise" :ex="t.exercise" :active="cv.exercise?.id === t.exercise.id && cv.panelOpen" @start="cv.startExercise(t.exercise)" />
+              <p v-if="t.exercise_failed && !t.exercise" class="ex-fail" data-test="exercise-failed">
+                <span>这次没出成题</span><template v-if="t.turn_id === lastId && !busy"> · <button type="button" :disabled="offering" @click="retryExercise(t)">再试一次</button></template>
+              </p>
               <button v-if="t.offer && t.turn_id === lastId && !busy" class="offer" type="button" :disabled="offering" @click="takeOffer(t)">
                 <Icon name="pencil" :size="14" /><span>练一道：{{ t.offer.title }}</span>
               </button>
@@ -355,7 +364,7 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
           </label>
           <span class="spacer" />
           <span v-if="cooldown > 0" class="cool" role="status">{{ coolText }}</span>
-          <span v-else class="dim">回车发送 · {{ SEND_HINT }}</span>
+          <span v-else class="dim keys-hint">回车发送 · {{ SEND_HINT }}</span>
         </div>
       </form>
     </div>
@@ -443,6 +452,11 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
 .ref:active { transform: scale(0.96); transition-duration: 0.1s; }
 /* 练题入口：一枚墨蓝浅底的胶囊，回复落定后稍晚浮现，不抢正文 */
 .offer { align-self: flex-start; display: inline-flex; align-items: center; gap: 7px; max-width: 100%; min-height: 36px; margin: 12px 0 0; padding: 0 16px 0 13px; border: 1px solid color-mix(in srgb, var(--tint) 22%, transparent); border-radius: var(--r-pill); background: var(--tint-soft); color: var(--accent-text); font: inherit; font-size: var(--fs-subhead); font-weight: 600; cursor: pointer; animation: offer-in 0.5s var(--sheet) 0.35s both; transition: background var(--dur-fast), color var(--dur-fast), box-shadow var(--dur), transform 0.35s var(--spring); }
+/* 触屏没有 Shift（W10-09）：不显示按键提示 */
+@media (hover: none) and (pointer: coarse) { .keys-hint { display: none; } }
+.ex-fail { margin: 10px 0 0; font-size: var(--fs-footnote); color: var(--text-muted); }
+.ex-fail button { padding: 0; border: none; background: none; color: var(--accent-text); font: inherit; font-weight: 600; cursor: pointer; }
+.ex-fail button:hover { text-decoration: underline; }
 .offer span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .offer:hover { background: var(--tint); color: var(--on-tint); box-shadow: var(--shadow-ink); }
 .offer:active { transform: scale(0.96); transition-duration: 0.08s; }

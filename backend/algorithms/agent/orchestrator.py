@@ -221,6 +221,7 @@ def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps:
             if ex is None:
                 agent['failures'].append('出题：' + '；'.join(p for p in meta['problems'] if p)[:300])
                 ex_failed = 'forced' if inp.force_exercise else 'quiet'
+                agent['exercise_failed'] = t                # 学生端在回复下给一行固定提示与“再试一次”（W10-04）
                 plan = {**plan, 'mode': 'chat' if inp.force_exercise else 'explain'}
             else:
                 ex['topic'] = t

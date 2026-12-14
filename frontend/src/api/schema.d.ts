@@ -1683,7 +1683,10 @@ export interface components {
         };
         /** CourseIn */
         CourseIn: {
-            /** Name */
+            /**
+             * Name
+             * @default
+             */
             name: string;
             /**
              * With Sample
@@ -1781,6 +1784,16 @@ export interface components {
              * @enum {string}
              */
             difficulty: "基础" | "提高";
+        };
+        /**
+         * ExerciseRetry
+         * @description 这一轮要出的题没出成（W10-04）：学生端在回复下写“这次没出成题”，“再试一次”按这一节重出；认不出节时为空。
+         */
+        ExerciseRetry: {
+            /** Section Id */
+            section_id?: number | null;
+            /** Title */
+            title?: string | null;
         };
         /** ExerciseView */
         ExerciseView: {
@@ -2004,7 +2017,8 @@ export interface components {
              * @default {
              *       "all": false,
              *       "groups": [],
-             *       "users": []
+             *       "users": [],
+             *       "closed": false
              *     }
              */
             scope: components["schemas"]["LectureScopeOut"];
@@ -2031,7 +2045,8 @@ export interface components {
              * @default {
              *       "all": false,
              *       "groups": [],
-             *       "users": []
+             *       "users": [],
+             *       "closed": false
              *     }
              */
             scope: components["schemas"]["LectureScopeOut"];
@@ -2065,6 +2080,11 @@ export interface components {
              * @default []
              */
             users: components["schemas"]["ScopeUser"][];
+            /**
+             * Closed
+             * @default false
+             */
+            closed: boolean;
         };
         /** LoginIn */
         LoginIn: {
@@ -2402,6 +2422,11 @@ export interface components {
             groups: components["schemas"]["GroupRef"][];
             /** Users */
             users: components["schemas"]["StudentRef"][];
+            /**
+             * Closed
+             * @default false
+             */
+            closed: boolean;
         };
         /** ScopeRef */
         ScopeRef: {
@@ -2764,6 +2789,7 @@ export interface components {
             exercise: components["schemas"]["ExerciseView"] | null;
             submission: components["schemas"]["SubmissionView"] | null;
             offer?: components["schemas"]["Offer"] | null;
+            exercise_failed?: components["schemas"]["ExerciseRetry"] | null;
             /** Created At */
             created_at: string;
             /** Finished At */

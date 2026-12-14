@@ -30,7 +30,10 @@ const ready = computed(() => props.ex.kind === 'choice' ? !!choice.value
 
 async function toggle() {
   open.value = !open.value
-  if (open.value) { await nextTick(); box.value?.querySelector<HTMLElement>('input, textarea')?.focus() }
+  if (!open.value) return
+  await nextTick()
+  // 选择题把焦点放在整组选项上，不让某个选项看起来像已选（W10-05）；填空、简答直接进输入框
+  box.value?.querySelector<HTMLElement>(props.ex.kind === 'choice' ? '.opts' : 'input, textarea')?.focus({ preventScroll: true })
 }
 async function submit() {
   if (!ready.value || sending.value || cv.busy) return
@@ -70,7 +73,7 @@ async function submit() {
     <Transition name="unfold">
       <form v-if="open" ref="box" class="body" @submit.prevent="submit">
         <p v-if="ex.kind !== 'fill'" class="q"><MathText :text="ex.statement" /></p>
-        <fieldset v-if="ex.kind === 'choice'" class="opts">
+        <fieldset v-if="ex.kind === 'choice'" class="opts" tabindex="-1">
           <legend class="sr-only">选项</legend>
           <label v-for="o in ex.options || []" :key="o.key" class="opt" :class="{ on: choice === o.key }">
             <input v-model="choice" type="radio" :name="`ex-${ex.id}`" :value="o.key" />
@@ -125,6 +128,7 @@ h3 { font-size: var(--fs-callout); font-weight: 600; letter-spacing: 0; }
 .opt:hover { transform: translateY(-1px); }
 .opt.on { background: var(--tint-soft); box-shadow: inset 0 0 0 1.5px var(--tint); }
 .opt input { position: absolute; opacity: 0; pointer-events: none; }
+.opts:focus { outline: none; }
 .opt:focus-within { box-shadow: inset 0 0 0 2px var(--tint); }
 .key { flex-shrink: 0; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: var(--fs-caption); font-weight: 700; color: var(--tint); background: var(--surface-raised); }
 .opt.on .key { color: var(--on-tint); background: var(--tint); }
