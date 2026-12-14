@@ -101,8 +101,7 @@ async function submit() {
 </template>
 
 <style scoped>
-.ex { position: relative; overflow: hidden; max-width: 540px; margin-top: 12px; padding: 14px 16px; border-radius: var(--r-card); animation: stagger-in 0.55s var(--spring-soft) 0.2s backwards; transition: max-width 0.4s var(--spring-soft); }
-.ex.open { max-width: 620px; }
+.ex { position: relative; overflow: hidden; margin-top: 12px; padding: 14px 16px; border-radius: var(--r-card); animation: stagger-in 0.55s var(--spring-soft) 0.2s backwards; }   /* 与导师回复同宽（U10-04） */
 .top { display: flex; gap: 12px; align-items: flex-start; }
 .tile { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; color: var(--tint); background: var(--tint-soft); }
 .main { flex: 1; min-width: 0; }

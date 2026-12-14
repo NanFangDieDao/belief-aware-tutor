@@ -58,6 +58,16 @@ async function saveRename() {
     toastOk('已改名')
   } catch (e) { toastError(e) } finally { rename.busy = false }
 }
+// 按讲义起名（U10-06）：按已开放的讲义内容重新起名，之后导入讲义也跟着讲义走，直到再手动改名
+async function autoRename() {
+  rename.busy = true
+  try {
+    await api.patch(`/courses/${cid.value}`, { auto_name: true })
+    await auth.load()
+    rename.open = false
+    toastOk(`已改为《${auth.course?.name || ''}》`)
+  } catch (e) { toastError(e) } finally { rename.busy = false }
+}
 
 // 归档与恢复（U9-06）：归档的课程在课程列表里收起，学生端不再列出；可以随时恢复
 const archived = computed(() => !!auth.course?.archived)
@@ -172,6 +182,7 @@ async function save() {
     <form v-if="rename.open" class="surface panel row new-course rise" @submit.prevent="saveRename">
       <label class="field grow"><span>课程名</span><input v-model="rename.name" class="input" maxlength="60" required /></label>
       <button class="btn btn-primary" type="submit" :disabled="rename.busy || !rename.name.trim()">保存</button>
+      <button class="btn btn-ghost" type="button" :disabled="rename.busy" data-test="course-auto-name" @click="autoRename">按讲义起名</button>
       <button class="btn btn-ghost" type="button" @click="rename.open = false">取消</button>
     </form>
     <form v-if="newCourse.open" class="surface panel new-course nc rise" @submit.prevent="createCourse">

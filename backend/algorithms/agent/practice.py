@@ -18,7 +18,7 @@ from algorithms.agent import domain as D
 from algorithms.agent import inject as INJ
 from algorithms.fieldguard.guard import parse_json
 
-VERSION = 'ex-nc-1.1'                  # 1.1（R10-06）：选择题出完逐项判真假，不止一个正确选项就重出
+VERSION = 'ex-nc-1.2'                  # 1.1（R10-06）：选择题出完逐项判真假，不止一个正确选项就重出；1.2（U10-05）：可指定题型（换题型重出）
 KINDS = ('choice', 'fill', 'short')
 KEYS = 'ABCDE'
 KIND_NAMES = {'choice': '选择题', 'fill': '填空题', 'short': '简答题'}
@@ -196,11 +196,15 @@ def wanted_kind(request: str) -> str | None:
     return None
 
 
-def make(cfg, topic: str, difficulty: str, snippets: list[str], request: str = '', domain: D.Domain | None = None) -> tuple[dict | None, dict]:
-    """返回 (练习或 None, 元数据 {attempts, problems, drafts})。练习附 cites：依据段落的原文（教师在对话详情里可看）。"""
+def make(cfg, topic: str, difficulty: str, snippets: list[str], request: str = '', domain: D.Domain | None = None,
+         kind: str | None = None) -> tuple[dict | None, dict]:
+    """返回 (练习或 None, 元数据 {attempts, problems, drafts})。练习附 cites：依据段落的原文（教师在对话详情里可看）。
+    kind：指定题型（换题型重出时，U10-05），优先于学生原话里的题型。"""
     d = domain or D.current()
     paras = [t for t in snippets if (t or '').strip()][:8]
-    want = wanted_kind(request)
+    want = kind or wanted_kind(request)
+    if kind:
+        request = f'（这次请出{KIND_NAMES[kind]}）{request or ""}'
     msgs = [{'role': 'system', 'content': SYSTEM.format(label=d.label)},
             {'role': 'user', 'content': MAKE.format(topic=topic, difficulty=difficulty, snippets=numbered(paras)[:3500] or '（无）',
                                                     request=(request or '（无）')[:500])}]

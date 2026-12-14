@@ -386,7 +386,7 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
                 <button class="more" type="button" :aria-label="`${r.title}：调整`" aria-haspopup="menu" :aria-expanded="menuFor === r.key" data-test="section-more"
                         @click="toggleMenu(r.key)"><Icon name="ellipsis" :size="18" /></button>
                 <Transition name="menu">
-                  <div v-if="menuFor === r.key" class="row-menu glass" role="menu">
+                  <div v-if="menuFor === r.key" class="row-menu glass solid" role="menu">
                     <button type="button" role="menuitem" @click="opRename(i)"><Icon name="pencil" :size="15" />改名…</button>
                     <button v-if="i + 1 < rows.length" type="button" role="menuitem" data-test="op-merge" @click="opMerge(i)"><Icon name="merge" :size="15" />与下一节合并</button>
                     <button v-if="r.kind !== 'skipped' && (r.base || (r.paras && r.paras.length > 1))" type="button" role="menuitem" data-test="op-split" @click="startSplit(i)"><Icon name="split" :size="15" />拆开…</button>
@@ -513,9 +513,9 @@ li.skipped .n { visibility: hidden; }
 .row-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 6; display: grid; min-width: 168px; padding: 5px; border-radius: 14px; }
 .row-menu button { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 10px; border: none; border-radius: 9px; background: transparent; color: var(--text); font: inherit; font-size: var(--fs-subhead); cursor: pointer; text-align: left; }
 .row-menu button:hover, .row-menu button:focus-visible { background: var(--tint); color: var(--on-tint); outline: none; }
-.menu-enter-active { transition: opacity 0.18s var(--ease), transform 0.4s var(--spring-soft); transform-origin: top right; }
+.menu-enter-active { transition: transform 0.4s var(--spring-soft); transform-origin: top right; }
 .menu-leave-active { transition: opacity 0.14s var(--ease), transform 0.14s var(--ease-in); transform-origin: top right; }
-.menu-enter-from { opacity: 0; transform: scale(0.85); }
+.menu-enter-from { transform: scale(0.85); }
 .menu-leave-to { opacity: 0; transform: scale(0.95); }
 .cut { white-space: normal; display: grid; gap: 2px; }
 .cut .para { margin: 0; white-space: pre-wrap; }

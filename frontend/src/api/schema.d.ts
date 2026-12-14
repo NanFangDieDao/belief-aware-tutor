@@ -1721,6 +1721,11 @@ export interface components {
              * @default false
              */
             archived: boolean;
+            /**
+             * Name Auto
+             * @default false
+             */
+            name_auto: boolean;
         };
         /**
          * CourseRename
@@ -1733,6 +1738,11 @@ export interface components {
             domain?: string | null;
             /** Has Code */
             has_code?: boolean | null;
+            /**
+             * Auto Name
+             * @default false
+             */
+            auto_name: boolean;
             /** Archived */
             archived?: boolean | null;
         };

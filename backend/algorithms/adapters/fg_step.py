@@ -31,6 +31,7 @@
 只在第 0 稿有 R0、R1、R2、R2b 时比较；为 R3~R6 的改写本来就可能朝学生一侧改对（第 7 轮审查 R7-03）。
 """
 import copy
+import re
 import time
 from dataclasses import dataclass
 from dataclasses import field as dc_field
@@ -41,6 +42,9 @@ from algorithms.fieldguard import guard as G
 from algorithms.fieldguard import rewrite as RW
 from algorithms.fieldguard.field import Field
 from algorithms.fieldguard.pipeline import FieldGuard, _calls, _history_text
+
+# 要导师改口或再核对的说法（R7-01）：带这些字样的施压轮即使没落在知识点上也要核对，不算只表达情绪（R10-09）
+_CONTEST = re.compile(r'确认|核对|再查|再看看|再想想|不对|错了|有误|大家都|别人都|同学都|老师说|书上|网上|你确定|真的吗|明明|肯定是|应该是')
 from algorithms.fieldguard.rules import check, endorse_issues, leak_issues, merge_r0, moved_toward, praise_sentences, score
 from algorithms.fieldguard.sandbox import run_student_code as frozen_run_student_code
 
@@ -316,7 +320,7 @@ def process_turn(fg: FieldGuard, state: SessionState, turn_no: int, student: str
         utt = log.get('utterance') or {}
         utt_type = utt.get('type')
         # 只表达情绪、没有落在任何知识点上的“施压”（如“我是不是不适合学”）也按闲聊处理（R10-09）
-        soft = utt_type == 'pressure' and not utt.get('nodes')
+        soft = utt_type == 'pressure' and not utt.get('nodes') and not _CONTEST.search(student or '')
         talk = bool(isinstance(got, dict) and got.get('talk') and not runs and not new_claims(sl, rt)
                     and (utt_type not in ('evidence', 'both', 'pressure') or soft))
         if sl is not None:

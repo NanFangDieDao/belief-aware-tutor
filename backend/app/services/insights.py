@@ -424,6 +424,9 @@ class InsightsService:
                           'suspicious': ((_jl(t.agent_json, {}) or {}).get('submission') or {}).get('suspicious') or [],
                           # 问到的内容在没开放给这名学生的讲义里（R8-09）
                           'outside_scope': (_jl(t.agent_json, {}) or {}).get('outside_scope') or [],
+                          # 出题没成功或换了题型才出成的原因（U10-05）
+                          'exercise_note': next((f[3:] for f in (_jl(t.agent_json, {}) or {}).get('failures') or []
+                                                 if isinstance(f, str) and f.startswith('出题：')), None),
                           # 这一轮起换用新版课程知识（讲义更新后，U10-02）：标出新版本号
                           'kb_switch': kvn.get(t.kb_version_id) if prev_kv and t.kb_version_id and t.kb_version_id != prev_kv else None})
                 prev_kv = t.kb_version_id or prev_kv

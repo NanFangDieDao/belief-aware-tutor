@@ -57,6 +57,7 @@ export interface RecordTurn extends Omit<TurnView, 'exercise'> {
   route: string | null; n_rewrites: number; uncovered: boolean; explicit_correction: boolean; utt_type: UttType | null; audits: AuditRef[]
   outside_scope?: string[]
   kb_switch?: number | null  // 这一轮起换用新版课程知识（讲义更新后），值为新版本号
+  exercise_note?: string | null  // 出题没成功或换了题型才出成的原因
   suspicious?: string[]   // 判题代码里可疑的写法（ADV-02），只给教师
 }
 export interface ConvRecord {

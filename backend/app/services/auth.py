@@ -231,7 +231,7 @@ class AuthService:
                 raise AppError('E_NOT_FOUND')
             before = {'name': c.name, 'domain': c.domain, 'has_code': bool(c.has_code)}
             if name is not None:
-                c.name = name
+                c.name, c.name_auto = name, 0                 # 教师起的名字不再按讲义改（U10-06）
             if domain is not None:
                 c.domain, c.domain_auto = domain, 0
             if has_code is not None:
@@ -397,4 +397,5 @@ class AuthService:
 
 
 def course_domain(c: Course) -> dict:
-    return {'domain': c.domain or None, 'has_code': bool(c.has_code), 'domain_auto': bool(c.domain_auto), 'archived': bool(c.archived)}
+    return {'domain': c.domain or None, 'has_code': bool(c.has_code), 'domain_auto': bool(c.domain_auto), 'archived': bool(c.archived),
+            'name_auto': bool(c.name_auto)}

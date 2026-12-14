@@ -162,7 +162,9 @@ def test_import_builds_and_verifies(kb):
     assert code == f'T{tid}'
     st = {x['code']: (x['status'], x['value'], x['reason']) for x in t['claims']}
     assert st[f'{code}.1'] == ('verified_exec', 1, None) and st[f'{code}.2'] == ('verified_exec', 0, None)
-    assert st[f'{code}.3'] == ('pending', None, '验证代码报错') and st[f'{code}.7'][:2] == ('verified_exec', 1)
+    # kb-2.1（R10-10）：验证代码修过仍跑不通的改按原文核对，不再留待确认；没有依据段落的说法仍待确认
+    assert st[f'{code}.3'] == ('verified_source', 1, None) and st[f'{code}.7'][:2] == ('verified_exec', 1)
+    assert st[f'{code}.6'][0] == 'pending'
     assert st[f'{code}.4'][:2] == ('verified_source', 1) and st[f'{code}.5'][:2] == ('verified_source', 0)
     assert all(x['negation'] for x in t['claims'])
     assert [x['code'] for x in t['excerpts']] == [f'D-{code}-1', f'D-{code}-2']             # 依据原文＝说法引用的段落（kb-2.0）
@@ -179,7 +181,7 @@ def test_import_builds_and_verifies(kb):
                           .where(Section.version_id == out['version_id'], Claim.status == 'verified_exec'))
         purposes = set(s.scalars(select(LLMCall.purpose).where(LLMCall.task_id == out['task_id'])))
     assert summ['sections'] == 3 and summ['topics'] == 2 and summ['claims'] == n_claims == 14 and summ['verified_exec'] == n_exec == 6
-    assert summ['pending_reasons']['验证代码报错'] == 2 and summ['dropped_excerpts'] == 0 and summ['dropped_constraints'] == 4
+    assert '验证代码报错' not in summ['pending_reasons'] and summ['dropped_excerpts'] == 0 and summ['dropped_constraints'] == 4
     assert summ['coverage'] == 1.0 and summ['faith_checked'] == 14 and summ['faith_rewritten'] == summ['faith_dropped'] == 0
     assert purposes == {'lecture'}
     with c.db.tx() as s:                                                    # 说法记下依据段落号（kb-2.0）
@@ -243,15 +245,15 @@ def test_item_operations_and_versions(kb):
     code = t['code']
     by = {x['code']: x for x in t['claims']}
     rt = c.lectures.runtime(_kv(c, cid).id)['rt']
-    assert f'{code}.3' not in rt['nodes'] and f'{code}.1' in rt['nodes'] and f'M-{code}-2' not in rt['mus']
+    assert f'{code}.6' not in rt['nodes'] and f'{code}.1' in rt['nodes'] and f'M-{code}-2' not in rt['mus']
 
-    r = client.patch(f'{API}/claims/{by[f"{code}.3"]["id"]}', json={'action': 'confirm'})
-    assert r.status_code == 200 and {x['code']: x['status'] for x in r.json()['claims']}[f'{code}.3'] == 'confirmed'
+    r = client.patch(f'{API}/claims/{by[f"{code}.6"]["id"]}', json={'action': 'confirm'})
+    assert r.status_code == 200 and {x['code']: x['status'] for x in r.json()['claims']}[f'{code}.6'] == 'confirmed'
     client.patch(f'{API}/claims/{by[f"{code}.1"]["id"]}', json={'action': 'disable'})
     kv = _kv(c, cid)
     assert kv.n == 2 and '；' in kv.reason                                         # 5 秒内两次操作合并为一个版本
     rt = json.loads(kv.runtime_json)['rt']
-    assert f'{code}.3' in rt['nodes'] and f'{code}.1' not in rt['nodes']
+    assert f'{code}.6' in rt['nodes'] and f'{code}.1' not in rt['nodes']
     assert all(f'{code}.1' not in (x.get('nodes') or [x.get('from'), x.get('to')]) for x in rt['constraints'])
 
     r = client.patch(f'{API}/claims/{by[f"{code}.2"]["id"]}', json={'action': 'edit', 'text': '改过的说法',

@@ -84,7 +84,7 @@ const where = computed(() => {
 <template>
   <Transition name="scrim"><div v-if="popCite && sheet" class="scrim" aria-hidden="true" @click="closeCite()" /></Transition>
   <Transition :name="sheet ? 'sheet' : 'pop'">
-    <div v-if="popCite" ref="el" class="pop glass" :class="{ sheet, above: pos?.above }" role="dialog" tabindex="-1"
+    <div v-if="popCite" ref="el" class="pop glass solid" :class="{ sheet, above: pos?.above }" role="dialog" tabindex="-1"
          :aria-label="`讲义出处 ${popCite.n}`" :style="pos ? { left: `${pos.left}px`, top: `${pos.top}px` } : undefined"
          @mouseenter="keepCite" @mouseleave="leaveCite">
       <div v-if="sheet" class="grabber" aria-hidden="true" />
@@ -123,9 +123,9 @@ const where = computed(() => {
 /* 从被点的编号处长出来，弹簧收尾；收起更快 */
 .pop { transform-origin: top left; }
 .pop.above { transform-origin: bottom left; }
-.pop-enter-active { transition: opacity 0.18s var(--ease), transform 0.45s var(--spring-soft); }
+.pop-enter-active { transition: transform 0.45s var(--spring-soft); }
 .pop-leave-active { transition: opacity 0.12s var(--ease), transform 0.14s var(--ease-in); }
-.pop-enter-from { opacity: 0; transform: translateY(-6px) scale(0.86); }
+.pop-enter-from { transform: translateY(-6px) scale(0.86); }
 .pop-leave-to { opacity: 0; transform: scale(0.96); }
 .pop.above.pop-enter-from { transform: translateY(6px) scale(0.86); }
 /* 手机宽度：底部面板 */

@@ -57,6 +57,9 @@ code, pre, .mono { font-family: var(--font-mono); font-size: var(--fs-code); }
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   .glass { background: var(--glass); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); }
 }
+/* 弹出菜单与弹层（U10-03）：实色底，从第一帧起不透出后面的字；出现只用缩放，不做透明度渐变
+   （浏览器在透明度动画期间不绘制背景模糊，半透明材质会先“透”一下） */
+.glass.solid { background: var(--glass-solid); backdrop-filter: none; -webkit-backdrop-filter: none; }
 
 /* 可点的卡片：悬停上浮、按下时略微缩小（按压反馈必须立刻出现） */
 .tappable {

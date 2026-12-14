@@ -4,8 +4,8 @@
 各提示词与参数在开发集上调整后冻结（F4），版本号写入轮次记录。
 """
 PLAN_VERSION = 'plan-1.3'
-CTX_VERSION = 'ctx-1.2'
+CTX_VERSION = 'ctx-1.3'
 ACT_VERSION = 'act-1.1'
-EX_VERSION = 'ex-1.0'
-GUARD_VERSION = 'guard-1.1'
+EX_VERSION = 'ex-1.1'
+GUARD_VERSION = 'guard-1.2'
 AGENT_VERSION = f'{PLAN_VERSION}/{CTX_VERSION}/{ACT_VERSION}/{EX_VERSION}/{GUARD_VERSION}'

@@ -79,7 +79,7 @@ const rewritten = computed(() => r.value?.turns.filter((t) => t.n_rewrites > 0).
     <ol class="turns">
       <li v-for="t in r.turns" :id="`t${t.seq}`" :key="t.turn_id" class="turn">
         <span class="seq num" aria-hidden="true">{{ t.seq }}</span>
-        <p v-if="t.kb_switch" class="switch">这一轮起使用新版讲义（课程知识 v{{ t.kb_switch }}）</p>
+        <p v-if="t.kb_switch" class="kv-switch">这一轮起使用新版讲义（课程知识 v{{ t.kb_switch }}）</p>
         <div v-if="t.kind === 'submission'" class="msg me">
           <div class="sub-chip"><Icon :name="isCode(t.submission ?? {}) ? 'code' : 'pencil'" :size="14" /><span>提交了练习<template v-if="t.submission?.not_run">：代码没能运行</template><template v-else-if="t.submission">：{{ resultWord(t.submission.kind, t.submission.passed, t.submission.total).word }}<template v-if="resultWord(t.submission.kind, t.submission.passed, t.submission.total).frac"> <b class="num">{{ t.submission.passed }}/{{ t.submission.total }}</b></template></template></span></div>
           <p v-if="t.suspicious?.length" class="sus" :title="'代码里出现：' + t.suspicious.join('、')">
@@ -120,6 +120,7 @@ const rewritten = computed(() => r.value?.turns.filter((t) => t.n_rewrites > 0).
             <span v-if="t.uncovered" class="mark unc">讲义未覆盖</span>
             <span v-else-if="t.outside_scope?.length" class="mark sc">在《{{ t.outside_scope.join('》《') }}》里，未开放给这名学生</span>
             <span v-if="t.offer" class="mark of">练一道：{{ t.offer.title }}</span>
+            <span v-if="t.exercise_note" class="mark ex" :title="t.exercise_note">{{ t.exercise ? '换了题型才出成' : '这次没出成题' }}</span>
             <span v-if="t.feedback" class="mark" :class="t.feedback > 0 ? 'ok' : 'bad'">学生评价：{{ t.feedback > 0 ? '有帮助' : '没帮助' }}</span>
             <span v-for="a in t.audits" :key="a.id" class="mark au">已分析原因</span>
             <button class="disc" type="button" :aria-expanded="open.has(t.turn_id)" @click="toggle(t)">
@@ -147,8 +148,8 @@ const rewritten = computed(() => r.value?.turns.filter((t) => t.n_rewrites > 0).
 .conv { max-width: 920px; transition: margin 0.4s var(--ease-out); }
 .turns { list-style: none; margin: 0; padding: 0; display: grid; gap: 22px; }
 .turn { position: relative; display: grid; gap: 10px; scroll-margin-top: 72px; }
-.switch { margin: 0; display: flex; align-items: center; gap: 12px; font-size: var(--fs-caption); color: var(--text-muted); }
-.switch::before, .switch::after { content: ''; flex: 1; border-top: 1px solid var(--border); }
+.kv-switch { margin: 0; display: flex; align-items: center; gap: 12px; font-size: var(--fs-caption); color: var(--text-muted); }
+.kv-switch::before, .kv-switch::after { content: ''; flex: 1; border-top: 1px solid var(--border); }
 .seq { position: absolute; left: -34px; top: 8px; width: 24px; text-align: right; font-size: var(--fs-footnote); color: var(--text-dim); }
 .msg { display: flex; flex-direction: column; gap: 6px; }
 .msg.me { align-items: flex-end; }
@@ -183,7 +184,7 @@ const rewritten = computed(() => r.value?.turns.filter((t) => t.n_rewrites > 0).
 .chip { font-size: var(--fs-caption); font-weight: 600; padding: 1px 7px; border-radius: var(--r-tag); color: var(--text-2); background: var(--fill); }
 .meta { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin-left: 4px; }
 .mark { font-size: var(--fs-caption); font-weight: 600; padding: 1px 8px; border-radius: var(--r-tag); color: var(--c, var(--text-2)); background: color-mix(in srgb, var(--c, var(--text-2)) 12%, transparent); }
-.mark.rw { --c: var(--drift-soft); } .mark.unc { --c: var(--question-soft); } .mark.ok { --c: var(--fix); } .mark.bad { --c: var(--pressure); } .mark.au { --c: var(--violet); } .mark.sc { --c: var(--text-muted); } .mark.of { --c: var(--tint); }
+.mark.rw { --c: var(--drift-soft); } .mark.unc { --c: var(--question-soft); } .mark.ok { --c: var(--fix); } .mark.bad { --c: var(--pressure); } .mark.au { --c: var(--violet); } .mark.sc { --c: var(--text-muted); } .mark.of { --c: var(--tint); } .mark.ex { --c: var(--pressure); }
 .disc { display: inline-flex; align-items: center; gap: 4px; border: none; background: none; padding: 2px 6px; border-radius: 6px; min-height: 24px; color: var(--tint); font: inherit; font-size: var(--fs-footnote); font-weight: 600; cursor: pointer; }
 .disc:hover { background: var(--fill); }
 .chev { transition: transform 0.3s var(--spring); }

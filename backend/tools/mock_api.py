@@ -202,10 +202,11 @@ EXERCISE = {'title': '不累积的列表',
 
 
 def exercise_reply(msgs):
-    """出题（ex-1.0）的模拟回复：资料中有【坏题】时第一次给出过不了测试的参考解答，【全坏题】时每次都给。"""
+    """出题（ex-1.0）的模拟回复：资料中有【坏题】时第一次给出过不了测试的参考解答，【全坏题】【编程题坏】时每次都给
+    （【编程题坏】只坏编程题，换成选择题能出成，U10-05）。"""
     first = next(m['content'] for m in msgs if m['role'] == 'user')
     attempt = sum(m['role'] == 'assistant' for m in msgs)
-    if '【全坏题】' in first or ('【坏题】' in first and attempt == 0):
+    if '【全坏题】' in first or '【编程题坏】' in first or ('【坏题】' in first and attempt == 0):
         return json.dumps({**EXERCISE, 'reference': 'def add(x, items=[]):\n    items.append(x)\n    return items\n'},
                           ensure_ascii=False)
     return json.dumps(EXERCISE, ensure_ascii=False)
@@ -221,6 +222,22 @@ def domain_reply(user):
         if any(w in head + text for w in words):
             return json.dumps({'domain': name, 'has_code': False}, ensure_ascii=False)
     return json.dumps({'domain': '通识', 'has_code': False}, ensure_ascii=False)
+
+
+def course_name_reply(user):
+    """按讲义起课程名（U10-06）：第一份讲义里有 Python 的叫“Python 程序设计”，物理、近代史各有其名；其余用第一份讲义标题加“导论”。"""
+    titles = re.findall(r'^- (.+)$', user.split('## 讲义标题', 1)[1].split('##', 1)[0], re.M)
+    text = user.split('<<<', 1)[1].rsplit('>>>', 1)[0] if '<<<' in user else ''
+    blob = (titles[0] if titles else '') + text                 # 按第一份讲义起名
+    if 'Python' in blob or 'def ' in text:
+        name = 'Python 程序设计'
+    elif any(w in blob for w in ('物理', '下落', '加速度', '牛顿')):
+        name = '大学物理·力学'
+    elif any(w in blob for w in ('鸦片战争', '近代史', '洋务')):
+        name = '中国近代史'
+    else:
+        name = (titles[0] if titles else '课程') + '导论'
+    return json.dumps({'name': name}, ensure_ascii=False)
 
 
 def practice_reply(msgs):
@@ -371,6 +388,8 @@ class H(BaseHTTPRequestHandler):
             content = exercise_reply(msgs)
         elif '阅卷助手' in system:
             content = grade_reply(user)
+        elif '课程命名助手' in system:
+            content = course_name_reply(user)
         elif '课程资料整理助手' in system:
             content = domain_reply(user)
         elif '起标题' in system:

@@ -58,7 +58,7 @@ from app.db.models import (
     Topic,
     User,
 )
-from app.services.domain import domain_of, infer_from_lecture
+from app.services.domain import domain_of, infer_from_lecture, name_from_lectures
 from app.services.guard import review_cfg, spec_of
 from app.services.scope import scope_of
 
@@ -546,7 +546,30 @@ class LectureService:
             lec.current_version_id = vid
             reason = f'导入《{lec.title}》第 {v.version_no} 版' if prev != vid else f'重试《{lec.title}》第 {v.version_no} 版的章节'
             kv = self._new_kb_version(s, lec.course_id, reason, v.created_by, merge=False)
+            cid, sample = lec.course_id, lec.is_sample
+        if not sample:                                     # 课程名还是占位名时按讲义起名（U10-06）
+            try:
+                self._auto_name(cid, task.id)
+            except Exception:
+                log.warning('按讲义起课程名失败', exc_info=True)
         return {'kb_version': kv, 'summary': summary}
+
+    def _auto_name(self, cid, task_id=None, force=False):
+        with self.db.tx() as s:
+            try:
+                cfg = self._reviewer(s, cid)
+            except AppError:
+                cfg = None
+        return name_from_lectures(self.db, cid, cfg, task_id, force=force)
+
+    def auto_name(self, p, cid) -> str:
+        """教师在课程设置里点“按讲义起名”（U10-06）。"""
+        if cid not in p.course_ids or p.role != 'teacher':
+            raise AppError('E_FORBIDDEN')
+        name = self._auto_name(cid, force=True)
+        if not name:
+            raise AppError('E_TASK_STATE', '还没有导入讲义。')
+        return name
 
     def _summary(self, s, vid) -> dict:
         secs = s.scalars(select(Section).where(Section.version_id == vid)).all()

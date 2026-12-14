@@ -108,7 +108,7 @@ const when = (ts: string) => {
             <button class="more" type="button" :aria-label="`${c.title || '新对话'}：更多操作`" aria-haspopup="menu"
                     :aria-expanded="menuFor === c.id" @click="toggleMenu(c.id)"><Icon name="ellipsis" :size="18" /></button>
             <Transition name="menu">
-              <div v-if="menuFor === c.id" class="row-menu glass" role="menu">
+              <div v-if="menuFor === c.id" class="row-menu glass solid" role="menu">
                 <button type="button" role="menuitem" @click="rename(c.id, c.title)"><Icon name="pencil" :size="15" />重命名…</button>
                 <button type="button" role="menuitem" @click="archive(c.id)"><Icon name="archive" :size="15" />归档</button>
                 <button type="button" role="menuitem" class="danger" @click="remove(c.id)"><Icon name="trash" :size="15" />删除…</button>
@@ -174,9 +174,9 @@ ul { position: relative; list-style: none; margin: 0; padding: 0; }
 .row-menu button.danger { color: var(--seal); }
 .row-menu button.danger:hover, .row-menu button.danger:focus-visible, .row-menu button.danger:hover .ico, .row-menu button.danger:focus-visible .ico { background: var(--seal); color: var(--on-tint); }
 /* 菜单从“更多”按钮的位置长出来（右上角为原点），弹簧收尾 */
-.menu-enter-active { transition: opacity 0.18s var(--ease), transform 0.4s var(--spring-soft); transform-origin: top right; }
+.menu-enter-active { transition: transform 0.4s var(--spring-soft); transform-origin: top right; }
 .menu-leave-active { transition: opacity 0.14s var(--ease), transform 0.14s var(--ease-in); transform-origin: top right; }
-.menu-enter-from { opacity: 0; transform: scale(0.85); }
+.menu-enter-from { transform: scale(0.85); }
 .menu-leave-to { opacity: 0; transform: scale(0.95); }
 .empty-note { padding: 6px 12px; font-size: var(--fs-subhead); color: var(--text-muted); }
 .skel-rows { padding: 0 12px; }

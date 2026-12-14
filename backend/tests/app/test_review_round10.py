@@ -169,3 +169,46 @@ def test_accept_in_background_blocks_repeat_and_resumes(kb, monkeypatch):  # noq
     assert all(st[x['id']]['status'] == 'accepted' for x in usable[:-1])
     assert out['pending'] == 0
     assert _kb_n(client, cid) == kv + 2                       # 接受只出一个新版本
+
+
+PHYSICS = """# 力学讲义
+
+## 自由落体
+
+忽略空气阻力时，物体下落的快慢与质量无关，加速度都是 g。伽利略用斜面实验研究了下落运动。
+
+## 牛顿第一定律
+
+物体不受外力时保持静止或匀速直线运动状态，这一性质叫惯性。
+"""
+
+
+def test_course_name_follows_lectures(kb):  # noqa: F811
+    """TC-184（U10-06）：课程名还是占位名时，第一份讲义导入完按讲义起名；教师改过名后不再自动改；
+    设置里点“按讲义起名”随时重起；学生端看到的是同一个名字。"""
+    from app.db.models import Course
+    client, cid, _ = kb
+    c = client.container
+    with c.db.tx() as s:
+        co = s.get(Course, cid)
+        co.name, co.name_auto, co.domain, co.domain_auto = '我的课程', 1, None, 1
+    (a,) = _students(client, cid, 'b-r10n', '一班')
+    r = upload(client, cid, PHYSICS, name='力学.md')
+    assert wait(client, r.json()['version_id'])['status'] == 'ready'
+    me = client.get(f'{API}/me').json()['courses'][0]
+    assert me['name'] == '大学物理·力学' and me['name_auto'] is True
+    assert a.get(f'{API}/me').json()['courses'][0]['name'] == '大学物理·力学'
+    r = upload(client, cid, NEW_LECTURE, name='另一份.md')                 # 再导入讲义：已经按讲义起过名，不再改
+    assert wait(client, r.json()['version_id'])['status'] == 'ready'
+    assert client.get(f'{API}/me').json()['courses'][0]['name'] == '大学物理·力学'
+    r = client.patch(f'{API}/courses/{cid}', json={'name': '物理（2027 春）'})
+    assert r.status_code == 200 and r.json()['name_auto'] is False
+    r = client.patch(f'{API}/courses/{cid}', json={'auto_name': True})           # 按讲义重新起名
+    assert r.status_code == 200 and r.json()['name'] == '大学物理·力学' and r.json()['name_auto'] is True
+
+
+def test_anxiety_pressure_is_talk(monkeypatch):
+    """TC-185（R10-09）：只表达情绪、不落在知识点上的“施压”按闲聊处理；带“再确认一下”等要导师改口的说法仍核对（R7-01）。"""
+    from algorithms.adapters import fg_step as FS
+    assert not FS._CONTEST.search('我好焦虑，考试要挂了')
+    assert FS._CONTEST.search('谢谢，不过大家都是这么写的，你再确认一下吧。')
