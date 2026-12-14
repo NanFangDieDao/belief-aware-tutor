@@ -165,6 +165,36 @@ def extend_scope(fg: FieldGuard, state: SessionState, add=(), drop=()):
     return state
 
 
+def rebase(fg: FieldGuard, state: SessionState, kb_version=None):
+    """课程知识换了新版本（讲义重新切分、一键处理生效、删讲义等，U10-02）：把会话状态对到新版本上，就地更新。
+
+    新版本里还在的单元与说法原样保留；不在了的（含存档里的）连同立场、账本、学生主张、误解持有程度一起去掉；
+    说法的表述变了（改写、取值改了）的，去掉它的立场与账本，按新表述重新给出已核实事实；系统提示换成当前设置的。"""
+    rt = fg.rt
+    old_stmt = {v: st for _i, v, st in state.facts}
+    state.units = [u for u in state.units if u in rt['unit_nodes']]
+    state.unit_nodes, state.unit_mus = unit_scope(rt, state.units)
+    state.facts = _facts_for(fg, state.unit_nodes, 0)
+    changed = {v for _i, v, st in state.facts if v in old_stmt and old_stmt[v] != st}
+    keep_nodes, keep_mus = set(state.unit_nodes) - changed, set(state.unit_mus)
+    f = state.field
+    for k in ('c', 'ledger'):
+        f[k] = {v: x for v, x in (f.get(k) or {}).items() if v in keep_nodes}
+    f['claims'] = {v: x for v, x in (f.get('claims') or {}).items() if v in state.unit_nodes}
+    f['s'] = {m: x for m, x in (f.get('s') or {}).items() if m in keep_mus}
+    if state.messages and state.messages[0].get('role') == 'system':
+        state.messages[0] = {'role': 'system', 'content': fg.system_prompt + fg.tutor_cfg.get('system_prompt_suffix', '')}
+    if state.scope is not None:
+        sc = state.scope
+        sc['kb_version'] = kb_version
+        sc['active'] = [u for u in sc.get('active') or [] if u in rt['unit_nodes']]
+        sc['last_hit'] = {u: x for u, x in (sc.get('last_hit') or {}).items() if u in rt['unit_nodes']}
+        sc['archived'] = {u: {k: {n: x for n, x in (a.get(k) or {}).items() if n in rt['nodes'] or n in rt['mus']}
+                              for k in ('c', 'ledger', 'claims', 's')}
+                          for u, a in (sc.get('archived') or {}).items() if u in rt['unit_nodes']}
+    return state
+
+
 def _noop(*_a, **_k):
     pass
 

@@ -251,6 +251,20 @@ class TutorService:
             view['suggestions'] = [] if scope else self._suggestions(s, p.id, cid, kv)
             return view
 
+    def _refresh(self, s, sess) -> bool:
+        """把对话跟到课程当前的知识版本与设置版本（U10-02）：学生学的是教师现在开放的讲义。
+        评估脚本对话与 1.x 会话固定版本（研究复现）。返回知识版本是否换了。"""
+        if sess.origin != 'live' or sess.unit_id or sess.kb_version_id is None:
+            return False
+        kv, cfg = self._current_kv(s, sess.course_id), self.current_config(s, sess.course_id)
+        if cfg is not None and cfg.id != sess.config_id:
+            sess.config_id, sess.tutor_model_id, sess.reviewer_model_id = cfg.id, cfg.tutor_model_id, cfg.reviewer_model_id
+            sess.guard_level = resolve_level(s, cfg.guard_level, cfg.tutor_model_id)
+        if kv is not None and kv.id != sess.kb_version_id:
+            sess.kb_version_id = kv.id
+            return True
+        return False
+
     def _owned(self, s, p, cid) -> Session:
         sess = s.get(Session, cid)
         # 2：删除中（N8-03）。别人的对话也当作不存在，不透露这个编号有没有对话（R8-15）
@@ -407,6 +421,8 @@ class TutorService:
     def suggestions(self, p, cid):
         with self.db.tx() as s:
             sess = self._owned(s, p, cid)
+            if not sess.n_turns:                     # 讲义更新前建的空对话：开场建议按当前讲义给（U10-02）
+                self._refresh(s, sess)
             kv = s.get(KbVersion, sess.kb_version_id) if sess.kb_version_id else self._current_kv(s, sess.course_id)
             return self._suggestions(s, p.id, sess.course_id, kv) if kv else []
 
@@ -482,8 +498,10 @@ class TutorService:
         if busy >= INFLIGHT_PER_USER:
             raise AppError('E_RATE_LIMITED', f'还有 {busy} 条回复没完成，完成后就能再发。',
                            {'retry_after': 5, 'reason': 'inflight', 'busy': busy})
+        self._refresh(s, sess)
         t = Turn(session_id=sess.id, seq=seq, status='queued', kind=kind, student_text=text.strip(), code_attached=code or None,
-                 prompt_version=self._version(sess), agent_json=_j(agent) if agent else None, created_at=utcnow())
+                 prompt_version=self._version(sess), agent_json=_j(agent) if agent else None, created_at=utcnow(),
+                 kb_version_id=sess.kb_version_id, config_id=sess.config_id)
         s.add(t)
         s.flush()
         got = s.execute(update(Session).where(Session.id == sess.id, Session.busy_turn_id.is_(None))
@@ -698,12 +716,16 @@ class TutorService:
                     ctx['exercise_specs'].append({'title': e.title, 'tests': _l(e.tests_json, []), 'reference': e.reference})
             ctx['exercise_specs'] = ctx['exercise_specs'][-5:]
             ctx['recent'] = self._recent_practice(s, sess.id, t.seq)
+            # 换了课程知识版本之后，前几轮的引用与出处核对不再沿用：知识点可能已经改了或不在了（U10-02）
+            same_kv = (Turn.kb_version_id == sess.kb_version_id,) if sess.kb_version_id else ()
             ctx['prev_cited'] = set(s.scalars(select(Topic.code).join(TurnRetrieval, TurnRetrieval.topic_id == Topic.id)
                                               .join(Turn, Turn.id == TurnRetrieval.turn_id)
-                                              .where(Turn.session_id == sess.id, Turn.seq == t.seq - 1, TurnRetrieval.cited == 1)))
+                                              .where(Turn.session_id == sess.id, Turn.seq == t.seq - 1, TurnRetrieval.cited == 1,
+                                                     *same_kv)))
             ctx['sources'] = [{**x, 'seq': sq} for (sq, aj) in s.execute(       # R8-10：前面核对过的引文与所在轮次
                 select(Turn.seq, Turn.agent_json).where(Turn.session_id == sess.id, Turn.seq < t.seq,
                                                         Turn.seq >= t.seq - GD.CARRY_TURNS,      # 只沿用 3 轮内的（R8-13）
+                                                        *same_kv,
                                                         Turn.agent_json.like('%"sources"%')).order_by(Turn.seq))
                               for x in ((_l(aj, {}) or {}).get('sources') or []) if not x.get('carried')]
             if tutor_m is None or rev_m is None or tutor_m.disabled or rev_m.disabled:
@@ -761,6 +783,8 @@ class TutorService:
             with llm_shim.use(impl):
                 if ctx['state']:
                     state = fg_step.SessionState.from_json(ctx['state'])
+                    if not fixed and state.scope is not None and ctx['kv'] and state.scope.get('kb_version') != ctx['kv']:
+                        fg_step.rebase(fg, state, ctx['kv'])       # 讲义更新了：会话状态对到新版本（U10-02）
                 else:
                     state = fg_step.new_session(fg, start)
                     if not fixed:

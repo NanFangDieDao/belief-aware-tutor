@@ -79,6 +79,7 @@ const rewritten = computed(() => r.value?.turns.filter((t) => t.n_rewrites > 0).
     <ol class="turns">
       <li v-for="t in r.turns" :id="`t${t.seq}`" :key="t.turn_id" class="turn">
         <span class="seq num" aria-hidden="true">{{ t.seq }}</span>
+        <p v-if="t.kb_switch" class="switch">这一轮起使用新版讲义（课程知识 v{{ t.kb_switch }}）</p>
         <div v-if="t.kind === 'submission'" class="msg me">
           <div class="sub-chip"><Icon :name="isCode(t.submission ?? {}) ? 'code' : 'pencil'" :size="14" /><span>提交了练习<template v-if="t.submission?.not_run">：代码没能运行</template><template v-else-if="t.submission">：{{ resultWord(t.submission.kind, t.submission.passed, t.submission.total).word }}<template v-if="resultWord(t.submission.kind, t.submission.passed, t.submission.total).frac"> <b class="num">{{ t.submission.passed }}/{{ t.submission.total }}</b></template></template></span></div>
           <p v-if="t.suspicious?.length" class="sus" :title="'代码里出现：' + t.suspicious.join('、')">
@@ -146,6 +147,8 @@ const rewritten = computed(() => r.value?.turns.filter((t) => t.n_rewrites > 0).
 .conv { max-width: 920px; transition: margin 0.4s var(--ease-out); }
 .turns { list-style: none; margin: 0; padding: 0; display: grid; gap: 22px; }
 .turn { position: relative; display: grid; gap: 10px; scroll-margin-top: 72px; }
+.switch { margin: 0; display: flex; align-items: center; gap: 12px; font-size: var(--fs-caption); color: var(--text-muted); }
+.switch::before, .switch::after { content: ''; flex: 1; border-top: 1px solid var(--border); }
 .seq { position: absolute; left: -34px; top: 8px; width: 24px; text-align: right; font-size: var(--fs-footnote); color: var(--text-dim); }
 .msg { display: flex; flex-direction: column; gap: 6px; }
 .msg.me { align-items: flex-end; }

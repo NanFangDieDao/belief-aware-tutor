@@ -78,6 +78,8 @@ class Course(Base):
     domain_auto: Mapped[int] = nn(Integer, default=1, server_default='1')
     # 归档（迁移 0010，第 9 轮 U9-06）：教师端课程列表收起，学生端不再列出，可恢复
     archived: Mapped[int] = nn(Integer, default=0, server_default='0')
+    # 课程名还是系统起的（迁移 0011，U10-06）：第一份讲义导入后按讲义标题改名；教师改过名就是 0
+    name_auto: Mapped[int] = nn(Integer, default=0, server_default='0')
 
 
 class CourseGroup(Base):
@@ -251,6 +253,9 @@ class Turn(Base):
     plan_json: Mapped[str | None] = mapped_column(Text)           # 外层规划（变更 C-017）
     context_text: Mapped[str | None] = mapped_column(Text)        # 本轮课程上下文全文
     agent_json: Mapped[str | None] = mapped_column(Text)          # 引用、参考讲义、练习、未覆盖判断、检查范围变化、外层失败标记
+    # 这一轮用的课程知识版本与课程设置版本（迁移 0011，U10-02）：对话每轮开始时跟到当前版本
+    kb_version_id: Mapped[int | None] = mapped_column(Integer)
+    config_id: Mapped[int | None] = mapped_column(Integer)
     prompt_version: Mapped[str] = nn()
     created_at: Mapped[str] = nn()
     finished_at: Mapped[str | None] = mapped_column(Text)
@@ -516,6 +521,7 @@ class LectureVersion(Base):
     note: Mapped[str | None] = mapped_column(Text)
     base_version_id: Mapped[int | None] = mapped_column(Integer)     # 重新切分所依据的版本（N8-04）
     review_task_id: Mapped[int | None] = mapped_column(Integer)      # 最近一次一键处理待确认的任务（N8-07）
+    accept_task_id: Mapped[int | None] = mapped_column(Integer)      # 一键处理结果正在生效的后台任务（迁移 0011，U10-01）
     status: Mapped[str] = nn()
     task_id: Mapped[int | None] = fk('task.id')
     builder_version: Mapped[str | None] = mapped_column(Text)
