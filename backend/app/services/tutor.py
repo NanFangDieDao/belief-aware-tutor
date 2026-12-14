@@ -191,6 +191,15 @@ def eval_run_of(s, user_id) -> int | None:
     return None
 
 
+_PRACTICE_ASK = re.compile(r'^\s*(?:我想再练一下|请给我出一道关于|再练一下)「([^」]{1,40})」')
+
+
+def practice_title(text):
+    """开场建议“再练一下：X”和“练一练”入口发出的固定句子，对话标题取“练一练：X”；其余返回 None。"""
+    m = _PRACTICE_ASK.match(text or '')
+    return f'练一练：{m.group(1).strip()}'[:40] if m and m.group(1).strip() else None
+
+
 def _first_line(s, n=TITLE_MAX):
     s = ' '.join((s or '').split())
     return s[:n] or '新对话'
@@ -846,7 +855,13 @@ class TutorService:
         return run_turn(state, ctx['turn_no'], inp, deps, emit)
 
     def _make_title(self, tid, ctx, rev_m):
-        title = None
+        title = practice_title(ctx.get('text') or ctx['query'])   # “再练一下”等建议开出的对话：与“练一练”入口一样叫“练一练：节名”（W10-10）
+        if title:
+            with self.db.tx() as s:
+                sess = s.get(Session, ctx['sid'])
+                if sess is not None and not sess.title:
+                    sess.title = title
+            return
         try:
             with call_context('review', 0, turn_id=tid, step='title'):
                 data, _lat = self.guard.gateway.chat_cfg(review_cfg(rev_m), [

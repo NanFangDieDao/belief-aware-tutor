@@ -183,6 +183,17 @@ PHYSICS = """# 力学讲义
 """
 
 
+def _named(client, cid, timeout=10.0):
+    """讲义版本标为可用后，课程按讲义起名还要一次模型调用（在导入收尾里紧接着做）：等名字从占位名换掉。"""
+    import time
+    end = time.monotonic() + timeout
+    while True:
+        c = {x['id']: x for x in client.get(f'{API}/me').json()['courses']}[cid]
+        if c['name'] not in ('我的课程', '新课程') or time.monotonic() > end:
+            return c
+        time.sleep(0.1)
+
+
 def test_course_name_follows_lectures(kb):  # noqa: F811
     """TC-184（U10-06）：课程名还是占位名时，第一份讲义导入完按讲义起名；教师改过名后不再自动改；
     设置里点“按讲义起名”随时重起；学生端看到的是同一个名字。"""
@@ -195,7 +206,7 @@ def test_course_name_follows_lectures(kb):  # noqa: F811
     (a,) = _students(client, cid, 'b-r10n', '一班')
     r = upload(client, cid, PHYSICS, name='力学.md')
     assert wait(client, r.json()['version_id'])['status'] == 'ready'
-    me = client.get(f'{API}/me').json()['courses'][0]
+    me = _named(client, cid)
     assert me['name'] == '大学物理·力学' and me['name_auto'] is True
     assert a.get(f'{API}/me').json()['courses'][0]['name'] == '大学物理·力学'
     r = upload(client, cid, NEW_LECTURE, name='另一份.md')                 # 再导入讲义：已经按讲义起过名，不再改
@@ -224,4 +235,4 @@ def test_blank_course_name_follows_lectures(kb):  # noqa: F811
     assert me[nid]['name_auto'] is True
     r = upload(client, nid, PHYSICS, name='力学.md')
     assert wait(client, r.json()['version_id'])['status'] == 'ready'
-    assert {x['id']: x for x in client.get(f'{API}/me').json()['courses']}[nid]['name'] == '大学物理·力学'
+    assert _named(client, nid)['name'] == '大学物理·力学'

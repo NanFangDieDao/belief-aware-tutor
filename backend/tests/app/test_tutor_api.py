@@ -287,6 +287,10 @@ def test_request_exercise_and_retry(ready):
         assert s.get(Exercise, final['exercise']['id']).topic_id == json.loads(kv.runtime_json)['topics']['IS']['id']
         title = s.get(Session, cid).title                       # W10-07：从练一练开的对话按节名起标题
     assert title and title.startswith('练一练：'), title
+    cid2 = new_conv(s1)['id']                                      # W10-10：从“再练一下”建议开的对话同样叫“练一练：节名”
+    turn(s1, cid2, '我想再练一下「可变默认参数」，可以出一道练习吗？')
+    with c.db.tx() as s:
+        assert s.get(Session, cid2).title == '练一练：可变默认参数'
     # 参考解答第一次没通过：附上失败信息重试一次
     tid, ev = turn(s1, cid, '【坏题】再来一道练习')
     with c.db.tx() as s:
