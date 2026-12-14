@@ -6,6 +6,7 @@
 """
 import json
 import logging
+import time
 
 from sqlalchemy import func, select, update
 
@@ -25,6 +26,7 @@ log = logging.getLogger('app.claim_review')
 ACTIVE = ('queued', 'running', 'paused')
 ACCEPT_KIND = 'claim_accept'
 ACCEPT_BATCH = 20                      # 接受时每批生效的条数（U10-01）
+SUMMARY_EVERY_S = 5                    # 生效期间讲义统计至多每 5 秒重算一次，生效完再算一次
 
 
 def _j(x):
@@ -388,6 +390,7 @@ class ClaimAcceptHandler:
     def __init__(self, reviews: ClaimReviewService):
         self.r = reviews
         self.db, self.lectures = reviews.db, reviews.lectures
+        self._summarized: dict[int, float] = {}
 
     def _version(self, s, task_id):
         return s.scalar(select(LectureVersion).where(LectureVersion.accept_task_id == task_id))
@@ -424,10 +427,28 @@ class ClaimAcceptHandler:
                 self.r._apply(s, who, pr, c, now)
                 pr.status, pr.decided_by, pr.decided_at = 'accepted', who.id, now
                 topics.add(c.topic_id)
-            for tid in topics:
-                self.lectures._refresh_summary(s, s.get(Topic, tid))
+            vids = set(s.scalars(select(Section.version_id).join(Topic, Topic.section_id == Section.id)
+                                 .where(Topic.id.in_(topics or [-1]))))
+        now = time.monotonic()
+        if vids and now - self._summarized.get(task.id, 0) >= SUMMARY_EVERY_S:
+            self._summarized[task.id] = now
+            self._summarize(vids)
+
+    def _summarize(self, vids):
+        """重算讲义版本的统计：先在只读事务里算好，再用一个短事务写回，不在写锁里做整份讲义的统计（大讲义时要好几秒）。"""
+        for vid in vids:
+            with self.db.tx() as s:
+                summ = self.lectures._summary(s, vid)
+            with self.db.tx() as s:
+                v = s.get(LectureVersion, vid)
+                if v is not None and v.summary_json:
+                    v.summary_json = _j(summ)
 
     def finalize(self, task) -> dict:
+        self._summarized.pop(task.id, None)
+        with self.db.tx() as s:
+            v, _ids = self._ids(s, task)
+        self._summarize({v.id})
         with self.db.tx() as s:
             v, ids = self._ids(s, task)
             n = s.scalar(select(func.count()).select_from(ClaimProposal).where(ClaimProposal.id.in_(ids or [-1]),

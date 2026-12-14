@@ -35,9 +35,27 @@ def _poll(client, vid, key, timeout):
     raise AssertionError(f'{key} 超时')
 
 
-def test_big_lecture_accept_under_load(kb):  # noqa: F811
+def _timed(monkeypatch, cls, name, slow):
+    real = getattr(cls, name)
+
+    def wrap(*a, **k):
+        t = time.time()
+        try:
+            return real(*a, **k)
+        finally:
+            slow[name] = max(slow.get(name, 0), round((time.time() - t) * 1000))
+    monkeypatch.setattr(cls, name, wrap)
+
+
+def test_big_lecture_accept_under_load(kb, monkeypatch):  # noqa: F811
+    from app.services.claim_review import ClaimAcceptHandler
+    from app.services.lecture import LectureService
     client, cid, _ = kb
     rec = {'sections': SECTIONS}
+    slow = {}                                                       # 各环节单次最长耗时（毫秒）
+    for cls, name in ((ClaimAcceptHandler, 'run_item'), (ClaimAcceptHandler, 'finalize'),
+                      (LectureService, '_summary'), (LectureService, '_new_kb_version')):
+        _timed(monkeypatch, cls, name, slow)
     t0 = time.time()
     r = upload(client, cid, big_lecture(SECTIONS), name='大讲义.md')
     assert r.status_code == 202, r.text
@@ -95,4 +113,5 @@ def test_big_lecture_accept_under_load(kb):  # noqa: F811
     rec['confirms'] = len(lats)
     rec['confirm_max_ms'] = round(max(lats, default=0) * 1000)
     rec['review_view_max_ms'] = round(max(views) * 1000)
+    rec['slowest_ms'] = slow
     print('\nPERF ' + json.dumps(rec, ensure_ascii=False))
