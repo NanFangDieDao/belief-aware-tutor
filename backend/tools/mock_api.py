@@ -359,6 +359,9 @@ class H(BaseHTTPRequestHandler):
                 content += '\n\n讲义里写得很清楚【1】。'
         elif '规划模块' in system:
             content = plan_reply(user)
+        elif '审题助手' in system:              # 选择题逐项判真假（R10-06）：讲义里有【两个对】时多判一个
+            keys = re.findall(r'^([A-E])\. ', user, re.M)
+            content = json.dumps({'correct': ['B', 'C'] if '【两个对】' in user else ['B'] if 'B' in keys else keys[:1]}, ensure_ascii=False)
         elif '出题助手' in system and '选择题（choice）' in next(m['content'] for m in msgs if m['role'] == 'user'):
             content = practice_reply(msgs)
         elif '出题助手' in system:

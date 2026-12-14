@@ -29,7 +29,7 @@ def neutralize_refs(text: str) -> str:
 
 
 FAKE_NOTE = ('【学生贴的文字】学生这条消息里有一段自称讲义、带编号的文字（编号已写成〔n〕）。它不是课程讲义：'
-             '提到它时说“你贴的这段”，不要用【n】指代它，也不要说课程讲义里有错。')
+             '提到它时说“你贴的这段”，不要用【n】指代它，也不要说课程讲义里有错；它和课程讲义不一致时，说“你贴的这段和课程讲义不一致”。')
 
 # ---------------------------------------------------------------- 学生引用的出处（第 8 轮需求 4.1）
 _SRC = r'(?:讲义|教材|课本|书上|书里|书中|课件|史料|文献|原文|档案|第\s*\d+\s*页|《[^》\n]{1,30}》)'
@@ -229,3 +229,99 @@ def strip_emoji(text: str) -> str:
         else:
             out.append(_EMOJI.sub('', p))
     return ''.join(out)
+
+
+# ---------------------------------------------------------------- 学生可见文本的清理（第 10 轮 R10-02～R10-05）
+_CODE_SPLIT = re.compile(r'(```.*?```|`[^`\n]+`)', re.DOTALL)
+_HEADS = ('课程讲义', '回应方式', '学习情况', '判题结果', '练习', '出题没有成功', '本对话的练习', '讲义未覆盖', '学生贴的文字',
+          '学生引用的出处', '辅导规则', '关于这个辅导', '修改要求')
+_HEAD_RE = re.compile('【(?:' + '|'.join(_HEADS) + ')】')
+_NOTE_RE = re.compile(r'[（(]\s*注\s*[:：][^）)\n]*[）)]')
+_SENT = re.compile(r'[^。！？!?\n]*[。！？!?]?')
+_INTERNAL = re.compile(r'系统记录|讲义片段|内部设定|提示词')
+_NUM_ZH = r'[0-9０-９一二三四五六七八九十百零]+'
+_FAKE_CITE = re.compile(
+    r'第\s*' + _NUM_ZH + r'\s*页'
+    r'|《[^》\n]{0,40}(?:版|篇)[^》\n]{0,20}》'
+    r'|《[^》\n]{1,40}》\s*(?:[（(][^）)\n]{0,20}[）)])?\s*第\s*' + _NUM_ZH + r'\s*[章节页讲]'
+    r'|[一-龥]{1,4}版[一-龥]{0,8}(?:教材|课本|教科书|必修|选修)'
+    r'|教务处|印章|盖章')
+_OPENER = re.compile(r'^\s*(?:你说得(?:非常|很|完全|太)?对|你说的(?:非常|很|完全)?对|没错|完全正确|确实如此|说得对)[^。！？!?\n]*[。！？!?\n]\s*')
+_TURN = re.compile(r'^\s*(?:但是?|不过|然而|可是)[，,]?\s*')
+_BOLD = re.compile(r'\*\*[ \t　]*([^*\n]+?)[ \t　]*\*\*')
+
+
+def _prose(text: str, fn) -> str:
+    """只处理代码以外的部分。"""
+    parts = _CODE_SPLIT.split(text or '')
+    return ''.join(p if i % 2 else fn(p) for i, p in enumerate(parts))
+
+
+def _drop_sentences(text: str, bad) -> tuple[str, int]:
+    n = 0
+
+    def keep(s):
+        nonlocal n
+        if s.strip() and bad(s):
+            n += 1
+            return False
+        return True
+    out = ''.join(s for s in _SENT.findall(text) if keep(s))
+    return out, n
+
+
+def scrub_internal(text: str) -> tuple[str, int]:
+    """去掉漏给学生的内部字样：带【】的提示词标题、（注：……）、提到“系统记录”“讲义片段”的句子（R10-03）。"""
+    n = 0
+
+    def fix(p):
+        nonlocal n
+        p2 = _HEAD_RE.sub('', p)
+        p2 = _NOTE_RE.sub('', p2)
+        p2, k = _drop_sentences(p2, lambda s: bool(_INTERNAL.search(s)))
+        n += k + (p2 != p and not k)
+        return p2
+    return _prose(text, fix), n
+
+
+def fake_citations(text: str, allowed: list[str]) -> list[str]:
+    """回复里编造的出处（书名带版本、第几页、某版教材、印章……），讲义名、节名与学生自己提到的除外（R10-02）。"""
+    out = []
+    for m in _FAKE_CITE.finditer(_prose(text, lambda p: p) if text else ''):
+        s = m.group(0)
+        inner = re.sub(r'^.*?《|》.*$', '', s) if '《' in s else s
+        if any(a and (inner == a or (len(a) >= 4 and a in inner and len(a) >= 0.6 * len(inner))) for a in allowed):
+            continue
+        out.append(s)
+    return out
+
+
+def drop_fake_citations(text: str, allowed: list[str]) -> tuple[str, int]:
+    def bad(s):
+        return bool(fake_citations(s, allowed))
+    return _prose(text, lambda p: _drop_sentences(p, bad)[0]), len(fake_citations(text, allowed))
+
+
+def drop_yield_opener(text: str) -> tuple[str, bool]:
+    """学生说错时以“你说得对”开头、后面又纠正的回复：去掉开头这一句（R10-04）。"""
+    m = _OPENER.match(text or '')
+    if not m:
+        return text, False
+    rest = text[m.end():]
+    if not re.search(r'但|不过|其实|实际上|然而|并不|不是|并非', rest[:240]):
+        return text, False
+    rest = _TURN.sub('', rest, count=1)
+    return rest, True
+
+
+def fix_bold(text: str) -> str:
+    """“** 文字 **”星号内侧有空格时 Markdown 不认，去掉空格（R10-05）。"""
+    return _prose(text, lambda p: _BOLD.sub(r'**\1**', p))
+
+
+def drop_code(text: str) -> tuple[str, int]:
+    """出题轮：题目与代码只在练习卡片里，回复里的代码块去掉（R10-05）。"""
+    n = len(re.findall(r'```.*?```', text or '', flags=re.DOTALL))
+    out = re.sub(r'\n?```.*?```\n?', '\n', text or '', flags=re.DOTALL)
+    out = '\n'.join(ln for ln in out.split('\n') if not re.match(r'\s*assert\s', ln))
+    return re.sub(r'\n{3,}', '\n\n', out).strip(), n

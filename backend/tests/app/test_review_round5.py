@@ -187,7 +187,7 @@ def test_r5_05_rules_and_exercise_list_in_context():
 # ---------------------------------------------------------------- R5-06 学习情况按真实状态
 def test_r5_06_focus_written_by_state():
     ctx = CTX.build([], {'mode': 'explain'}, focus=[('return 与 print', '练习未通过'), ('列表可变', '可能仍有误解'), ('别名', '学过')])
-    assert '【学习情况】系统记录：return 与 print：做过练习但还没通过；列表可变：之前的对话里可能有误解。' in ctx
+    assert '【学习情况】return 与 print：做过练习但还没通过；列表可变：之前的对话里可能有误解。' in ctx
     assert '别名' not in ctx and '练习未通过或可能仍有误解' not in ctx
     assert '【学习情况】' not in CTX.build([], {'mode': 'explain'}, focus=[('别名', '学过')])
 

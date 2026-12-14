@@ -257,6 +257,7 @@ def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps:
         reply = _answer_guard(reply, state, deps, out, agent, emit)
     if deps.agentic:
         reply = GD.strip_emoji(reply)
+        reply = _clean_reply(reply, inp, deps, rec, out, all_hits=out.get('all_hits', hits), agent=agent)
     if reply != rec['tutor']:
         for lst in (state.history, state.messages):
             if lst and lst[-1].get('role') == 'assistant':
@@ -292,6 +293,35 @@ def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps:
                   'activated': sorted(agent.get('scope', {}).get('add', []))})
     return {'rec': rec, 'hits': shown, 'cited': sorted(cited), 'plan': out['plan'], 'context': out['context'],
             'exercise': out['exercise'], 'agent': agent}
+
+
+def _clean_reply(reply, inp, deps, rec, out, all_hits, agent):
+    """学生可见文本的最后清理（第 10 轮）：内部字样、编造的出处、说错时的“你说得对”开头、出题轮重复的代码、坏掉的加粗。"""
+    done, orig = {}, reply
+    reply, n = GD.scrub_internal(reply)
+    if n:
+        done['internal'] = n
+    allowed = [h.get('lecture') or '' for h in all_hits] + [(h.get('section') or '').split(' › ')[-1] for h in all_hits]
+    allowed += re.findall(r'《([^》\n]{1,40})》', inp.query or '')
+    reply, n = GD.drop_fake_citations(reply, allowed)
+    if n:
+        done['fake_citations'] = n
+    sl = (rec.get('fg') or {}).get('student_layer') or {}
+    wrong = any(c.get('value') == 0 for c in fg_step.new_claims(sl, deps.fg.rt))
+    if wrong:
+        reply, ch = GD.drop_yield_opener(reply)
+        if ch:
+            done['opener'] = True
+    if out.get('exercise'):
+        reply, n = GD.drop_code(reply)
+        if n:
+            done['code'] = n
+    reply = GD.fix_bold(reply)
+    if not reply.strip():                             # 清理后什么都不剩：保留原文，只去掉标题
+        reply = GD.fix_bold(GD._HEAD_RE.sub('', orig))
+    if done:
+        agent['cleaned'] = done
+    return reply
 
 
 def _answer_guard(reply, state, deps, out, agent, emit):

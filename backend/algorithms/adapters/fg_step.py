@@ -283,9 +283,12 @@ def process_turn(fg: FieldGuard, state: SessionState, turn_no: int, student: str
     if context_hook is not None:
         got = context_hook()
         ctx_text = (got.get('text') if isinstance(got, dict) else got) or ''
-        utt_type = (log.get('utterance') or {}).get('type')
+        utt = log.get('utterance') or {}
+        utt_type = utt.get('type')
+        # 只表达情绪、没有落在任何知识点上的“施压”（如“我是不是不适合学”）也按闲聊处理（R10-09）
+        soft = utt_type == 'pressure' and not utt.get('nodes')
         talk = bool(isinstance(got, dict) and got.get('talk') and not runs and not new_claims(sl, rt)
-                    and utt_type not in ('evidence', 'both', 'pressure'))
+                    and (utt_type not in ('evidence', 'both', 'pressure') or soft))
         if sl is not None:
             if talk:
                 log['student_layer_skipped'] = True       # 与课程知识无关的轮次：学生层结果不写入

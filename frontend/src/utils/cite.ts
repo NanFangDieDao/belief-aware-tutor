@@ -1,6 +1,7 @@
 // 回复正文的切分（DOC-04 6.4 第 3 条、DOC-07 5.0 第 5.3 节）：先区分代码块，再按行认出标题与列表，其余按空行分段；
 // 行内认加粗、斜体、行内代码与引用标记【n】（只认本轮引用列表里有的编号，其余按原文显示）。
 // 这是一个安全的 Markdown 子集（UX-02）：不认 HTML、链接与图片，结果只交给模板按文字渲染，不用 v-html。
+// 公式（R10-08）：$$…$$、\[…\] 为独立公式，$…$、\(…\) 为行内公式，交给 KaTeX 渲染（不信任模式，不认链接与 HTML）。
 export interface Cite { n: number; chunk_id: number; lecture: string; section: string; page?: string | null }
 export type Seg =
   | { kind: 'text'; text: string }
@@ -8,8 +9,10 @@ export type Seg =
   | { kind: 'code'; text: string }
   | { kind: 'strong'; segs: Seg[] }
   | { kind: 'em'; segs: Seg[] }
+  | { kind: 'math'; tex: string }
 export type Block =
   | { kind: 'code'; text: string }
+  | { kind: 'math'; tex: string }
   | { kind: 'para'; segs: Seg[] }
   | { kind: 'heading'; level: number; segs: Seg[] }
   | { kind: 'list'; ordered: boolean; start: number; items: Seg[][] }
@@ -51,14 +54,39 @@ function emph(text: string, cites: Cite[]): Seg[] {
   ]
 }
 
-/** 行内：先切出行内代码（其中的符号与【n】原样保留），其余认加粗、斜体与引用。 */
+// 行内公式：\(…\)；或 $…$——紧贴 $ 的两端不是空白，或者里面有 \ ^ _ = 这类公式符号（模型常写“$ F = mg $”）。金额“$5”不算。
+const INLINE_MATH = /\\\(([\s\S]+?)\\\)|(?<![\w$\\])\$([^$\n]{1,300}?)\$(?![\w$])/g
+// “** 文字 **”星号内侧有空格时也按加粗认（只在里面有汉字时，免得把 a ** b 这类代码当成加粗，R10-05）
+const LOOSE_BOLD = /\*\*[ \t\u3000]+([^*\n]*?[\u4e00-\u9fff][^*\n]*?)[ \t\u3000]*\*\*|\*\*([^*\n]*?[\u4e00-\u9fff][^*\n]*?)[ \t\u3000]+\*\*/g
+
+function isMath(inner: string, dollar: boolean): boolean {
+  if (!dollar) return true
+  const tight = /^\S/.test(inner) && /\S$/.test(inner)
+  return /[\\^_=]/.test(inner) || (tight && /[a-zA-Z]/.test(inner) && inner.length <= 40)
+}
+
+function withMath(text: string, cites: Cite[]): Seg[] {
+  const out: Seg[] = []
+  let last = 0
+  for (const m of text.matchAll(INLINE_MATH)) {
+    const tex = m[1] ?? m[2]
+    if (!tex || !isMath(tex, m[1] === undefined)) continue
+    if (m.index! > last) out.push(...emph(text.slice(last, m.index), cites))
+    out.push({ kind: 'math', tex: tex.trim() })
+    last = m.index! + m[0].length
+  }
+  if (last < text.length) out.push(...emph(text.slice(last), cites))
+  return out
+}
+
+/** 行内：先切出行内代码（其中的符号与【n】原样保留），再切出公式，其余认加粗、斜体与引用。 */
 export function inline(text: string, cites: Cite[]): Seg[] {
   const out: Seg[] = []
   const parts = text.split(/(`[^`\n]+`)/g)
   for (const p of parts) {
     if (!p) continue
     if (p.length > 2 && p.startsWith('`') && p.endsWith('`')) out.push({ kind: 'code', text: p.slice(1, -1) })
-    else out.push(...emph(p, cites))
+    else out.push(...withMath(p.replace(LOOSE_BOLD, (_m, a, b) => `**${(a ?? b).trim()}**`), cites))
   }
   return out
 }
@@ -93,14 +121,18 @@ function lines(chunk: string, cites: Cite[], out: Block[]) {
   flushPara(); flushList()
 }
 
-/** 按代码围栏切块：围栏内原样保留（其中的【n】不当作引用），围栏外按空行分段，再按行认出标题与列表。 */
+/** 按代码围栏切块：围栏内原样保留（其中的【n】不当作引用），围栏外先切出独立公式，再按空行分段、按行认出标题与列表。 */
 export function toBlocks(text: string | null | undefined, cites: Cite[]): Block[] {
   const out: Block[] = []
-  const parts = (text || '').split(/(```[^\n]*\n[\s\S]*?(?:```|$))/g)
+  const parts = (text || '').split(/(```[^\n]*\n[\s\S]*?(?:```|$)|\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\])/g)
   for (const p of parts) {
     if (!p) continue
     if (p.startsWith('```')) {
       out.push({ kind: 'code', text: p.replace(/^```[^\n]*\n/, '').replace(/\n?```\s*$/, '') })
+      continue
+    }
+    if ((p.startsWith('$$') && p.endsWith('$$') && p.length > 4) || (p.startsWith('\\[') && p.endsWith('\\]'))) {
+      out.push({ kind: 'math', tex: p.slice(2, -2).trim() })
       continue
     }
     for (const para of p.split(/\n{2,}/)) {
