@@ -114,13 +114,16 @@ def kb_supplement(user):
 
 
 def faith_reply(user):
-    """忠实度复核：默认都一致；原文含“【失真】”时说法六改写、说法二判为原文没讲。"""
+    """忠实度复核：默认都一致；原文含“【失真】”时说法六改写、说法二判为原文没讲；
+    一键处理二次核对时说法里有“【无据】”的判为原文没讲。"""
     lect = user.split('<<<', 1)[1].split('>>>', 1)[0]
     items = {}
     for code, text in re.findall(r'^\[([^\]]+)\] (.+?)（', user.split('## 说法', 1)[1], re.MULTILINE):
         if '【失真】' in lect and '说法六' in text:
             items[code] = {'verdict': 'distorted', 'fix': text + '（按原文改正）'}
         elif '【失真】' in lect and '说法二' in text:
+            items[code] = {'verdict': 'unsupported'}
+        elif code == 'x' and '【无据】' in text:          # 一键处理的二次核对（一次一条）：判为原文没讲（U10-01）
             items[code] = {'verdict': 'unsupported'}
         else:
             items[code] = {'verdict': 'faithful'}

@@ -382,7 +382,7 @@ class AdminLog(Base):
 
 # ---------------------------------------------------------------- 3.5 后台任务、体检与复盘
 TASK_STATUS = ('queued', 'running', 'paused', 'done', 'failed', 'cancelled')
-TASK_KINDS = ('checkup', 'audit', 'lecture_import', 'claim_review')
+TASK_KINDS = ('checkup', 'audit', 'lecture_import', 'claim_review', 'claim_accept')
 
 
 class Task(Base):

@@ -164,8 +164,10 @@ export interface ReviewItem {
   id: number; claim_id: number; kind: 'claim' | 'misconception'; code: string; topic_id: number; topic: string; before: string; before_probe?: string | null
   action: string; outcome: ReviewOutcome; text?: string | null; probe?: string | null; reason?: string | null; why?: string | null
   status: 'proposed' | 'accepted' | 'reverted'; to_status?: string | null; stale?: boolean; source?: { n: number; text: string }[]
+  fallback?: boolean; restored?: boolean; current_id?: number | null   // 先停用（U10-01）；生效后接着修改用的编号
 }
 export interface ReviewOut {
   version_id: number; pending: number; counts: Record<ReviewOutcome, number>; items: ReviewItem[]
   task: { id: number; status: string; done: number; total: number } | null; accepted: boolean
+  accept?: { id: number; status: string; done: number; total: number } | null   // 接受后分批生效的进度（条）
 }

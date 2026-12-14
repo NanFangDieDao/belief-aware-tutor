@@ -1,11 +1,13 @@
 <script setup lang="ts">
-// 一键处理待确认（第 8 轮 N8-07；DOC-07 3.0 第 5.4 节）：模型逐条给出处理意见并验证，结果分四组摆在教师面前。
-// 前三组默认勾选，教师去掉不同意的，再一次接受；“还要你看”留在下面的待确认列表里手动处理。接受后每一条仍可撤回。
+// 一键处理待确认（第 8 轮 N8-07；DOC-07 3.0 第 5.4 节）：模型逐条给出处理意见并验证，结果分组摆在教师面前。
+// 各组默认勾选，教师去掉不同意的，再一次接受；接受后每一条仍可撤回或改写。
 // 改写用“朱笔删改”的样子：原说法划去，新说法写在下面（design-system/tutor/MASTER.md 第 4 节）。
-// 第 8 轮 R8-05：每条可展开依据原文；“还要你看”展开，其余三组收起时只列前三条；每组可整组不用；处理意见打开时页面收起下面的待确认列表。
+// 第 8 轮 R8-05：每条可展开依据原文；收起时每组只列前三条；每组可整组不用；处理意见打开时页面收起下面的待确认列表。
+// 第 10 轮 U10-01：处理完不留“还要你看”，没能确认的“先停用”，生效后可整组恢复；处理与生效都按条显示进度，
+// 生效在后台分批进行，离开页面再回来进度还在；中途出错可以继续生效。
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { api } from '@/api/client'
-import type { ReviewItem, ReviewOut, ReviewOutcome } from '@/api/types'
+import type { ReviewItem, ReviewOut } from '@/api/types'
 import Icon from '@/components/Icon.vue'
 import ImportProgress from '@/components/ImportProgress.vue'
 import SourceQuote from '@/components/SourceQuote.vue'
@@ -14,22 +16,29 @@ import { confirmAction, toastError, toastOk } from '@/ui'
 const props = defineProps<{ versionId: number; pending: number }>()
 const emit = defineEmits<{ changed: []; open: [boolean] }>()
 
+type GroupKey = 'confirmed' | 'rewritten' | 'disabled' | 'fallback' | 'needs_you'
 const r = ref<ReviewOut | null>(null)
 const off = reactive<Record<number, boolean>>({})
 const busy = ref(false)
 const showDone = ref(false)
+const editing = ref<number | null>(null)
+const draft = ref('')
 let timer: number | undefined
 const RUNNING = ['queued', 'running', 'paused']
 
-const GROUPS: { key: ReviewOutcome; title: string }[] = [
+const GROUPS: { key: GroupKey; title: string }[] = [
   { key: 'confirmed', title: '可以确认' }, { key: 'rewritten', title: '已修改' },
-  { key: 'disabled', title: '建议停用' }, { key: 'needs_you', title: '还要你看' },
+  { key: 'disabled', title: '建议停用' }, { key: 'fallback', title: '没能确认，先停用' }, { key: 'needs_you', title: '还要你看' },
 ]
+const groupOf = (x: ReviewItem): GroupKey => (x.outcome === 'disabled' && x.fallback ? 'fallback' : x.outcome)
 const running = computed(() => !!r.value?.task && RUNNING.includes(r.value.task.status))
+const applying = computed(() => !!r.value?.accept && RUNNING.includes(r.value.accept.status))
+const halted = computed(() => r.value?.accept?.status === 'failed')
 const proposed = computed(() => (r.value?.items || []).filter((x) => x.status === 'proposed'))
 const accepted = computed(() => (r.value?.items || []).filter((x) => x.status === 'accepted'))
-const open = computed(() => proposed.value.some((x) => x.outcome !== 'needs_you'))
-const groups = computed(() => GROUPS.map((g) => ({ ...g, items: proposed.value.filter((x) => x.outcome === g.key) })).filter((g) => g.items.length))
+const restorable = computed(() => accepted.value.filter((x) => x.fallback && !x.restored))
+const open = computed(() => !applying.value && !halted.value && proposed.value.some((x) => x.outcome !== 'needs_you'))
+const groups = computed(() => GROUPS.map((g) => ({ ...g, items: proposed.value.filter((x) => groupOf(x) === g.key) })).filter((g) => g.items.length))
 const chosen = computed(() => proposed.value.filter((x) => x.outcome !== 'needs_you' && !off[x.id]).length)
 const SAMPLE = 3
 const expanded = reactive<Record<string, boolean>>({ needs_you: true })
@@ -42,14 +51,16 @@ function toggleGroup(g: { items: ReviewItem[] }) {
 watch(open, (v) => emit('open', v), { immediate: true })
 
 async function load() {
+  const was = running.value || applying.value
   try {
     r.value = await api.get<ReviewOut>(`/lecture-versions/${props.versionId}/review`)
   } catch (e) { toastError(e) }
   clearTimeout(timer)
-  if (running.value) timer = window.setTimeout(async () => {
-    await load()
-    if (!running.value) emit('changed')
-  }, 1200)
+  if (running.value || applying.value) timer = window.setTimeout(load, 1200)
+  else if (was) {
+    if (r.value?.accept?.status === 'done' && accepted.value.length) toastOk(`${accepted.value.length} 条已生效`)
+    emit('changed')
+  }
 }
 watch(() => props.versionId, load, { immediate: true })
 onBeforeUnmount(() => clearTimeout(timer))
@@ -72,8 +83,17 @@ async function accept(all = true) {
   busy.value = true
   try {
     r.value = await api.post<ReviewOut>(`/lecture-versions/${props.versionId}/review/accept`, { exclude: ex })
-    if (all) toastOk(`${chosen.value || accepted.value.length} 条已生效`)
     showDone.value = false
+    await load()
+    if (!all) emit('changed')
+  } catch (e) { toastError(e) } finally { busy.value = false }
+}
+async function restore() {
+  busy.value = true
+  try {
+    const n = restorable.value.length
+    r.value = await api.post<ReviewOut>(`/lecture-versions/${props.versionId}/review/restore`)
+    toastOk(`已恢复 ${n} 条`)
     emit('changed')
   } catch (e) { toastError(e) } finally { busy.value = false }
 }
@@ -84,14 +104,40 @@ async function revert(x: ReviewItem) {
     emit('changed')
   } catch (e) { toastError(e) }
 }
-const note = (x: ReviewItem) => (x.outcome === 'needs_you' ? x.why || x.reason : x.reason)
+function startEdit(x: ReviewItem) {
+  editing.value = x.id
+  draft.value = x.text || x.before
+}
+async function saveEdit(x: ReviewItem) {
+  const text = draft.value.trim()
+  if (!text) return
+  busy.value = true
+  try {
+    await api.patch(`/${x.kind === 'misconception' ? 'misconceptions' : 'claims'}/${x.current_id ?? x.claim_id}`, { action: 'edit', text })
+    editing.value = null
+    toastOk('已修改')
+    await load()
+    emit('changed')
+  } catch (e) { toastError(e) } finally { busy.value = false }
+}
+const note = (x: ReviewItem) => (x.outcome === 'needs_you' || x.fallback ? x.why || x.reason : x.reason || x.why)
+const doneTag = (x: ReviewItem) => (x.fallback ? (x.restored ? '已恢复' : '先停用') : GROUPS.find((g) => g.key === x.outcome)?.title)
 </script>
 
 <template>
   <section class="cr" data-test="claim-review">
     <div v-if="running && r?.task" class="cr-run">
-      <ImportProgress class="grow" :done="r.task.done" :total="r.task.total" :step="r.task.total > 1 ? '按知识点逐个处理' : '准备中'" compact />
+      <ImportProgress class="grow" :done="r.task.done" :total="r.task.total" :step="r.task.done ? '已处理' : '准备中'" compact />
       <button class="btn btn-sm btn-ghost" type="button" @click="stop"><Icon name="stop" :size="14" />停止</button>
+    </div>
+
+    <div v-else-if="applying && r?.accept" class="cr-run" data-test="review-applying">
+      <ImportProgress class="grow" :done="r.accept.done" :total="r.accept.total" step="正在生效" compact />
+    </div>
+
+    <div v-else-if="halted && r?.accept" class="cr-run" data-test="review-halted">
+      <p class="grow halt">生效到一半停下了，已生效 <b class="num">{{ r.accept.done }}</b> / {{ r.accept.total }} 条</p>
+      <button class="btn btn-sm btn-tinted" type="button" :disabled="busy" @click="accept()">继续生效</button>
     </div>
 
     <template v-else-if="open">
@@ -141,13 +187,23 @@ const note = (x: ReviewItem) => (x.outcome === 'needs_you' ? x.why || x.reason :
       <button v-if="accepted.length" class="btn btn-sm btn-plain" type="button" :aria-expanded="showDone" @click="showDone = !showDone">
         上次处理生效 {{ accepted.length }} 条
       </button>
+      <button v-if="restorable.length" class="btn btn-sm btn-plain" type="button" :disabled="busy" data-test="review-restore" @click="restore">
+        先停用的 {{ restorable.length }} 条全部恢复
+      </button>
     </div>
 
-    <ul v-if="showDone && !open && !running" class="cr-done">
-      <li v-for="x in accepted" :key="x.id">
-        <span class="tag" :class="x.outcome">{{ GROUPS.find((g) => g.key === x.outcome)?.title }}</span>
-        <span class="txt">{{ x.text || x.before }}</span>
-        <button class="btn btn-sm btn-plain" type="button" @click="revert(x)">撤回</button>
+    <ul v-if="showDone && !open && !running && !applying" class="cr-done">
+      <li v-for="x in accepted" :key="x.id" :class="{ editing: editing === x.id }">
+        <span class="tag" :class="x.fallback ? 'fallback' : x.outcome">{{ doneTag(x) }}</span>
+        <form v-if="editing === x.id" class="ed" @submit.prevent="saveEdit(x)">
+          <textarea v-model="draft" class="textarea" rows="2" maxlength="300" required :aria-label="`修改：${x.text || x.before}`" />
+          <div class="row"><button class="btn btn-primary btn-sm" type="submit" :disabled="busy">保存</button><button class="btn btn-plain btn-sm" type="button" @click="editing = null">取消</button></div>
+        </form>
+        <template v-else>
+          <span class="txt">{{ x.text || x.before }}</span>
+          <button class="btn btn-sm btn-plain" type="button" @click="startEdit(x)">修改</button>
+          <button class="btn btn-sm btn-plain" type="button" @click="revert(x)">撤回</button>
+        </template>
       </li>
     </ul>
   </section>
@@ -161,7 +217,8 @@ const note = (x: ReviewItem) => (x.outcome === 'needs_you' ? x.why || x.reason :
 .cr-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 .cr-head h3 { margin: 0; font-size: var(--fs-headline); }
 .cr-grp { --c: var(--tint); animation: rise 0.5s var(--spring-soft) both; animation-delay: calc(var(--i) * 60ms); }
-.cr-grp.confirmed { --c: var(--fix); } .cr-grp.rewritten { --c: var(--tint); } .cr-grp.disabled { --c: var(--text-muted); } .cr-grp.needs_you { --c: var(--pressure); }
+.cr-grp.confirmed { --c: var(--fix); } .cr-grp.rewritten { --c: var(--tint); } .cr-grp.disabled { --c: var(--text-muted); } .cr-grp.fallback { --c: var(--question-soft); } .cr-grp.needs_you { --c: var(--pressure); }
+.halt { margin: 0; font-size: var(--fs-subhead); color: var(--text-2); }
 .gh { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
 .gt { flex: 1; display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0; border: none; background: none; font: inherit; font-size: var(--fs-subhead); font-weight: 700; color: var(--c); cursor: pointer; text-align: left; }
 .gt b { color: var(--text-muted); font-weight: 600; }
@@ -197,7 +254,10 @@ ins { text-decoration: none; }
 .cr-done li:hover { background: var(--fill); }
 .cr-done .txt { flex: 1; min-width: 0; display: block; font-size: var(--fs-subhead); }
 .tag { flex-shrink: 0; height: 22px; padding: 0 8px; display: inline-flex; align-items: center; border-radius: var(--r-tag); font-size: var(--fs-footnote); font-weight: 600; color: var(--c); background: color-mix(in srgb, var(--c) 12%, transparent); }
-.tag.confirmed { --c: var(--fix); } .tag.rewritten { --c: var(--tint); } .tag.disabled { --c: var(--text-muted); }
+.tag.confirmed { --c: var(--fix); } .tag.rewritten { --c: var(--tint); } .tag.disabled { --c: var(--text-muted); } .tag.fallback { --c: var(--question-soft); }
+.cr-done li.editing { align-items: flex-start; }
+.ed { flex: 1; display: grid; gap: 6px; }
+.ed .row { display: flex; gap: 6px; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .cr-grp { animation: none; } .it-enter-active { transition: opacity 0.15s linear; } .it-enter-from { transform: none; } }
 </style>

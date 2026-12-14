@@ -37,6 +37,9 @@ class TaskService:
             if t.kind == 'claim_review' and s.scalar(select(Lecture.course_id).join(LectureVersion, LectureVersion.lecture_id == Lecture.id)
                                                      .where(LectureVersion.review_task_id == t.id)) not in p.course_ids:
                 raise AppError('E_FORBIDDEN')                 # 一键处理待确认同样限本课程教师（N8-07）
+            if t.kind == 'claim_accept' and s.scalar(select(Lecture.course_id).join(LectureVersion, LectureVersion.lecture_id == Lecture.id)
+                                                     .where(LectureVersion.accept_task_id == t.id)) not in p.course_ids:
+                raise AppError('E_FORBIDDEN')                 # 处理意见生效（U10-01）
             return TaskOut.model_validate(t, from_attributes=True)
 
     def _same_course(self, s, p, t):

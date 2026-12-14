@@ -192,3 +192,37 @@ def test_probe_failing_after_repair_falls_back_to_text_check(monkeypatch):
     assert c['kind'] == 'concept' and c['status'] == 'verified_source' and c['value'] == 1 and c['reason'] is None
     assert 'probe' not in c and 'failed_probe' not in c
     assert res['prep']['probe_to_text'] == ['T1.1'] and res['probe_cache'] == {}
+
+
+def test_settle_leaves_nothing_for_teacher():
+    """U10-01（TC-182）：二次处理后不再有 needs_you。验证代码跑不通、按原文核对通过的改为概念说法；核对给出改法的按改法改写；
+    仍不行的先停用并写明原因；误解没有能纠正它的原文时先停用。"""
+    from algorithms.kb_builder import review as RV
+
+    def chat_of(*verdicts):
+        it = iter(verdicts)
+
+        def chat(cfg, msgs):
+            return {'choices': [{'message': {'content': json.dumps({'items': {'x': next(it)}}, ensure_ascii=False)}}]}, 0.1
+        return chat
+    num = B.numbered(PARAS)
+    exec_claim = {'code': 'T1.1', 'text': '质量越大惯性越大', 'kind': 'exec', 'src': ['1']}
+    r = RV.settle(chat_of({'verdict': 'faithful'}), {}, exec_claim, {'action': 'fix_probe', 'src': ['1']},
+                  {'outcome': 'needs_you', 'why': '新的验证代码没有通过：验证代码报错'}, num, '大学物理')
+    assert r['outcome'] == 'rewritten' and r['status'] == 'confirmed' and r['text'] == exec_claim['text'] and 'probe' not in r
+    concept = {'code': 'T1.2', 'text': '质量越大惯性越小', 'kind': 'concept', 'src': ['1']}
+    r = RV.settle(chat_of({'verdict': 'distorted', 'fix': '质量越大惯性越大'}, {'verdict': 'faithful'}), {}, concept,
+                  {'action': 'keep', 'src': ['1']}, {'outcome': 'needs_you', 'why': '模型也拿不准'}, num, '大学物理')
+    assert r == {'outcome': 'rewritten', 'status': 'confirmed', 'text': '质量越大惯性越大', 'settled': 'fix'}
+    r = RV.settle(chat_of({'verdict': 'faithful'}), {}, concept, {'action': 'keep', 'src': ['1']},
+                  {'outcome': 'needs_you'}, num, '大学物理')
+    assert r == {'outcome': 'confirmed', 'status': 'confirmed', 'settled': 'text'}
+    r = RV.settle(chat_of({'verdict': 'unsupported'}), {}, concept, {'action': 'keep', 'src': []},
+                  {'outcome': 'needs_you'}, num, '大学物理')
+    assert r == {'outcome': 'disabled', 'fallback': True, 'why': '讲义里没找到依据'}
+    r = RV.settle(chat_of(), {}, {'code': 'M-1', 'text': '运动需要力来维持', 'mu': True}, {'action': 'confirm', 'src': []},
+                  {'outcome': 'needs_you'}, num, '大学物理')
+    assert r == {'outcome': 'disabled', 'fallback': True, 'why': '讲义里没找到能纠正它的原文'}
+    assert RV.settle(chat_of(), {}, concept, {}, {'outcome': 'confirmed'}, num) == {'outcome': 'confirmed'}
+    assert RV.fallback('没能拿到处理意见')['why'] == '没能拿到处理意见'
+    assert RV.fallback('奇怪的原因')['why'] == '没能确认和讲义一致'

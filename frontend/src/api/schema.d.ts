@@ -1123,8 +1123,31 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Accept Review */
+        /**
+         * Accept Review
+         * @description 接受处理意见（U10-01）：后台分批生效，进度见 GET …/review 的 accept。
+         */
         post: operations["accept_review_api_v1_lecture_versions__vid__review_accept_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lecture-versions/{vid}/review/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore Review
+         * @description 把没能确认、先停用的一组全部恢复（U10-01）。
+         */
+        post: operations["restore_review_api_v1_lecture_versions__vid__review_restore_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2268,6 +2291,18 @@ export interface components {
              */
             stale: boolean;
             /**
+             * Fallback
+             * @default false
+             */
+            fallback: boolean;
+            /**
+             * Restored
+             * @default false
+             */
+            restored: boolean;
+            /** Current Id */
+            current_id?: number | null;
+            /**
              * Source
              * @default []
              */
@@ -2286,13 +2321,17 @@ export interface components {
             /** Items */
             items: components["schemas"]["ReviewItem"][];
             task?: components["schemas"]["ReviewTask"] | null;
+            accept?: components["schemas"]["ReviewTask"] | null;
             /**
              * Accepted
              * @default false
              */
             accepted: boolean;
         };
-        /** ReviewTask */
+        /**
+         * ReviewTask
+         * @description 一键处理进行中 done/total 是已处理的条数与待确认总数；结束后是知识点数（U10-01）。接受的进度同样按条数。
+         */
         ReviewTask: {
             /** Id */
             id: number;
@@ -5208,6 +5247,37 @@ export interface operations {
                 "application/json": components["schemas"]["ReviewAccept"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_review_api_v1_lecture_versions__vid__review_restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

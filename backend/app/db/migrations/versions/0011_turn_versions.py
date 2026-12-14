@@ -5,6 +5,7 @@
 - course：加 name_auto（1 表示课程名还是系统起的，第一份讲义导入后按讲义标题改名；教师改过就是 0）。
   从没改过名的“Python 程序设计”（初始化时的默认名）记为 1。
 - lecture_version：加 accept_task_id（一键处理的结果正在生效的后台任务；生效期间这一版不能再次处理或接受）。
+- task.kind 增加 claim_accept（接受一键处理的结果，分批生效）。
 - 回退：去掉这些列。
 
 Revision ID: 0011
@@ -19,8 +20,18 @@ down_revision = '0010'
 branch_labels = None
 depends_on = None
 
+OLD_TASK_KINDS = "kind IN ('checkup', 'audit', 'lecture_import', 'claim_review')"
+NEW_TASK_KINDS = "kind IN ('checkup', 'audit', 'lecture_import', 'claim_review', 'claim_accept')"
+
+
+def _check(table, name, new):
+    with op.batch_alter_table(table, recreate='always') as b:
+        b.drop_constraint(op.f(name), type_='check')
+        b.create_check_constraint(op.f(name), new)
+
 
 def upgrade():
+    _check('task', 'ck_task_kind', NEW_TASK_KINDS)
     with op.batch_alter_table('turn', schema=None) as batch_op:
         batch_op.add_column(sa.Column('kb_version_id', sa.Integer(), nullable=True))
         batch_op.add_column(sa.Column('config_id', sa.Integer(), nullable=True))
@@ -34,6 +45,9 @@ def upgrade():
 
 
 def downgrade():
+    op.execute("UPDATE lecture_version SET accept_task_id = NULL")
+    op.execute("DELETE FROM task WHERE kind = 'claim_accept'")
+    _check('task', 'ck_task_kind', OLD_TASK_KINDS)
     with op.batch_alter_table('lecture_version', schema=None) as batch_op:
         batch_op.drop_column('accept_task_id')
     with op.batch_alter_table('course', schema=None) as batch_op:

@@ -291,10 +291,14 @@ class ReviewItem(BaseModel):
     status: str
     to_status: str | None = None
     stale: bool = False
+    fallback: bool = False             # 没能确认、先停用的（U10-01），可整组恢复
+    restored: bool = False             # 先停用之后已恢复
+    current_id: int | None = None      # 生效后这一条现在的编号（改写会生成新的一条），用来接着修改
     source: list[SourcePara] = []     # 依据原文：意见引用的段落，没有时为条目原来的依据段落（R8-05）
 
 
 class ReviewTask(BaseModel):
+    """一键处理进行中 done/total 是已处理的条数与待确认总数；结束后是知识点数（U10-01）。接受的进度同样按条数。"""
     id: int
     status: str
     done: int
@@ -307,6 +311,7 @@ class ReviewOut(BaseModel):
     counts: dict[str, int]
     items: list[ReviewItem]
     task: ReviewTask | None = None
+    accept: ReviewTask | None = None   # 接受后分批生效的进度（U10-01）：done/total 是条数
     accepted: bool = False
 
 

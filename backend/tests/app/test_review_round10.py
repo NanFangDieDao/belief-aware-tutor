@@ -102,3 +102,70 @@ def test_conversation_continues_after_lecture_update(kb):  # noqa: F811
     marks = {x['turn_id']: x['kb_switch'] for x in rec['turns']}
     assert marks == {t1: None, t2: n2, t3: None}
     assert client.get(f'{API}/turns/{t1}/process').status_code == 200    # 旧轮次按当时的版本看
+
+
+def test_accept_in_background_blocks_repeat_and_resumes(kb, monkeypatch):  # noqa: F811
+    """TC-183（U10-01）：接受在后台分批生效，进度可查；生效期间不能再一键处理、重复接受不会再生效一遍，单条确认照常；
+    某一批出错时任务停下、已生效的保留，再点接受从停下的地方续上，最后只出一个课程知识新版本。"""
+    import threading
+    import time
+
+    from app.services import claim_review as CR
+    from tests.app.test_claim_review import MARKED, _kb_n, _run
+    client, cid, _ = kb
+    r = upload(client, cid, MARKED, name='标记.md')
+    vid = r.json()['version_id']
+    assert wait(client, vid)['status'] == 'ready'
+    res = _run(client, vid)
+    usable = [x for x in res['items'] if x['status'] == 'proposed']
+    assert len(usable) >= 4
+    monkeypatch.setattr(CR, 'ACCEPT_BATCH', 2)
+    gate, calls = threading.Event(), []
+    orig = CR.ClaimAcceptHandler.run_item
+
+    def slow(self, task, item):
+        calls.append(item.key)
+        if len(calls) == 1:
+            gate.wait(10)                                        # 第一批停在这里，看生效中的状态
+        if len(calls) == 2:
+            raise RuntimeError('写入失败')                        # 第二批出错
+        return orig(self, task, item)
+    monkeypatch.setattr(CR.ClaimAcceptHandler, 'run_item', slow)
+    kv = _kb_n(client, cid)
+    a = client.post(f'{API}/lecture-versions/{vid}/review/accept', json={})
+    assert a.status_code == 202 and a.json()['accept']['total'] == len(usable)
+    t0 = time.time()
+    while not calls and time.time() - t0 < 10:
+        time.sleep(0.05)
+    mid = client.get(f'{API}/lecture-versions/{vid}/review').json()
+    assert mid['accept']['status'] == 'running' and mid['accept']['done'] == 0
+    assert client.post(f'{API}/lecture-versions/{vid}/review').status_code == 409          # 生效期间不能再一键处理
+    again = client.post(f'{API}/lecture-versions/{vid}/review/accept', json={})
+    assert again.status_code == 202 and again.json()['accept']['id'] == mid['accept']['id']   # 不重复生效
+    last = usable[-1]                                                                      # 生效期间手动确认一条
+    assert client.patch(f'{API}/claims/{last["claim_id"]}' if last['kind'] == 'claim' else f'{API}/misconceptions/{last["claim_id"]}',
+                        json={'action': 'confirm'}).status_code == 200
+    gate.set()
+    t0 = time.time()
+    while time.time() - t0 < 20:
+        out = client.get(f'{API}/lecture-versions/{vid}/review').json()
+        if out['accept']['status'] not in ('queued', 'running'):
+            break
+        time.sleep(0.05)
+    assert out['accept']['status'] == 'failed' and 0 < out['accept']['done'] < len(usable)
+    assert _kb_n(client, cid) == kv + 1                       # 只有手动确认出了版本；接受还没收尾
+
+    b = client.post(f'{API}/lecture-versions/{vid}/review/accept', json={})                # 续跑
+    assert b.status_code == 202
+    t0 = time.time()
+    while time.time() - t0 < 20:
+        out = client.get(f'{API}/lecture-versions/{vid}/review').json()
+        if out['accept']['status'] not in ('queued', 'running'):
+            break
+        time.sleep(0.05)
+    assert out['accept']['status'] == 'done' and out['accept']['done'] == out['accept']['total']
+    st = {x['id']: x for x in out['items']}
+    assert st[last['id']]['status'] == 'reverted' and st[last['id']]['stale']             # 手动处理过的跳过
+    assert all(st[x['id']]['status'] == 'accepted' for x in usable[:-1])
+    assert out['pending'] == 0
+    assert _kb_n(client, cid) == kv + 2                       # 接受只出一个新版本

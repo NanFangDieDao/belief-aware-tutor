@@ -905,7 +905,7 @@ class LectureService:
                 raise AppError('E_TASK_STATE', '示例讲义只能停用。')
             vers = s.scalars(select(LectureVersion).where(LectureVersion.lecture_id == lid)).all()
             vids = [v.id for v in vers]
-            busy_tasks = [t for v in vers for t in (v.task_id, v.review_task_id) if t]
+            busy_tasks = [t for v in vers for t in (v.task_id, v.review_task_id, v.accept_task_id) if t]
             if s.scalar(select(func.count()).select_from(Task).where(Task.id.in_(busy_tasks or [-1]), Task.status.in_(ACTIVE))):
                 raise AppError('E_TASK_STATE', '讲义还在处理，结束后再删除。')
             cid, title, was_active = lec.course_id, lec.title, lec.status == 'active'

@@ -384,7 +384,7 @@ def _page_furniture(pages):
     return drop
 
 
-_FILE_EXT = re.compile(r'\.(?:pdf|docx?|pptx?|txt|md|html?|epub|caj)\s*$', re.I)
+_FILE_EXT = re.compile(r'\.(?:pdf|docx?|pptx?|txt|md|html?|epub|caj)\s*$', re.IGNORECASE)
 
 
 def _outline(reader):
