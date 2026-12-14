@@ -5,7 +5,8 @@
   整棵子树标为“已略过”（kind=skipped，记原因），不进知识整理，教师可以恢复。
 - 只有一个顶层标题且占了几乎全部内容时（书名、讲义名），它不算章节，也不进标题路径。
 - 粒度：子树不超过 6000 字时整体作为一个章节；更长的按下一级标题拆开，本级标题下自己的正文够多时单独成节，
-  不够时并入第一个下级章节；没有下级标题的超长章节按段落拆成“（一）（二）”。只合并同一父标题下相邻的碎片（都不足 150 字），
+  不够时并入第一个下级章节；没有下级标题的超长章节按段落拆成“（一）（二）”。只合并同一父标题下相邻的碎片（都不足 150 字；
+  讲义里写明了标题时只合并不足 30 字的，W10-03），
   合并了同一父标题下全部小节时用父标题，否则用“A、B”（超过两节时用父标题，没有父标题时用“A 等 N 节”）。
 - 章节里的非正文：下级标题是参考文献、习题答案等的整棵子树单独略过；章节末尾以“参考文献”“课后习题答案：”开头的段落起，
   到章节结束单独略过（对抗式审查 R8-01）。封面（第一节、不足 60 字、没有成句的文字）、致谢与结束页（“谢谢！”“Q&A”）略过；
@@ -21,6 +22,7 @@ from algorithms.kb_builder import structure as ST
 SECTION_MAX = 6000
 SECTION_MIN = 600
 MERGE_MIN = 150                     # 不足这个字数的同一父标题下的相邻碎片才合并（R8-03）
+FRAG_MIN = 30                       # 作者自己写了标题的讲义：只有不足这个字数的碎片（不成一句话）才合并，短小节各成一节（W10-03）
 TINY = 30                           # 合并后仍不足这个字数的章节不作为学习章节（R8-04）
 COVER_MAX = 60
 CHUNK_TARGET = 400
@@ -282,16 +284,18 @@ def _select(node, path, out, parent_id, ctx):
         _select(c, sub, out, (me, node.title, len(kids)), ctx)
 
 
-def _merge_small(entries):
+def _merge_small(entries, explicit=False):
     """同一父标题下相邻的碎片（都不足 MERGE_MIN 字）向后合并，直到够长、遇到别的父标题或较长的章节（R8-03：
-    结构明确的独立主题即使只有几百字也不合并）。"""
+    结构明确的独立主题即使只有几百字也不合并）。explicit：标题是作者写的（# 标题、标题样式、书签），这时只合并
+    不足 FRAG_MIN 字的碎片，一两百字的小节也各成一节（W10-03）。合并后不用书名做节名。"""
+    lim = FRAG_MIN if explicit else MERGE_MIN
     out, i = [], 0
     while i < len(entries):
         e = entries[i]
         group, size, j = [e], len(e['text']), i + 1
-        while e['kind'] == 'body' and len(e['text']) < MERGE_MIN and size < SECTION_MIN and j < len(entries):
+        while e['kind'] == 'body' and len(e['text']) < lim and size < SECTION_MIN and j < len(entries):
             f = entries[j]
-            if f['kind'] != 'body' or f['_parent'] != e['_parent'] or f['path'] != e['path'] or len(f['text']) >= MERGE_MIN:
+            if f['kind'] != 'body' or f['_parent'] != e['_parent'] or f['path'] != e['path'] or len(f['text']) >= lim:
                 break
             group.append(f)
             size += len(f['text'])
@@ -303,8 +307,8 @@ def _merge_small(entries):
         parent = e['_parent']
         titles = [g['title'] for g in group]
         path = e['path'].split(SEP) if e['path'] else []
-        whole = parent and parent[2] == len(group) and parent[1]
-        if whole or (len(titles) > 2 and parent and parent[1] and path and path[-1] == parent[1]):
+        whole = parent and parent[0] != 0 and parent[2] == len(group) and parent[1]     # 父标题是书名（顶层）时不用它
+        if whole or (len(titles) > 2 and parent and parent[0] != 0 and parent[1] and path and path[-1] == parent[1]):
             title, path = parent[1], path[:-1] if path and path[-1] == parent[1] else path   # 全部并入或超过两节：用父标题
         elif len(titles) <= 2:
             title = '、'.join(titles)
@@ -342,7 +346,8 @@ def sections_and_title(blocks: list[dict], fallback_title: str, ask=None):
     while not [b for b in root.body if b['t'].strip()] and len(root.children) == 1 and root.children[0].children:
         root = root.children[0]
         book = book or root.title
-    secs = _sections(root, blocks, ctx, fallback_title, ask)
+    explicit = sum(1 for b in raw if heading_level(b)) >= 2
+    secs = _sections(root, blocks, ctx, fallback_title, ask, explicit)
     return secs, _doc_title(book, secs, raw)
 
 
@@ -367,12 +372,12 @@ def _doc_title(book, secs, raw):
     return None
 
 
-def _sections(root, blocks, ctx, fallback_title, ask):
+def _sections(root, blocks, ctx, fallback_title, ask, explicit=False):
     out = []
     lead = [b for b in root.body if b['t'].strip()]
     if lead and not root.children:                      # 全文没有标题：按主题分节
         why = ST.content_kind(_join_text(lead))
-        return _finish([_entry(fallback_title, [], lead, 'skipped', why)] if why else _unstructured(fallback_title, lead, ask))
+        return _finish([_entry(fallback_title, [], lead, 'skipped', why)] if why else _unstructured(fallback_title, lead, ask), explicit)
     if lead:                                            # 第一个标题之前的正文
         why = front_matter('', _join_text(lead), ctx.later(-1), 0.0, True)
         if why or len(_join_text(lead)) < 200:
@@ -381,10 +386,10 @@ def _sections(root, blocks, ctx, fallback_title, ask):
             out += _split_long(fallback_title, [], lead, None)
     for c in root.children:
         _select(c, [], out, (0, root.title, len(root.children)), ctx)
-    return _finish(out)
+    return _finish(out, explicit)
 
 
-def _finish(entries):
+def _finish(entries, explicit=False):
     cut = []
     for e in entries:
         if e['kind'] == 'body':
@@ -396,7 +401,7 @@ def _finish(entries):
                 cut.append(_entry(title, e['path'].split(SEP) if e['path'] else [], tail, 'skipped', why, parent=e['_parent']))
                 continue
         cut.append(e)
-    entries = _merge_small([e for e in cut if e['text'] or e['kind'] == 'skipped'])
+    entries = _merge_small([e for e in cut if e['text'] or e['kind'] == 'skipped'], explicit)
     first = next((k for k, e in enumerate(entries) if e['kind'] == 'body'), None)
     for k, e in enumerate(entries):
         if e['kind'] != 'body':

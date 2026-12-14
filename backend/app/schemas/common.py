@@ -80,7 +80,7 @@ class InviteBatch(BaseModel):
 
 
 class CourseIn(BaseModel):
-    name: str = Field(min_length=1, max_length=60)
+    name: str = Field('', max_length=60)       # 可不填：先叫“新课程”，第一份讲义整理完按讲义起名（W10-06）
     with_sample: bool = False                  # 启用示例讲义（FR-LEC-08，U4-02；默认不启用）
     copy_config_from: int | None = None        # 沿用这门课程当前的设置作为新课程的 v1（U4-01）
 

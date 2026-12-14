@@ -22,7 +22,7 @@ import { useLectureImport } from '@/composables/useLectureImport'
 import { stagger } from '@/composables/useMotion'
 import { useAuth } from '@/stores/auth'
 import { confirmAction, fmtTime, toastError, toastOk } from '@/ui'
-import { scopeEmpty, scopeLabel } from '@/utils/scope'
+import { scopeEmpty, scopeFresh, scopeLabel } from '@/utils/scope'
 
 const route = useRoute()
 const router = useRouter()
@@ -64,7 +64,7 @@ const showList = ref(false)
 
 // 开放范围（N8-05）：新讲义默认不开放，导入完成后在页首直接选；已开放的显示一句“开放给…”，点开可改
 const scopeOpen = ref(false)
-const askScope = computed(() => !!d.value?.current && !importing.value && (scopeOpen.value || scopeEmpty(d.value.scope)))
+const askScope = computed(() => !!d.value?.current && !importing.value && (scopeOpen.value || scopeFresh(d.value.scope)))
 function onScope(s: LectureScope) {
   if (d.value) d.value.scope = s
   scopeOpen.value = false
@@ -304,8 +304,8 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
             <template v-if="d.is_sample"> · 示例</template><template v-if="d.status === 'disabled'"> · 已停用</template>
           </span>
           <h1>{{ d.title }}</h1>
-          <button v-if="d.current && !scopeEmpty(d.scope) && !scopeOpen" class="scope-line" type="button" data-test="scope-line" @click="scopeOpen = true">
-            <Icon name="people" :size="14" />开放给{{ scopeLabel(d.scope) }}<Icon name="pencil" :size="12" class="ed" />
+          <button v-if="d.current && !scopeFresh(d.scope) && !scopeOpen" class="scope-line" type="button" data-test="scope-line" @click="scopeOpen = true">
+            <Icon name="people" :size="14" />{{ scopeEmpty(d.scope) ? '不开放' : `开放给${scopeLabel(d.scope)}` }}<Icon name="pencil" :size="12" class="ed" />
           </button>
         </div>
       </div>
@@ -320,9 +320,9 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
     <input ref="picker" class="sr-only" type="file" accept=".pdf,.docx,.pptx,.md,.markdown,.txt" tabindex="-1" aria-hidden="true" @change="onPick">
 
     <Transition name="drop-in">
-      <section v-if="askScope" class="surface panel scope-panel" :class="{ fresh: scopeEmpty(d.scope) }" data-test="scope-panel">
-        <h2>{{ scopeEmpty(d.scope) ? '开放给哪些学生？' : '开放给' }}</h2>
-        <ScopePicker :lecture-id="d.id" :scope="d.scope" :cancel="!scopeEmpty(d.scope)" @saved="onScope" @cancel="scopeOpen = false" />
+      <section v-if="askScope" class="surface panel scope-panel" :class="{ fresh: scopeFresh(d.scope) }" data-test="scope-panel">
+        <h2>{{ scopeFresh(d.scope) ? '开放给哪些学生？' : '开放给' }}</h2>
+        <ScopePicker :lecture-id="d.id" :scope="d.scope" :cancel="!scopeFresh(d.scope)" @saved="onScope" @cancel="scopeOpen = false" />
       </section>
     </Transition>
     <section v-if="sending !== null || importing" class="surface panel prog rise">

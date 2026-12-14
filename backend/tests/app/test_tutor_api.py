@@ -285,6 +285,8 @@ def test_request_exercise_and_retry(ready):
     assert final['exercise'] and final['student_text'].startswith('请给我出一道关于')
     with c.db.tx() as s:
         assert s.get(Exercise, final['exercise']['id']).topic_id == json.loads(kv.runtime_json)['topics']['IS']['id']
+        title = s.get(Session, cid).title                       # W10-07：从练一练开的对话按节名起标题
+    assert title and title.startswith('练一练：'), title
     # 参考解答第一次没通过：附上失败信息重试一次
     tid, ev = turn(s1, cid, '【坏题】再来一道练习')
     with c.db.tx() as s:

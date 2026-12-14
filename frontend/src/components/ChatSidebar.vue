@@ -100,7 +100,7 @@ const when = (ts: string) => {
       <section v-for="g in groups" :key="g.label" class="group" :aria-label="g.label">
         <div class="g-title">{{ g.label }}</div>
         <TransitionGroup tag="ul" name="list">
-          <li v-for="c in g.items" :key="c.id" class="conv" :class="{ on: c.id === currentId }">
+          <li v-for="c in g.items" :key="c.id" class="conv" :class="{ on: c.id === currentId, open: menuFor === c.id }">
             <RouterLink :to="`/learn/c/${c.id}`" class="conv-link" :aria-current="c.id === currentId ? 'page' : undefined" @click="go">
               <span class="t">{{ c.title || '新对话' }}</span>
               <span class="when num">{{ when(c.last_active_at) }}</span>
@@ -156,6 +156,9 @@ ul { position: relative; list-style: none; margin: 0; padding: 0; }
 .conv { position: relative; display: flex; align-items: center; border-radius: var(--r-input); transition: background var(--dur-fast), box-shadow var(--dur), transform 0.45s var(--spring); }
 .conv:hover { background: rgba(17, 26, 46, 0.045); }
 .conv:active { transform: scale(0.98); transition-duration: 0.1s; }
+/* 菜单打开的那一行（W10-01）：排在后面几行之上；在菜单里按下时整行不缩放，否则这一行成了独立的层叠上下文，菜单被下一行盖住、点不到 */
+.conv.open { z-index: 4; }
+.conv.open:active { transform: none; }
 .conv.on { background: var(--surface-raised); box-shadow: 0 0 0 1px var(--border), 0 4px 12px -6px rgba(17, 26, 46, 0.18); }
 .conv-link { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; min-height: 38px; padding: 8px 4px 8px 12px; color: var(--text-2); text-decoration: none !important; font-size: var(--fs-subhead); }
 .conv.on .conv-link { color: var(--text); font-weight: 700; }

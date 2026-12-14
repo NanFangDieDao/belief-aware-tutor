@@ -175,7 +175,8 @@ def test_structure_aware_sections():
     assert got == [('skipped', '前言', '', '前言'), ('skipped', '目录', '', '目录'), ('skipped', '目录', '', '目录（续）'),
                    ('body', None, '', '第1章 基础'),
                    ('body', None, '第2章 函数', '2.1 定义'), ('body', None, '第2章 函数', '2.2 参数'),
-                   ('body', None, '第2章 函数', '2.3 返回、2.4 作用域'), ('skipped', '索引', '', '索引')], got
+                   ('body', None, '第2章 函数', '2.3 返回'), ('body', None, '第2章 函数', '2.4 作用域'),   # 写明标题的短小节各成一节（W10-03）
+                   ('skipped', '索引', '', '索引')], got
     assert all('跟老齐学' not in s['title'] and '跟老齐学' not in s['path'] for s in secs)
     assert SP.chunks(secs[5])[0]['title'] == '第2章 函数 › 2.2 参数'
     assert SP.front_matter('第一章 目录') == '目录' and SP.front_matter('Preface') == '前言' and SP.front_matter('2.1 定义') is None
@@ -320,3 +321,24 @@ def test_sample_snapshot_matches_units():
     assert snap['rt']['unit_names'] == ref['unit_names'] and 'DF1' in snap['prep']['negations']
     text = SM.section_text(units[0], {next(iter(units[0]['nodes'])): 1})
     assert text.startswith(units[0]['name']) and '要点：' in text
+
+
+def test_short_titled_sections_stay_apart():
+    """TC-189（W10-03）：作者写了 ## 标题的一两百字小节各成一节，不并成一节、不用讲义名做节名；不成一句话的几个字的碎片仍合并。"""
+    para = lambda t: {'k': 'p', 't': t * 6, 'loc': '第 2 行'}
+    blocks = [{'k': 'h1', 't': '大学物理 第二章 质点动力学', 'loc': '第 1 行'},
+              {'k': 'h2', 't': '2.1 牛顿第二定律', 'loc': '第 2 行'}, para('物体的加速度与所受合力成正比，与质量成反比。'),
+              {'k': 'h2', 't': '2.2 牛顿第三定律', 'loc': '第 5 行'}, para('两个物体之间的作用力和反作用力大小相等、方向相反。'),
+              {'k': 'h2', 't': '2.3 自由落体', 'loc': '第 8 行'}, para('忽略空气阻力时，物体下落的加速度都是 g。')]
+    secs = SP.sections(blocks, '讲义')
+    assert [s['title'] for s in secs] == ['2.1 牛顿第二定律', '2.2 牛顿第三定律', '2.3 自由落体']
+    one = [{'k': 'h1', 't': '大学物理讲义', 'loc': '1'}] + [x for t, p in (                      # 每节只有一两句（五六十字）也各成一节
+        ('自由落体', '忽略空气阻力时，物体下落的快慢与质量无关，加速度都是 g。伽利略用斜面实验研究了下落运动。'),
+        ('牛顿第一定律', '物体不受外力时保持静止或匀速直线运动状态，这一性质叫惯性。质量越大，惯性越大。'),
+        ('牛顿第三定律', '作用力与反作用力大小相等、方向相反，作用在同一条直线上。')) for x in
+        ({'k': 'h2', 't': t, 'loc': '2'}, {'k': 'p', 't': p, 'loc': '3'})]
+    assert [s['title'] for s in SP.sections(one, '力学.md')] == ['自由落体', '牛顿第一定律', '牛顿第三定律']
+    tiny = [b for b in blocks[:1]] + [{'k': 'h2', 't': '一', 'loc': '1'}, {'k': 'p', 't': '很短的一句话。' * 3, 'loc': '1'},
+                                      {'k': 'h2', 't': '二', 'loc': '2'}, {'k': 'p', 't': '也很短的一句。' * 3, 'loc': '2'}]
+    got = SP.sections(tiny, '讲义')
+    assert [s['title'] for s in got] == ['一、二'] and all('大学物理' not in s['title'] for s in got)

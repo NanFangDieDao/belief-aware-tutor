@@ -171,7 +171,7 @@ def test_r5_04_forced_exercise_failure_is_announced(ready, monkeypatch):  # noqa
     r = s1.post(f'{API}/conversations/{cid}/exercises', json={})
     assert r.status_code == 202, r.text
     final = read_stream(s1, r.json()['turn_id'])[-1]['data']
-    assert final['exercise'] is None
+    assert final['exercise'] is None and final['exercise_failed'] is not None       # 学生端固定提示“这次没出成题”（W10-04）
     with c.db.tx() as s:
         t = s.get(Turn, r.json()['turn_id'])
         agent = json.loads(t.agent_json)

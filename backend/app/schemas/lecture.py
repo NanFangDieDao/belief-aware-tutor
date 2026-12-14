@@ -75,6 +75,7 @@ class LectureScopeOut(BaseModel):
     all: bool = False
     groups: list[ScopeRef] = []
     users: list[ScopeUser] = []
+    closed: bool = False          # 教师明确设为不开放（W10-02）；新导入还没选过的为假
 
 
 class LectureOut(BaseModel):

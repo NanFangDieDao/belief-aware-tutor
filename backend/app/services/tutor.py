@@ -157,6 +157,7 @@ def student_turn_view(t: Turn, fg_log: dict | None = None, exercise: dict | None
             'citations': agent.get('citations') or [], 'references': agent.get('references') or [],
             'exercise': exercise, 'submission': agent.get('submission_view'),
             'offer': {'section_id': agent['offer']['section_id'], 'title': agent['offer']['title']} if agent.get('offer') else None,
+            'exercise_failed': agent.get('exercise_retry') if agent.get('exercise_failed') and not exercise else None,
             'created_at': t.created_at, 'finished_at': t.finished_at}
 
 
@@ -544,6 +545,8 @@ class TutorService:
                 title, tcode = _short(sec.title), s.get(Topic, sec.topic_id).code
             else:
                 tcode = None
+            if not sess.title:                       # 从“练一练”开的对话：标题就叫“练一练：节名”（W10-07）
+                sess.title = (f'练一练：{title}' if title else '练一练')[:40]
         text = f'请给我出一道关于「{title}」的练习。' if title else '请给我出一道练习，巩固一下刚才学的内容。'
         return self.send_message(p, cid, text, request={'exercise': {'topic': tcode, 'difficulty': difficulty}})
 
@@ -958,6 +961,14 @@ class TutorService:
                 sec = s.scalar(q.order_by(Section.version_id.desc(), Section.n).limit(1))
                 if sec is not None:
                     agent['offer'] = {'topic': tp, 'section_id': sec.id, 'title': _short(sec.title)}
+            if agent.get('exercise_failed'):                 # 没出成题：记下这一节，学生点“再试一次”按它重出（W10-04）
+                sec = None
+                if agent['exercise_failed'] in code_id:
+                    q = select(Section).where(Section.topic_id == code_id[agent['exercise_failed']])
+                    if ctx.get('allow_lv') is not None:
+                        q = q.where(Section.version_id.in_(list(ctx['allow_lv']) or [-1]))
+                    sec = s.scalar(q.order_by(Section.version_id.desc(), Section.n).limit(1))
+                agent['exercise_retry'] = {'section_id': sec.id, 'title': _short(sec.title)} if sec else {}
             t.agent_json = _j(agent) if agent else None
             added, cited = set(agent.get('activated') or []), set(out.get('cited') or [])
             for h in out.get('hits') or []:
