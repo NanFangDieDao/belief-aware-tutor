@@ -100,7 +100,7 @@ def test_env_gap_classification():
         (('x', "print('HOLDS=' + str(xrange(3)))"), 'py2'),
         (('x', "print('HOLDS=' + str(0512 == 330))"), 'py2'),
         (('x', "d = '2024-01-05'\nprint('HOLDS=True')"), None),
-        (('x', "import importlib, functools\nprint('HOLDS=True')"), None),
+        (('x', "import importlib, functools\nprint('HOLDS=' + str(callable(functools.reduce)))"), None),
         (('requests.get() 返回的对象有 cookies 属性', "import requests\nprint('HOLDS=True')"), 'lib'),
         (('help(str.isalpha) 的说明', "help(str.isalpha)\nprint('HOLDS=True')"), 'help'),
         (('x', "s = b'a'.decode('utf-8')\nprint('HOLDS=True')"), None),
@@ -185,7 +185,8 @@ def test_settle_restates_or_disables_notes_and_confirm_rejects_them():
     assert res == {'outcome': 'needs_you', 'why': RV.META_WHY}
     chat, _calls = _chat({'items': {'x': '加速度方向与合外力方向相同'}}, FAITHFUL)
     out = RV.settle(chat, {}, claim, {'action': 'confirm', 'src': ['2']}, res, '【1】……', '大学物理')
-    assert out == {'outcome': 'rewritten', 'status': 'confirmed', 'text': '加速度方向与合外力方向相同', 'settled': 'text'}
+    assert out == {'outcome': 'rewritten', 'status': 'confirmed', 'text': '加速度方向与合外力方向相同', 'settled': 'text',
+                   'why': '去掉了说法里的核对说明'}
     chat, _calls = _chat({'items': {}}, {'items': {}})
     out = RV.settle(chat, {}, claim, {'action': 'confirm', 'src': ['2']}, res, '【1】……', '大学物理')
     assert out == {'outcome': 'disabled', 'fallback': True, 'why': RV.META_WHY}
@@ -206,6 +207,7 @@ def test_no_path_makes_notes_live():
     chat, _calls = _chat({'items': {'x': '默认参数在定义函数时求值一次'}}, FAITHFUL)
     out = RV.settle(chat, {}, claim, {'action': 'fix_probe', 'src': ['3']}, res, '【3】……', 'Python')
     assert out['outcome'] == 'rewritten' and out['text'] == '默认参数在定义函数时求值一次' and out['status'] == 'confirmed'
+    assert out['why'] == '去掉了说法里的核对说明，改为按原文核对'                      # 说明写实际做了什么（R10S-08）
     # 确认：同样不能直接生效；重写两次都不成就先停用
     chat, _calls = _chat()
     res = RV.verify_proposal(chat, {}, _run, claim, {'action': 'confirm', 'src': ['3']}, '【3】……', '', {}, '讲义', 'Python')
@@ -224,7 +226,8 @@ def test_no_path_makes_notes_live():
     res = RV.verify_proposal(chat, {}, _run, mu, {'action': 'confirm', 'src': ['3']}, '【3】……', '', {}, '讲义', 'Python')
     assert res['why'] == RV.META_WHY
     out = RV.settle(chat, {}, mu, {'action': 'confirm', 'src': ['3']}, res, '【3】……', 'Python')
-    assert out == {'outcome': 'confirmed', 'status': 'confirmed', 'settled': 'text', 'text': '默认参数每次调用都重新创建'}
+    assert out == {'outcome': 'confirmed', 'status': 'confirmed', 'settled': 'text', 'text': '默认参数每次调用都重新创建',
+                   'why': '去掉了说法里的核对说明'}
     # 最后一道
     assert RV.final_check(claim, {'outcome': 'confirmed', 'status': 'confirmed'})['outcome'] == 'disabled'
     assert RV.final_check(claim, {'outcome': 'rewritten', 'text': '干净的说法'})['outcome'] == 'rewritten'
@@ -240,6 +243,10 @@ def test_py2_api_in_text_and_const_probe_go_to_text_check():
     for probe in ("HOLDS = False\nprint('HOLDS=' + str(HOLDS))", "print('HOLDS=True')", "# 无法验证\nprint(f'HOLDS={False}')"):
         assert V.const_probe(probe) and V.env_gap('x', probe) == 'const', probe
     assert not V.const_probe("x = [1]\nHOLDS = x == [1]\nprint('HOLDS=' + str(HOLDS))")
+    for probe in ("import sys; HOLDS = False; print('HOLDS=' + str(HOLDS))",            # 分号连写、只有 import 的不算计算（R10S-08）
+                  "import xml.etree.ElementTree as ET; print('HOLDS=True')", "from os import path\nprint('HOLDS=False')"):
+        assert V.const_probe(probe), probe
+    assert not V.const_probe("import os; print('HOLDS=' + str(os.sep == '/'))") and not V.const_probe('import sys')
     assert V.py2_tag('Python 3 中没有 xrange') == 'Python 3 中没有 xrange'
     chat, _calls = _chat(FAITHFUL)
     claim = {'code': 'T1.1', 'text': 'urllib.quote() 将空格编码为 %20', 'kind': 'exec', 'probe': "HOLDS = False\nprint('HOLDS=' + str(HOLDS))"}

@@ -271,12 +271,14 @@ _CONST_LINE = re.compile(r"""^(HOLDS\s*=\s*(True|False)|pass|"""
                          r"""print\(\s*(['"])HOLDS=\5\s*\+\s*str\(\s*(HOLDS|True|False)\s*\)\s*\)|"""
                          r"""print\(\s*f(['"])HOLDS=\{\s*(HOLDS|True|False)\s*\}\7\s*\))\s*;?$""")
 
+_IMPORT_LINE = re.compile(r'^(import\s+[\w.]+(\s+as\s+\w+)?(\s*,\s*[\w.]+(\s+as\s+\w+)?)*|from\s+[\w.]+\s+import\s+.+)$')
+
 
 def const_probe(probe: str | None) -> bool:
     """验证代码只把 HOLDS 写死成 True/False、不做任何计算（R10S-07）：这样的代码检验不了什么。"""
-    lines = [ln.split('#', 1)[0].strip() for ln in (probe or '').splitlines()]
-    lines = [ln for ln in lines if ln]
-    return bool(lines) and all(_CONST_LINE.match(ln) for ln in lines)
+    parts = [x.strip() for ln in (probe or '').splitlines() for x in ln.split('#', 1)[0].split(';')]   # 分号连写的拆开（R10S-08）
+    parts = [x for x in parts if x and not _IMPORT_LINE.match(x)]                                      # 只有 import 不算计算
+    return bool(parts) and all(_CONST_LINE.match(x) for x in parts)
 
 
 def _third_party(probe: str) -> bool:

@@ -176,6 +176,7 @@ def _faithful(chat, cfg, text, src, numbered_text, domain):
 
 
 META_WHY = '说法里混进了核对说明'
+CLEANED_NOTE = '去掉了说法里的核对说明'
 ENV_NOTE = {'py2': '讲义按 Python 2 写的，改为按原文核对', 'lib': '用到第三方库，改为按原文核对',
             'help': '要看帮助文档的输出，改为按原文核对', 'const': '验证代码没有实际检验，改为按原文核对',
             None: '验证代码跑不通，改为按原文核对'}
@@ -296,9 +297,11 @@ def settle(chat, cfg, claim: dict, prop: dict, res: dict, numbered_text: str, do
         ok, why = _faithful(chat, cfg, text, src, numbered_text, domain)
         if not ok:
             return fallback(why)
-        return {'outcome': 'confirmed', 'status': 'confirmed', 'settled': 'text', **({'text': text} if text != claim['text'] else {})}
+        return {'outcome': 'confirmed', 'status': 'confirmed', 'settled': 'text',
+                **({'text': text, 'why': CLEANED_NOTE} if text != claim['text'] else {})}
     text = res.get('text') or claim['text']
-    if V.meta_talk(text):                                  # 带核对说明的先重写成独立的一句，重写不成就先停用（R10S-01）
+    cleaned = V.meta_talk(text)
+    if cleaned:                                            # 带核对说明的先重写成独立的一句，重写不成就先停用（R10S-01）
         text = V.clean_texts(chat, cfg, {'x': text}, domain).get('x')
         if not text:
             return fallback(META_WHY)
@@ -309,7 +312,9 @@ def settle(chat, cfg, claim: dict, prop: dict, res: dict, numbered_text: str, do
         if text2 == claim['text'] and claim.get('kind') != 'exec':
             return {'outcome': 'confirmed', 'status': 'confirmed', 'settled': 'text'}
         out = {'outcome': 'rewritten', 'status': 'confirmed', 'text': text2, 'settled': 'text'}
-        if claim.get('kind') == 'exec':
+        if cleaned:                                        # 说明写实际做了什么（R10S-08）
+            out['why'] = CLEANED_NOTE + ('，改为按原文核对' if claim.get('kind') == 'exec' else '')
+        elif claim.get('kind') == 'exec':
             out['why'] = ENV_NOTE.get(gap, ENV_NOTE[None])
         return out
     fix = why.split('可以改成：', 1)[1].strip() if why and '可以改成：' in why else None
