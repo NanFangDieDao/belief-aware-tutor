@@ -10,8 +10,8 @@ teacher = require_role('T')
 
 
 @router.get('/groups', response_model=GroupsOut)
-def groups(p: Principal = Depends(teacher), c=Depends(container)):
-    return c.scope.groups(p)
+def groups(course: int | None = None, p: Principal = Depends(teacher), c=Depends(container)):
+    return c.scope.groups(p, course)
 
 
 @router.post('/groups', response_model=GroupsOut, status_code=201)

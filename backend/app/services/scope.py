@@ -113,7 +113,9 @@ def _refs(s, rows):
     gids = [i for t, i in rows if t == 'group']
     uids = [i for t, i in rows if t == 'user']
     groups = s.execute(select(StudentGroup.id, StudentGroup.name).where(StudentGroup.id.in_(gids)).order_by(StudentGroup.name)).all() if gids else []
-    users = s.execute(select(User.id, User.login_name).where(User.id.in_(uids)).order_by(User.login_name)).all() if uids else []
+    # 已停用的、测评账号不列（W11-05）：它们不算在开放范围里，也不会被原样再提交一次
+    users = s.execute(select(User.id, User.login_name).where(User.id.in_(uids), User.role == 'student', User.disabled == 0,
+                                                             ~User.id.in_(eval_users())).order_by(User.login_name)).all() if uids else []
     return {'all': any(t == 'all' for t, _ in rows), 'groups': [{'id': g.id, 'name': g.name} for g in groups],
             'users': [{'id': u.id, 'login_name': u.login_name} for u in users]}
 
@@ -122,7 +124,7 @@ def course_scope_of(s, cid: int) -> dict:
     """课程的开放范围：{all, groups, users, closed, students}；三项都空就是不开放，students 为算出的人数。"""
     rows = s.execute(select(CourseScope.target, CourseScope.target_id).where(CourseScope.course_id == cid)).all()
     out = _refs(s, rows)
-    out['closed'] = not rows
+    out['closed'] = not (out['all'] or out['groups'] or out['users'])
     out['students'] = len(open_student_ids(s, cid)) if rows else 0
     return out
 
@@ -144,10 +146,13 @@ def scope_of(s, lid: int) -> dict:
     course 为课程现在的开放范围（讲义页第一项写“随课程（2 个班级）”）。"""
     lec = s.get(Lecture, lid)
     rows = s.execute(select(LectureScope.target, LectureScope.target_id).where(LectureScope.lecture_id == lid)).all()
-    out = _refs(s, rows) if lec.scope_mode == 'custom' else {'all': False, 'groups': [], 'users': []}
+    mode = lec.scope_mode
+    if mode == 'custom' and rows and all(t == 'all' for t, _ in rows):
+        mode = 'course'                  # 自定的“全体”= 课程开放的全部学生，就是随课程（W11-04）
+    out = _refs(s, rows) if mode == 'custom' else {'all': False, 'groups': [], 'users': []}
     # closed：自定范围里一项都没选（W10-02 起明确设为不开放的讲义只写一行“不开放”）
-    out['closed'] = lec.scope_mode == 'custom' and not rows
-    out['mode'] = lec.scope_mode
+    out['closed'] = mode == 'custom' and not (out['groups'] or out['users'])
+    out['mode'] = mode
     cs = course_scope_of(s, lec.course_id)
     out['course'] = {'label': scope_label(cs), 'closed': cs['closed']}
     return out
@@ -188,10 +193,18 @@ class ScopeService:
             raise AppError('E_VALIDATION', '已有同名的班级。', {'fields': ['name']})
 
     # ---------------------------------------------------------------- 班级
-    def groups(self, p) -> dict:
-        self._teacher(p)
+    def groups(self, p, course_id: int | None = None) -> dict:
+        """全部班级；带 course_id 时只列这门课开放了的班级和本课学生所在的班级（学情、名单的班级筛选，W11-08）。"""
+        self._teacher(p, course_id)
         with self.db.tx() as s:
-            return self._groups(s)
+            out = self._groups(s)
+            if course_id is not None:
+                opened = set(s.scalars(select(CourseScope.target_id).where(CourseScope.course_id == course_id, CourseScope.target == 'group')))
+                roster = open_student_ids(s, course_id) | set(s.scalars(
+                    select(Session.user_id).where(Session.course_id == course_id, Session.origin == 'live', Session.n_turns > 0,
+                                                  Session.archived != 2)))
+                out['groups'] = [g for g in out['groups'] if g['id'] in opened or roster & set(g['members'])]
+            return out
 
     def _groups(self, s) -> dict:
         gs = s.scalars(select(StudentGroup).order_by(StudentGroup.created_at, StudentGroup.id)).all()
@@ -257,11 +270,17 @@ class ScopeService:
             s.flush()
             return self._groups(s)
 
-    def _check_refs(self, s, groups, users):
+    def _check_refs(self, s, groups, users) -> list[int]:
+        """校验所选班级与学生，返回要写入的学生：已停用的、测评账号悄悄略过（W11-05），不让整次保存失败；
+        班级或学生真的不存在时说清是哪一项。"""
         ok_g = set(s.scalars(select(StudentGroup.id)))
-        ok_u = {u.id for u in s.execute(_students_q())}
-        if any(g not in ok_g for g in groups) or any(u not in ok_u for u in users):
-            raise AppError('E_VALIDATION', detail={'fields': ['groups', 'users']})
+        if any(g not in ok_g for g in groups):
+            raise AppError('E_VALIDATION', '所选的班级已经删除，请重新选择。', detail={'fields': ['groups']})
+        known = set(s.scalars(select(User.id).where(User.id.in_(set(users)), User.role == 'student'))) if users else set()
+        if any(u not in known for u in users):
+            raise AppError('E_VALIDATION', '所选的学生账号不存在，请重新选择。', detail={'fields': ['users']})
+        live = {u.id for u in s.execute(_students_q())}
+        return [u for u in users if u in live]
 
     # ---------------------------------------------------------------- 课程开放范围
     def get_course_scope(self, p, cid) -> dict:
@@ -274,7 +293,7 @@ class ScopeService:
         with self.db.tx() as s:
             if s.get(Course, cid) is None:
                 raise AppError('E_NOT_FOUND')
-            self._check_refs(s, groups, users)
+            users = self._check_refs(s, groups, users)
             s.execute(delete(CourseScope).where(CourseScope.course_id == cid))
             if all_:
                 s.add(CourseScope(course_id=cid, target='all', target_id=None))
@@ -310,10 +329,12 @@ class ScopeService:
         """mode=course：随课程，其余字段忽略、自定记录清空；mode=custom：全体（课程开放的全部学生）、几个班级与个别学生，都不选就是不开放。"""
         if mode not in ('course', 'custom'):
             raise AppError('E_VALIDATION', detail={'fields': ['mode']})
+        if mode == 'custom' and all_:
+            mode = 'course'                  # 讲义一级的“全体”就是课程开放的全部学生（W11-04）
         with self.db.tx() as s:
             lec = self._lecture(s, p, lid)
             if mode == 'custom':
-                self._check_refs(s, groups, users)
+                users = self._check_refs(s, groups, users)
             s.execute(delete(LectureScope).where(LectureScope.lecture_id == lec.id))
             lec.scope_mode = mode
             if mode == 'custom':

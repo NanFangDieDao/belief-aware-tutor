@@ -10,6 +10,7 @@ import type { CourseCard, CourseCreated } from '@/api/types'
 import { stagger } from '@/composables/useMotion'
 import { useAuth } from '@/stores/auth'
 import { toastError, toastInfo, toastOk } from '@/ui'
+import { openTo } from '@/utils/scope'
 
 const auth = useAuth()
 const router = useRouter()
@@ -22,7 +23,7 @@ onMounted(load)
 const live = computed(() => (cards.value || []).filter((c) => !c.archived))
 const shelved = computed(() => (cards.value || []).filter((c) => c.archived))
 const shown = computed(() => (showArchived.value ? [...live.value, ...shelved.value] : live.value))
-const status = (c: CourseCard) => (c.archived ? '已归档' : c.closed ? '不开放' : `开放给${c.scope}`)
+const status = (c: CourseCard) => (c.archived ? '已归档' : c.closed ? '不开放' : openTo(c.scope))
 
 // 新建课程（U4-01、U4-02）：默认沿用当前课程的设置，建完即可给学生用；示例讲义按需勾选
 const nc = reactive({ open: false, name: '', busy: false, copy: true, sample: false })

@@ -2,6 +2,7 @@
 // 教师：导航为 学情 · 对话记录 · 学生 · 课程 · 设置；课程卡片 → 课程详情（概况、讲义、开放给、导师设置、协作教师）；
 // 讲义页的返回回到所属课程；旧地址转到新位置；学生页有 名单 · 班级 · 账号，设置有 模型与体检 · 数据导出 · 教师账号。
 // 学生：课程改为“不开放”后，学过的学生还能看旧对话，输入框换成“这门课已经结束”；重新开放后恢复。
+// 第二批复测（W11-03～10）：卡片“开放给”与数字间有空格、“这门课已经结束”只出现一处、侧栏不列空对话。
 // 用法同 review-round11.mjs：node tests/e2e/course-round11.mjs D/demo.json <截图目录>。
 import { mkdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -37,7 +38,10 @@ await t.waitForURL(/\/teach\/courses$/)
 const card = t.locator('[data-test=course-card]').first()
 await card.waitFor({ timeout: 10000 }).catch(() => errors.push('课程页没有课程卡片'))
 check(!(await t.locator('.course-switch').count()), '课程页还显示课程切换')
+await t.waitForTimeout(600)
 await t.screenshot({ path: `${outDir}/C1-courses.png` })
+const cardTxt = (await card.textContent()) || ''
+check(!/开放给\d/.test(cardTxt), `“开放给”与数字之间缺空格：${cardTxt}`)
 await card.click()
 await t.waitForURL(/\/teach\/courses\/\d+$/)
 const cid = Number(new URL(t.url()).pathname.split('/').pop())
@@ -106,9 +110,14 @@ await conv.click()
 await s.waitForURL(/\/learn\/c\/\d+$/)
 await s.getByText('这门课已经结束').first().waitFor({ timeout: 10000 }).catch(() => errors.push('已结束的课程没有提示“这门课已经结束”'))
 check(!(await s.locator('form.composer textarea').count()), '已结束的课程还能输入')
+check(await s.getByText('这门课已经结束').count() === 1, '对话页“这门课已经结束”不止一处（W11-07）')
 await s.locator('.msg.tutor').first().waitFor({ timeout: 10000 }).catch(() => errors.push('已结束的课程看不到导师的回复'))
 check(await s.getByRole('button', { name: '新对话' }).isDisabled(), '已结束的课程还能新建对话')
 await s.screenshot({ path: `${outDir}/C6-student-ended.png` })
+await s.goto(demo.base + '/learn')
+await s.getByText('这门课已经结束').first().waitFor({ timeout: 10000 })
+check(await s.getByText('这门课已经结束').count() === 1, '新对话页“这门课已经结束”不止一处（W11-07）')
+check(!(await s.locator('.conv-link', { hasText: '新对话' }).count()), '侧栏列出了空的新对话（W11-06）')
 await s.goto(demo.base + '/learn/progress')
 await s.getByText('这门课已经结束').first().waitFor({ timeout: 10000 }).catch(() => errors.push('学习进度没有写这门课已经结束'))
 check(!(await s.getByRole('button', { name: '练一练' }).count()), '已结束的课程还有“练一练”')

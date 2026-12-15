@@ -14,7 +14,7 @@ import { api } from '@/api/client'
 import type { CourseScopeOut } from '@/api/types'
 import { useAuth } from '@/stores/auth'
 import { confirmAction, toastError, toastOk } from '@/ui'
-import { scopeLabel } from '@/utils/scope'
+import { openTo, scopeLabel } from '@/utils/scope'
 
 const auth = useAuth()
 const route = useRoute()
@@ -81,7 +81,7 @@ async function loadScope() {
 function onScope(s: CourseScopeOut | unknown) {
   scope.value = s as CourseScopeOut
   editScope.value = false
-  toastOk(scope.value.closed ? '已设为不开放' : `已开放给${scopeLabel(scope.value)}`)
+  toastOk(scope.value.closed ? '已设为不开放' : openTo(scopeLabel(scope.value), '已开放给'))
 }
 
 // 锚点：滚动时高亮当前一块
@@ -168,7 +168,6 @@ function jump(id: string) {
             <div v-if="!scope" class="skel-rows"><span class="skel" /></div>
             <button v-else-if="!editScope" class="scope-now" type="button" data-test="course-scope-edit" @click="editScope = true">
               <span :class="{ closed: scope.closed }">{{ scope.closed ? '不开放' : scopeLabel(scope) }}</span>
-              <span class="dim small">{{ scope.closed ? '没学过的学生看不到，学过的只能看' : '' }}</span>
               <span class="sp" /><Icon name="pencil" :size="13" />
             </button>
             <ScopePicker v-else :course-id="cid" :scope="scope" cancel @saved="onScope" @cancel="editScope = false" />

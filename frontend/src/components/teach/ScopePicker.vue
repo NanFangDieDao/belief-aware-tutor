@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 开放给谁（第 8 轮 N8-05，DOC-07 5.4）：全体学生 / 选班级 / 选学生 / 不开放（U10-08）。选班级与选学生可以同时用；
 // 都不选也是不开放。保存后立即生效：不开放的讲义学生看不到，已有的对话也不再从它查阅。
-// 第 11 轮 U11-03：课程与讲义共用。讲义多一项“随课程”（新导入的默认），下面写课程现在开放给谁；讲义的“全体学生”指课程开放的全部学生。
+// 第 11 轮 U11-03：课程与讲义共用。讲义多一项“随课程”（新导入的默认），下面写课程现在开放给谁；讲义没有“全体学生”（就是随课程，W11-04）。
 import { computed, onMounted, ref, watch } from 'vue'
 import Icon from '@/components/Icon.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
@@ -18,7 +18,7 @@ type Mode = 'course' | 'all' | 'groups' | 'users' | 'none'
 const mode = ref<Mode>('all')
 const OPTS = computed(() => [
   ...(isLecture.value ? [{ value: 'course', label: '随课程' }] : []),
-  { value: 'all', label: '全体学生' }, { value: 'groups', label: '选班级' }, { value: 'users', label: '选学生' }, { value: 'none', label: '不开放' },
+  ...(isLecture.value ? [] : [{ value: 'all', label: '全体学生' }]), { value: 'groups', label: '选班级' }, { value: 'users', label: '选学生' }, { value: 'none', label: '不开放' },
 ])
 const groups = ref<Set<number>>(new Set())
 const users = ref<Map<number, string>>(new Map())
@@ -34,7 +34,7 @@ function reset() {
   const s = props.scope
   choosing.value = false
   mode.value = 'mode' in s && s.mode === 'course' ? 'course'
-    : s.all ? 'all' : s.groups.length ? 'groups' : s.users.length ? 'users' : unopened.value ? 'groups' : 'none'
+    : s.all ? (isLecture.value ? 'course' : 'all') : s.groups.length ? 'groups' : s.users.length ? 'users' : unopened.value ? 'groups' : 'none'
   groups.value = new Set(s.groups.map((x) => x.id))
   users.value = new Map(s.users.map((x) => [x.id, x.login_name]))
 }
@@ -73,7 +73,7 @@ const reach = computed(() => {
   return ids.size
 })
 function openAll() {
-  mode.value = 'all'
+  mode.value = isLecture.value ? 'course' : 'all'
   save()
 }
 async function save() {
@@ -96,7 +96,7 @@ async function save() {
     <span class="sp" />
     <button v-if="cancel" class="btn btn-plain" type="button" :disabled="saving" @click="emit('cancel')">取消</button>
     <button class="btn btn-ghost" type="button" data-test="scope-choose" :disabled="saving" @click="choosing = true">选班级或学生…</button>
-    <button class="btn btn-primary" type="button" data-test="scope-all" :disabled="saving" @click="openAll">{{ saving ? '正在开放…' : '开放给全体学生' }}</button>
+    <button class="btn btn-primary" type="button" data-test="scope-all" :disabled="saving" @click="openAll">{{ saving ? '正在开放…' : isLecture ? '随课程开放' : '开放给全体学生' }}</button>
   </div>
   <div v-else class="scope" data-test="scope-picker">
     <SegmentedControl v-model="mode" label="开放给" :options="OPTS" />
@@ -126,7 +126,7 @@ async function save() {
       </div>
     </Transition>
     <div class="foot">
-      <span class="dim">{{ mode === 'none' ? (isLecture ? '学生看不到这份讲义' : '没学过的学生看不到，学过的只能看') : reach === null ? '' : reach ? `${reach} 名学生可以用` : '学生暂时看不到' }}</span>
+      <span class="dim">{{ mode === 'none' ? (isLecture ? '学生看不到这份讲义' : '') : reach ? `${reach} 名学生可以用` : '' }}</span>
       <span class="sp" />
       <button v-if="cancel || choosing" class="btn btn-plain" type="button" :disabled="saving" @click="choosing ? reset() : emit('cancel')">取消</button>
       <button class="btn btn-primary" type="button" data-test="scope-save" :disabled="saving" @click="save">{{ saving ? '正在保存…' : '保存' }}</button>

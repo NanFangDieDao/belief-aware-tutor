@@ -3,9 +3,9 @@
 - student_group、student_group_member：从 course_group、course_group_member 原样复制，编号不变，lecture_scope 里
   target='group' 的引用不用改。重名的班级名字前加“课程名 · ”，仍重名再加序号。复制完删掉旧的两张表。
 - course_scope：课程开放给谁（all / group / user），没有记录就是不开放。由现有成员推出，保证人人照旧能学：
-  本课程原有的每个班级记一条 group；不在本课程任何班级里的学生（测评账号除外）各记一条 user。
-- lecture.scope_mode：course 随课程（以后新导入的默认），custom 按 lecture_scope。已有讲义一律记为 custom，
-  记录原样保留，学生能看到的讲义不变。
+  本课程原有的每个班级记一条 group；不在本课程任何班级里的学生（测评账号、已停用的除外，W11-05）各记一条 user。
+- lecture.scope_mode：course 随课程（以后新导入的默认），custom 按 lecture_scope。原来开放给“全体”的讲义
+  （只有 all 记录）就是课程里的全部学生，改为 course（W11-04）；其余记为 custom，记录原样保留。学生能看到的讲义不变。
 - 回退：班级按 course_scope 的 group 记录找回所属课程，没有记录的挂到成员最多的课程；随课程的讲义把课程的
   开放范围抄成讲义自己的记录；删掉新表与新列。
 
@@ -69,6 +69,10 @@ def upgrade():
     c = op.get_bind()
     x = lambda q, **kw: c.execute(sa.text(q), kw)
     x("UPDATE lecture SET scope_mode = 'custom'")
+    # 只开放给“全体”的讲义 = 课程里的全部学生 = 随课程（W11-04）
+    x("""UPDATE lecture SET scope_mode = 'course' WHERE id IN (
+          SELECT lecture_id FROM lecture_scope GROUP BY lecture_id HAVING SUM(target <> 'all') = 0)""")
+    x("DELETE FROM lecture_scope WHERE lecture_id IN (SELECT id FROM lecture WHERE scope_mode = 'course')")
     # 班级：编号不变，重名的加课程名，仍重名加序号
     used: set[str] = set()
     for gid, cid, name, at in x('SELECT g.id, g.course_id, g.name, g.created_at FROM course_group g ORDER BY g.id').all():
@@ -88,6 +92,7 @@ def upgrade():
     x(f"""INSERT INTO course_scope (course_id, target, target_id)
           SELECT m.course_id, 'user', m.user_id FROM course_member m
           WHERE m.role = 'student' AND m.user_id NOT IN ({EVAL})
+            AND m.user_id NOT IN (SELECT id FROM user WHERE disabled = 1)
             AND m.user_id NOT IN (SELECT gm.user_id FROM course_group_member gm JOIN course_group g ON g.id = gm.group_id
                                   WHERE g.course_id = m.course_id)
           ORDER BY m.course_id, m.user_id""")

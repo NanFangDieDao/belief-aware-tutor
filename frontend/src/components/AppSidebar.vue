@@ -60,7 +60,7 @@ onBeforeUnmount(() => ro?.disconnect())
         <select class="select" :value="auth.course?.id" @change="switchCourse">
           <option v-for="c in active" :key="c.id" :value="c.id">{{ c.name }}</option>
           <optgroup v-if="shelved.length" label="已归档">
-            <option v-for="c in shelved" :key="c.id" :value="c.id">{{ c.name }}</option>
+            <option v-for="c in shelved" :key="c.id" :value="c.id">{{ c.name }} · 已归档</option>
           </optgroup>
         </select>
       </label>

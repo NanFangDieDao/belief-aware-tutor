@@ -357,8 +357,8 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
         </div>
       </div>
 
-      <p v-if="ended" class="composer ended" role="status">这门课已经结束</p>
-      <form v-else class="composer" @submit.prevent="send()">
+      <p v-if="ended && cid" class="composer ended" role="status">这门课已经结束</p>
+      <form v-else-if="!ended" class="composer" @submit.prevent="send()">
         <div class="field-wrap">
           <textarea ref="input" v-model="text" :disabled="busy || notReady" rows="1" maxlength="4000" placeholder="问问题，或者让我出一道练习"
                     aria-label="消息" @keydown="onKey" />

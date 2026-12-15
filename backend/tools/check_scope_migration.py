@@ -3,6 +3,7 @@
 用法：python tools/check_scope_migration.py <数据库文件>
 只读原库：先复制一份到临时目录，在副本上按 0011 的规则算一遍，升级到最新后按新规则再算一遍，逐人比对。
 原库须停在 0011（还没升级）。一致时输出人数并以 0 退出；不一致时列出差异并以 1 退出。
+已停用的学生不比对：他们登录不了，迁移也不再把他们写进课程的开放范围（W11-05）。
 """
 import os
 import shutil
@@ -18,7 +19,7 @@ def before(path) -> dict:
     db = sqlite3.connect(path)
     x = lambda q, *a: db.execute(q, a).fetchall()
     out = {}
-    for (uid,) in x("SELECT id FROM user WHERE role = 'student'"):
+    for (uid,) in x("SELECT id FROM user WHERE role = 'student' AND disabled = 0"):
         groups = {g for (g,) in x('SELECT group_id FROM course_group_member WHERE user_id = ?', uid)}
         courses = {}
         for (cid,) in x("SELECT course_id FROM course_member WHERE user_id = ? AND role = 'student'", uid):
@@ -43,7 +44,7 @@ def after(path) -> dict:
     eng = make_engine(path)
     out = {}
     with OrmSession(eng) as s:
-        for uid in s.scalars(select(User.id).where(User.role == 'student')):
+        for uid in s.scalars(select(User.id).where(User.role == 'student', User.disabled == 0)):
             out[uid] = {cid: allowed_lectures(s, uid, cid) for cid in open_course_ids(s, uid)}
     eng.dispose()
     return out
@@ -80,7 +81,8 @@ def main(src):
         print(f'{len(bad)} 名学生迁移前后不一致：')
         print('\n'.join(bad))
         return 1
-    print(f'一致：{len(old)} 名学生，{sum(len(c) for c in old.values())} 个“学生-课程”，{n_lec} 个“学生-讲义”。')
+    off = sqlite3.connect(src).execute("SELECT COUNT(*) FROM user WHERE role = 'student' AND disabled = 1").fetchone()[0]
+    print(f'一致：{len(old)} 名学生{f"（已停用的 {off} 名不比对）" if off else ""}，{sum(len(c) for c in old.values())} 个“学生-课程”，{n_lec} 个“学生-讲义”。')
     return 0
 
 

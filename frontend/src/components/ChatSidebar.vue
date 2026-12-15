@@ -19,8 +19,8 @@ const cv = useConversation()
 const route = useRoute()
 const router = useRouter()
 const currentId = computed(() => (route.path.startsWith('/learn/c/') ? Number(route.params.cid) : null))
-// 没发过消息的对话只在当前打开时显示（作为“新对话”）
-const rows = computed(() => cv.list.filter((x) => x.n_turns > 0 || x.id === currentId.value))
+// 只列发过消息的对话（第 10 轮；W11-06：当前打开的空对话也不列）
+const rows = computed(() => cv.list.filter((x) => x.n_turns > 0))
 const groups = computed(() => groupByAge(rows.value))
 const menuFor = ref<number | null>(null)
 const showArchived = ref(false)
@@ -33,7 +33,10 @@ function switchCourse(e: Event) {
   window.location.assign('/learn')
 }
 
-onMounted(() => { if (!cv.listLoaded) cv.loadList().catch(toastError) })
+onMounted(() => {
+  if (!cv.listLoaded) cv.loadList().catch(toastError)
+  cv.loadArchived().catch(() => {})                 // 有归档的对话才显示“已归档”（W11-06）
+})
 function go() { if (compact.value) toggleSidebar(false) }
 async function newChat() {
   go()
@@ -136,12 +139,11 @@ const when = (ts: string) => {
         </TransitionGroup>
       </section>
 
-      <div v-if="cv.listLoaded" class="arch">
+      <div v-if="cv.listLoaded && cv.archived.length" class="arch">
         <button class="arch-toggle" type="button" :aria-expanded="showArchived" @click="toggleArchived">
           <Icon name="chevron-right" :size="14" :class="{ open: showArchived }" />已归档
         </button>
         <ul v-if="showArchived">
-          <li v-if="!cv.archived.length" class="empty-note">没有归档的对话</li>
           <li v-for="c in cv.archived" :key="c.id" class="conv archived">
             <RouterLink :to="`/learn/c/${c.id}`" class="conv-link" @click="go"><span class="t">{{ c.title || '新对话' }}</span></RouterLink>
             <button class="more" type="button" :aria-label="`恢复：${c.title || '新对话'}`" :title="'恢复到对话列表'" @click="restore(c.id)"><Icon name="restore" :size="16" /></button>

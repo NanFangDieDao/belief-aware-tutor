@@ -33,12 +33,12 @@ def _seed(path):
             (11, 'S011', 'S011', 'student', 'x', 0, '{T}'), (12, 'S012', 'S012', 'student', 'x', 0, '{T}'),
             (13, 'S013', 'S013', 'student', 'x', 0, '{T}'), (14, 'S014', 'S014', 'student', 'x', 0, '{T}'),
             (15, 'S015', 'S015', 'student', 'x', 1, '{T}'), (16, 'S016', 'S016', 'student', 'x', 0, '{T}'),
-            (17, 'S017', 'S017', 'student', 'x', 0, '{T}');
+            (17, 'S017', 'S017', 'student', 'x', 0, '{T}'), (18, 'S018', 'S018', 'student', 'x', 1, '{T}');
         INSERT INTO course_member (course_id, user_id, role, created_at) VALUES
             (1, 1, 'teacher', '{T}'), (2, 1, 'teacher', '{T}'), (3, 1, 'teacher', '{T}'), (4, 1, 'teacher', '{T}'),
             (1, 11, 'student', '{T}'), (1, 12, 'student', '{T}'), (1, 13, 'student', '{T}'), (1, 15, 'student', '{T}'),
             (2, 12, 'student', '{T}'), (2, 14, 'student', '{T}'), (2, 16, 'student', '{T}'),
-            (3, 11, 'student', '{T}'), (1, 17, 'student', '{T}');
+            (3, 11, 'student', '{T}'), (1, 17, 'student', '{T}'), (1, 18, 'student', '{T}');
         INSERT INTO invite (user_id, course_id, batch, created_by, created_at) VALUES
             (11, 1, '一班', 1, '{T}'), (12, 1, '一班', 1, '{T}'), (13, 1, '散户', 1, '{T}'), (14, 2, '一班物理', 1, '{T}'),
             (15, 1, '一班', 1, '{T}'), (16, 2, '物理二', 1, '{T}'), (17, 1, 'eval:3', 1, '{T}');
@@ -58,7 +58,8 @@ def _seed(path):
 
 
 def test_migration_0012_keeps_every_students_lectures(tmp_path):
-    """TC-206：逐人比对迁移前后能用的课程与讲义完全一致；重名班级加课程名；讲义记为自定；课程开放范围按班级与散户推出；可回退再升回。"""
+    """TC-206：逐人比对迁移前后能用的课程与讲义完全一致；重名班级加课程名；只开放给全体的讲义改为随课程（W11-04），其余记为自定；
+    课程开放范围按班级与散户推出，已停用的散户不写（W11-05）；可回退再升回。"""
     from app.db.database import make_engine, migrate
     path = str(tmp_path / 'd.db')
     eng = make_engine(path)
@@ -73,7 +74,9 @@ def test_migration_0012_keeps_every_students_lectures(tmp_path):
         x = c.exec_driver_sql
         assert x('SELECT id, name FROM student_group ORDER BY id').all() == [
             (1, '一班'), (2, '物理 · 一班'), (3, '二班'), (4, '旧课 · 一班'), (5, '空班')]
-        assert x('SELECT DISTINCT scope_mode FROM lecture').all() == [('custom',)]
+        assert x('SELECT id, scope_mode FROM lecture ORDER BY id').all() == [
+            (1, 'course'), (2, 'custom'), (3, 'custom'), (4, 'custom'), (5, 'course'), (6, 'custom'), (7, 'course'), (8, 'course')]
+        assert x('SELECT DISTINCT lecture_id FROM lecture_scope ORDER BY lecture_id').all() == [(2,), (3,), (6,)]
         assert x('SELECT course_id, target, target_id FROM course_scope ORDER BY course_id, target, target_id').all() == [
             (1, 'group', 1), (1, 'group', 5), (1, 'user', 13), (2, 'group', 2), (2, 'group', 3), (2, 'user', 16), (3, 'group', 4)]
     assert 'course_group' not in inspect(eng).get_table_names()
@@ -219,3 +222,32 @@ def test_roster_marks_students_outside_scope(kb):  # noqa: F811
         sx.get(User, uid).disabled = 1
     assert uid not in [x['id'] for x in t.get(f'{API}/courses/{cid}/students').json()]
     assert uid in [x['id'] for x in t.get(f'{API}/courses/{cid}/students', params={'disabled': 1}).json()]
+
+
+def test_scope_skips_disabled_accounts(kb):  # noqa: F811
+    """TC-212（W11-05、W11-04）：开放范围里有已停用的账号时照常保存，停用的悄悄略过、不再列出；班级或学生真的不存在时说清是哪一项；
+    讲义的“全体”存为随课程。"""
+    client, cid, sc, uid, lid = _setup(kb)
+    (off,) = _students(client, cid, 'b-off', '戊班')
+    off_id = off.get(f'{API}/me').json()['user']['id']
+    assert client.post(f'{API}/invite-batches/b-off/revoke').json()['revoked'] == 1
+    r = client.put(f'{API}/courses/{cid}/scope', json={'users': [uid, off_id]})
+    assert r.status_code == 200, r.text
+    assert [u['id'] for u in r.json()['users']] == [uid] and r.json()['students'] == 1
+    r = client.put(f'{API}/courses/{cid}/scope', json={'groups': [99999]})
+    assert r.status_code == 422 and r.json()['error']['message'] == '所选的班级已经删除，请重新选择。'
+    r = client.put(f'{API}/courses/{cid}/scope', json={'users': [99999]})
+    assert r.status_code == 422 and r.json()['error']['message'] == '所选的学生账号不存在，请重新选择。'
+    r = client.put(f'{API}/lectures/{lid}/scope', json={'mode': 'custom', 'users': [off_id]})
+    assert r.status_code == 200 and r.json()['closed'] is True and r.json()['users'] == []
+    r = client.put(f'{API}/lectures/{lid}/scope', json={'all': True})
+    assert r.json()['mode'] == 'course' and r.json()['all'] is False
+
+
+def test_group_filter_lists_only_this_courses_groups(kb):  # noqa: F811
+    """TC-213（W11-08）：班级筛选只列这门课开放了的班级与本课学生所在的班级。"""
+    client, cid, sc, uid, lid = _setup(kb)
+    client.post(f'{API}/groups', json={'name': '别的课的班'})
+    names = {g['name'] for g in client.get(f'{API}/groups', params={'course': cid}).json()['groups']}
+    assert names == {'丙班'}
+    assert '别的课的班' in {g['name'] for g in client.get(f'{API}/groups').json()['groups']}

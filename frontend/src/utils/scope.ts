@@ -19,3 +19,6 @@ export function scopeLabel(s?: Scope | null): string {
   if (s.users.length) parts.push(s.users.length > 2 ? `${s.users.length} 名学生` : s.users.map((x) => x.login_name).join('、'))
   return parts.filter(Boolean).join(' · ')
 }
+
+/** “开放给” + 范围；范围以数字或账号开头时中间空一格（“开放给 2 个班级”“开放给一班”，W11-10） */
+export const openTo = (label: string, lead = '开放给') => `${lead}${/^[\dA-Za-z]/.test(label) ? ' ' : ''}${label}`

@@ -13,7 +13,7 @@ import { useLectureImport } from '@/composables/useLectureImport'
 import { stagger } from '@/composables/useMotion'
 import { useAuth } from '@/stores/auth'
 import { chooseAction, fmtTime, toastError, toastOk } from '@/ui'
-import { scopeEmpty, scopeLabel } from '@/utils/scope'
+import { openTo, scopeEmpty, scopeLabel } from '@/utils/scope'
 
 const ACCEPT = '.pdf,.docx,.pptx,.md,.markdown,.txt'
 const MAX = 30 * 1024 * 1024
@@ -142,7 +142,7 @@ const sorted = computed(() => items.value || [])
                               :step="states[inflight(l)!.id]?.step || '排队中'" :offline="states[inflight(l)!.id]?.offline"
                               :idle="states[inflight(l)!.id]?.status === 'queued'" />
               <p v-else class="dim meta">
-                <template v-if="l.current"><span class="open" :class="{ closed: scopeEmpty(l.scope) }" data-test="lecture-scope">{{ l.scope.mode === 'course' ? '随课程' : scopeEmpty(l.scope) ? scopeLabel(l.scope) : `开放给${scopeLabel(l.scope)}` }}</span> · 第 {{ l.current.version_no }} 版 · 导入于 {{ fmtTime(l.current.finished_at || l.current.created_at) }}</template>
+                <template v-if="l.current"><span class="open" :class="{ closed: scopeEmpty(l.scope) }" data-test="lecture-scope">{{ l.scope.mode === 'course' ? '随课程' : scopeEmpty(l.scope) ? scopeLabel(l.scope) : openTo(scopeLabel(l.scope)) }}</span> · 第 {{ l.current.version_no }} 版 · 导入于 {{ fmtTime(l.current.finished_at || l.current.created_at) }}</template>
                 <template v-if="failedLatest(l)"><span class="err"> · 第 {{ failedLatest(l)!.version_no }} 版{{ failedLatest(l)!.status === 'cancelled' ? '已取消' : '导入失败' }}</span></template>
               </p>
             </div>

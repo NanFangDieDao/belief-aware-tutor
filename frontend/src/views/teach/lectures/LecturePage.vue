@@ -23,7 +23,7 @@ import { transient } from '@/composables/usePoll'
 import { stagger } from '@/composables/useMotion'
 import { useAuth } from '@/stores/auth'
 import { confirmAction, fmtTime, toastError, toastOk } from '@/ui'
-import { scopeEmpty, scopeFresh, scopeLabel } from '@/utils/scope'
+import { openTo, scopeEmpty, scopeFresh, scopeLabel } from '@/utils/scope'
 
 const route = useRoute()
 const router = useRouter()
@@ -77,7 +77,7 @@ function onScope(r: LectureScope | CourseScopeOut) {
   const s = r as LectureScope                          // 讲义的开放范围（ScopePicker 传了 lecture-id）
   if (d.value) d.value.scope = s
   scopeOpen.value = false
-  toastOk(s.mode === 'course' ? '已改为随课程' : scopeEmpty(s) ? '已设为不开放' : `已开放给${scopeLabel(s)}`)
+  toastOk(s.mode === 'course' ? '已改为随课程' : scopeEmpty(s) ? '已设为不开放' : openTo(scopeLabel(s), '已开放给'))
 }
 
 async function loadPending() {
@@ -314,7 +314,7 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
           </span>
           <h1>{{ d.title }}</h1>
           <button v-if="d.current && !scopeFresh(d.scope) && !scopeOpen" class="scope-line" type="button" data-test="scope-line" @click="scopeOpen = true">
-            <Icon name="people" :size="14" />{{ d.scope.mode === 'course' ? `开放给：${scopeLabel(d.scope)}` : scopeEmpty(d.scope) ? '不开放' : `开放给${scopeLabel(d.scope)}` }}<Icon name="pencil" :size="12" class="ed" />
+            <Icon name="people" :size="14" />{{ d.scope.mode === 'course' ? `开放给：${scopeLabel(d.scope)}` : scopeEmpty(d.scope) ? '不开放' : openTo(scopeLabel(d.scope)) }}<Icon name="pencil" :size="12" class="ed" />
           </button>
         </div>
       </div>

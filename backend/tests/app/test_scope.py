@@ -52,7 +52,7 @@ def test_scope_by_group_takes_effect_immediately(kb):  # noqa: F811
     sec = client.get(f'{API}/lectures/{lid}').json()['sections'][0]['id']
     assert b.post(f'{API}/conversations/{cb}/exercises', json={'section_id': sec}).status_code == 403
 
-    assert client.put(f'{API}/lectures/{lid}/scope', json={'all': True}).json()['all'] is True
+    assert client.put(f'{API}/lectures/{lid}/scope', json={'all': True}).json()['mode'] == 'course'   # 讲义的“全体”即随课程（W11-04）
     assert _sections(b, cid)                                                           # 改了范围立即生效
     tb2, _ = turn(b, cb, '默认参数的值是什么时候求值的？')
     with client.container.db.tx() as s:
