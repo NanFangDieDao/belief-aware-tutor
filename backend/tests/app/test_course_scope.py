@@ -227,7 +227,7 @@ def test_roster_marks_students_outside_scope(kb):  # noqa: F811
 def test_scope_skips_disabled_accounts(kb):  # noqa: F811
     """TC-212（W11-05、W11-04）：开放范围里有已停用的账号时照常保存，停用的悄悄略过、不再列出；班级或学生真的不存在时说清是哪一项；
     讲义的“全体”存为随课程。"""
-    client, cid, sc, uid, lid = _setup(kb)
+    client, cid, _sc, uid, lid = _setup(kb)
     (off,) = _students(client, cid, 'b-off', '戊班')
     off_id = off.get(f'{API}/me').json()['user']['id']
     assert client.post(f'{API}/invite-batches/b-off/revoke').json()['revoked'] == 1
@@ -246,7 +246,7 @@ def test_scope_skips_disabled_accounts(kb):  # noqa: F811
 
 def test_group_filter_lists_only_this_courses_groups(kb):  # noqa: F811
     """TC-213（W11-08）：班级筛选只列这门课开放了的班级与本课学生所在的班级。"""
-    client, cid, sc, uid, lid = _setup(kb)
+    client, cid, _sc, _uid, _lid = _setup(kb)
     client.post(f'{API}/groups', json={'name': '别的课的班'})
     names = {g['name'] for g in client.get(f'{API}/groups', params={'course': cid}).json()['groups']}
     assert names == {'丙班'}
