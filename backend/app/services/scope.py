@@ -138,7 +138,8 @@ def scope_label(sc: dict) -> str:
         parts.append(sc['groups'][0]['name'] if len(sc['groups']) == 1 else f"{len(sc['groups'])} 个班级")
     if sc['users']:
         parts.append(f"{len(sc['users'])} 名学生")
-    return '和'.join(parts) or '不开放'
+    # 数字前空一格：“3 个班级和 3 名学生”
+    return ''.join(x if not i else ('和 ' if x[:1].isascii() else '和') + x for i, x in enumerate(parts)) or '不开放'
 
 
 def scope_of(s, lid: int) -> dict:
