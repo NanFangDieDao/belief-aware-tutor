@@ -44,6 +44,9 @@ const box = ref<HTMLElement>()
 const input = ref<HTMLTextAreaElement>()
 const cid = computed(() => (route.params.cid ? Number(route.params.cid) : null))
 const turns = computed(() => cv.view?.turns || [])
+// 失败的一轮（U11-02a）：学生的话和失败原因都留在对话里；重发成功后，前面那条同样的失败轮次不再显示，刷新前后一致
+const shownTurns = computed(() => turns.value.filter((t, i) => !(t.status === 'failed' && t.kind === 'message'
+  && turns.value.slice(i + 1).some((n) => n.kind === 'message' && n.student_text === t.student_text && (n.code || null) === (t.code || null)))))
 const empty = computed(() => !!cv.view && !turns.value.length && !cv.pending)
 const busy = computed(() => cv.busy || sending.value)
 // 等待超过 20 秒时提示模型响应较慢（U4-04）
@@ -137,7 +140,7 @@ onBeforeUnmount(() => {
 })
 watch(() => route.params.cid, (n, o) => { if (n !== o) { flushDraft(); load() } })
 watch(() => cv.title, (t) => { pinnedTitle.value = cv.view ? t : '' }, { immediate: true })
-watch(() => [turns.value.length, cv.pending?.stages.length, cv.error], () => scrollDown())
+watch(() => [turns.value.length, cv.pending?.stages.length, turns.value[turns.value.length - 1]?.status], () => scrollDown())
 // 编辑器内容按对话存为本机草稿（U4-05），输入停顿 0.4 秒后保存；离开页面时立即保存
 let draftTimer: number | undefined
 watch(() => [cv.code, cv.exercise?.id], () => {
@@ -145,8 +148,6 @@ watch(() => [cv.code, cv.exercise?.id], () => {
   draftTimer = window.setTimeout(() => cv.saveDraft(), 400)
 })
 const flushDraft = () => { window.clearTimeout(draftTimer); cv.saveDraft() }
-// 出错时原消息回到输入框（DOC-04 6.4 第 6 条）
-watch(() => cv.error, (e) => { if (e?.text && !text.value) text.value = e.text })
 // “附上代码”：编辑器展开且有内容、并且代码在上次附带发送之后改过时默认打开；附带发送一次后自动关闭（U4-06）。
 // 用户拨过开关后，直到下次发送都以用户为准
 const lastSentCode = ref<string | null>(null)
@@ -171,12 +172,11 @@ async function send(t = text.value, withCode = attach.value) {
   } catch (e) { handleSendError(e) } finally { sending.value = false }
 }
 const pick = (s: Suggestion) => send(s.text, false)
-function retry() {
-  if (!cv.error) return
-  const t = text.value || cv.error.text
-  const withCode = !!cv.error.code_attached
-  cv.error = null
-  send(t, withCode)
+// 重发（U11-02a）：发原话，当时附带的代码一起带上（不取编辑器里现在的代码）
+async function resend(t: TurnView) {
+  if (busy.value || cooldown.value > 0) return
+  sending.value = true
+  try { await cv.send(t.student_text, t.code || null) } catch (e) { handleSendError(e) } finally { sending.value = false }
 }
 // 练题入口（N8-00）：导师认为讲完适合练一道时，最新一条回复下面给出“练一道：节名”，点了就在这段对话里就这一节出题
 const lastId = computed(() => turns.value[turns.value.length - 1]?.turn_id)
@@ -279,7 +279,7 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
             </div>
           </div>
 
-          <template v-for="t in turns" :key="t.turn_id">
+          <template v-for="t in shownTurns" :key="t.turn_id">
             <!-- 学生 -->
             <div v-if="t.kind === 'submission'" class="msg me">
               <div class="sub-chip">
@@ -326,7 +326,14 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
                 <button type="button" :class="{ on: t.feedback === -1 }" aria-label="没帮助" :aria-pressed="t.feedback === -1" @click="rate(t, -1)"><Icon name="thumb" :size="15" flip /></button>
               </div>
             </div>
-            <div v-else-if="t.status === 'failed'" class="msg tutor"><div class="who"><span class="ink-mark" aria-hidden="true" /><b>导师</b></div><div class="bubble failed">这一轮没有完成</div></div>
+            <div v-else-if="t.status === 'failed'" class="msg tutor" data-test="turn-failed">
+              <div class="who"><span class="ink-mark" aria-hidden="true" /><b>导师</b></div>
+              <div class="bubble failed" :role="t.turn_id === lastId ? 'alert' : undefined">
+                <p>{{ t.error || '这一轮没有完成' }}</p>
+                <button v-if="t.turn_id === lastId && t.retryable && t.kind === 'message' && !busy" class="btn btn-ghost btn-sm" type="button"
+                        data-test="resend" @click="resend(t)">重发</button>
+              </div>
+            </div>
           </template>
 
           <template v-if="cv.pending">
@@ -336,16 +343,10 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
             </div>
             <div class="msg tutor thinking">
               <ThinkingCard :stages="cv.pending.stages" :sections="cv.pending.sections" :attempt="cv.pending.attempt" :slow="slow"
+                            :offline="cv.pending.offline"
                             :title="cv.pending.kind === 'submission' ? '正在看你的提交' : undefined" />
             </div>
           </template>
-          <div v-if="cv.error" class="msg tutor rise">
-            <div class="who"><span class="ink-mark" aria-hidden="true" /><b>导师</b></div>
-            <div class="bubble failed" role="alert">
-              <p>{{ cv.error.message || '这一轮没有完成' }}</p>
-              <button v-if="cv.error.retryable && cv.error.kind === 'message'" class="btn btn-ghost btn-sm" type="button" @click="retry">重发</button>
-            </div>
-          </div>
         </div>
       </div>
 

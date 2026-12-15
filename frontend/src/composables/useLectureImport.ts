@@ -3,17 +3,24 @@
 import { reactive } from 'vue'
 import { useEventStream } from './useEventStream'
 
-export interface ImportState { done: number; total: number; step: string; status: string; lastTitle: string }
+export interface ImportState { done: number; total: number; step: string; status: string; lastTitle: string; offline: boolean }
+
+const OFFLINE_AFTER_MS = 5000             // 断开超过 5 秒才提示，短暂抖动不打扰（U11-02e）
 
 export function useLectureImport() {
   const { open, live } = useEventStream()
   const states = reactive<Record<number, ImportState>>({})
 
   function follow(vid: number, onEnd?: (type: string, data: unknown) => void) {
-    const st: ImportState = states[vid] || (states[vid] = { done: 0, total: 0, step: '排队中', status: 'queued', lastTitle: '' })
+    // 先放进 reactive 对象、再从中取出：取到的是代理，之后改它页面才会更新（U11-01：原写法返回原始对象，进度条不动）
+    if (!states[vid]) states[vid] = { done: 0, total: 0, step: '排队中', status: 'queued', lastTitle: '', offline: false }
+    const st = states[vid]
+    let offTimer: ReturnType<typeof setTimeout> | undefined
     open(`/api/v1/lecture-versions/${vid}/stream`, {
       types: ['progress', 'section', 'paused', 'done', 'failed', 'cancelled'],
       terminal: ['done', 'failed', 'cancelled'],
+      onDown: () => { clearTimeout(offTimer); offTimer = setTimeout(() => { st.offline = true }, OFFLINE_AFTER_MS) },
+      onUp: () => { clearTimeout(offTimer); st.offline = false },
       onEvent: (e) => {
         const d = (e.data || {}) as Record<string, unknown>
         if (e.type === 'progress') {

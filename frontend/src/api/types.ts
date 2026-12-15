@@ -167,9 +167,12 @@ export interface ReviewItem {
   action: string; outcome: ReviewOutcome; text?: string | null; probe?: string | null; reason?: string | null; why?: string | null
   status: 'proposed' | 'accepted' | 'reverted'; to_status?: string | null; stale?: boolean; source?: { n: number; text: string }[]
   fallback?: boolean; restored?: boolean; current_id?: number | null   // 先停用（U10-01）；生效后接着修改用的编号
+  hold?: 'retry' | 'suspect' | null          // 这次没处理成 / 讲义这里可能写错了（R11-02、R11-03）
+  fail?: { step: string; kind: 'call' | 'format' | 'missing' | 'error'; tries: number } | null
+  choice?: 'lecture' | 'suggested' | 'disable' | null
 }
 export interface ReviewOut {
   version_id: number; pending: number; counts: Record<ReviewOutcome, number>; items: ReviewItem[]
-  task: { id: number; status: string; done: number; total: number } | null; accepted: boolean
+  task: { id: number; status: string; done: number; total: number; retry?: boolean } | null; accepted: boolean
   accept?: { id: number; status: string; done: number; total: number } | null   // 接受后分批生效的进度（条）
 }

@@ -13,7 +13,10 @@ export type Stage = 'queued' | 'retrieving' | 'run_code' | 'exercise' | 'draftin
 export interface Pending {
   turn_id: number; text: string; code: string | null; stages: Stage[]; attempt: number; since: number; sections: string[]
   kind: 'message' | 'submission' | 'request'
+  offline: boolean                              // 事件流断开超过 5 秒（U11-02e）
 }
+const OFFLINE_AFTER_MS = 5000
+const TITLE_RETRY_MS = [1500, 4000, 9000]       // 标题在回复之后生成，取不到时再取几次（U11-02b）
 export interface TurnErr { code: string; message: string; retryable: boolean; text: string; code_attached: string | null; kind: Pending['kind'] }
 
 const PANEL_KEY = 'bat.code-panel'
@@ -67,13 +70,14 @@ export const useConversation = defineStore('conversation', {
       if (!cid) { this.archived = []; return }
       this.archived = (await api.get<ConversationPage>('/conversations', { course: cid, size: 100, archived: 'true' })).items
     },
-    /** 进入“新对话”：沿用还没有发过消息的对话，没有时新建，避免列表里堆积空对话。 */
+    /** 进入“新对话”：沿用一条消息都没发过的对话（只有失败轮次的不算，U11-02b），没有时新建，避免列表里堆积空对话。 */
     async ensureNew(): Promise<number> {
       if (!this.listLoaded) await this.loadList()
-      const empty = this.list.find((x) => x.n_turns === 0)
+      const empty = this.list.find((x) => x.empty)
       if (empty) return empty.id
       const v = await api.post<ConversationView>('/conversations', { course_id: useAuth().course?.id })
-      this.list.unshift({ id: v.id, course_id: v.course_id, title: v.title, n_turns: 0, started_at: v.started_at, last_active_at: v.last_active_at })
+      this.list.unshift({ id: v.id, course_id: v.course_id, title: v.title, n_turns: 0, empty: true, started_at: v.started_at,
+        last_active_at: v.last_active_at })
       this.resetPanel()
       this.view = v
       this.loadDraft(v.id)
@@ -182,10 +186,16 @@ export const useConversation = defineStore('conversation', {
       return r
     },
     follow(turn_id: number, text: string, code: string | null, kind: Pending['kind']) {
-      this.pending = { turn_id, text, code, stages: ['queued'], attempt: 0, kind, since: Date.now(), sections: [] }
+      this.pending = { turn_id, text, code, stages: ['queued'], attempt: 0, kind, since: Date.now(), sections: [], offline: false }
+      const row = this.list.find((x) => x.id === this.view?.id)
+      if (row) row.empty = false
+      let offTimer: ReturnType<typeof setTimeout> | undefined
+      const mark = (v: boolean) => { if (this.pending?.turn_id === turn_id) this.pending.offline = v }
       const h = openStream(`/api/v1/turns/${turn_id}/stream`, {
         types: ['stage', 'final', 'error'],
         terminal: ['final', 'error'],
+        onDown: () => { clearTimeout(offTimer); offTimer = setTimeout(() => mark(true), OFFLINE_AFTER_MS) },
+        onUp: () => { clearTimeout(offTimer); mark(false) },
         onEvent: (e) => {
           const p = this.pending
           if (!p || p.turn_id !== turn_id) return
@@ -197,13 +207,32 @@ export const useConversation = defineStore('conversation', {
           } else if (e.type === 'final') {
             this.land(e.data as TurnView)
           } else {
+            // 失败的一轮留在对话里：学生的话照常显示，下面一句原因；刷新后从对话记录读到的是同一个样子（U11-02a）
             const d = e.data as { code: string; message: string; retryable: boolean }
-            this.error = { ...d, text: p.kind === 'message' ? p.text : '', code_attached: p.code, kind: p.kind }
-            this.pending = null
+            clearTimeout(offTimer)
+            this.failTurn(p, d)
           }
         },
       })
       this.closeStream = h.close
+    },
+    failTurn(p: Pending, d: { code: string; message: string; retryable: boolean }) {
+      this.pending = null
+      const v = this.view
+      if (!v) return
+      const i = v.turns.findIndex((x) => x.turn_id === p.turn_id)
+      const msg = d.message || '这一轮没有完成'
+      if (i >= 0) {
+        Object.assign(v.turns[i], { status: 'failed', error_code: d.code, error: msg, retryable: d.retryable })
+        return
+      }
+      const seq = (v.turns[v.turns.length - 1]?.seq ?? 0) + 1
+      v.turns.push({
+        turn_id: p.turn_id, seq, kind: p.kind, status: 'failed', student_text: p.text, code: p.code, text: null, feedback: null,
+        error_code: d.code, error: msg, retryable: d.retryable, correction: { present: false, old_quote: null, prior: seq > 1 },
+        code_runs: [], citations: [], references: [], exercise: null, submission: null, offer: null, exercise_failed: null,
+        created_at: new Date(p.since).toISOString(), finished_at: new Date().toISOString(),
+      } as TurnView)
     },
     land(t: TurnView) {
       const v = this.view
@@ -219,13 +248,15 @@ export const useConversation = defineStore('conversation', {
         row.last_active_at = t.finished_at || row.last_active_at
         this.list.sort((a, b) => b.last_active_at.localeCompare(a.last_active_at))
       }
-      // 首轮之后服务端生成标题：取回对话，更新工具栏与列表
+      // 首轮之后服务端生成标题（在回复发出之后）：取回对话，更新工具栏与列表；还没生成好时隔一会儿再取（U11-02b）
       if (!v.title) {
-        api.get<ConversationView>(`/conversations/${v.id}`).then((nv) => {
+        const fetchTitle = (k: number) => api.get<ConversationView>(`/conversations/${v.id}`).then((nv) => {
           if (this.view?.id !== nv.id) return
+          if (!nv.title && k < TITLE_RETRY_MS.length) { setTimeout(() => fetchTitle(k + 1), TITLE_RETRY_MS[k]); return }
           v.title = nv.title
           if (row) row.title = nv.title
         }).catch(() => undefined)
+        fetchTitle(0)
       }
     },
     async rename(cid: number, title: string) {

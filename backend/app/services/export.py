@@ -83,8 +83,8 @@ class ExportService:
         st = self.status.get(eid)
         if os.path.isfile(self._path(eid)):
             return 'done', self._path(eid)
-        if st is None:
-            raise AppError('E_NOT_FOUND')
+        if st is None:                                    # 记录还在、文件没生成完、进程里也没有：服务中途重启了（U11-02f）
+            raise AppError('E_TASK_STATE', '服务刚重启，请重新导出。')
         return st['status'], None
 
     def _run(self, eid, course_id, frm, to):

@@ -182,13 +182,13 @@ class CheckupService:
         topic = f'checkup:{kid}'
         if not self.bus.history(topic) and v['status'] in ('done', 'failed', 'cancelled', 'paused'):
             if v['status'] == 'done':
-                yield BusEvent(1, 'done', {'recommendation': v['recommendation'], 'reason': v['reason'],
+                yield BusEvent(self.bus.base, 'done', {'recommendation': v['recommendation'], 'reason': v['reason'],
                                            'done': v['done'], 'total': v['total']})
             elif v['status'] == 'failed':
-                yield BusEvent(1, 'failed', {'code': 'E_INTERNAL', 'message': v['error'] or '体检失败，可以续跑。',
+                yield BusEvent(self.bus.base, 'failed', {'code': 'E_INTERNAL', 'message': v['error'] or '体检失败，可以续跑。',
                                              'resumable': True, 'done': v['done'], 'total': v['total']})
             else:
-                yield BusEvent(1, v['status'], {'done': v['done'], 'total': v['total']})
+                yield BusEvent(self.bus.base, v['status'], {'done': v['done'], 'total': v['total']})
             return
         async for ev in self.bus.subscribe(topic, after):
             yield ev

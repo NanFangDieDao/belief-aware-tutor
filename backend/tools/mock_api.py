@@ -134,8 +134,22 @@ def faith_reply(user):
             items[code] = {'verdict': 'unsupported'}
         elif code == 'x' and '【无据】' in text:          # 一键处理的二次核对（一次一条）：判为原文没讲（U10-01）
             items[code] = {'verdict': 'unsupported'}
+        elif '【核不上】' in text:                         # 核对漏了这一条（R11-02）
+            continue
+        elif '【有出入】' in text:                         # 说有出入却没给改法（R11-02：按一致处理）
+            items[code] = {'verdict': 'distorted'}
         else:
             items[code] = {'verdict': 'faithful'}
+    return json.dumps({'items': items}, ensure_ascii=False)
+
+
+def corrections_reply(user):
+    """误解的核对（R11-01）：默认第 1 段能纠正；带“【纠不了】”的找不到；带“【核不上】”的漏掉。"""
+    items = {}
+    for code, text in re.findall(r'^\[([^\]]+)\] (.+?)(?:（注明的段落|$)', user.split('## 学生的错误想法', 1)[1], re.MULTILINE):
+        if '【核不上】' in text:
+            continue
+        items[code] = {'verdict': 'not_found'} if '【纠不了】' in text else {'verdict': 'corrects', 'src': [1], 'quote': '原文'}
     return json.dumps({'items': items}, ensure_ascii=False)
 
 
@@ -166,12 +180,21 @@ def review_reply(user):
     if '【处理坏】' in user.split('<<<', 1)[1].split('>>>', 1)[0]:
         return '处理不了'
     items = {}
-    for block in re.split(r'\n+(?=\[[^\]]+\] )', user.split('## 待处理的说法', 1)[1].split('## 输出', 1)[0].strip()):
-        m = re.search(r'^\[([^\]]+)\] (.+?)(?:（依据段落|$)', block, re.MULTILINE)
+    blocks = re.split(r'\n+(?=\[[^\]]+\] )', user.split('## 待处理的说法', 1)[1].split('## 输出', 1)[0].strip())
+    many = sum(1 for b in blocks if re.match(r'\[[^\]]+\] ', b)) > 1
+    for block in blocks:
+        m = re.search(r'^\[([^\]]+)\] (.+?)(?:（依据段落|（能纠正它的段落|$)', block, re.MULTILINE)
         if not m:
             continue
         code, text = m.group(1), m.group(2)
-        if '【停用】' in text:
+        if '【总漏】' in text or ('【漏答】' in text and many):   # 漏了这一条（R11-02）：【漏答】单条重问时能拿到
+            continue
+        if '【写错】' in text and not code.startswith('M-'):   # 讲义这里可能写错了（R11-03）
+            items[code] = {'action': 'suspect', 'text': text.replace('【写错】', '') + '（正确写法）', 'src': ['1'],
+                           'reason': '讲义的写法有误', **({'probe': "print('HOLDS=' + str(2 > 1))"} if '```python' in block else {})}
+        elif '【理由写错】' in text:                   # 意见是确认，理由里却说讲义写错了（R11-03）
+            items[code] = {'action': 'confirm', 'src': ['1'], 'reason': '原文是错误写法，正确写法是另一种'}
+        elif '【停用】' in text:
             items[code] = {'action': 'disable', 'reason': '原文没有讲到这件事'}
         elif '【拿不准】' in text:
             items[code] = {'action': 'keep', 'reason': '原文对这一点说得不清楚'}
@@ -388,6 +411,8 @@ class H(BaseHTTPRequestHandler):
             content = review_reply(user)
         elif '知识整理助手' in system and '还没有引用到这些段落' in user:
             content = kb_supplement(user)
+        elif '讲义核对助手' in system and '## 学生的错误想法' in user:
+            content = corrections_reply(user)
         elif '讲义核对助手' in system:
             content = faith_reply(user)
         elif '说法改写助手' in system:

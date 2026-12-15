@@ -19,6 +19,7 @@ import TopicPanel from '@/components/TopicPanel.vue'
 import { api, upload } from '@/api/client'
 import type { LectureDetail, LectureScope, LectureSummary, SectionOut, SectionRow, TopicOut, TopicRow, UploadOut } from '@/api/types'
 import { useLectureImport } from '@/composables/useLectureImport'
+import { transient } from '@/composables/usePoll'
 import { stagger } from '@/composables/useMotion'
 import { useAuth } from '@/stores/auth'
 import { confirmAction, fmtTime, toastError, toastOk } from '@/ui'
@@ -46,7 +47,7 @@ const effective = computed(() => (summary.value ? summary.value.verified_exec + 
 const pendingCount = computed(() => (summary.value ? summary.value.pending + summary.value.misconceptions_pending : null))
 const builtTopics = computed(() => (d.value?.sections || []).filter((s) => s.topic))
 
-async function load() {
+async function load(quiet = false) {
   try {
     d.value = await api.get<LectureDetail>(`/lectures/${lid}`)
     if (importing.value && !states[importing.value.id]) follow(importing.value.id, async (type) => {
@@ -54,9 +55,9 @@ async function load() {
       if (type === 'done') toastOk('导入完成')
     })
     if (tab.value === 'pending') loadPending()
-  } catch (e) { toastError(e) }
+  } catch (e) { if (!(quiet && transient(e))) toastError(e) }     // 定时刷新遇到服务重启不弹错（U11-02d）
 }
-onMounted(load)
+onMounted(() => load())
 
 // 一键处理的意见打开时收起下面的待确认列表（R8-05），可以再展开
 const reviewOpen = ref(false)
@@ -188,7 +189,7 @@ const importStep = computed(() => {
 let queuePoll = 0
 function pollQueue() {                                     // 排队时隔几秒刷新一次位置
   window.clearTimeout(queuePoll)
-  if (queued.value) queuePoll = window.setTimeout(async () => { await load(); pollQueue() }, 8000)
+  if (queued.value) queuePoll = window.setTimeout(async () => { await load(true); pollQueue() }, 8000)
 }
 watch(queued, (q) => { if (q) pollQueue() }, { immediate: true })
 
@@ -330,7 +331,8 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
         <button v-if="importing?.task" class="btn btn-plain btn-sm" type="button" @click="cancelImport">取消导入</button></div>
       <ImportProgress v-if="sending !== null" :done="Math.round(sending * 100)" :total="100" step="正在上传文件" />
       <ImportProgress v-else :done="states[importing!.id]?.done || importing!.task?.done || 0"
-                      :total="states[importing!.id]?.total || (importing!.status === 'building' ? importing!.task?.total : 0) || 0" :step="importStep" />
+                      :total="states[importing!.id]?.total || (importing!.status === 'building' ? importing!.task?.total : 0) || 0" :step="importStep"
+                      :offline="states[importing!.id]?.offline" :idle="states[importing!.id]?.status === 'queued'" data-test="import-progress" />
       <p class="dim note">可以先离开这个页面</p>
     </section>
     <section v-else-if="d.latest && ['failed', 'cancelled'].includes(d.latest.status)" class="surface panel fail rise">

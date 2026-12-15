@@ -1154,6 +1154,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lecture-versions/{vid}/review/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry Review
+         * @description “这次没处理成”的条目再处理一次（R11-02）。
+         */
+        post: operations["retry_review_api_v1_lecture_versions__vid__review_retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/claim-proposals/{pid}/decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide Proposal
+         * @description “讲义这里可能写错了”的一条：按讲义、按建议改或停用（R11-03）。
+         */
+        post: operations["decide_proposal_api_v1_claim_proposals__pid__decide_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/claim-proposals/{pid}/revert": {
         parameters: {
             query?: never;
@@ -1624,6 +1664,11 @@ export interface components {
             title: string | null;
             /** N Turns */
             n_turns: number;
+            /**
+             * Empty
+             * @default false
+             */
+            empty: boolean;
             /** Started At */
             started_at: string;
             /** Last Active At */
@@ -2278,6 +2323,11 @@ export interface components {
             /** Exclude */
             exclude?: number[];
         };
+        /** ReviewDecide */
+        ReviewDecide: {
+            /** Choice */
+            choice: string;
+        };
         /** ReviewItem */
         ReviewItem: {
             /** Id */
@@ -2337,6 +2387,14 @@ export interface components {
              * @default []
              */
             source: components["schemas"]["SourcePara"][];
+            /** Hold */
+            hold?: string | null;
+            /** Fail */
+            fail?: {
+                [key: string]: unknown;
+            } | null;
+            /** Choice */
+            choice?: string | null;
         };
         /** ReviewOut */
         ReviewOut: {
@@ -2633,6 +2691,11 @@ export interface components {
             done: number;
             /** Total */
             total: number;
+            /**
+             * Retry
+             * @default false
+             */
+            retry: boolean;
         };
         /** TaskOut */
         TaskOut: {
@@ -2790,6 +2853,13 @@ export interface components {
             submission: components["schemas"]["SubmissionView"] | null;
             offer?: components["schemas"]["Offer"] | null;
             exercise_failed?: components["schemas"]["ExerciseRetry"] | null;
+            /** Error */
+            error?: string | null;
+            /**
+             * Retryable
+             * @default false
+             */
+            retryable: boolean;
             /** Created At */
             created_at: string;
             /** Finished At */
@@ -5314,6 +5384,72 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_review_api_v1_lecture_versions__vid__review_retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decide_proposal_api_v1_claim_proposals__pid__decide_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewDecide"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

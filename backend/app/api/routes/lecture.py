@@ -17,7 +17,7 @@ from app.schemas.lecture import (
     LecturePatch,
     MisconceptionPatch,
     RetryOut,
-    ReviewAccept,
+    ReviewAccept, ReviewDecide,
     ReviewOut,
     SearchHit,
     SectionOut,
@@ -136,6 +136,18 @@ def accept_review(vid: int, body: ReviewAccept, p: Principal = Depends(teacher),
 def restore_review(vid: int, p: Principal = Depends(teacher), c=Depends(container)):
     """把没能确认、先停用的一组全部恢复（U10-01）。"""
     return c.reviews.restore(p, vid)
+
+
+@router.post('/lecture-versions/{vid}/review/retry', response_model=ReviewOut, status_code=202)
+def retry_review(vid: int, p: Principal = Depends(teacher), c=Depends(container)):
+    """“这次没处理成”的条目再处理一次（R11-02）。"""
+    return c.reviews.retry(p, vid)
+
+
+@router.post('/claim-proposals/{pid}/decide', response_model=ReviewOut)
+def decide_proposal(pid: int, body: ReviewDecide, p: Principal = Depends(teacher), c=Depends(container)):
+    """“讲义这里可能写错了”的一条：按讲义、按建议改或停用（R11-03）。"""
+    return c.reviews.decide(p, pid, body.choice)
 
 
 @router.post('/claim-proposals/{pid}/revert', response_model=ReviewOut)

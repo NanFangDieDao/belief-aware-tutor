@@ -1327,9 +1327,9 @@ class LectureService:
                 with self.db.tx() as s:
                     lec = s.get(Lecture, s.get(LectureVersion, vid).lecture_id)
                     kv = self.current_kb(s, lec.course_id)
-                yield BusEvent(1, 'done', {'kb_version': kv.n if kv else None, 'summary': v['summary']})
+                yield BusEvent(self.bus.base, 'done', {'kb_version': kv.n if kv else None, 'summary': v['summary']})
             else:
-                yield BusEvent(1, 'failed', {'code': v['error_code'] or 'E_INTERNAL', 'message': v['error'] or '导入失败。',
+                yield BusEvent(self.bus.base, 'failed', {'code': v['error_code'] or 'E_INTERNAL', 'message': v['error'] or '导入失败。',
                                              'resumable': v['error_code'] not in ('E_LECTURE_NO_TEXT', 'E_LECTURE_PARSE')})
             return
         async for ev in self.bus.subscribe(topic, after):

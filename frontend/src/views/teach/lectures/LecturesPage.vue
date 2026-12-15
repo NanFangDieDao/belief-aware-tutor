@@ -140,7 +140,8 @@ const sorted = computed(() => items.value || [])
                 <span v-if="l.status === 'disabled'" class="tag muted-tag">已停用</span>
               </div>
               <ImportProgress v-if="inflight(l)" compact :done="states[inflight(l)!.id]?.done || 0" :total="states[inflight(l)!.id]?.total || 0"
-                              :step="states[inflight(l)!.id]?.step || '排队中'" />
+                              :step="states[inflight(l)!.id]?.step || '排队中'" :offline="states[inflight(l)!.id]?.offline"
+                              :idle="states[inflight(l)!.id]?.status === 'queued'" />
               <p v-else class="dim meta">
                 <template v-if="l.current"><span class="open" :class="{ closed: scopeEmpty(l.scope) }" data-test="lecture-scope">{{ scopeEmpty(l.scope) ? scopeLabel(l.scope) : `开放给${scopeLabel(l.scope)}` }}</span> · 第 {{ l.current.version_no }} 版 · 导入于 {{ fmtTime(l.current.finished_at || l.current.created_at) }}</template>
                 <template v-if="failedLatest(l)"><span class="err"> · 第 {{ failedLatest(l)!.version_no }} 版{{ failedLatest(l)!.status === 'cancelled' ? '已取消' : '导入失败' }}</span></template>

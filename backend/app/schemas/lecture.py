@@ -16,6 +16,7 @@ class TaskBrief(BaseModel):
     status: str
     done: int
     total: int
+    retry: bool = False                # 再处理一次（只处理没处理成的条目），上一次的意见照常显示
 
 
 class VersionOut(BaseModel):
@@ -296,6 +297,9 @@ class ReviewItem(BaseModel):
     restored: bool = False             # 先停用之后已恢复
     current_id: int | None = None      # 生效后这一条现在的编号（改写会生成新的一条），用来接着修改
     source: list[SourcePara] = []     # 依据原文：意见引用的段落，没有时为条目原来的依据段落（R8-05）
+    hold: str | None = None            # retry：这次没处理成，可以再处理一次；suspect：讲义这里可能写错了（R11-02、R11-03）
+    fail: dict | None = None           # 没处理成的原因 {step, kind: call/format/missing/error, tries}
+    choice: str | None = None          # suspect 的条目教师选了什么：lecture / suggested / disable
 
 
 class ReviewTask(BaseModel):
@@ -318,3 +322,7 @@ class ReviewOut(BaseModel):
 
 class ReviewAccept(BaseModel):
     exclude: list[int] = Field(default_factory=list, max_length=2000)
+
+
+class ReviewDecide(BaseModel):
+    choice: str = Field(pattern='^(lecture|suggested|disable)$')   # 按讲义 / 按建议改 / 停用（R11-03）

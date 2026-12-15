@@ -1,12 +1,14 @@
 """事件总线（DOC-04 2.4）：进程内发布订阅，主题为 turn:{id}、audit:{id}、checkup:{id}。
 
-每个主题保存已发布的事件（带从 1 开始的序号）；新订阅者先收到序号大于 after 的历史事件，再收到新事件，
-因此断线重连（SSE 的 Last-Event-ID）不丢事件。主题关闭后，轮次保留 10 分钟、任务保留 1 小时再删除。
+每个主题保存已发布的事件（带递增的序号）；新订阅者先收到序号大于 after 的历史事件，再收到新事件，
+因此断线重连（SSE 的 Last-Event-ID）不丢事件。序号从 base + 1 起，base 取进程启动时的毫秒时间：服务重启后
+新进程的序号一定大于浏览器手里的旧序号，重连后能接着收到（第 11 轮 U11-01）。直接由数据库状态给出的结束事件用 base。主题关闭后，轮次保留 10 分钟、任务保留 1 小时再删除。
 算法代码在线程池中运行，publish 可以从任意线程调用。
 """
 import asyncio
 import dataclasses
 import threading
+import time
 
 RETAIN_S = {'turn': 600.0, 'audit': 3600.0, 'checkup': 3600.0}
 
@@ -38,11 +40,12 @@ def _deliver(q, loop, item):
 
 
 class EventBus:
-    def __init__(self, loop: asyncio.AbstractEventLoop | None = None):
+    def __init__(self, loop: asyncio.AbstractEventLoop | None = None, base: int | None = None):
         self.loop = loop
         self.topics: dict[str, _Topic] = {}
         self.gone: set[str] = set()       # 已删除对话的主题：不再接受事件（R8-12）
         self._lock = threading.Lock()
+        self.base = int(time.time() * 1000) if base is None else base   # 序号起点（U11-01）：重启后大于旧进程发出的序号
 
     def bind(self, loop):
         self.loop = loop
@@ -55,7 +58,7 @@ class EventBus:
             t = self.topics.setdefault(topic, _Topic())
             if t.closed:
                 return
-            ev = BusEvent(len(t.events) + 1, type_, data or {})
+            ev = BusEvent(self.base + len(t.events) + 1, type_, data or {})
             t.events.append(ev)
             t.closed = close
             subs = list(t.subs)

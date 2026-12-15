@@ -152,16 +152,17 @@ def test_full_turn_flow(ready):
     # 只发布真正做了的动作，按发生顺序（C-020）：先运行代码，再用到讲义、写回复、核对
     assert stages[:4] == ['run_code', 'retrieving', 'drafting', 'checking'] and events[-1]['event'] == 'final', stages
     assert next(e['data'] for e in events if e['data'].get('stage') == 'retrieving').get('sections'), events
-    assert [e['id'] for e in events] == list(range(1, len(events) + 1))
+    ids = [e['id'] for e in events]
+    assert ids == list(range(c.bus.base + 1, c.bus.base + len(events) + 1))      # 序号从 base + 1 起（U11-01）
     final = events[-1]['data']
     assert final['text'] and final['seq'] == 1 and final['kind'] == 'message' and set(final['correction']) == {'present', 'old_quote', 'prior'} and final['correction']['prior'] is False
     # 引用：编号在本轮片段内的保留并给出出处，超出范围的【9】删除（DOC-04 3.7）
     assert '【1】' in final['text'] and '【9】' not in final['text']
     assert final['citations'][0]['n'] == 1 and final['citations'][0]['lecture'] and final['citations'][0]['chunk_id']
     no_teacher_fields(events)
-    again = read_stream(s1, acc['turn_id'], after=2)
+    again = read_stream(s1, acc['turn_id'], after=ids[1])
     assert [e['id'] for e in again] == [e['id'] for e in events[2:]]
-    again = read_stream(s1, acc['turn_id'], after=3, via_query=True)
+    again = read_stream(s1, acc['turn_id'], after=ids[2], via_query=True)
     assert [e['id'] for e in again] == [e['id'] for e in events[3:]]
     with c.db.tx() as s:
         t = s.get(Turn, acc['turn_id'])

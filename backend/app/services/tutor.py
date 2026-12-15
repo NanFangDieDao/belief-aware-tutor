@@ -161,6 +161,15 @@ def failure_note(t: Turn) -> str | None:
     return ' · '.join(parts)
 
 
+NOT_RETRYABLE = ('E_CONFIG_INVALID', 'E_SANDBOX_UNAVAILABLE', 'E_KEY_ENV_MISSING')
+
+
+def student_error(code: str | None) -> tuple[str, bool]:
+    """失败轮次给学生看的一句话与能不能重发；事件流和对话记录用同一套，刷新前后一样（U11-02a）。"""
+    code = code or 'E_INTERNAL'
+    return AppError(code).message, code not in NOT_RETRYABLE
+
+
 def student_turn_view(t: Turn, fg_log: dict | None = None, exercise: dict | None = None) -> dict:
     """学生视图（ADR-012）：学生消息、终稿、引用、练习、显式修正的旧说法与代码运行结果。"""
     fgl = fg_log if fg_log is not None else (_l(t.fg_log_json, {}) or {}).get('fg', {})
@@ -178,6 +187,7 @@ def student_turn_view(t: Turn, fg_log: dict | None = None, exercise: dict | None
             'exercise': exercise, 'submission': agent.get('submission_view'),
             'offer': {'section_id': agent['offer']['section_id'], 'title': agent['offer']['title']} if agent.get('offer') else None,
             'exercise_failed': agent.get('exercise_retry') if agent.get('exercise_failed') and not exercise else None,
+            **(dict(zip(('error', 'retryable'), student_error(t.error_code))) if t.status == 'failed' else {'error': None, 'retryable': False}),
             'created_at': t.created_at, 'finished_at': t.finished_at}
 
 
@@ -376,8 +386,11 @@ class TutorService:
                 q = q.where(Session.course_id == course_id)
             total = s.scalar(select(func.count()).select_from(q.subquery()))
             rows = s.scalars(q.order_by(Session.last_active_at.desc(), Session.id.desc()).offset((page - 1) * size).limit(size)).all()
+            used = set(s.scalars(select(Turn.session_id).where(Turn.session_id.in_([r.id for r in rows] or [-1])).distinct()))
+            # empty：一条消息都没发过（失败的轮次也算发过）。“新对话”只沿用这种对话，不带出以前失败的消息（U11-02b）
             return {'items': [{'id': r.id, 'course_id': r.course_id, 'title': self._title(r), 'n_turns': r.n_turns,
-                               'started_at': r.started_at, 'last_active_at': r.last_active_at} for r in rows],
+                               'empty': r.id not in used, 'started_at': r.started_at, 'last_active_at': r.last_active_at}
+                              for r in rows],
                     'total': total, 'page': page, 'size': size}
 
     # ================================================================ 开场建议与学习进度（DOC-04 5.9）
@@ -850,9 +863,8 @@ class TutorService:
                      'elapsed_ms': int((time.monotonic() - t0) * 1000), 'error': type(e).__name__}
             if self._fail(tid, code, where):              # 失败原因与所在步骤写进记录，教师端与诊断导出看得到（R10S-04）
                 return
-            retry = code not in ('E_CONFIG_INVALID', 'E_SANDBOX_UNAVAILABLE', 'E_KEY_ENV_MISSING')
-            self.bus.publish(topic, 'error', {'code': code, 'message': AppError(code).message if code != 'E_INTERRUPTED' else '',
-                                              'retryable': retry}, close=True)
+            msg, retry = student_error(code)
+            self.bus.publish(topic, 'error', {'code': code, 'message': msg, 'retryable': retry}, close=True)
 
     def _agent_turn(self, fg, state, ctx, rev_m, emit, agentic=True, time_left=None):
         rt, _prep, _g, topics = self.guard.view(ctx['kv'])
@@ -1123,11 +1135,10 @@ class TutorService:
         if not self.bus.history(topic) and status in ('done', 'failed'):
             view = self.get_turn(p, tid)
             if status == 'done':
-                yield BusEvent(1, 'final', view)
+                yield BusEvent(self.bus.base, 'final', view)
             else:
-                code = view['error_code'] or 'E_INTERNAL'
-                msg = AppError(code).message if code != 'E_INTERRUPTED' else '这一轮中断了，可以重发'
-                yield BusEvent(1, 'error', {'code': code, 'message': msg, 'retryable': True})
+                yield BusEvent(self.bus.base, 'error', {'code': view['error_code'] or 'E_INTERNAL', 'message': view['error'],
+                                                        'retryable': view['retryable']})
             return
         async for ev in self.bus.subscribe(topic, after):
             yield ev
