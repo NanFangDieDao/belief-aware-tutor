@@ -126,9 +126,16 @@ def start_review(vid: int, p: Principal = Depends(teacher), c=Depends(container)
     return c.reviews.start(p, vid)
 
 
-@router.post('/lecture-versions/{vid}/review/accept', response_model=ReviewOut)
+@router.post('/lecture-versions/{vid}/review/accept', response_model=ReviewOut, status_code=202)
 def accept_review(vid: int, body: ReviewAccept, p: Principal = Depends(teacher), c=Depends(container)):
+    """接受处理意见（U10-01）：后台分批生效，进度见 GET …/review 的 accept。"""
     return c.reviews.accept(p, vid, body.exclude)
+
+
+@router.post('/lecture-versions/{vid}/review/restore', response_model=ReviewOut)
+def restore_review(vid: int, p: Principal = Depends(teacher), c=Depends(container)):
+    """把没能确认、先停用的一组全部恢复（U10-01）。"""
+    return c.reviews.restore(p, vid)
 
 
 @router.post('/claim-proposals/{pid}/revert', response_model=ReviewOut)

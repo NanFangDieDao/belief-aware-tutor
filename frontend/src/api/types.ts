@@ -56,6 +56,8 @@ export interface RecordTurn extends Omit<TurnView, 'exercise'> {
   exercise: (ExerciseView & { tests: number; reference: string }) | null
   route: string | null; n_rewrites: number; uncovered: boolean; explicit_correction: boolean; utt_type: UttType | null; audits: AuditRef[]
   outside_scope?: string[]
+  kb_switch?: number | null  // 这一轮起换用新版课程知识（讲义更新后），值为新版本号
+  exercise_note?: string | null  // 出题没成功或换了题型才出成的原因
   suspicious?: string[]   // 判题代码里可疑的写法（ADV-02），只给教师
 }
 export interface ConvRecord {
@@ -163,8 +165,10 @@ export interface ReviewItem {
   id: number; claim_id: number; kind: 'claim' | 'misconception'; code: string; topic_id: number; topic: string; before: string; before_probe?: string | null
   action: string; outcome: ReviewOutcome; text?: string | null; probe?: string | null; reason?: string | null; why?: string | null
   status: 'proposed' | 'accepted' | 'reverted'; to_status?: string | null; stale?: boolean; source?: { n: number; text: string }[]
+  fallback?: boolean; restored?: boolean; current_id?: number | null   // 先停用（U10-01）；生效后接着修改用的编号
 }
 export interface ReviewOut {
   version_id: number; pending: number; counts: Record<ReviewOutcome, number>; items: ReviewItem[]
   task: { id: number; status: string; done: number; total: number } | null; accepted: boolean
+  accept?: { id: number; status: string; done: number; total: number } | null   // 接受后分批生效的进度（条）
 }

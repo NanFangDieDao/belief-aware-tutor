@@ -20,6 +20,7 @@ class CourseOut(BaseModel):
     has_code: bool = True           # 课程里有没有可运行的 Python 代码；没有时学生端不显示代码面板和运行
     domain_auto: bool = False       # 领域还是推断出来的（教师没有改过）
     archived: bool = False          # 已归档（U9-06）：教师端课程列表收起；学生端不列出
+    name_auto: bool = False         # 课程名是按讲义起的或还是占位名（U10-06）；教师改过名为 False
 
 
 class LoginIn(BaseModel):
@@ -79,7 +80,7 @@ class InviteBatch(BaseModel):
 
 
 class CourseIn(BaseModel):
-    name: str = Field(min_length=1, max_length=60)
+    name: str = Field('', max_length=60)       # 可不填：先叫“新课程”，第一份讲义整理完按讲义起名（W10-06）
     with_sample: bool = False                  # 启用示例讲义（FR-LEC-08，U4-02；默认不启用）
     copy_config_from: int | None = None        # 沿用这门课程当前的设置作为新课程的 v1（U4-01）
 
@@ -89,6 +90,7 @@ class CourseRename(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=60)
     domain: str | None = Field(default=None, min_length=1, max_length=12)
     has_code: bool | None = None
+    auto_name: bool = False         # 按讲义重新起名（U10-06）；与 name 同时给时以 name 为准
     archived: bool | None = None    # 归档或恢复（U9-06）
 
 

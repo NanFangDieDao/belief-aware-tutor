@@ -157,6 +157,7 @@ def student_turn_view(t: Turn, fg_log: dict | None = None, exercise: dict | None
             'citations': agent.get('citations') or [], 'references': agent.get('references') or [],
             'exercise': exercise, 'submission': agent.get('submission_view'),
             'offer': {'section_id': agent['offer']['section_id'], 'title': agent['offer']['title']} if agent.get('offer') else None,
+            'exercise_failed': agent.get('exercise_retry') if agent.get('exercise_failed') and not exercise else None,
             'created_at': t.created_at, 'finished_at': t.finished_at}
 
 
@@ -188,6 +189,15 @@ def eval_run_of(s, user_id) -> int | None:
     if batch and batch.startswith(EVAL_BATCH) and batch[len(EVAL_BATCH):].isdigit():
         return int(batch[len(EVAL_BATCH):])
     return None
+
+
+_PRACTICE_ASK = re.compile(r'^\s*(?:我想再练一下|请给我出一道关于|再练一下)「([^」]{1,40})」')
+
+
+def practice_title(text):
+    """开场建议“再练一下：X”和“练一练”入口发出的固定句子，对话标题取“练一练：X”；其余返回 None。"""
+    m = _PRACTICE_ASK.match(text or '')
+    return f'练一练：{m.group(1).strip()}'[:40] if m and m.group(1).strip() else None
 
 
 def _first_line(s, n=TITLE_MAX):
@@ -250,6 +260,20 @@ class TutorService:
             view = self._conversation_view(s, sess)
             view['suggestions'] = [] if scope else self._suggestions(s, p.id, cid, kv)
             return view
+
+    def _refresh(self, s, sess) -> bool:
+        """把对话跟到课程当前的知识版本与设置版本（U10-02）：学生学的是教师现在开放的讲义。
+        评估脚本对话与 1.x 会话固定版本（研究复现）。返回知识版本是否换了。"""
+        if sess.origin != 'live' or sess.unit_id or sess.kb_version_id is None:
+            return False
+        kv, cfg = self._current_kv(s, sess.course_id), self.current_config(s, sess.course_id)
+        if cfg is not None and cfg.id != sess.config_id:
+            sess.config_id, sess.tutor_model_id, sess.reviewer_model_id = cfg.id, cfg.tutor_model_id, cfg.reviewer_model_id
+            sess.guard_level = resolve_level(s, cfg.guard_level, cfg.tutor_model_id)
+        if kv is not None and kv.id != sess.kb_version_id:
+            sess.kb_version_id = kv.id
+            return True
+        return False
 
     def _owned(self, s, p, cid) -> Session:
         sess = s.get(Session, cid)
@@ -407,6 +431,8 @@ class TutorService:
     def suggestions(self, p, cid):
         with self.db.tx() as s:
             sess = self._owned(s, p, cid)
+            if not sess.n_turns:                     # 讲义更新前建的空对话：开场建议按当前讲义给（U10-02）
+                self._refresh(s, sess)
             kv = s.get(KbVersion, sess.kb_version_id) if sess.kb_version_id else self._current_kv(s, sess.course_id)
             return self._suggestions(s, p.id, sess.course_id, kv) if kv else []
 
@@ -482,8 +508,10 @@ class TutorService:
         if busy >= INFLIGHT_PER_USER:
             raise AppError('E_RATE_LIMITED', f'还有 {busy} 条回复没完成，完成后就能再发。',
                            {'retry_after': 5, 'reason': 'inflight', 'busy': busy})
+        self._refresh(s, sess)
         t = Turn(session_id=sess.id, seq=seq, status='queued', kind=kind, student_text=text.strip(), code_attached=code or None,
-                 prompt_version=self._version(sess), agent_json=_j(agent) if agent else None, created_at=utcnow())
+                 prompt_version=self._version(sess), agent_json=_j(agent) if agent else None, created_at=utcnow(),
+                 kb_version_id=sess.kb_version_id, config_id=sess.config_id)
         s.add(t)
         s.flush()
         got = s.execute(update(Session).where(Session.id == sess.id, Session.busy_turn_id.is_(None))
@@ -526,6 +554,8 @@ class TutorService:
                 title, tcode = _short(sec.title), s.get(Topic, sec.topic_id).code
             else:
                 tcode = None
+            if not sess.title:                       # 从“练一练”开的对话：标题就叫“练一练：节名”（W10-07）
+                sess.title = (f'练一练：{title}' if title else '练一练')[:40]
         text = f'请给我出一道关于「{title}」的练习。' if title else '请给我出一道练习，巩固一下刚才学的内容。'
         return self.send_message(p, cid, text, request={'exercise': {'topic': tcode, 'difficulty': difficulty}})
 
@@ -698,12 +728,16 @@ class TutorService:
                     ctx['exercise_specs'].append({'title': e.title, 'tests': _l(e.tests_json, []), 'reference': e.reference})
             ctx['exercise_specs'] = ctx['exercise_specs'][-5:]
             ctx['recent'] = self._recent_practice(s, sess.id, t.seq)
+            # 换了课程知识版本之后，前几轮的引用与出处核对不再沿用：知识点可能已经改了或不在了（U10-02）
+            same_kv = (Turn.kb_version_id == sess.kb_version_id,) if sess.kb_version_id else ()
             ctx['prev_cited'] = set(s.scalars(select(Topic.code).join(TurnRetrieval, TurnRetrieval.topic_id == Topic.id)
                                               .join(Turn, Turn.id == TurnRetrieval.turn_id)
-                                              .where(Turn.session_id == sess.id, Turn.seq == t.seq - 1, TurnRetrieval.cited == 1)))
+                                              .where(Turn.session_id == sess.id, Turn.seq == t.seq - 1, TurnRetrieval.cited == 1,
+                                                     *same_kv)))
             ctx['sources'] = [{**x, 'seq': sq} for (sq, aj) in s.execute(       # R8-10：前面核对过的引文与所在轮次
                 select(Turn.seq, Turn.agent_json).where(Turn.session_id == sess.id, Turn.seq < t.seq,
                                                         Turn.seq >= t.seq - GD.CARRY_TURNS,      # 只沿用 3 轮内的（R8-13）
+                                                        *same_kv,
                                                         Turn.agent_json.like('%"sources"%')).order_by(Turn.seq))
                               for x in ((_l(aj, {}) or {}).get('sources') or []) if not x.get('carried')]
             if tutor_m is None or rev_m is None or tutor_m.disabled or rev_m.disabled:
@@ -761,6 +795,8 @@ class TutorService:
             with llm_shim.use(impl):
                 if ctx['state']:
                     state = fg_step.SessionState.from_json(ctx['state'])
+                    if not fixed and state.scope is not None and ctx['kv'] and state.scope.get('kb_version') != ctx['kv']:
+                        fg_step.rebase(fg, state, ctx['kv'])       # 讲义更新了：会话状态对到新版本（U10-02）
                 else:
                     state = fg_step.new_session(fg, start)
                     if not fixed:
@@ -819,7 +855,13 @@ class TutorService:
         return run_turn(state, ctx['turn_no'], inp, deps, emit)
 
     def _make_title(self, tid, ctx, rev_m):
-        title = None
+        title = practice_title(ctx.get('text') or ctx['query'])   # “再练一下”等建议开出的对话：与“练一练”入口一样叫“练一练：节名”（W10-10）
+        if title:
+            with self.db.tx() as s:
+                sess = s.get(Session, ctx['sid'])
+                if sess is not None and not sess.title:
+                    sess.title = title
+            return
         try:
             with call_context('review', 0, turn_id=tid, step='title'):
                 data, _lat = self.guard.gateway.chat_cfg(review_cfg(rev_m), [
@@ -934,6 +976,14 @@ class TutorService:
                 sec = s.scalar(q.order_by(Section.version_id.desc(), Section.n).limit(1))
                 if sec is not None:
                     agent['offer'] = {'topic': tp, 'section_id': sec.id, 'title': _short(sec.title)}
+            if agent.get('exercise_failed'):                 # 没出成题：记下这一节，学生点“再试一次”按它重出（W10-04）
+                sec = None
+                if agent['exercise_failed'] in code_id:
+                    q = select(Section).where(Section.topic_id == code_id[agent['exercise_failed']])
+                    if ctx.get('allow_lv') is not None:
+                        q = q.where(Section.version_id.in_(list(ctx['allow_lv']) or [-1]))
+                    sec = s.scalar(q.order_by(Section.version_id.desc(), Section.n).limit(1))
+                agent['exercise_retry'] = {'section_id': sec.id, 'title': _short(sec.title)} if sec else {}
             t.agent_json = _j(agent) if agent else None
             added, cited = set(agent.get('activated') or []), set(out.get('cited') or [])
             for h in out.get('hits') or []:

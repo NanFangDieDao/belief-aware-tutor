@@ -198,3 +198,45 @@ def verify_proposal(chat, cfg, run, claim: dict, prop: dict, numbered_text: str,
     if ok:
         return {'outcome': 'rewritten', 'status': 'confirmed', 'text': text, 'negation': neg}
     return {'outcome': 'needs_you', 'why': why, 'text': text}
+
+
+# ---------------------------------------------------------------- 二次处理（第 10 轮 U10-01）
+# 一键处理之后不留“还要你看”：验证没通过的条目再按原文做一次文字核对，核对通过的确认（验证代码跑不通的改为按原文核对），
+# 核对时给出改法的按改法改写；仍不行的先停用，写明原因，教师可以一键恢复。
+FALLBACK_WHY = (('核对时发现与原文有出入', '和讲义原文有出入'), ('原文没有讲到', '讲义里没找到依据'),
+                ('没能完成与原文的核对', '没能和讲义原文核对上'), ('没有找到能纠正它的原文', '讲义里没找到能纠正它的原文'))
+
+
+def fallback(why: str | None) -> dict:
+    """安全的默认结论：先停用，写明原因（不用“系统”“模型”等字样）。"""
+    for k, v in FALLBACK_WHY:
+        if why and why.startswith(k):
+            return {'outcome': 'disabled', 'fallback': True, 'why': v}
+    return {'outcome': 'disabled', 'fallback': True, 'why': why if why in ('没能拿到处理意见', '核对时出错') else '没能确认和讲义一致'}
+
+
+def settle(chat, cfg, claim: dict, prop: dict, res: dict, numbered_text: str, domain: str = B.DEFAULT_DOMAIN) -> dict:
+    """needs_you 的二次处理。claim、prop 同 verify_proposal；res 为它的结果。返回新的结果（outcome 不再是 needs_you）。"""
+    if res.get('outcome') != 'needs_you':
+        return res
+    src = prop.get('src') or claim.get('src') or []
+    if claim.get('mu'):                                   # 误解：要有能纠正它的原文，且与那一段恰好相反
+        if not src:
+            return fallback('没有找到能纠正它的原文')
+        ok, why = _faithful(chat, cfg, claim['text'], src, numbered_text, domain)
+        return {'outcome': 'confirmed', 'status': 'confirmed', 'settled': 'text'} if ok else fallback(why)
+    text = res.get('text') or claim['text']
+    ok, why = _faithful(chat, cfg, text, src, numbered_text, domain)
+    if ok:
+        if text == claim['text'] and claim.get('kind') != 'exec':
+            return {'outcome': 'confirmed', 'status': 'confirmed', 'settled': 'text'}
+        out = {'outcome': 'rewritten', 'status': 'confirmed', 'text': text, 'settled': 'text'}
+        if claim.get('kind') == 'exec':
+            out['why'] = '验证代码跑不通，改为按原文核对'
+        return out
+    fix = why.split('可以改成：', 1)[1].strip() if why and '可以改成：' in why else None
+    if fix and fix != text:
+        ok2, _why2 = _faithful(chat, cfg, fix, src, numbered_text, domain)
+        if ok2:
+            return {'outcome': 'rewritten', 'status': 'confirmed', 'text': fix, 'settled': 'fix'}
+    return fallback(why)

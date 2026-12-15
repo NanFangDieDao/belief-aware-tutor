@@ -41,7 +41,7 @@ async function logout() {
       <Icon name="chevron-down" :size="14" />
     </button>
     <Transition name="menu">
-      <div v-if="open" ref="menu" class="menu glass" role="menu" aria-label="账号">
+      <div v-if="open" ref="menu" class="menu glass solid" role="menu" aria-label="账号">
         <div class="head" role="presentation">
           <div class="num strong">{{ auth.me?.user.login_name }}</div>
           <div class="muted">{{ ROLE[auth.role || ''] }} · {{ auth.course?.name }}</div>
@@ -69,9 +69,9 @@ async function logout() {
 .mi:hover, .mi:focus-visible { background: var(--tint); color: var(--on-tint); outline: none; }
 @media (pointer: coarse) { .mi { min-height: 44px; } .trigger { min-height: 44px; } }
 /* 菜单从按钮的右上角长出来，弹簧收尾；收起更快 */
-.menu-enter-active { transition: opacity 0.18s var(--ease), transform 0.42s var(--spring-soft); }
+.menu-enter-active { transition: transform 0.42s var(--spring-soft); }
 .menu-leave-active { transition: opacity 0.14s var(--ease), transform 0.14s var(--ease-in); }
-.menu-enter-from { opacity: 0; transform: scale(0.85); }
+.menu-enter-from { transform: scale(0.85); }
 .menu-leave-to { opacity: 0; transform: scale(0.95); }
 @media (max-width: 560px) { .name { display: none; } }
 </style>

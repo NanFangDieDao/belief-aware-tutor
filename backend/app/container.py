@@ -21,7 +21,7 @@ from app.services.admin import AdminService
 from app.services.audit import AuditService
 from app.services.auth import AuthService
 from app.services.checkup import CheckupService
-from app.services.claim_review import ClaimReviewService
+from app.services.claim_review import ClaimAcceptHandler, ClaimReviewService
 from app.services.export import ExportService
 from app.services.guard import GuardService
 from app.services.health import HealthService
@@ -57,9 +57,9 @@ class Container:
         self.scope = ScopeService(self.db)
         self.task_runner = TaskRunner(self.db, self.bus,
                                       handlers={'checkup': self.checkups, 'audit': self.audits, 'lecture_import': self.lectures,
-                                                'claim_review': self.reviews},
+                                                'claim_review': self.reviews, 'claim_accept': ClaimAcceptHandler(self.reviews)},
                                       workers={'checkup': settings.checkup_workers, 'audit': settings.audit_workers,
-                                               'lecture_import': settings.lecture_workers, 'claim_review': 1},
+                                               'lecture_import': settings.lecture_workers, 'claim_review': 1, 'claim_accept': 1},
                                       executor=self.executor)
         self.checkups.runner = self.audits.runner = self.lectures.runner = self.reviews.runner = self.task_runner
         self.auth = AuthService(self.db, settings.session_hours)

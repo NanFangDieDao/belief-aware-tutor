@@ -14,7 +14,7 @@ def test_login_me_logout(lead):
     me = client.get(f'{API}/me').json()
     assert me['user']['login_name'] == login and me['user']['role'] == 'teacher'
     assert me['courses'] == [{'id': cid, 'name': 'Python 程序设计', 'configured': False,   # 尚未保存设置（U4-01）
-                              'domain': None, 'has_code': True, 'domain_auto': True, 'archived': False}]       # 还没有讲义，领域待推断（N8-01）
+                              'domain': None, 'has_code': True, 'domain_auto': True, 'archived': False, 'name_auto': False}]       # 还没有讲义，领域待推断（N8-01）
     assert client.post(f'{API}/auth/logout').status_code == 204
     r = client.get(f'{API}/me')
     assert r.status_code == 401 and r.json()['error']['code'] == 'E_AUTH_REQUIRED'
@@ -196,4 +196,4 @@ def test_course_create_and_isolation(lead):
     stu = login(client, client.post(f'{API}/courses/{cid}/invites', json={'role': 'student', 'count': 1, 'batch': 's'}).json()['items'][0])
     assert stu.post(f'{API}/courses', json={'name': 'x'}).status_code == 403
     assert stu.get(f'{API}/courses').status_code == 403
-    assert client.post(f'{API}/courses', json={'name': ''}).status_code == 422
+    assert client.post(f'{API}/courses', json={'name': 'x' * 61}).status_code == 422   # 名字可不填（W10-06），但不能过长

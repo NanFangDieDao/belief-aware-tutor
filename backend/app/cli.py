@@ -1,6 +1,7 @@
 """管理命令（backend 目录下运行）。
 
-  python -m app.cli init --course "Python 程序设计"   建库并创建第一门课程（启用示例讲义的 12 个单元）与首位教师账号，打印其邀请码
+  python -m app.cli init [--course 课程名]            建库并创建第一门课程（启用示例讲义的 12 个单元）与首位教师账号，打印其邀请码；
+                                                       不写课程名时先叫“我的课程”，导入第一份讲义后按讲义起名
   python -m app.cli migrate                            把数据库升级到最新结构
   python -m app.cli check                              部署自检：定版代码、数据库、知识库、沙箱、前端构建、模型端点与密钥变量
   python -m app.cli eval-accounts --name eval5-pre --count 10
@@ -33,7 +34,8 @@ def init(args, settings):
     with db.tx() as s:
         if s.scalar(select(func.count()).select_from(User).where(User.role == 'teacher')):
             sys.exit('已存在教师账号，未做任何修改。其他教师请在“设置”中用教师邀请码邀请。')
-        c = Course(name=args.course, unit_ids_json=json.dumps(units(settings.kb_dir)), created_at=utcnow())
+        c = Course(name=args.course or '我的课程', name_auto=0 if args.course else 1,   # 没写课程名：按讲义起名（U10-06）
+                   unit_ids_json=json.dumps(units(settings.kb_dir)), created_at=utcnow())
         s.add(c)
         s.flush()
         login, code = AuthService(db).create_user(s, 'teacher', c.id, batch='init')
@@ -147,7 +149,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest='cmd', required=True)
     i = sub.add_parser('init')
-    i.add_argument('--course', default='Python 程序设计')
+    i.add_argument('--course', default=None)
     sub.add_parser('migrate')
     c = sub.add_parser('check')
     c.add_argument('--no-network', action='store_true', help='不连模型端点')

@@ -4,7 +4,7 @@
 // 工具栏末端：重新切分…、上传新版本…、停用讲义（停用可再启用，不算破坏性操作，但仍说明后果）、删除…（不能恢复，U9-06）。
 // 调整切分（第 8 轮 N8-04）：章节行的“更多”菜单里改名、与下一节合并、拆开、略过或恢复；先在页面上排好，
 // 底部操作条“应用”后一次生成新版本，没变的章节和已确认的说法沿用。目录、前言等已略过的部分淡显在原位置。
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessageBox } from 'element-plus'
 import { useRoute, useRouter } from 'vue-router'
 import ImportProgress from '@/components/ImportProgress.vue'
@@ -22,7 +22,7 @@ import { useLectureImport } from '@/composables/useLectureImport'
 import { stagger } from '@/composables/useMotion'
 import { useAuth } from '@/stores/auth'
 import { confirmAction, fmtTime, toastError, toastOk } from '@/ui'
-import { scopeEmpty, scopeLabel } from '@/utils/scope'
+import { scopeEmpty, scopeFresh, scopeLabel } from '@/utils/scope'
 
 const route = useRoute()
 const router = useRouter()
@@ -64,7 +64,7 @@ const showList = ref(false)
 
 // 开放范围（N8-05）：新讲义默认不开放，导入完成后在页首直接选；已开放的显示一句“开放给…”，点开可改
 const scopeOpen = ref(false)
-const askScope = computed(() => !!d.value?.current && !importing.value && (scopeOpen.value || scopeEmpty(d.value.scope)))
+const askScope = computed(() => !!d.value?.current && !importing.value && (scopeOpen.value || scopeFresh(d.value.scope)))
 function onScope(s: LectureScope) {
   if (d.value) d.value.scope = s
   scopeOpen.value = false
@@ -169,6 +169,28 @@ async function onPick(e: Event) {
   } catch (err) { toastError(err) } finally { sending.value = null }
 }
 const STEP: Record<string, string> = { queued: '排队中', parsing: '读取文件', building: '整理知识点' }
+// 排队（U9-11）：新讲义写前面还有几份；大讲义轮转放回队尾时也写“排队中”，进度数字保留
+const queued = computed(() => {
+  const v = importing.value
+  if (!v) return false
+  const st = states[v.id]
+  if (st && st.status !== 'queued') return false
+  if (st && st.total > 0) return true                     // 事件流说放回了队尾
+  return v.task?.status === 'queued'                      // 还没收到事件：按任务状态
+})
+const importStep = computed(() => {
+  const v = importing.value!
+  if (queued.value) return v.queue_ahead ? `排队中 · 前面还有 ${v.queue_ahead} 份` : '排队中'
+  const st = states[v.id]
+  if (st && st.status !== 'queued') return st.step
+  return v.status === 'queued' && v.task?.status === 'running' ? STEP.parsing : STEP[v.status] || STEP.queued   // 还没收到事件
+})
+let queuePoll = 0
+function pollQueue() {                                     // 排队时隔几秒刷新一次位置
+  window.clearTimeout(queuePoll)
+  if (queued.value) queuePoll = window.setTimeout(async () => { await load(); pollQueue() }, 8000)
+}
+watch(queued, (q) => { if (q) pollQueue() }, { immediate: true })
 
 // ---------------------------------------------------------------- 调整切分
 type Op = { op: 'rename' | 'skip' | 'restore' | 'merge' | 'split'; n: number; title?: string; at?: number }
@@ -185,7 +207,7 @@ const rows = computed<Row[]>(() => draft.value || (d.value?.sections || []).map(
 const closeMenu = (e: Event) => { if (!(e.target as HTMLElement).closest?.('.row-menu, .more')) menuFor.value = null }
 const onEsc = (e: KeyboardEvent) => { if (e.key === 'Escape' && menuFor.value !== null) { menuFor.value = null; e.stopPropagation() } }
 onMounted(() => { document.addEventListener('pointerdown', closeMenu); document.addEventListener('keydown', onEsc, true) })
-onBeforeUnmount(() => { document.removeEventListener('pointerdown', closeMenu); document.removeEventListener('keydown', onEsc, true) })
+onBeforeUnmount(() => { document.removeEventListener('pointerdown', closeMenu); document.removeEventListener('keydown', onEsc, true); window.clearTimeout(queuePoll) })
 
 function toggleMenu(key: string) {
   menuFor.value = menuFor.value === key ? null : key
@@ -278,12 +300,12 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
         <LectureBadge :id="d.id" :type="shown?.file_type" :size="52" />
         <div>
           <span class="eyebrow">
-            <template v-if="d.current">第 {{ d.current.version_no }} 版 · {{ d.current.file_name }}</template><template v-else>尚未导入成功</template>
+            <template v-if="d.current || shown">第 {{ (d.current || shown)!.version_no }} 版 · {{ (d.current || shown)!.file_name }}</template>
             <template v-if="d.is_sample"> · 示例</template><template v-if="d.status === 'disabled'"> · 已停用</template>
           </span>
           <h1>{{ d.title }}</h1>
-          <button v-if="d.current && !scopeEmpty(d.scope) && !scopeOpen" class="scope-line" type="button" data-test="scope-line" @click="scopeOpen = true">
-            <Icon name="people" :size="14" />开放给{{ scopeLabel(d.scope) }}<Icon name="pencil" :size="12" class="ed" />
+          <button v-if="d.current && !scopeFresh(d.scope) && !scopeOpen" class="scope-line" type="button" data-test="scope-line" @click="scopeOpen = true">
+            <Icon name="people" :size="14" />{{ scopeEmpty(d.scope) ? '不开放' : `开放给${scopeLabel(d.scope)}` }}<Icon name="pencil" :size="12" class="ed" />
           </button>
         </div>
       </div>
@@ -298,17 +320,17 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
     <input ref="picker" class="sr-only" type="file" accept=".pdf,.docx,.pptx,.md,.markdown,.txt" tabindex="-1" aria-hidden="true" @change="onPick">
 
     <Transition name="drop-in">
-      <section v-if="askScope" class="surface panel scope-panel" :class="{ fresh: scopeEmpty(d.scope) }" data-test="scope-panel">
-        <h2>{{ scopeEmpty(d.scope) ? '开放给哪些学生？' : '开放给' }}</h2>
-        <ScopePicker :lecture-id="d.id" :scope="d.scope" :cancel="!scopeEmpty(d.scope)" @saved="onScope" @cancel="scopeOpen = false" />
+      <section v-if="askScope" class="surface panel scope-panel" :class="{ fresh: scopeFresh(d.scope) }" data-test="scope-panel">
+        <h2>{{ scopeFresh(d.scope) ? '开放给哪些学生？' : '开放给' }}</h2>
+        <ScopePicker :lecture-id="d.id" :scope="d.scope" :cancel="!scopeFresh(d.scope)" @saved="onScope" @cancel="scopeOpen = false" />
       </section>
     </Transition>
     <section v-if="sending !== null || importing" class="surface panel prog rise">
       <div class="panel-head"><h2>{{ sending !== null ? '正在上传' : `正在导入第 ${importing!.version_no} 版` }}</h2>
         <button v-if="importing?.task" class="btn btn-plain btn-sm" type="button" @click="cancelImport">取消导入</button></div>
       <ImportProgress v-if="sending !== null" :done="Math.round(sending * 100)" :total="100" step="正在上传文件" />
-      <ImportProgress v-else :done="states[importing!.id]?.done || importing!.task?.done || 0" :total="states[importing!.id]?.total || 0"
-                      :step="states[importing!.id]?.step || STEP[importing!.status] || STEP.queued" />
+      <ImportProgress v-else :done="states[importing!.id]?.done || importing!.task?.done || 0"
+                      :total="states[importing!.id]?.total || (importing!.status === 'building' ? importing!.task?.total : 0) || 0" :step="importStep" />
       <p class="dim note">可以先离开这个页面</p>
     </section>
     <section v-else-if="d.latest && ['failed', 'cancelled'].includes(d.latest.status)" class="surface panel fail rise">
@@ -364,7 +386,7 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
                 <button class="more" type="button" :aria-label="`${r.title}：调整`" aria-haspopup="menu" :aria-expanded="menuFor === r.key" data-test="section-more"
                         @click="toggleMenu(r.key)"><Icon name="ellipsis" :size="18" /></button>
                 <Transition name="menu">
-                  <div v-if="menuFor === r.key" class="row-menu glass" role="menu">
+                  <div v-if="menuFor === r.key" class="row-menu glass solid" role="menu">
                     <button type="button" role="menuitem" @click="opRename(i)"><Icon name="pencil" :size="15" />改名…</button>
                     <button v-if="i + 1 < rows.length" type="button" role="menuitem" data-test="op-merge" @click="opMerge(i)"><Icon name="merge" :size="15" />与下一节合并</button>
                     <button v-if="r.kind !== 'skipped' && (r.base || (r.paras && r.paras.length > 1))" type="button" role="menuitem" data-test="op-split" @click="startSplit(i)"><Icon name="split" :size="15" />拆开…</button>
@@ -491,9 +513,9 @@ li.skipped .n { visibility: hidden; }
 .row-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 6; display: grid; min-width: 168px; padding: 5px; border-radius: 14px; }
 .row-menu button { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 10px; border: none; border-radius: 9px; background: transparent; color: var(--text); font: inherit; font-size: var(--fs-subhead); cursor: pointer; text-align: left; }
 .row-menu button:hover, .row-menu button:focus-visible { background: var(--tint); color: var(--on-tint); outline: none; }
-.menu-enter-active { transition: opacity 0.18s var(--ease), transform 0.4s var(--spring-soft); transform-origin: top right; }
+.menu-enter-active { transition: transform 0.4s var(--spring-soft); transform-origin: top right; }
 .menu-leave-active { transition: opacity 0.14s var(--ease), transform 0.14s var(--ease-in); transform-origin: top right; }
-.menu-enter-from { opacity: 0; transform: scale(0.85); }
+.menu-enter-from { transform: scale(0.85); }
 .menu-leave-to { opacity: 0; transform: scale(0.95); }
 .cut { white-space: normal; display: grid; gap: 2px; }
 .cut .para { margin: 0; white-space: pre-wrap; }

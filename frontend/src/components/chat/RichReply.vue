@@ -1,9 +1,10 @@
 <script setup lang="ts">
 // 回复正文（DOC-04 6.4 第 3 条）：段落、标题、列表、代码块与上标引用；行内加粗、斜体与行内代码（UX-02，安全的 Markdown 子集）。
-// 全部按文字节点渲染，不用 v-html。引用是可聚焦的按钮，最小命中区 24px。
+// 全部按文字节点渲染；只有公式交给 KaTeX 生成标记（R10-08，不信任模式）。引用是可聚焦的按钮，最小命中区 24px。
 import { computed, defineComponent, h, type PropType, type VNode } from 'vue'
 import { hoverCite, leaveCite, toggleCite } from '@/composables/useCitePopover'
 import { toBlocks, type Cite, type Seg } from '@/utils/cite'
+import { texHtml } from '@/utils/math'
 
 const props = defineProps<{ text: string | null; citations: Cite[] }>()
 const blocks = computed(() => toBlocks(props.text, props.citations))
@@ -15,6 +16,7 @@ function seg(s: Seg): VNode | string {
     case 'code': return h('code', { class: 'ic' }, s.text)
     case 'strong': return h('strong', s.segs.map(seg))
     case 'em': return h('em', s.segs.map(seg))
+    case 'math': return h('span', { class: 'math', innerHTML: texHtml(s.tex) })
     case 'cite': return h('sup', [h('button', {
       class: 'cite num', type: 'button', 'aria-label': label(s.cite), 'aria-haspopup': 'dialog',
       onClick: (e: MouseEvent) => toggleCite(s.cite, e.currentTarget as HTMLElement),
@@ -35,6 +37,7 @@ const tag = (level: number) => (level <= 2 ? 'h4' : 'h5')
   <div class="rich">
     <template v-for="(b, i) in blocks" :key="i">
       <pre v-if="b.kind === 'code'" class="code">{{ b.text }}</pre>
+      <div v-else-if="b.kind === 'math'" class="math-block" v-html="texHtml(b.tex, true)" />
       <component :is="tag(b.level)" v-else-if="b.kind === 'heading'" class="hd"><Inline :segs="b.segs" /></component>
       <ol v-else-if="b.kind === 'list' && b.ordered" :start="b.start"><li v-for="(it, j) in b.items" :key="j"><Inline :segs="it" /></li></ol>
       <ul v-else-if="b.kind === 'list'"><li v-for="(it, j) in b.items" :key="j"><Inline :segs="it" /></li></ul>
@@ -55,6 +58,8 @@ h5.hd { font-size: var(--fs-subhead); color: var(--text-2); }
 .rich :deep(strong) { font-weight: 700; color: var(--text); }
 .rich :deep(.ic) { padding: 1px 5px; border-radius: 5px; background: var(--code-bg); border: 1px solid var(--border); font-family: var(--font-mono); font-size: 0.9em; white-space: pre-wrap; word-break: break-word; }
 .code { margin: 4px 0 12px; padding: 12px 14px; border-radius: var(--r-input); background: var(--code-bg); border: 1px solid var(--border); white-space: pre-wrap; word-break: break-word; font-family: var(--font-mono); font-size: var(--fs-code); line-height: 1.6; }
+.math-block { margin: 4px 0 12px; overflow-x: auto; overflow-y: hidden; }
+.rich :deep(.math) { white-space: nowrap; }
 .rich :deep(sup) { line-height: 0; vertical-align: super; }
 .rich :deep(.cite) {
   position: relative; display: inline-grid; place-items: center; min-width: 18px; height: 17px; margin: 0 1px; padding: 0 5px; border: none; border-radius: 6px;

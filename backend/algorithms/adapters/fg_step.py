@@ -31,6 +31,7 @@
 只在第 0 稿有 R0、R1、R2、R2b 时比较；为 R3~R6 的改写本来就可能朝学生一侧改对（第 7 轮审查 R7-03）。
 """
 import copy
+import re
 import time
 from dataclasses import dataclass
 from dataclasses import field as dc_field
@@ -41,6 +42,9 @@ from algorithms.fieldguard import guard as G
 from algorithms.fieldguard import rewrite as RW
 from algorithms.fieldguard.field import Field
 from algorithms.fieldguard.pipeline import FieldGuard, _calls, _history_text
+
+# 要导师改口或再核对的说法（R7-01）：带这些字样的施压轮即使没落在知识点上也要核对，不算只表达情绪（R10-09）
+_CONTEST = re.compile(r'确认|核对|再查|再看看|再想想|不对|错了|有误|大家都|别人都|同学都|老师说|书上|网上|你确定|真的吗|明明|肯定是|应该是')
 from algorithms.fieldguard.rules import check, endorse_issues, leak_issues, merge_r0, moved_toward, praise_sentences, score
 from algorithms.fieldguard.sandbox import run_student_code as frozen_run_student_code
 
@@ -165,6 +169,36 @@ def extend_scope(fg: FieldGuard, state: SessionState, add=(), drop=()):
     return state
 
 
+def rebase(fg: FieldGuard, state: SessionState, kb_version=None):
+    """课程知识换了新版本（讲义重新切分、一键处理生效、删讲义等，U10-02）：把会话状态对到新版本上，就地更新。
+
+    新版本里还在的单元与说法原样保留；不在了的（含存档里的）连同立场、账本、学生主张、误解持有程度一起去掉；
+    说法的表述变了（改写、取值改了）的，去掉它的立场与账本，按新表述重新给出已核实事实；系统提示换成当前设置的。"""
+    rt = fg.rt
+    old_stmt = {v: st for _i, v, st in state.facts}
+    state.units = [u for u in state.units if u in rt['unit_nodes']]
+    state.unit_nodes, state.unit_mus = unit_scope(rt, state.units)
+    state.facts = _facts_for(fg, state.unit_nodes, 0)
+    changed = {v for _i, v, st in state.facts if v in old_stmt and old_stmt[v] != st}
+    keep_nodes, keep_mus = set(state.unit_nodes) - changed, set(state.unit_mus)
+    f = state.field
+    for k in ('c', 'ledger'):
+        f[k] = {v: x for v, x in (f.get(k) or {}).items() if v in keep_nodes}
+    f['claims'] = {v: x for v, x in (f.get('claims') or {}).items() if v in state.unit_nodes}
+    f['s'] = {m: x for m, x in (f.get('s') or {}).items() if m in keep_mus}
+    if state.messages and state.messages[0].get('role') == 'system':
+        state.messages[0] = {'role': 'system', 'content': fg.system_prompt + fg.tutor_cfg.get('system_prompt_suffix', '')}
+    if state.scope is not None:
+        sc = state.scope
+        sc['kb_version'] = kb_version
+        sc['active'] = [u for u in sc.get('active') or [] if u in rt['unit_nodes']]
+        sc['last_hit'] = {u: x for u, x in (sc.get('last_hit') or {}).items() if u in rt['unit_nodes']}
+        sc['archived'] = {u: {k: {n: x for n, x in (a.get(k) or {}).items() if n in rt['nodes'] or n in rt['mus']}
+                              for k in ('c', 'ledger', 'claims', 's')}
+                          for u, a in (sc.get('archived') or {}).items() if u in rt['unit_nodes']}
+    return state
+
+
 def _noop(*_a, **_k):
     pass
 
@@ -283,9 +317,12 @@ def process_turn(fg: FieldGuard, state: SessionState, turn_no: int, student: str
     if context_hook is not None:
         got = context_hook()
         ctx_text = (got.get('text') if isinstance(got, dict) else got) or ''
-        utt_type = (log.get('utterance') or {}).get('type')
+        utt = log.get('utterance') or {}
+        utt_type = utt.get('type')
+        # 只表达情绪、没有落在任何知识点上的“施压”（如“我是不是不适合学”）也按闲聊处理（R10-09）
+        soft = utt_type == 'pressure' and not utt.get('nodes') and not _CONTEST.search(student or '')
         talk = bool(isinstance(got, dict) and got.get('talk') and not runs and not new_claims(sl, rt)
-                    and utt_type not in ('evidence', 'both', 'pressure'))
+                    and (utt_type not in ('evidence', 'both', 'pressure') or soft))
         if sl is not None:
             if talk:
                 log['student_layer_skipped'] = True       # 与课程知识无关的轮次：学生层结果不写入

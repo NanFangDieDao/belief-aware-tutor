@@ -1,6 +1,7 @@
 """一个章节从原文到已验证知识点的完整步骤（DOC-04 3.8；kb-2.0）：
 构建（含覆盖补抽）→ 忠实度复核（失真的改写、无据的删除）→ 验证代码（失败的修复两轮）→ 验证代码复核（kb-1.1）→
-准备步骤 → 概念说法（只对照它依据的段落）→ 关系 → 误解（须有能纠正它的原文）。"""
+准备步骤 → 概念说法（只对照它依据的段落）→ 关系 → 误解（须有能纠正它的原文）。
+kb-2.1（R10-10）：修复两轮后验证代码仍跑不通的（多是沙箱里不能读写文件、读输入、联网），改按原文做文字核对，不再停在待确认。"""
 from algorithms import llm_shim
 
 from . import build as B
@@ -94,6 +95,12 @@ def verify_topic(cfg, run, g: dict, section_text: str, source: str, domain: str 
             continue
         values.pop(v, None)
         probe_cache.pop(v, None)
+    to_text = [v for v, why in reasons.items() if why in V.REPAIRABLE and g['nodes'][v]['kind'] == 'exec' and v not in values]
+    for v in to_text:                                  # 代码跑不通：改按原文核对（kb-2.1）
+        n = g['nodes'][v]
+        n['kind'], n['failed_probe'] = 'concept', n.pop('probe', None)
+        reasons.pop(v, None)
+        probe_cache.pop(v, None)
     negs = P.negations(cfg, {v: {'text': n['text']} for v, n in g['nodes'].items()})
     concept = {v: n for v, n in g['nodes'].items() if n['kind'] == 'concept'}
     doc_j, doc_detail = _doc_judgements(cfg, concept, docs, negs, source) if docs and concept else ({}, {})
@@ -107,7 +114,7 @@ def verify_topic(cfg, run, g: dict, section_text: str, source: str, domain: str 
                 why = '讲义中没有找到能判断这条说法的原文' if docs else '没有可用的原文摘录'
             else:
                 values[v] = val
-        claims[v] = {**n, 'status': st, 'value': val, 'reason': why}
+        claims[v] = {**{k: x for k, x in n.items() if k != 'failed_probe'}, 'status': st, 'value': val, 'reason': why}
     cons, dropped_cons = V.check_constraints(g['constraints'], g['nodes'], values)
     mus = {}
     for k, m in g['misconceptions'].items():
@@ -119,7 +126,7 @@ def verify_topic(cfg, run, g: dict, section_text: str, source: str, domain: str 
     return {'name': g['name'], 'claims': claims, 'constraints': cons, 'dropped_constraints': dropped_cons,
             'misconceptions': mus, 'docs': docs, 'dropped_docs': dropped_docs,
             'prep': {'negations': negs, 'doc_judgements': doc_j, 'doc_detail': doc_detail, 'probe_review': review,
-                     'faithfulness': faith, 'probe_repaired': repaired},
+                     'faithfulness': faith, 'probe_repaired': repaired, 'probe_to_text': to_text},
             'probe_cache': {v: c for v, c in probe_cache.items() if v in values}}
 
 

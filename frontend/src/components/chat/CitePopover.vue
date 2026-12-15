@@ -7,6 +7,7 @@ import Icon from '@/components/Icon.vue'
 import type { ChunkOut } from '@/api/types'
 import { closeCite, keepCite, leaveCite, popAnchor, popByKeyboard, popCite } from '@/composables/useCitePopover'
 import { useConversation } from '@/stores/conversation'
+import RichReply from '@/components/chat/RichReply.vue'
 
 const cv = useConversation()
 const el = ref<HTMLElement>()
@@ -83,7 +84,7 @@ const where = computed(() => {
 <template>
   <Transition name="scrim"><div v-if="popCite && sheet" class="scrim" aria-hidden="true" @click="closeCite()" /></Transition>
   <Transition :name="sheet ? 'sheet' : 'pop'">
-    <div v-if="popCite" ref="el" class="pop glass" :class="{ sheet, above: pos?.above }" role="dialog" tabindex="-1"
+    <div v-if="popCite" ref="el" class="pop glass solid" :class="{ sheet, above: pos?.above }" role="dialog" tabindex="-1"
          :aria-label="`讲义出处 ${popCite.n}`" :style="pos ? { left: `${pos.left}px`, top: `${pos.top}px` } : undefined"
          @mouseenter="keepCite" @mouseleave="leaveCite">
       <div v-if="sheet" class="grabber" aria-hidden="true" />
@@ -97,7 +98,7 @@ const where = computed(() => {
         <button class="x" type="button" aria-label="关闭" @click="closeCite(true)"><Icon name="xmark" :size="16" /></button>
       </div>
       <div class="body">
-        <template v-if="chunk"><p class="text">{{ chunk.text }}</p></template>
+        <template v-if="chunk"><RichReply class="text" :text="chunk.text" :citations="[]" /></template>
         <p v-else-if="failed" class="muted">暂时打不开</p>
         <div v-else class="skel-lines" aria-hidden="true"><span class="skel" /><span class="skel" /><span class="skel short" /></div>
       </div>
@@ -122,9 +123,9 @@ const where = computed(() => {
 /* 从被点的编号处长出来，弹簧收尾；收起更快 */
 .pop { transform-origin: top left; }
 .pop.above { transform-origin: bottom left; }
-.pop-enter-active { transition: opacity 0.18s var(--ease), transform 0.45s var(--spring-soft); }
+.pop-enter-active { transition: transform 0.45s var(--spring-soft); }
 .pop-leave-active { transition: opacity 0.12s var(--ease), transform 0.14s var(--ease-in); }
-.pop-enter-from { opacity: 0; transform: translateY(-6px) scale(0.86); }
+.pop-enter-from { transform: translateY(-6px) scale(0.86); }
 .pop-leave-to { opacity: 0; transform: scale(0.96); }
 .pop.above.pop-enter-from { transform: translateY(6px) scale(0.86); }
 /* 手机宽度：底部面板 */

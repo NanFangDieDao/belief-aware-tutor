@@ -66,7 +66,7 @@ async function submit() {
         </g>
       </svg>
       <div class="copy">
-        <p class="eyebrow rise" style="--i: 2">编程辅导</p>
+        <p class="eyebrow rise" style="--i: 2">课程辅导</p>
         <p class="line rise" style="--i: 3">上课讲的，<br /><span class="hl">这里接着问</span></p>
       </div>
     </div>

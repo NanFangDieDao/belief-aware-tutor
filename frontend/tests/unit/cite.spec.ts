@@ -21,7 +21,8 @@ describe('引用标记的解析', () => {
 })
 
 const flat = (s: Seg[]): string => s.map((x) => x.kind === 'text' ? x.text : x.kind === 'cite' ? `#${x.cite.n}`
-  : x.kind === 'code' ? `<c>${x.text}</c>` : x.kind === 'strong' ? `<b>${flat(x.segs)}</b>` : `<i>${flat(x.segs)}</i>`).join('')
+  : x.kind === 'code' ? `<c>${x.text}</c>` : x.kind === 'strong' ? `<b>${flat(x.segs)}</b>` : x.kind === 'math' ? `<m>${x.tex}</m>`
+  : `<i>${flat(x.segs)}</i>`).join('')
 
 describe('Markdown 子集（UX-02）', () => {
   it('行内：加粗、斜体、行内代码，加粗里的引用照样可点', () => {
@@ -51,5 +52,22 @@ describe('对话列表分组', () => {
       { id: 3, last_active_at: '2026-11-01T09:00:00' }, { id: 4, last_active_at: '2026-12-04T01:00:00' }]
     expect(groupByAge(rows, now).map((g) => [g.label, g.items.map((r) => r.id)])).toEqual([['今天', [1, 4]], ['本周', [2]], ['更早', [3]]])
     expect(groupByAge([rows[2]], now).map((g) => g.label)).toEqual(['更早'])
+  })
+})
+
+describe('公式与宽松加粗（R10-08、R10-05）', () => {
+  it('行内公式：$…$、\\(…\\)，模型常写的“$ F = mg $”也认；金额与代码不当公式', () => {
+    expect(flat(inline('重力 $ F = mg $，加速度 $g \\approx 9.8$，另见 \\(v=at\\)', []))).toBe('重力 <m>F = mg</m>，加速度 <m>g \\approx 9.8</m>，另见 <m>v=at</m>')
+    expect(flat(inline('票价 $5 和 $10', []))).toBe('票价 $5 和 $10')
+    expect(flat(inline('用 `echo $HOME $PATH` 看', []))).toBe('用 <c>echo $HOME $PATH</c> 看')
+  })
+  it('独立公式成块', () => {
+    const b = toBlocks('先看公式：\n\n$$\nh = \\frac{1}{2} g t^2\n$$\n\n再算。', [])
+    expect(b.map((x) => x.kind)).toEqual(['para', 'math', 'para'])
+    expect(b[1].kind === 'math' && b[1].tex).toBe('h = \\frac{1}{2} g t^2')
+  })
+  it('“** 文字 **”也加粗，a ** b 不加粗', () => {
+    expect(flat(inline('请** 先用 print 看看 **再改', []))).toBe('请<b>先用 print 看看</b>再改')
+    expect(flat(inline('x = a ** b ** c', []))).toBe('x = a ** b ** c')
   })
 })

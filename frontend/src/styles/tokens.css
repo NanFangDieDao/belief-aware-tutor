@@ -139,6 +139,7 @@
   /* 功能层（工具栏、菜单、抽屉、对话框）：苹果式半透明材质，阅读面保持不透明 */
   --glass: rgba(246, 248, 251, 0.72);
   --glass-strong: rgba(251, 252, 253, 0.9);
+  --glass-solid: #fbfcfd;
   --glass-edge: rgba(17, 26, 46, 0.08);
   --glass-blur: blur(24px) saturate(1.8);
   --glass-hi: rgba(255, 255, 255, 0.6);

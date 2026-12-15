@@ -41,6 +41,9 @@ VERIFY_QUEUE_S, SOURCE_QUEUE, SOURCE_WAIT_S = 5.0, 8, 3.0
 BATCH_RE = re.compile(r'^[\w\-]{1,40}$')
 
 
+NEW_COURSE_NAME = '新课程'                  # 新建课程没填名字时的占位名（W10-06）
+
+
 @dataclasses.dataclass
 class Principal:
     id: int
@@ -231,7 +234,7 @@ class AuthService:
                 raise AppError('E_NOT_FOUND')
             before = {'name': c.name, 'domain': c.domain, 'has_code': bool(c.has_code)}
             if name is not None:
-                c.name = name
+                c.name, c.name_auto = name, 0                 # 教师起的名字不再按讲义改（U10-06）
             if domain is not None:
                 c.domain, c.domain_auto = domain, 0
             if has_code is not None:
@@ -373,11 +376,14 @@ class AuthService:
         if teacher.role != 'teacher':
             raise AppError('E_FORBIDDEN')
         name = (name or '').strip()
-        if not 1 <= len(name) <= 60:
+        if len(name) > 60:
             raise AppError('E_VALIDATION', detail={'fields': ['name']})
+        auto = 0 if name else 1                     # 没填课程名：先叫“新课程”，第一份讲义整理完按讲义起名（W10-06）
+        name = name or NEW_COURSE_NAME
         now = utcnow()
         with self.db.tx() as s:
-            c = Course(name=name, unit_ids_json=json.dumps(unit_ids), created_at=now, has_code=0)   # 学科与有无代码待第一份讲义推断（U9-01）
+            c = Course(name=name, unit_ids_json=json.dumps(unit_ids), created_at=now, has_code=0,   # 学科与有无代码待第一份讲义推断（U9-01）
+                       name_auto=auto)
             s.add(c)
             s.flush()
             s.add(CourseMember(course_id=c.id, user_id=teacher.id, role='teacher', created_at=now))
@@ -397,4 +403,5 @@ class AuthService:
 
 
 def course_domain(c: Course) -> dict:
-    return {'domain': c.domain or None, 'has_code': bool(c.has_code), 'domain_auto': bool(c.domain_auto), 'archived': bool(c.archived)}
+    return {'domain': c.domain or None, 'has_code': bool(c.has_code), 'domain_auto': bool(c.domain_auto), 'archived': bool(c.archived),
+            'name_auto': bool(c.name_auto)}

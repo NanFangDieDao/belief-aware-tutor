@@ -8,6 +8,7 @@ from algorithms.agent import exercise as EX
 from algorithms.agent import inject as INJ
 from algorithms.agent import inline_code as INLINE
 from algorithms.agent import orchestrator as ORC
+from algorithms.agent import practice as PR
 from algorithms.agent import scope as SC
 from app.core import retrieval_index as RI
 from app.db.models import Turn, TurnRetrieval
@@ -165,11 +166,12 @@ def test_r5_04_forced_exercise_failure_is_announced(ready, monkeypatch):  # noqa
     c = client.container
     monkeypatch.setattr(EX, 'make', lambda *a, **k: (None, {'attempts': 2, 'problems': ['参考解答没有通过全部测试'],
                                                             'drafts': [{'title': 't', 'tests': []}]}))
+    monkeypatch.setattr(PR, 'make', lambda *a, **k: (None, {'attempts': 1, 'problems': ['没写依据段落'], 'drafts': []}))  # 换题型也没出成（U10-05）
     cid = new_conv(s1)['id']
     r = s1.post(f'{API}/conversations/{cid}/exercises', json={})
     assert r.status_code == 202, r.text
     final = read_stream(s1, r.json()['turn_id'])[-1]['data']
-    assert final['exercise'] is None
+    assert final['exercise'] is None and final['exercise_failed'] is not None       # 学生端固定提示“这次没出成题”（W10-04）
     with c.db.tx() as s:
         t = s.get(Turn, r.json()['turn_id'])
         agent = json.loads(t.agent_json)
@@ -187,7 +189,7 @@ def test_r5_05_rules_and_exercise_list_in_context():
 # ---------------------------------------------------------------- R5-06 学习情况按真实状态
 def test_r5_06_focus_written_by_state():
     ctx = CTX.build([], {'mode': 'explain'}, focus=[('return 与 print', '练习未通过'), ('列表可变', '可能仍有误解'), ('别名', '学过')])
-    assert '【学习情况】系统记录：return 与 print：做过练习但还没通过；列表可变：之前的对话里可能有误解。' in ctx
+    assert '【学习情况】return 与 print：做过练习但还没通过；列表可变：之前的对话里可能有误解。' in ctx
     assert '别名' not in ctx and '练习未通过或可能仍有误解' not in ctx
     assert '【学习情况】' not in CTX.build([], {'mode': 'explain'}, focus=[('别名', '学过')])
 

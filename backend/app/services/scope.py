@@ -27,14 +27,17 @@ def allowed_lectures(s, uid: int, cid: int) -> set[int]:
 
 
 def scope_of(s, lid: int) -> dict:
-    """讲义的开放范围：{all, groups: [{id, name}], users: [{id, login_name}]}；三项都空表示未开放。"""
+    """讲义的开放范围：{all, groups: [{id, name}], users: [{id, login_name}], closed}；三项都空表示未开放。"""
     rows = s.scalars(select(LectureScope).where(LectureScope.lecture_id == lid)).all()
     gids = [r.target_id for r in rows if r.target == 'group']
     uids = [r.target_id for r in rows if r.target == 'user']
     groups = s.execute(select(CourseGroup.id, CourseGroup.name).where(CourseGroup.id.in_(gids)).order_by(CourseGroup.name)).all() if gids else []
     users = s.execute(select(User.id, User.login_name).where(User.id.in_(uids)).order_by(User.login_name)).all() if uids else []
+    # closed：教师明确设为不开放（保存过开放范围、现在三项都空）；新导入、还没选过的讲义为假（W10-02）
+    closed = not rows and s.scalar(select(AdminLog.id).where(AdminLog.action == 'lecture.scope', AdminLog.target == f'lecture:{lid}')
+                                   .limit(1)) is not None
     return {'all': any(r.target == 'all' for r in rows), 'groups': [{'id': g.id, 'name': g.name} for g in groups],
-            'users': [{'id': u.id, 'login_name': u.login_name} for u in users]}
+            'users': [{'id': u.id, 'login_name': u.login_name} for u in users], 'closed': closed}
 
 
 class ScopeService:

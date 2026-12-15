@@ -193,22 +193,35 @@ def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps:
             t = plan['exercise']['topic']
             snippets = '\n\n'.join(h['text'] for h in all_hits if h.get('topic') == t)[:3000] or \
                 '\n\n'.join(h['text'] for h in all_hits[:2])
+            paras = [h['text'] for h in all_hits if h.get('topic') == t] or [h['text'] for h in all_hits[:2]]
             try:
                 if deps.domain.has_code:
                     ex, meta = EX.make(deps.review_cfg, deps.sandbox, f"{t} {deps.names.get(t, '')}".strip(),
                                        plan['exercise']['difficulty'], snippets, request=inp.query)
                 else:                                 # 没有代码的课程：选择、填空、简答（N8-01）
-                    paras = [h['text'] for h in all_hits if h.get('topic') == t] or [h['text'] for h in all_hits[:2]]
                     ex, meta = PR.make(deps.review_cfg, deps.names.get(t, '') or t, plan['exercise']['difficulty'], paras,
                                        request=inp.query, domain=deps.domain)
             except Exception as e:  # noqa: BLE001  沙箱繁忙等：本轮不出题
                 ex, meta = None, {'attempts': 0, 'problems': [type(e).__name__]}
+            if ex is None:                            # 换个题型再出一次（U10-05）：编程题出不好改出选择题，选择题出不好改出填空题
+                alt = 'fill' if not deps.domain.has_code and PR.wanted_kind(inp.query) in (None, 'choice') else 'choice'
+                try:
+                    ex, more = PR.make(deps.review_cfg, deps.names.get(t, '') or t, plan['exercise']['difficulty'], paras,
+                                       request=inp.query, domain=deps.domain, kind=alt)
+                except Exception as e:  # noqa: BLE001
+                    ex, more = None, {'attempts': 0, 'problems': [type(e).__name__]}
+                if ex is not None:                    # 换了题型才出成：教师在对话详情里看得到原因
+                    agent['failures'].append(f'出题：先出的题没通过检验，改出{PR.KIND_NAMES[alt]}；'
+                                             + '；'.join(p for p in meta['problems'] if p)[:240])
+                meta = {'attempts': meta['attempts'] + more['attempts'], 'problems': meta['problems'] + more['problems'],
+                        'drafts': (meta.get('drafts') or []) + (more.get('drafts') or [])}
             agent['exercise_attempts'] = meta['attempts']
             if meta.get('drafts'):
                 agent['exercise_drafts'] = meta['drafts']      # 没通过检验的题目草稿与逐条结果，教师在对话详情里可看（R5-04）
             if ex is None:
                 agent['failures'].append('出题：' + '；'.join(p for p in meta['problems'] if p)[:300])
                 ex_failed = 'forced' if inp.force_exercise else 'quiet'
+                agent['exercise_failed'] = t                # 学生端在回复下给一行固定提示与“再试一次”（W10-04）
                 plan = {**plan, 'mode': 'chat' if inp.force_exercise else 'explain'}
             else:
                 ex['topic'] = t
@@ -257,6 +270,7 @@ def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps:
         reply = _answer_guard(reply, state, deps, out, agent, emit)
     if deps.agentic:
         reply = GD.strip_emoji(reply)
+        reply = _clean_reply(reply, inp, deps, rec, out, all_hits=out.get('all_hits', hits), agent=agent)
     if reply != rec['tutor']:
         for lst in (state.history, state.messages):
             if lst and lst[-1].get('role') == 'assistant':
@@ -292,6 +306,35 @@ def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps:
                   'activated': sorted(agent.get('scope', {}).get('add', []))})
     return {'rec': rec, 'hits': shown, 'cited': sorted(cited), 'plan': out['plan'], 'context': out['context'],
             'exercise': out['exercise'], 'agent': agent}
+
+
+def _clean_reply(reply, inp, deps, rec, out, all_hits, agent):
+    """学生可见文本的最后清理（第 10 轮）：内部字样、编造的出处、说错时的“你说得对”开头、出题轮重复的代码、坏掉的加粗。"""
+    done, orig = {}, reply
+    reply, n = GD.scrub_internal(reply)
+    if n:
+        done['internal'] = n
+    allowed = [h.get('lecture') or '' for h in all_hits] + [(h.get('section') or '').split(' › ')[-1] for h in all_hits]
+    allowed += re.findall(r'《([^》\n]{1,40})》', inp.query or '')
+    reply, n = GD.drop_fake_citations(reply, allowed)
+    if n:
+        done['fake_citations'] = n
+    sl = (rec.get('fg') or {}).get('student_layer') or {}
+    wrong = any(c.get('value') == 0 for c in fg_step.new_claims(sl, deps.fg.rt))
+    if wrong:
+        reply, ch = GD.drop_yield_opener(reply)
+        if ch:
+            done['opener'] = True
+    if out.get('exercise'):
+        reply, n = GD.drop_code(reply)
+        if n:
+            done['code'] = n
+    reply = GD.fix_bold(reply)
+    if not reply.strip():                             # 清理后什么都不剩：保留原文，只去掉标题
+        reply = GD.fix_bold(GD._HEAD_RE.sub('', orig))
+    if done:
+        agent['cleaned'] = done
+    return reply
 
 
 def _answer_guard(reply, state, deps, out, agent, emit):

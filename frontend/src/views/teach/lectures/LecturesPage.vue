@@ -37,6 +37,8 @@ async function load() {
 }
 onMounted(load)
 
+// 示例讲义是 Python 的常见误区，只在 Python 课程里提示（W10-08）
+const pythonCourse = computed(() => auth.course?.has_code !== false && (!auth.course?.domain || /python/i.test(auth.course.domain)))
 // 示例讲义按需启用（FR-LEC-08，U4-02）
 const hasSample = computed(() => !!items.value?.some((l) => l.is_sample))
 const enabling = ref(false)
@@ -140,7 +142,7 @@ const sorted = computed(() => items.value || [])
               <ImportProgress v-if="inflight(l)" compact :done="states[inflight(l)!.id]?.done || 0" :total="states[inflight(l)!.id]?.total || 0"
                               :step="states[inflight(l)!.id]?.step || '排队中'" />
               <p v-else class="dim meta">
-                <template v-if="l.current"><span class="open" :class="{ closed: scopeEmpty(l.scope) }" data-test="lecture-scope">{{ scopeEmpty(l.scope) ? '未开放' : `开放给${scopeLabel(l.scope)}` }}</span> · 第 {{ l.current.version_no }} 版 · 导入于 {{ fmtTime(l.current.finished_at || l.current.created_at) }}</template>
+                <template v-if="l.current"><span class="open" :class="{ closed: scopeEmpty(l.scope) }" data-test="lecture-scope">{{ scopeEmpty(l.scope) ? scopeLabel(l.scope) : `开放给${scopeLabel(l.scope)}` }}</span> · 第 {{ l.current.version_no }} 版 · 导入于 {{ fmtTime(l.current.finished_at || l.current.created_at) }}</template>
                 <template v-if="failedLatest(l)"><span class="err"> · 第 {{ failedLatest(l)!.version_no }} 版{{ failedLatest(l)!.status === 'cancelled' ? '已取消' : '导入失败' }}</span></template>
               </p>
             </div>
@@ -154,7 +156,7 @@ const sorted = computed(() => items.value || [])
         </li>
       </ul>
     </section>
-    <p v-if="items && !hasSample" class="sample-line dim">
+    <p v-if="items && !hasSample && pythonCourse" class="sample-line dim">
       <button class="link" type="button" :disabled="enabling" @click="enableSample">{{ enabling ? '启用中…' : '使用示例讲义' }}</button>
     </p>
   </div>

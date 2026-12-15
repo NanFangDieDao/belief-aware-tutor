@@ -6,6 +6,7 @@
 """
 import json
 import logging
+import time
 
 from sqlalchemy import func, select, update
 
@@ -23,6 +24,9 @@ from app.services.domain import domain_of
 
 log = logging.getLogger('app.claim_review')
 ACTIVE = ('queued', 'running', 'paused')
+ACCEPT_KIND = 'claim_accept'
+ACCEPT_BATCH = 20                      # 接受时每批生效的条数（U10-01）
+SUMMARY_EVERY_S = 5                    # 生效期间讲义统计至多每 5 秒重算一次，生效完再算一次
 
 
 def _j(x):
@@ -43,6 +47,7 @@ class Item:
 class ClaimReviewService:
     kind = 'claim_review'
     parallelism = 2
+    fair = True                        # 轮转（U9-11）
     progress_every = 1
 
     def __init__(self, db, bus, lectures, runner=None):
@@ -71,6 +76,9 @@ class ClaimReviewService:
             old = s.get(Task, v.review_task_id) if v.review_task_id else None
             if old is not None and old.status in ACTIVE:
                 return self._view(s, v)
+            at = s.get(Task, v.accept_task_id) if v.accept_task_id else None
+            if at is not None and at.status in ACTIVE:                  # 上一次的处理意见还在生效（U10-01）
+                raise AppError('E_TASK_STATE', '处理意见正在生效，完成后再处理。')
             if not self._pending_topics(s, vid):
                 raise AppError('E_TASK_STATE', '没有待确认的说法。')
             self.lectures._reviewer(s, lec.course_id)                      # 没有可用的审稿模型时直接报错
@@ -96,9 +104,12 @@ class ClaimReviewService:
         return s.get(Claim, pr.claim_id) if pr.claim_id else s.get(Misconception, pr.misconception_id)
 
     def _view(self, s, v) -> dict:
+        # 先读任务状态再读条目：SQLite 的查询各自取最新数据，这样看到“已结束”时条目一定不比它旧
+        at = s.get(Task, v.accept_task_id) if v.accept_task_id else None
+        at_status = at.status if at is not None else None
         t = s.get(Task, v.review_task_id) if v.review_task_id else None
         items, paras = [], {}
-        if t is not None:
+        if t is not None and t.status not in ACTIVE:      # 处理完一整批才给教师过目（U9-11 轮转后不出现半批）
             for pr in s.scalars(select(ClaimProposal).where(ClaimProposal.task_id == t.id).order_by(ClaimProposal.id)):
                 c = self._target(s, pr)
                 tp = s.get(Topic, c.topic_id)
@@ -112,12 +123,24 @@ class ClaimReviewService:
                               'topic_id': tp.id, 'topic': tp.name, 'before': c.text, 'before_probe': getattr(c, 'probe', None),
                               'action': pr.action, 'outcome': pr.outcome, 'text': pr.text, 'probe': pr.probe, 'reason': pr.reason,
                               'why': d.get('why'), 'status': pr.status, 'to_status': d.get('status'), 'stale': bool(d.get('stale')),
+                              'fallback': bool(d.get('fallback')), 'restored': bool(d.get('restored')),
+                              'current_id': d.get('new_claim_id') or c.id,
                               'source': [{'n': n, 'text': pp[n - 1]} for n in src]})
         counts = {k: sum(1 for x in items if x['outcome'] == k and x['status'] != 'reverted')
                   for k in ('confirmed', 'rewritten', 'disabled', 'needs_you')}
-        return {'version_id': v.id, 'pending': self._pending_count(s, v.id), 'counts': counts, 'items': items,
-                'task': {'id': t.id, 'status': t.status, 'done': t.progress_done, 'total': t.progress_total} if t else None,
-                'accepted': any(x['status'] == 'accepted' for x in items)}
+        counts['fallback'] = sum(1 for x in items if x['fallback'] and x['status'] != 'reverted')
+        accept = None
+        if at is not None and t is not None:                  # 接受后分批生效的进度：已生效 n / 共 m 条（U10-01）
+            ids = set(self._accept_ids(s, at.id, t.id))
+            accept = {'id': at.id, 'status': at_status, 'total': len(ids),
+                      'done': sum(1 for x in items if x['id'] in ids and x['status'] != 'proposed')}
+        pending = self._pending_count(s, v.id)
+        task = {'id': t.id, 'status': t.status, 'done': t.progress_done, 'total': t.progress_total} if t else None
+        if t is not None and t.status in ACTIVE:              # 处理进度按条数：已处理 n / 共 m 条（U10-01）
+            done = s.scalar(select(func.count()).select_from(ClaimProposal).where(ClaimProposal.task_id == t.id)) or 0
+            task |= {'done': done, 'total': max(pending, done)}
+        return {'version_id': v.id, 'pending': pending, 'counts': counts, 'items': items, 'task': task,
+                'accept': accept, 'accepted': any(x['status'] == 'accepted' for x in items)}
 
     # ================================================================ 任务处理器
     def topic(self, task) -> str:
@@ -172,30 +195,44 @@ class ClaimReviewService:
         with call_context('lecture', 2, task_id=task.id), algorithms.llm_shim.use(D.bind(algorithms.llm_shim.current(), dom)):
             for i in range(0, len(codes), RV.BATCH):
                 part = {v: every[v] for v in codes[i:i + RV.BATCH]}
-                props = RV.propose(chat, cfg, {v: c for v, c in part.items() if not c.get('mu')}, numbered, len(paras),
-                                   dom.name, dom.has_code, mus={v: c for v, c in part.items() if c.get('mu')})
+                props = self._propose(chat, cfg, part, numbered, len(paras), dom)
+                missing = {v: c for v, c in part.items() if v not in props}
+                if missing:                                  # 没拿到意见的再问一次（U10-01）
+                    props.update(self._propose(chat, cfg, missing, numbered, len(paras), dom))
                 for v, c in part.items():
                     pr = props.get(v)
                     if pr is None:
-                        rows.append((c, {'action': 'keep', 'reason': '', 'src': []}, {'outcome': 'needs_you', 'why': '这一条没有拿到处理意见'}))
+                        rows.append((c, {'action': 'keep', 'reason': '', 'src': []}, RV.fallback('没能拿到处理意见')))
                         continue
                     docs = {d: x for d, x in exs.items() if d.rsplit('-', 1)[-1] in pr['src']} or exs
+                    claim = {'code': v, **c}
                     try:
-                        res = RV.verify_proposal(chat, cfg, self.lectures._run, {'code': v, **c}, pr, numbered, text, docs, source, dom.name)
+                        res = RV.verify_proposal(chat, cfg, self.lectures._run, claim, pr, numbered, text, docs, source, dom.name)
                     except Exception:
                         log.warning('一键处理：%s 验证出错', v, exc_info=True)
-                        res = {'outcome': 'needs_you', 'why': '验证这条处理意见时出错'}
+                        res = {'outcome': 'needs_you', 'why': '核对时出错'}
+                    try:                                     # 二次处理：不把“还要你看”留给教师（U10-01）
+                        res = RV.settle(chat, cfg, claim, pr, res, numbered, dom.name)
+                    except Exception:
+                        log.warning('一键处理：%s 二次处理出错', v, exc_info=True)
+                        res = RV.fallback('核对时出错')
                     rows.append((c, pr, res))
         now = utcnow()
         with self.db.tx() as s:
             for c, pr, res in rows:
-                detail = {k: res[k] for k in ('status', 'why', 'negation', 'judgement', 'cache') if res.get(k) is not None}
+                detail = {k: res[k] for k in ('status', 'why', 'negation', 'judgement', 'cache', 'fallback', 'settled')
+                          if res.get(k) is not None}
                 s.add(ClaimProposal(task_id=task.id, version_id=vid, claim_id=None if c.get('mu') else c['id'],
                                     misconception_id=c['id'] if c.get('mu') else None, action=pr['action'], outcome=res['outcome'],
                                     text=res.get('text') if res.get('text') != c['text'] else None, probe=res.get('probe'),
                                     src_json=_j([int(x) for x in pr.get('src') or []]) if pr.get('src') else None,
                                     value=res.get('value'), reason=pr.get('reason') or None, detail_json=_j(detail),
                                     status='proposed', created_at=now))
+
+    @staticmethod
+    def _propose(chat, cfg, part, numbered, n_paras, dom):
+        return RV.propose(chat, cfg, {v: c for v, c in part.items() if not c.get('mu')}, numbered, n_paras,
+                          dom.name, dom.has_code, mus={v: c for v, c in part.items() if c.get('mu')})
 
     def finalize(self, task) -> dict:
         with self.db.tx() as s:
@@ -204,34 +241,73 @@ class ClaimReviewService:
 
     # ================================================================ 接受与撤回
     def accept(self, p, vid, exclude: list[int]) -> dict:
+        """接受处理意见（U10-01）：去掉教师勾掉的，其余交给后台任务分批生效（每批 ACCEPT_BATCH 条，短事务），
+        全部生效后生成一次课程知识新版本。生效期间不能再次一键处理或接受；失败可续跑，已生效的保留。"""
         with self.db.tx() as s:
-            v, lec = self.lectures._version(s, p, vid)
+            v, _lec = self.lectures._version(s, p, vid)
             t = s.get(Task, v.review_task_id) if v.review_task_id else None
             if t is None or t.status in ACTIVE:
                 raise AppError('E_TASK_STATE', '处理还没有完成。')
-            props = s.scalars(select(ClaimProposal).where(ClaimProposal.task_id == t.id, ClaimProposal.status == 'proposed')
-                              .order_by(ClaimProposal.id)).all()
+            at = s.get(Task, v.accept_task_id) if v.accept_task_id else None
+            if at is not None and at.status in ACTIVE:                  # 正在生效：不重复接受
+                return self._view(s, v)
+            resume = at is not None and at.status in ('failed', 'paused') and self._accept_ids(s, at.id, t.id)
+            if not resume:
+                props = s.scalars(select(ClaimProposal).where(ClaimProposal.task_id == t.id, ClaimProposal.status == 'proposed')
+                                  .order_by(ClaimProposal.id)).all()
+                now, todo = utcnow(), []
+                for pr in props:
+                    if pr.id in exclude:
+                        pr.status, pr.decided_by, pr.decided_at = 'reverted', p.id, now
+                    elif pr.outcome != 'needs_you':
+                        todo.append(pr)
+                if not todo:
+                    return self._view(s, v)
+                at = Task(kind=ACCEPT_KIND, status='queued', priority=0, progress_total=len(todo), created_by=p.id,
+                          created_at=now, updated_at=now)
+                s.add(at)
+                s.flush()
+                for pr in todo:
+                    pr.detail_json = _j({**_l(pr.detail_json, {}), 'accept_task': at.id})
+                v.accept_task_id = at.id
+                self.lectures._log(s, p, 'lecture.review.accept', f'lecture_version:{vid}', {'task': t.id, 'accept_task': at.id,
+                                                                                            'n': len(todo)})
+            aid = at.id
+        if resume:
+            self.runner.resume(aid)
+        elif self.runner:
+            self.runner.notify(ACCEPT_KIND)
+        with self.db.tx() as s:
+            return self._view(s, s.get(LectureVersion, vid))
+
+    def _accept_ids(self, s, accept_id, review_id) -> list[int]:
+        """这次接受要生效的处理意见编号（含已生效的），按编号排序。"""
+        return [pr.id for pr in s.scalars(select(ClaimProposal).where(ClaimProposal.task_id == review_id).order_by(ClaimProposal.id))
+                if _l(pr.detail_json, {}).get('accept_task') == accept_id]
+
+    def restore(self, p, vid) -> dict:
+        """“先停用”的一组全部恢复（U10-01）：没能确认而先停用的条目改为确认，生成一次课程知识新版本。"""
+        with self.db.tx() as s:
+            v, lec = self.lectures._version(s, p, vid)
+            at = s.get(Task, v.accept_task_id) if v.accept_task_id else None
+            if at is not None and at.status in ACTIVE:
+                raise AppError('E_TASK_STATE', '处理意见正在生效，完成后再恢复。')
             now, n, topics = utcnow(), 0, set()
-            for pr in props:
-                if pr.outcome == 'needs_you':
-                    continue
-                if pr.id in exclude:
-                    pr.status, pr.decided_by, pr.decided_at = 'reverted', p.id, now
-                    continue
+            for pr in s.scalars(select(ClaimProposal).where(ClaimProposal.version_id == vid, ClaimProposal.status == 'accepted',
+                                                            ClaimProposal.outcome == 'disabled')):
+                d = _l(pr.detail_json, {})
                 c = self._target(s, pr)
-                if c is None or c.status != 'pending':              # 这一条在此期间已被手动处理
-                    d = _l(pr.detail_json, {})
-                    pr.status, pr.decided_at, pr.detail_json = 'reverted', now, _j({**d, 'stale': True})
+                if not d.get('fallback') or d.get('restored') or c is None or c.status != 'disabled':
                     continue
-                self._apply(s, p, pr, c, now)
-                pr.status, pr.decided_by, pr.decided_at = 'accepted', p.id, now
+                c.status, c.updated_by, c.updated_at = 'confirmed', p.id, now
+                pr.detail_json = _j({**d, 'restored': True})
                 topics.add(c.topic_id)
                 n += 1
-            for tid in topics:
-                self.lectures._refresh_summary(s, s.get(Topic, tid))
             if n:
-                self.lectures._log(s, p, 'lecture.review.accept', f'lecture_version:{vid}', {'task': t.id, 'n': n})
-                self.lectures._new_kb_version(s, lec.course_id, f'一键处理待确认 {n} 条', p.id, merge=False)
+                for tid in topics:
+                    self.lectures._refresh_summary(s, s.get(Topic, tid))
+                self.lectures._log(s, p, 'lecture.review.restore', f'lecture_version:{vid}', {'n': n})
+                self.lectures._new_kb_version(s, lec.course_id, f'恢复先停用的 {n} 条', p.id)
             return self._view(s, v)
 
     def _apply(self, s, p, pr, c, now):
@@ -302,3 +378,97 @@ class ClaimReviewService:
             self.lectures._log(s, p, 'lecture.review.revert', f'claim_proposal:{pr.id}', {'code': c.code})
             self.lectures._new_kb_version(s, lec.course_id, f'{c.code} 撤回一键处理', p.id)
             return self._view(s, v)
+
+
+class ClaimAcceptHandler:
+    """接受处理意见的后台任务（U10-01）：每个工作项生效一批处理意见（短事务），全部完成后生成一次课程知识新版本。
+    已被手动处理过的条目跳过并标出；失败续跑时跳过已生效的。"""
+    kind = ACCEPT_KIND
+    parallelism = 1
+    progress_every = 1
+
+    def __init__(self, reviews: ClaimReviewService):
+        self.r = reviews
+        self.db, self.lectures = reviews.db, reviews.lectures
+        self._summarized: dict[int, float] = {}
+
+    def _version(self, s, task_id):
+        return s.scalar(select(LectureVersion).where(LectureVersion.accept_task_id == task_id))
+
+    def topic(self, task) -> str:
+        with self.db.tx() as s:
+            return f'accept:{self._version(s, task.id).id}'
+
+    def _ids(self, s, task):
+        v = self._version(s, task.id)
+        return v, self.r._accept_ids(s, task.id, v.review_task_id)
+
+    def plan(self, task) -> list:
+        with self.db.tx() as s:
+            _v, ids = self._ids(s, task)
+        return [Batch(ids[i:i + ACCEPT_BATCH]) for i in range(0, len(ids), ACCEPT_BATCH)]
+
+    def done_keys(self, task) -> set:
+        with self.db.tx() as s:
+            _v, ids = self._ids(s, task)
+            left = set(s.scalars(select(ClaimProposal.id).where(ClaimProposal.id.in_(ids or [-1]), ClaimProposal.status == 'proposed')))
+        return {('batch', ids[i]) for i in range(0, len(ids), ACCEPT_BATCH) if not left & set(ids[i:i + ACCEPT_BATCH])}
+
+    def run_item(self, task, item):
+        with self.db.tx() as s:
+            who = _Who(task.created_by)
+            now, topics = utcnow(), set()
+            for pr in s.scalars(select(ClaimProposal).where(ClaimProposal.id.in_(item.arg), ClaimProposal.status == 'proposed')
+                                .order_by(ClaimProposal.id)):
+                c = self.r._target(s, pr)
+                if c is None or c.status != 'pending':              # 这一条在此期间已被手动处理
+                    pr.status, pr.decided_at, pr.detail_json = 'reverted', now, _j({**_l(pr.detail_json, {}), 'stale': True})
+                    continue
+                self.r._apply(s, who, pr, c, now)
+                pr.status, pr.decided_by, pr.decided_at = 'accepted', who.id, now
+                topics.add(c.topic_id)
+            vids = set(s.scalars(select(Section.version_id).join(Topic, Topic.section_id == Section.id)
+                                 .where(Topic.id.in_(topics or [-1]))))
+        now = time.monotonic()
+        if vids and now - self._summarized.get(task.id, 0) >= SUMMARY_EVERY_S:
+            self._summarized[task.id] = now
+            self._summarize(vids)
+
+    def _summarize(self, vids):
+        """重算讲义版本的统计：先在只读事务里算好，再用一个短事务写回，不在写锁里做整份讲义的统计（大讲义时要好几秒）。"""
+        for vid in vids:
+            with self.db.tx() as s:
+                summ = self.lectures._summary(s, vid)
+            with self.db.tx() as s:
+                v = s.get(LectureVersion, vid)
+                if v is not None and v.summary_json:
+                    v.summary_json = _j(summ)
+
+    def finalize(self, task) -> dict:
+        self._summarized.pop(task.id, None)
+        with self.db.tx() as s:
+            v, _ids = self._ids(s, task)
+        self._summarize({v.id})
+        with self.db.tx() as s:
+            v, ids = self._ids(s, task)
+            n = s.scalar(select(func.count()).select_from(ClaimProposal).where(ClaimProposal.id.in_(ids or [-1]),
+                                                                              ClaimProposal.status == 'accepted')) or 0
+            lec = s.get(Lecture, v.lecture_id)
+            if n:
+                self.lectures._new_kb_version(s, lec.course_id, f'一键处理待确认 {n} 条', task.created_by, merge=False)
+            return {'accepted': n}
+
+
+class Batch:
+    __slots__ = ('arg', 'key')
+
+    def __init__(self, ids):
+        self.arg, self.key = list(ids), ('batch', ids[0])
+
+
+class _Who:
+    """后台任务里代表发起接受的教师（_apply 只用到 id）。"""
+    __slots__ = ('id',)
+
+    def __init__(self, uid):
+        self.id = uid

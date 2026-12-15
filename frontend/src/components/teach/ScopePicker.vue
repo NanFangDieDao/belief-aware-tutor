@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// 讲义开放给谁（第 8 轮 N8-05，DOC-07 5.4）：全体学生 / 选班级 / 选学生。选班级与选学生可以同时用；
-// 都不选就是不开放。保存后立即生效，学生已有的对话保留。
+// 讲义开放给谁（第 8 轮 N8-05，DOC-07 5.4）：全体学生 / 选班级 / 选学生 / 不开放（U10-08）。选班级与选学生可以同时用；
+// 都不选也是不开放。保存后立即生效：不开放的讲义学生看不到，已有的对话也不再从它查阅。
 import { computed, onMounted, ref, watch } from 'vue'
 import Icon from '@/components/Icon.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
@@ -12,7 +12,7 @@ import { toastError } from '@/ui'
 const props = defineProps<{ lectureId: number; scope: LectureScope; cancel?: boolean }>()
 const emit = defineEmits<{ saved: [LectureScope]; cancel: [] }>()
 const auth = useAuth()
-type Mode = 'all' | 'groups' | 'users'
+type Mode = 'all' | 'groups' | 'users' | 'none'
 const mode = ref<Mode>('all')
 const groups = ref<Set<number>>(new Set())
 const users = ref<Map<number, string>>(new Map())
@@ -21,12 +21,12 @@ const q = ref('')
 const saving = ref(false)
 
 // 还没开放时不预选任何一项（U9-02）：先给“开放给全体学生”，另可选班级或学生
-const unopened = computed(() => !props.scope.all && !props.scope.groups.length && !props.scope.users.length)
+const unopened = computed(() => !props.scope.all && !props.scope.groups.length && !props.scope.users.length && !props.scope.closed)
 const choosing = ref(false)
 function reset() {
   const s = props.scope
   choosing.value = false
-  mode.value = s.all ? 'all' : s.groups.length || !s.users.length ? 'groups' : 'users'
+  mode.value = s.all ? 'all' : s.groups.length ? 'groups' : s.users.length ? 'users' : unopened.value ? 'groups' : 'none'
   groups.value = new Set(s.groups.map((x) => x.id))
   users.value = new Map(s.users.map((x) => [x.id, x.login_name]))
 }
@@ -58,6 +58,7 @@ function dropUser(id: number) {
 const reach = computed(() => {
   if (!data.value) return null
   if (mode.value === 'all') return data.value.students.length
+  if (mode.value === 'none') return 0
   const ids = new Set<number>()
   for (const g of data.value.groups) if (groups.value.has(g.id)) g.members.forEach((m) => ids.add(m))
   users.value.forEach((_, id) => ids.add(id))
@@ -70,7 +71,9 @@ function openAll() {
 async function save() {
   saving.value = true
   try {
-    const body = mode.value === 'all' ? { all: true } : { all: false, groups: [...groups.value], users: [...users.value.keys()] }
+    const body = mode.value === 'all' ? { all: true }
+      : mode.value === 'none' ? { all: false, groups: [], users: [] }
+      : { all: false, groups: [...groups.value], users: [...users.value.keys()] }
     const r = await api.put<ScopeOut>(`/lectures/${props.lectureId}/scope`, body)
     emit('saved', r)
   } catch (e) { toastError(e) } finally { saving.value = false }
@@ -86,7 +89,7 @@ async function save() {
     <button class="btn btn-primary" type="button" data-test="scope-all" :disabled="saving" @click="openAll">{{ saving ? '正在开放…' : '开放给全体学生' }}</button>
   </div>
   <div v-else class="scope" data-test="scope-picker">
-    <SegmentedControl v-model="mode" label="开放给" :options="[{ value: 'all', label: '全体学生' }, { value: 'groups', label: '选班级' }, { value: 'users', label: '选学生' }]" />
+    <SegmentedControl v-model="mode" label="开放给" :options="[{ value: 'all', label: '全体学生' }, { value: 'groups', label: '选班级' }, { value: 'users', label: '选学生' }, { value: 'none', label: '不开放' }]" />
     <Transition name="fade" mode="out-in">
       <div v-if="mode === 'groups'" key="g" class="pane">
         <div v-if="data && data.groups.length" class="chips" role="group" aria-label="班级">
@@ -109,7 +112,7 @@ async function save() {
       </div>
     </Transition>
     <div class="foot">
-      <span class="dim">{{ reach === null ? '' : reach ? `${reach} 名学生可以用` : '学生暂时看不到' }}</span>
+      <span class="dim">{{ mode === 'none' ? '学生看不到这份讲义' : reach === null ? '' : reach ? `${reach} 名学生可以用` : '学生暂时看不到' }}</span>
       <span class="sp" />
       <button v-if="cancel || choosing" class="btn btn-plain" type="button" :disabled="saving" @click="choosing ? reset() : emit('cancel')">取消</button>
       <button class="btn btn-primary" type="button" data-test="scope-save" :disabled="saving" @click="save">{{ saving ? '正在保存…' : '保存' }}</button>

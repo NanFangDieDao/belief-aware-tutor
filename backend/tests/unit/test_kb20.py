@@ -165,3 +165,64 @@ def test_review_propose_parsing_and_data_rule():
     sent = seen[0][0]['content'] + seen[0][1]['content']
     assert '大学物理课程' in sent
     assert not any(w in sent for w in ('Python', '代码', 'probe', 'fix_probe', 'HOLDS'))
+
+
+def test_probe_failing_after_repair_falls_back_to_text_check(monkeypatch):
+    """R10-10（kb-2.1）：修复两轮后验证代码仍报错的说法（多是沙箱里读写文件、读输入），改按原文做文字核对，不再停在待确认；
+    改过的说法不带验证代码，也不进验证代码缓存。"""
+    g = {'name': 'x', 'nodes': {'T1.1': {'text': 'open() 以 w 模式打开会清空文件', 'kind': 'exec',
+                                         'probe': "open('a.txt', 'w')\nx = 1 / 0", 'src': ['D-T1-1']}},
+         'constraints': [], 'docs': {'D-T1-1': {'excerpt': PARAS[0]}}, 'misconceptions': {}}
+    steps = []
+
+    def chat(cfg, msgs):
+        steps.append(cfg.get('step'))
+        if cfg.get('step') == 'faithfulness':
+            body = {'items': {'T1.1': {'verdict': 'faithful'}}}
+        else:
+            body = {'probes': {'T1.1': f"open('a{len(steps)}.txt', 'w')\nx = 1 / 0\nprint('HOLDS=True')"}}
+        return {'choices': [{'message': {'content': json.dumps(body, ensure_ascii=False)}}]}, 0.1
+
+    monkeypatch.setattr(PL.P, 'negations', lambda _cfg, nodes: {v: f'并非{n["text"]}' for v, n in nodes.items()})
+    monkeypatch.setattr(PL.P, 'doc_judgements', lambda _c, nodes, docs, _n, _s='': (
+        {v: {'value': 1, 'doc': next(iter(docs))} for v in nodes}, {v: [] for v in nodes}))
+    res = PL.verify_topic({}, _run, g, PARAS[0], '讲义', 'Python', B.numbered(PARAS[:1]), chat)
+    c = res['claims']['T1.1']
+    assert steps == ['faithfulness', 'probe_repair', 'probe_repair']
+    assert c['kind'] == 'concept' and c['status'] == 'verified_source' and c['value'] == 1 and c['reason'] is None
+    assert 'probe' not in c and 'failed_probe' not in c
+    assert res['prep']['probe_to_text'] == ['T1.1'] and res['probe_cache'] == {}
+
+
+def test_settle_leaves_nothing_for_teacher():
+    """U10-01（TC-182）：二次处理后不再有 needs_you。验证代码跑不通、按原文核对通过的改为概念说法；核对给出改法的按改法改写；
+    仍不行的先停用并写明原因；误解没有能纠正它的原文时先停用。"""
+    from algorithms.kb_builder import review as RV
+
+    def chat_of(*verdicts):
+        it = iter(verdicts)
+
+        def chat(cfg, msgs):
+            return {'choices': [{'message': {'content': json.dumps({'items': {'x': next(it)}}, ensure_ascii=False)}}]}, 0.1
+        return chat
+    num = B.numbered(PARAS)
+    exec_claim = {'code': 'T1.1', 'text': '质量越大惯性越大', 'kind': 'exec', 'src': ['1']}
+    r = RV.settle(chat_of({'verdict': 'faithful'}), {}, exec_claim, {'action': 'fix_probe', 'src': ['1']},
+                  {'outcome': 'needs_you', 'why': '新的验证代码没有通过：验证代码报错'}, num, '大学物理')
+    assert r['outcome'] == 'rewritten' and r['status'] == 'confirmed' and r['text'] == exec_claim['text'] and 'probe' not in r
+    concept = {'code': 'T1.2', 'text': '质量越大惯性越小', 'kind': 'concept', 'src': ['1']}
+    r = RV.settle(chat_of({'verdict': 'distorted', 'fix': '质量越大惯性越大'}, {'verdict': 'faithful'}), {}, concept,
+                  {'action': 'keep', 'src': ['1']}, {'outcome': 'needs_you', 'why': '模型也拿不准'}, num, '大学物理')
+    assert r == {'outcome': 'rewritten', 'status': 'confirmed', 'text': '质量越大惯性越大', 'settled': 'fix'}
+    r = RV.settle(chat_of({'verdict': 'faithful'}), {}, concept, {'action': 'keep', 'src': ['1']},
+                  {'outcome': 'needs_you'}, num, '大学物理')
+    assert r == {'outcome': 'confirmed', 'status': 'confirmed', 'settled': 'text'}
+    r = RV.settle(chat_of({'verdict': 'unsupported'}), {}, concept, {'action': 'keep', 'src': []},
+                  {'outcome': 'needs_you'}, num, '大学物理')
+    assert r == {'outcome': 'disabled', 'fallback': True, 'why': '讲义里没找到依据'}
+    r = RV.settle(chat_of(), {}, {'code': 'M-1', 'text': '运动需要力来维持', 'mu': True}, {'action': 'confirm', 'src': []},
+                  {'outcome': 'needs_you'}, num, '大学物理')
+    assert r == {'outcome': 'disabled', 'fallback': True, 'why': '讲义里没找到能纠正它的原文'}
+    assert RV.settle(chat_of(), {}, concept, {}, {'outcome': 'confirmed'}, num) == {'outcome': 'confirmed'}
+    assert RV.fallback('没能拿到处理意见')['why'] == '没能拿到处理意见'
+    assert RV.fallback('奇怪的原因')['why'] == '没能确认和讲义一致'

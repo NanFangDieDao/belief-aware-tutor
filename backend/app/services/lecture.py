@@ -58,7 +58,7 @@ from app.db.models import (
     Topic,
     User,
 )
-from app.services.domain import domain_of, infer_from_lecture
+from app.services.domain import domain_of, infer_from_lecture, name_from_lectures
 from app.services.guard import review_cfg, spec_of
 from app.services.scope import scope_of
 
@@ -158,6 +158,7 @@ class LectureService:
     kind = 'lecture_import'
     parallelism = 2                    # 同一导入任务内同时构建的章节数
     progress_every = 1
+    fair = True                        # 轮转：大讲义做完一片就让排队的讲义先做（U9-11）
 
     def __init__(self, db, bus, gateway, sandbox, kb, index, data_dir, runner=None):
         self.db, self.bus, self.gateway, self.sandbox, self.kb, self.index = db, bus, gateway, sandbox, kb, index
@@ -545,7 +546,30 @@ class LectureService:
             lec.current_version_id = vid
             reason = f'导入《{lec.title}》第 {v.version_no} 版' if prev != vid else f'重试《{lec.title}》第 {v.version_no} 版的章节'
             kv = self._new_kb_version(s, lec.course_id, reason, v.created_by, merge=False)
+            cid, sample = lec.course_id, lec.is_sample
+        if not sample:                                     # 课程名还是占位名时按讲义起名（U10-06）
+            try:
+                self._auto_name(cid, task.id)
+            except Exception:
+                log.warning('按讲义起课程名失败', exc_info=True)
         return {'kb_version': kv, 'summary': summary}
+
+    def _auto_name(self, cid, task_id=None, force=False):
+        with self.db.tx() as s:
+            try:
+                cfg = self._reviewer(s, cid)
+            except AppError:
+                cfg = None
+        return name_from_lectures(self.db, cid, cfg, task_id, force=force)
+
+    def auto_name(self, p, cid) -> str:
+        """教师在课程设置里点“按讲义起名”（U10-06）。"""
+        if cid not in p.course_ids or p.role != 'teacher':
+            raise AppError('E_FORBIDDEN')
+        name = self._auto_name(cid, force=True)
+        if not name:
+            raise AppError('E_TASK_STATE', '还没有导入讲义。')
+        return name
 
     def _summary(self, s, vid) -> dict:
         secs = s.scalars(select(Section).where(Section.version_id == vid)).all()
@@ -734,6 +758,7 @@ class LectureService:
         return {'id': v.id, 'version_no': v.version_no, 'file_name': v.file_name, 'file_type': v.file_type, 'size_bytes': v.size_bytes,
                 'note': v.note, 'status': status, 'error_code': v.error_code, 'error': v.error, 'summary': _l(v.summary_json),
                 'task': {'id': t.id, 'status': t.status, 'done': t.progress_done, 'total': t.progress_total} if t else None,
+                'queue_ahead': self.runner.queue_ahead(s, t) if self.runner and t is not None else None,
                 'created_at': v.created_at, 'finished_at': v.finished_at, 'stream': f'/api/v1/lecture-versions/{v.id}/stream'}
 
     def _lecture_view(self, s, lec: Lecture) -> dict:
@@ -903,7 +928,7 @@ class LectureService:
                 raise AppError('E_TASK_STATE', '示例讲义只能停用。')
             vers = s.scalars(select(LectureVersion).where(LectureVersion.lecture_id == lid)).all()
             vids = [v.id for v in vers]
-            busy_tasks = [t for v in vers for t in (v.task_id, v.review_task_id) if t]
+            busy_tasks = [t for v in vers for t in (v.task_id, v.review_task_id, v.accept_task_id) if t]
             if s.scalar(select(func.count()).select_from(Task).where(Task.id.in_(busy_tasks or [-1]), Task.status.in_(ACTIVE))):
                 raise AppError('E_TASK_STATE', '讲义还在处理，结束后再删除。')
             cid, title, was_active = lec.course_id, lec.title, lec.status == 'active'

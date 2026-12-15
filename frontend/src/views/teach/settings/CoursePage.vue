@@ -58,6 +58,16 @@ async function saveRename() {
     toastOk('已改名')
   } catch (e) { toastError(e) } finally { rename.busy = false }
 }
+// 按讲义起名（U10-06）：按已开放的讲义内容重新起名，之后导入讲义也跟着讲义走，直到再手动改名
+async function autoRename() {
+  rename.busy = true
+  try {
+    await api.patch(`/courses/${cid.value}`, { auto_name: true })
+    await auth.load()
+    rename.open = false
+    toastOk(`已改为《${auth.course?.name || ''}》`)
+  } catch (e) { toastError(e) } finally { rename.busy = false }
+}
 
 // 归档与恢复（U9-06）：归档的课程在课程列表里收起，学生端不再列出；可以随时恢复
 const archived = computed(() => !!auth.course?.archived)
@@ -164,6 +174,7 @@ async function save() {
         <span class="eyebrow">课程<template v-if="cur"> · 当前设置 <span class="num">v{{ cur.version }}</span></template></span>
         <h1 class="cname">{{ auth.course?.name }}
           <button v-if="!rename.open" class="btn btn-ghost btn-sm" type="button" @click="startRename">改名</button>
+          <button class="btn btn-ghost btn-sm" type="button" :disabled="rename.busy" data-test="course-auto-name" @click="autoRename">按讲义起名</button>
           <button v-if="!archived" class="btn btn-ghost btn-sm" type="button" data-test="course-archive" @click="setArchived(true)">归档</button>
         </h1>
       </div>
@@ -176,8 +187,8 @@ async function save() {
     </form>
     <form v-if="newCourse.open" class="surface panel new-course nc rise" @submit.prevent="createCourse">
       <div class="row nc-row">
-        <label class="field grow"><span>课程名</span><input v-model="newCourse.name" class="input" maxlength="60" required placeholder="如：数据结构（2027 春）" /></label>
-        <button class="btn btn-primary" type="submit" :disabled="newCourse.busy || !newCourse.name.trim()">新建</button>
+        <label class="field grow"><span>课程名</span><input v-model="newCourse.name" class="input" maxlength="60" placeholder="不填就按讲义起名" /></label>
+        <button class="btn btn-primary" type="submit" :disabled="newCourse.busy">新建</button>
         <button class="btn btn-ghost" type="button" @click="newCourse.open = false">取消</button>
       </div>
       <label v-if="cur" class="sw-row"><input v-model="newCourse.copy" type="checkbox" class="switch" role="switch" />沿用《{{ auth.course?.name }}》的设置</label>

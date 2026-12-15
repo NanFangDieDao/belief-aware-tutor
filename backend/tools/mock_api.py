@@ -114,13 +114,16 @@ def kb_supplement(user):
 
 
 def faith_reply(user):
-    """忠实度复核：默认都一致；原文含“【失真】”时说法六改写、说法二判为原文没讲。"""
+    """忠实度复核：默认都一致；原文含“【失真】”时说法六改写、说法二判为原文没讲；
+    一键处理二次核对时说法里有“【无据】”的判为原文没讲。"""
     lect = user.split('<<<', 1)[1].split('>>>', 1)[0]
     items = {}
     for code, text in re.findall(r'^\[([^\]]+)\] (.+?)（', user.split('## 说法', 1)[1], re.MULTILINE):
         if '【失真】' in lect and '说法六' in text:
             items[code] = {'verdict': 'distorted', 'fix': text + '（按原文改正）'}
         elif '【失真】' in lect and '说法二' in text:
+            items[code] = {'verdict': 'unsupported'}
+        elif code == 'x' and '【无据】' in text:          # 一键处理的二次核对（一次一条）：判为原文没讲（U10-01）
             items[code] = {'verdict': 'unsupported'}
         else:
             items[code] = {'verdict': 'faithful'}
@@ -199,10 +202,11 @@ EXERCISE = {'title': '不累积的列表',
 
 
 def exercise_reply(msgs):
-    """出题（ex-1.0）的模拟回复：资料中有【坏题】时第一次给出过不了测试的参考解答，【全坏题】时每次都给。"""
+    """出题（ex-1.0）的模拟回复：资料中有【坏题】时第一次给出过不了测试的参考解答，【全坏题】【编程题坏】时每次都给
+    （【编程题坏】只坏编程题，换成选择题能出成，U10-05）。"""
     first = next(m['content'] for m in msgs if m['role'] == 'user')
     attempt = sum(m['role'] == 'assistant' for m in msgs)
-    if '【全坏题】' in first or ('【坏题】' in first and attempt == 0):
+    if '【全坏题】' in first or '【编程题坏】' in first or ('【坏题】' in first and attempt == 0):
         return json.dumps({**EXERCISE, 'reference': 'def add(x, items=[]):\n    items.append(x)\n    return items\n'},
                           ensure_ascii=False)
     return json.dumps(EXERCISE, ensure_ascii=False)
@@ -218,6 +222,22 @@ def domain_reply(user):
         if any(w in head + text for w in words):
             return json.dumps({'domain': name, 'has_code': False}, ensure_ascii=False)
     return json.dumps({'domain': '通识', 'has_code': False}, ensure_ascii=False)
+
+
+def course_name_reply(user):
+    """按讲义起课程名（U10-06）：第一份讲义里有 Python 的叫“Python 程序设计”，物理、近代史各有其名；其余用第一份讲义标题加“导论”。"""
+    titles = re.findall(r'^- (.+)$', user.split('## 讲义标题', 1)[1].split('##', 1)[0], re.M)
+    text = user.split('<<<', 1)[1].rsplit('>>>', 1)[0] if '<<<' in user else ''
+    blob = (titles[0] if titles else '') + text                 # 按第一份讲义起名
+    if 'Python' in blob or 'def ' in text:
+        name = 'Python 程序设计'
+    elif any(w in blob for w in ('物理', '下落', '加速度', '牛顿')):
+        name = '大学物理·力学'
+    elif any(w in blob for w in ('鸦片战争', '近代史', '洋务')):
+        name = '中国近代史'
+    else:
+        name = (titles[0] if titles else '课程') + '导论'
+    return json.dumps({'name': name}, ensure_ascii=False)
 
 
 def practice_reply(msgs):
@@ -359,12 +379,17 @@ class H(BaseHTTPRequestHandler):
                 content += '\n\n讲义里写得很清楚【1】。'
         elif '规划模块' in system:
             content = plan_reply(user)
+        elif '审题助手' in system:              # 选择题逐项判真假（R10-06）：讲义里有【两个对】时多判一个
+            keys = re.findall(r'^([A-E])\. ', user, re.M)
+            content = json.dumps({'correct': ['B', 'C'] if '【两个对】' in user else ['B'] if 'B' in keys else keys[:1]}, ensure_ascii=False)
         elif '出题助手' in system and '选择题（choice）' in next(m['content'] for m in msgs if m['role'] == 'user'):
             content = practice_reply(msgs)
         elif '出题助手' in system:
             content = exercise_reply(msgs)
         elif '阅卷助手' in system:
             content = grade_reply(user)
+        elif '课程命名助手' in system:
+            content = course_name_reply(user)
         elif '课程资料整理助手' in system:
             content = domain_reply(user)
         elif '起标题' in system:

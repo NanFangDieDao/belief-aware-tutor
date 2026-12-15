@@ -74,6 +74,12 @@ class Offer(Strict):
     title: str
 
 
+class ExerciseRetry(Strict):
+    """这一轮要出的题没出成（W10-04）：学生端在回复下写“这次没出成题”，“再试一次”按这一节重出；认不出节时为空。"""
+    section_id: int | None = None
+    title: str | None = None
+
+
 class TurnView(Strict):
     turn_id: int
     seq: int
@@ -91,6 +97,7 @@ class TurnView(Strict):
     exercise: ExerciseView | None
     submission: SubmissionView | None
     offer: Offer | None = None
+    exercise_failed: ExerciseRetry | None = None
     created_at: str
     finished_at: str | None
 

@@ -7,6 +7,7 @@ import type { ExerciseView, SubmissionAccepted } from '@/api/types'
 import { useConversation } from '@/stores/conversation'
 import { toastError } from '@/ui'
 import { resultLabel, resultWord } from '@/utils/practice'
+import MathText from '@/components/chat/MathText.vue'
 
 const props = defineProps<{ ex: ExerciseView }>()
 const cv = useConversation()
@@ -29,7 +30,10 @@ const ready = computed(() => props.ex.kind === 'choice' ? !!choice.value
 
 async function toggle() {
   open.value = !open.value
-  if (open.value) { await nextTick(); box.value?.querySelector<HTMLElement>('input, textarea')?.focus() }
+  if (!open.value) return
+  await nextTick()
+  // 选择题把焦点放在整组选项上，不让某个选项看起来像已选（W10-05）；填空、简答直接进输入框
+  box.value?.querySelector<HTMLElement>(props.ex.kind === 'choice' ? '.opts' : 'input, textarea')?.focus({ preventScroll: true })
 }
 async function submit() {
   if (!ready.value || sending.value || cv.busy) return
@@ -51,7 +55,7 @@ async function submit() {
           <span v-if="!sameAsKind" class="tag">{{ KIND[ex.kind] }}</span>
           <span class="diff" :class="{ hard: ex.difficulty === '提高' }">{{ ex.difficulty }}</span>
         </div>
-        <p v-if="!open" class="stmt">{{ ex.statement }}</p>
+        <p v-if="!open" class="stmt"><MathText :text="ex.statement" /></p>
         <div v-if="best && !open" class="score" :class="{ ok: allRight }">
           <span v-if="allRight" class="okmark" aria-hidden="true"><Icon name="check" :size="11" /></span>
           <span class="num">{{ resultLabel(ex.kind, best.passed, best.total) }}</span>
@@ -68,16 +72,16 @@ async function submit() {
 
     <Transition name="unfold">
       <form v-if="open" ref="box" class="body" @submit.prevent="submit">
-        <p v-if="ex.kind !== 'fill'" class="q">{{ ex.statement }}</p>
-        <fieldset v-if="ex.kind === 'choice'" class="opts">
+        <p v-if="ex.kind !== 'fill'" class="q"><MathText :text="ex.statement" /></p>
+        <fieldset v-if="ex.kind === 'choice'" class="opts" tabindex="-1">
           <legend class="sr-only">选项</legend>
           <label v-for="o in ex.options || []" :key="o.key" class="opt" :class="{ on: choice === o.key }">
             <input v-model="choice" type="radio" :name="`ex-${ex.id}`" :value="o.key" />
-            <span class="key">{{ o.key }}</span><span class="txt">{{ o.text }}</span>
+            <span class="key">{{ o.key }}</span><MathText class="txt" :text="o.text" />
           </label>
         </fieldset>
         <p v-else-if="ex.kind === 'fill'" class="q fill">
-          <template v-for="(seg, i) in parts" :key="i">{{ seg }}<input v-if="i < parts.length - 1" v-model="blanks[i]" class="blank"
+          <template v-for="(seg, i) in parts" :key="i"><MathText :text="seg" /><input v-if="i < parts.length - 1" v-model="blanks[i]" class="blank"
                  type="text" maxlength="200" :aria-label="`第 ${i + 1} 空`" autocomplete="off" /></template>
         </p>
         <textarea v-else v-model="essay" class="essay" rows="5" maxlength="4000" placeholder="写下你的回答" aria-label="你的回答" />
@@ -100,8 +104,7 @@ async function submit() {
 </template>
 
 <style scoped>
-.ex { position: relative; overflow: hidden; max-width: 540px; margin-top: 12px; padding: 14px 16px; border-radius: var(--r-card); animation: stagger-in 0.55s var(--spring-soft) 0.2s backwards; transition: max-width 0.4s var(--spring-soft); }
-.ex.open { max-width: 620px; }
+.ex { position: relative; overflow: hidden; margin-top: 12px; padding: 14px 16px; border-radius: var(--r-card); animation: stagger-in 0.55s var(--spring-soft) 0.2s backwards; }   /* 与导师回复同宽（U10-04） */
 .top { display: flex; gap: 12px; align-items: flex-start; }
 .tile { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; color: var(--tint); background: var(--tint-soft); }
 .main { flex: 1; min-width: 0; }
@@ -125,6 +128,7 @@ h3 { font-size: var(--fs-callout); font-weight: 600; letter-spacing: 0; }
 .opt:hover { transform: translateY(-1px); }
 .opt.on { background: var(--tint-soft); box-shadow: inset 0 0 0 1.5px var(--tint); }
 .opt input { position: absolute; opacity: 0; pointer-events: none; }
+.opts:focus { outline: none; }
 .opt:focus-within { box-shadow: inset 0 0 0 2px var(--tint); }
 .key { flex-shrink: 0; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: var(--fs-caption); font-weight: 700; color: var(--tint); background: var(--surface-raised); }
 .opt.on .key { color: var(--on-tint); background: var(--tint); }

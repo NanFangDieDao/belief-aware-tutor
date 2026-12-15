@@ -24,6 +24,7 @@ from app.db.models import (
     Event,
     Exercise,
     Invite,
+    KbVersion,
     Lecture,
     LectureVersion,
     Misconception,
@@ -190,9 +191,10 @@ class InsightsService:
                          .join(Lecture, Lecture.id == LectureVersion.lecture_id).where(Section.id.in_(ids))).all()
         return {sid: {'section_id': sid, 'n': n, 'section': t, 'lecture_id': lid, 'lecture': lt} for sid, n, t, lid, lt in rows}
 
-    def _rt(self, sess) -> dict:
-        if sess.kb_version_id and self.guard is not None:
-            return self.guard.view(sess.kb_version_id)[0]
+    def _rt(self, sess, kv_id=None) -> dict:
+        kv_id = kv_id or sess.kb_version_id                # 一轮按它当时用的课程知识版本看（U10-02）
+        if kv_id and self.guard is not None:
+            return self.guard.view(kv_id)[0]
         return self.kb.rt
 
     # ---------------------------------------------------------------- 学情概况（FR-DSH-01）
@@ -406,7 +408,8 @@ class InsightsService:
             exs = {e.turn_id: e for e in s.scalars(select(Exercise).where(Exercise.session_id == conv_id))}
             best = self.tutor._best(s, list(exs.values()))
             audits = self.audits.for_turns(s, [t.id for t in turns]) if self.audits else {}
-            out = []
+            kvn = {k.id: k.n for k in s.scalars(select(KbVersion).where(KbVersion.id.in_({t.kb_version_id for t in turns} - {None})))}
+            out, prev_kv = [], None
             for t in turns:
                 e = exs.get(t.id)
                 ex = None if e is None else {
@@ -420,7 +423,13 @@ class InsightsService:
                           # 判题代码里出现改写比较、内置函数或运行环境的写法时，提示教师人工看一下（ADV-02）
                           'suspicious': ((_jl(t.agent_json, {}) or {}).get('submission') or {}).get('suspicious') or [],
                           # 问到的内容在没开放给这名学生的讲义里（R8-09）
-                          'outside_scope': (_jl(t.agent_json, {}) or {}).get('outside_scope') or []})
+                          'outside_scope': (_jl(t.agent_json, {}) or {}).get('outside_scope') or [],
+                          # 出题没成功或换了题型才出成的原因（U10-05）
+                          'exercise_note': next((f[3:] for f in (_jl(t.agent_json, {}) or {}).get('failures') or []
+                                                 if isinstance(f, str) and f.startswith('出题：')), None),
+                          # 这一轮起换用新版课程知识（讲义更新后，U10-02）：标出新版本号
+                          'kb_switch': kvn.get(t.kb_version_id) if prev_kv and t.kb_version_id and t.kb_version_id != prev_kv else None})
+                prev_kv = t.kb_version_id or prev_kv
                 out.append(v)
             return {'conversation': {'id': sess.id, 'title': self._title(sess), 'student': self._student(u),
                                      'guard_level': sess.guard_level, 'tutor_model': names.get(sess.tutor_model_id),
@@ -436,7 +445,7 @@ class InsightsService:
             if t is None:
                 raise AppError('E_NOT_FOUND')
             sess = self._conversation(s, p, t.session_id)
-            rt = self._rt(sess)
+            rt = self._rt(sess, t.kb_version_id)
             node_text = {k: v['text'] for k, v in rt['nodes'].items()}
             names = rt.get('unit_names', {})
             mu_idx = self._mu_index(s, sess.course_id)

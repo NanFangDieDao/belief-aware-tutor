@@ -4,6 +4,7 @@
 import { computed } from 'vue'
 import Icon from '@/components/Icon.vue'
 import type { ExerciseView } from '@/api/types'
+import MathText from '@/components/chat/MathText.vue'
 
 const props = defineProps<{ ex: ExerciseView; active: boolean }>()
 defineEmits<{ start: [] }>()
@@ -19,7 +20,7 @@ const allPassed = computed(() => !!best.value && best.value.passed === best.valu
         <h3>{{ ex.title }}</h3>
         <span class="diff" :class="{ hard: ex.difficulty === '提高' }">{{ ex.difficulty }}</span>
       </div>
-      <p class="stmt">{{ ex.statement }}</p>
+      <p class="stmt"><MathText :text="ex.statement" /></p>
       <div v-if="best" class="score" :class="{ ok: allPassed }">
         <span v-if="allPassed" class="okmark" aria-hidden="true"><Icon name="check" :size="11" /></span>
         <span class="num">{{ allPassed ? '全部通过' : `通过 ${best.passed}/${best.total}` }}</span>
@@ -37,7 +38,7 @@ const allPassed = computed(() => !!best.value && best.value.passed === best.valu
 </template>
 
 <style scoped>
-.ex { position: relative; overflow: hidden; display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; max-width: 540px; margin-top: 12px; border-radius: var(--r-card); animation: stagger-in 0.55s var(--spring-soft) 0.2s backwards; }
+.ex { position: relative; overflow: hidden; display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; margin-top: 12px; border-radius: var(--r-card); animation: stagger-in 0.55s var(--spring-soft) 0.2s backwards; }
 .tile { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; color: var(--tint); background: var(--tint-soft); }
 .main { flex: 1; min-width: 0; }
 .head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

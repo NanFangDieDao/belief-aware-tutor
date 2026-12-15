@@ -166,7 +166,7 @@ def test_full_turn_flow(ready):
     with c.db.tx() as s:
         t = s.get(Turn, acc['turn_id'])
         assert t.status == 'done' and t.final_text == final['text'] and t.route == 'full' and t.utt_type
-        assert t.code_attached and json.loads(t.code_runs_json) and t.prompt_version.startswith('fg-v5@') and 'plan-1.3' in t.prompt_version and 'guard-1.1' in t.prompt_version
+        assert t.code_attached and json.loads(t.code_runs_json) and t.prompt_version.startswith('fg-v5@') and 'plan-1.3' in t.prompt_version and 'guard-1.2' in t.prompt_version
         assert json.loads(t.plan_json)['mode'] in ('explain', 'review_code') and '【课程讲义】' in t.context_text
         agent = json.loads(t.agent_json)
         assert agent['citations'] and agent['scope']['active'] and not agent['failures']
@@ -285,17 +285,32 @@ def test_request_exercise_and_retry(ready):
     assert final['exercise'] and final['student_text'].startswith('请给我出一道关于')
     with c.db.tx() as s:
         assert s.get(Exercise, final['exercise']['id']).topic_id == json.loads(kv.runtime_json)['topics']['IS']['id']
+        title = s.get(Session, cid).title                       # W10-07：从练一练开的对话按节名起标题
+    assert title and title.startswith('练一练：'), title
+    cid2 = new_conv(s1)['id']                                      # W10-10：从“再练一下”建议开的对话同样叫“练一练：节名”
+    turn(s1, cid2, '我想再练一下「可变默认参数」，可以出一道练习吗？')
+    with c.db.tx() as s:
+        assert s.get(Session, cid2).title == '练一练：可变默认参数'
     # 参考解答第一次没通过：附上失败信息重试一次
     tid, ev = turn(s1, cid, '【坏题】再来一道练习')
     with c.db.tx() as s:
         e = s.scalar(select(Exercise).where(Exercise.turn_id == tid))
         assert e is not None and e.attempts == 2
-    # 两次都不通过：本轮不出题，改为讲解，记入外层失败
+    # 编程题两次都不通过：换成选择题再出（U10-05），出成了照常给练习，教师端记下原因
+    tid, ev = turn(s1, cid, '【编程题坏】再来一道练习')
+    got = ev[-1]['data']['exercise']
+    assert got is not None and got['kind'] == 'choice'
+    with c.db.tx() as s:
+        agent = json.loads(s.get(Turn, tid).agent_json)
+        assert any(f.startswith('出题：先出的题没通过检验，改出选择题') for f in agent['failures']) and agent['exercise_attempts'] == 3
+    # 换了题型仍不通过：本轮不出题，改为讲解，记入外层失败；回复里说的是界面上真有的入口
     tid, ev = turn(s1, cid, '【全坏题】再来一道练习')
     assert ev[-1]['data']['exercise'] is None
     with c.db.tx() as s:
-        agent = json.loads(s.get(Turn, tid).agent_json)
-        assert any(f.startswith('出题') for f in agent['failures']) and agent['exercise_attempts'] == 2
+        t = s.get(Turn, tid)
+        agent = json.loads(t.agent_json)
+        assert any(f.startswith('出题') for f in agent['failures']) and agent['exercise_attempts'] == 4
+        assert '“出一道练习”' not in (t.context_text or '')
 
 
 def test_plan_failure_and_uncovered(ready):

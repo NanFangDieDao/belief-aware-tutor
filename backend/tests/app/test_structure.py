@@ -219,3 +219,37 @@ def test_migration_0008_scope_seed(tmp_path):
     assert 'lecture_scope' not in inspect(eng).get_table_names()
     migrate(eng, 'head')
     eng.dispose()
+
+
+def test_migration_0011_turn_versions(tmp_path):
+    """TC-181（迁移部分）：已有轮次补上所在对话的知识版本与设置版本；没改过名的默认课程名记为系统起的；可回退再升回。"""
+    from app.db.database import make_engine, migrate
+    eng = make_engine(str(tmp_path / 'd.db'))
+    migrate(eng, '0010')
+    t = '2026-12-01T00:00:00Z'
+    import sqlite3
+    db = sqlite3.connect(str(tmp_path / 'd.db'))
+    db.executescript(f"""
+        INSERT INTO course (id, name, unit_ids_json, created_at) VALUES (1, 'Python 程序设计', '[]', '{t}'), (2, '大学物理', '[]', '{t}');
+        INSERT INTO user (id, login_name, display_name, role, secret_hash, disabled, created_at) VALUES (1, 'S01', 'S01', 'student', 'x', 0, '{t}');
+        INSERT INTO model (id, name, base_url, model_name, endpoint_key, source, created_at) VALUES (1, 'm', 'http://x', 'm', 'k', 'cloud', '{t}');
+        INSERT INTO course_config (id, course_id, version, tutor_model_id, reviewer_model_id, guard_level, created_by, created_at)
+               VALUES (7, 1, 1, 1, 1, 'full', 1, '{t}');
+        INSERT INTO kb_version (id, course_id, n, reason, runtime_json, sha256, created_at) VALUES (5, 1, 1, 'r', '{{}}', 'h', '{t}');
+        INSERT INTO session (id, user_id, course_id, config_id, guard_level, tutor_model_id, reviewer_model_id, origin, kb_version_id,
+                             started_at, last_active_at) VALUES (1, 1, 1, 7, 'full', 1, 1, 'live', 5, '{t}', '{t}');
+        INSERT INTO turn (id, session_id, seq, status, kind, student_text, prompt_version, created_at)
+               VALUES (1, 1, 1, 'done', 'message', 'hi', 'v', '{t}');
+    """)
+    db.commit()
+    db.close()
+    migrate(eng, 'head')
+    with eng.connect() as c:
+        x = c.exec_driver_sql
+        assert x('SELECT kb_version_id, config_id FROM turn').one() == (5, 7)
+        assert x('SELECT id, name_auto FROM course ORDER BY id').all() == [(1, 1), (2, 0)]
+    migrate(eng, '0010', True)
+    assert 'kb_version_id' not in {col['name'] for col in inspect(eng).get_columns('turn')}
+    assert 'accept_task_id' not in {col['name'] for col in inspect(eng).get_columns('lecture_version')}
+    migrate(eng, 'head')
+    eng.dispose()
