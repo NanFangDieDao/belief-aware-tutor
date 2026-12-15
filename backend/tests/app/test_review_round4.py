@@ -156,6 +156,36 @@ def test_u4_04_turn_fails_with_retry_when_limit_reached(ready):  # noqa: F811
     r = s1.post(f'{API}/conversations/{conv["id"]}/turns', json={'text': '列表和元组有什么区别？'})
     ev = read_stream(s1, r.json()['turn_id'])[-1]
     assert ev['event'] == 'error' and ev['data']['code'] == 'E_MODEL_TIMEOUT' and ev['data']['retryable'] is True, ev
+    # R10S-04：失败原因与所在步骤写进记录，教师端看得到
+    from app.db.models import Turn
+    from app.services.tutor import failure_note
+    import json as _json
+    with client.container.db.tx() as s:
+        t = s.get(Turn, r.json()['turn_id'])
+        f = _json.loads(t.agent_json)['failed']
+        assert f['code'] == 'E_MODEL_TIMEOUT' and f['step'] and f['elapsed_ms'] >= 0
+        assert failure_note(t).startswith('回复超时 · ') and '时' in failure_note(t)
+
+
+def test_r10s_04_exercise_turn_gets_longer_limit():
+    """TC-191（R10S-04）：一轮出现“出练习”阶段时，截止时刻放宽到出题轮的时限。"""
+    from app.services.guard import RouteTracker
+    from app.services.tutor import TutorService
+
+    class Bus:
+        def publish(self, *a, **k):
+            pass
+    svc = TutorService.__new__(TutorService)
+    svc.bus, svc.turn_limit_s, svc.exercise_turn_limit_s = Bus(), 90.0, 150.0
+    tr = RouteTracker(deadline=1000.0 + 90)
+    tr.t0 = 1000.0
+    emit = svc._emit(1, tr)
+    emit('drafting', {})
+    assert tr.deadline == 1090.0 and tr.stage == 'drafting'
+    emit('exercise', {})
+    assert tr.deadline == 1150.0 and tr.stage == 'exercise'
+    emit('rewriting', {'attempt': 2})
+    assert tr.rewriting and tr.attempt == 2 and tr.deadline == 1150.0
 
 
 # ---------------------------------------------------------------- U4-07、U4-08 语法错误

@@ -113,7 +113,7 @@ def test_repair_gives_up_after_two_rounds():
         calls.append(cfg.get('step'))
         return {'choices': [{'message': {'content': json.dumps({'probes': {'a': "x = 1 / 0\nprint('HOLDS=True')"}})}}]}, 0.1
     nodes = {'a': {'text': 't', 'kind': 'exec', 'probe': "x = 1 / 0\nprint('HOLDS=True')"}}
-    _cache, values, reasons, repaired = PL._run_probes({}, _run, nodes, chat)
+    _cache, values, reasons, repaired, _gaps = PL._run_probes({}, _run, nodes, chat)
     assert calls == ['probe_repair', 'probe_repair'] and values == {} and reasons == {'a': '验证代码报错'} and repaired == []
 
 

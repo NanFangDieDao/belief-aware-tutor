@@ -62,6 +62,7 @@ from app.services.domain import domain_of, infer_from_lecture, name_from_lecture
 from app.services.guard import review_cfg, spec_of
 from app.services.scope import scope_of
 
+META_WHY = '说法里混进了核对说明'          # 与 kb_builder.review.META_WHY 相同（R10S-01）
 log = logging.getLogger('app.lecture')
 
 MAX_BYTES = 30 << 20
@@ -686,6 +687,39 @@ class LectureService:
             if kv is None:
                 raise AppError('E_NOT_FOUND')
             return json.loads(kv.runtime_json)
+
+    def scrub_meta(self) -> int:
+        """启动时调用（第 10 轮服务器复测 R10S-01）：已生效的说法、误解里混进了核对说明（段落编号、“讲义未提及”“改正为”……）的，
+        改回待确认，原因写明，交给教师重新处理（一键处理会把它重写成独立的一句）；每门受影响的课程生成一次课程知识新版本。
+        改回之后不再是生效状态，所以重复调用不会再动它们。返回改动的条数。"""
+        now, n, topics, per_vid = utcnow(), 0, set(), {}
+        with self.db.tx() as s:
+            vids = s.scalars(select(Lecture.current_version_id).where(Lecture.is_sample == 0, Lecture.current_version_id.is_not(None))).all()
+            if not vids:
+                return 0
+            for M, eff in ((Claim, EFFECTIVE_CLAIM), (Misconception, EFFECTIVE_MU)):
+                rows = s.execute(select(M, Section.version_id).join(Topic, Topic.id == M.topic_id).join(Section, Section.id == Topic.section_id)
+                                 .where(Section.version_id.in_(vids), M.status.in_(eff))).all()
+                for c, vid in rows:
+                    if not VF.meta_talk(c.text):
+                        continue
+                    c.status, c.reason, c.updated_at = 'pending', META_WHY, now
+                    topics.add(c.topic_id)
+                    per_vid[vid] = per_vid.get(vid, 0) + 1
+                    n += 1
+            if not n:
+                return 0
+            for tid in topics:
+                self._refresh_summary(s, s.get(Topic, tid))
+            per = {}
+            for vid, k in per_vid.items():
+                cid = s.scalar(select(Lecture.course_id).join(LectureVersion, LectureVersion.lecture_id == Lecture.id)
+                               .where(LectureVersion.id == vid))
+                per[cid] = per.get(cid, 0) + k
+            for cid, k in per.items():
+                self._new_kb_version(s, cid, f'混进核对说明的 {k} 条改回待确认', None, merge=False)
+        log.warning('启动时有 %d 条说法或误解混进了核对说明，已改回待确认', n)
+        return n
 
     # ================================================================ 示例讲义
     def ensure_samples(self):

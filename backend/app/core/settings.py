@@ -26,6 +26,7 @@ class Settings:
     audit_workers: int = 2
     lecture_workers: int = 2               # 讲义导入（变更 C-017；U9-11 起默认 2，并按片轮转）
     turn_limit_s: float = 90.0             # 学生一轮的整体时限；模型无响应时到时结束，学生可重发（U4-04）
+    exercise_turn_limit_s: float = 150.0   # 要出练习的一轮放宽到这个时限（出题与检验要多次调用模型，R10S-04）
     sandbox_backend: str = 'bwrap'         # bwrap / subprocess（subprocess 只用于没有 bubblewrap 的开发机，自检不会通过）
     sandbox_concurrency: int = 4
     sandbox_queue_timeout_s: float = 15.0

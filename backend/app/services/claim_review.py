@@ -16,6 +16,7 @@ from algorithms.agent import inject as INJ
 from algorithms.kb_builder import build as KB
 from algorithms.kb_builder import review as RV
 from algorithms.kb_builder import split as SP
+from algorithms.kb_builder import verify as VF
 from app.core.clock import utcnow
 from app.core.errors import AppError
 from app.core.llm_gateway import call_context
@@ -286,7 +287,8 @@ class ClaimReviewService:
                 if _l(pr.detail_json, {}).get('accept_task') == accept_id]
 
     def restore(self, p, vid) -> dict:
-        """“先停用”的一组全部恢复（U10-01）：没能确认而先停用的条目改为确认，生成一次课程知识新版本。"""
+        """“先停用”的一组全部恢复（U10-01）：没能确认而先停用的条目改为确认，生成一次课程知识新版本。
+        说法里混进了核对说明的不恢复（R10S-01）。"""
         with self.db.tx() as s:
             v, lec = self.lectures._version(s, p, vid)
             at = s.get(Task, v.accept_task_id) if v.accept_task_id else None
@@ -298,6 +300,8 @@ class ClaimReviewService:
                 d = _l(pr.detail_json, {})
                 c = self._target(s, pr)
                 if not d.get('fallback') or d.get('restored') or c is None or c.status != 'disabled':
+                    continue
+                if VF.meta_talk(c.text):                    # 说法里混进了核对说明的不恢复（R10S-01）
                     continue
                 c.status, c.updated_by, c.updated_at = 'confirmed', p.id, now
                 pr.detail_json = _j({**d, 'restored': True})

@@ -59,10 +59,14 @@ const INLINE_MATH = /\\\(([\s\S]+?)\\\)|(?<![\w$\\])\$([^$\n]{1,300}?)\$(?![\w$]
 // “** 文字 **”星号内侧有空格时也按加粗认（只在里面有汉字时，免得把 a ** b 这类代码当成加粗，R10-05）
 const LOOSE_BOLD = /\*\*[ \t\u3000]+([^*\n]*?[\u4e00-\u9fff][^*\n]*?)[ \t\u3000]*\*\*|\*\*([^*\n]*?[\u4e00-\u9fff][^*\n]*?)[ \t\u3000]+\*\*/g
 
+// $…$ 里是不是公式：有 \ ^ _ = 的算；两端不留空格、含字母、不长的算；两侧留空格的短式子（“$ mg $”“$ A $”，
+// 不超过 20 字、含字母、没有汉字、不是纯数字或金额）也算（R10S-03）
 function isMath(inner: string, dollar: boolean): boolean {
   if (!dollar) return true
   const tight = /^\S/.test(inner) && /\S$/.test(inner)
-  return /[\\^_=]/.test(inner) || (tight && /[a-zA-Z]/.test(inner) && inner.length <= 40)
+  if (/[\\^_=]/.test(inner) || (tight && /[a-zA-Z]/.test(inner) && inner.length <= 40)) return true
+  const t = inner.trim()
+  return t.length > 0 && t.length <= 20 && /[a-zA-Z]/.test(t) && !/[\u4e00-\u9fff]/.test(t) && !/^[\d.,\s]+[kKmMwW]?$/.test(t)
 }
 
 function withMath(text: string, cites: Cite[]): Seg[] {

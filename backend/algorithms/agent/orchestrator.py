@@ -49,6 +49,7 @@ class AgentDeps:
     domain: D.Domain = D.DEFAULT                      # 课程领域（N8-01）：外层提示词按它拼写
     search_outside: Callable[[str, int], list] | None = None   # 学习范围以外的讲义（R8-09）：只用来判断“讲义未覆盖”
     prior_sources: list = field(default_factory=list)   # 本对话前面核对过的出处 [{q, found}]，旧在前（R8-10）
+    time_left: Callable[[], float | None] | None = None  # 本轮还剩多少秒（R10S-04）：快到时限时不再改写
 
 
 @dataclass
@@ -249,7 +250,7 @@ def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps:
     try:
         rec = fg_step.process_turn(deps.fg, state, turn_no, fg_text, run_code=deps.run_code, emit=emit, classify=True,
                                    level=deps.level, context_hook=hook if deps.agentic else None,
-                                   compare_yield=compare_yield if deps.agentic else None)
+                                   compare_yield=compare_yield if deps.agentic else None, time_left=deps.time_left)
     finally:
         pool.shutdown(wait=False, cancel_futures=True)
     talk = bool(out.get('talk')) and rec['fg'].get('route') == 'talk'
