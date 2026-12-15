@@ -32,6 +32,8 @@ const auth = useAuth()
 // 没有可学的课程（都归档了，U9-09）或课程还没开放：安静的空状态，不取数
 const noCourse = computed(() => !auth.course)
 const notReady = computed(() => noCourse.value || auth.course?.configured === false)
+// 学过、后来不再开放的课程（U11-03）：旧对话照常能看，不能再发消息、要练习
+const ended = computed(() => !!auth.course?.ended)
 // 课程里没有代码（N8-01）：不显示代码面板、运行与“附上代码”
 const hasCode = computed(() => !!auth.course && auth.course.has_code !== false)
 const text = ref('')
@@ -101,6 +103,7 @@ async function load() {
   loading.value = true
   try {
     if (notReady.value) { cv.view = null; return }
+    if (!cid.value && ended.value) { cv.view = null; return }
     if (!cid.value) {
       const id = await cv.ensureNew()
       router.replace(`/learn/c/${id}`)
@@ -264,9 +267,13 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
             <span class="hello-mark drop-in" aria-hidden="true"><LogoMark :size="56" label="" /></span>
             <h1 class="hello-t">{{ noCourse ? '现在没有正在开的课程' : '课程还没开放' }}</h1>
           </div>
+          <div v-else-if="ended && !cid" class="hello">
+            <span class="hello-mark drop-in" aria-hidden="true"><LogoMark :size="56" label="" /></span>
+            <h1 class="hello-t">这门课已经结束</h1>
+          </div>
 
           <!-- 新对话：欢迎与开场建议（generative-ai.md › Inputs、Transparency） -->
-          <div v-if="empty" class="hello">
+          <div v-if="empty && !ended" class="hello">
             <span class="hello-mark drop-in" aria-hidden="true"><LogoMark :size="56" label="" /></span>
             <h1 class="hello-t">今天想学点什么？</h1>
             <div v-if="cv.suggestions.length" class="sugg" role="list" aria-label="开场建议">
@@ -316,9 +323,9 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
               <PracticeCard v-if="t.exercise && t.exercise.kind && t.exercise.kind !== 'code'" :ex="t.exercise" />
               <ExerciseCard v-else-if="t.exercise" :ex="t.exercise" :active="cv.exercise?.id === t.exercise.id && cv.panelOpen" @start="cv.startExercise(t.exercise)" />
               <p v-if="t.exercise_failed && !t.exercise" class="ex-fail" data-test="exercise-failed">
-                <span>这次没出成题</span><template v-if="t.turn_id === lastId && !busy"> · <button type="button" :disabled="offering" @click="retryExercise(t)">再试一次</button></template>
+                <span>这次没出成题</span><template v-if="t.turn_id === lastId && !busy && !ended"> · <button type="button" :disabled="offering" @click="retryExercise(t)">再试一次</button></template>
               </p>
-              <button v-if="t.offer && t.turn_id === lastId && !busy" class="offer" type="button" :disabled="offering" @click="takeOffer(t)">
+              <button v-if="t.offer && t.turn_id === lastId && !busy && !ended" class="offer" type="button" :disabled="offering" @click="takeOffer(t)">
                 <Icon name="pencil" :size="14" /><span>练一道：{{ t.offer.title }}</span>
               </button>
               <div class="fb" role="group" aria-label="这条回复有帮助吗">
@@ -350,7 +357,8 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
         </div>
       </div>
 
-      <form class="composer" @submit.prevent="send()">
+      <p v-if="ended" class="composer ended" role="status">这门课已经结束</p>
+      <form v-else class="composer" @submit.prevent="send()">
         <div class="field-wrap">
           <textarea ref="input" v-model="text" :disabled="busy || notReady" rows="1" maxlength="4000" placeholder="问问题，或者让我出一道练习"
                     aria-label="消息" @keydown="onKey" />
@@ -476,6 +484,7 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
 
 /* 输入区：一张浮起的纸片，聚焦时墨色光圈；发送是圆形墨滴按钮 */
 .composer { max-width: 780px; width: 100%; margin: 0 auto; display: grid; gap: 6px; padding: 6px 8px 0; }
+.composer.ended { justify-items: center; margin-bottom: 14px; padding: 14px 8px; border-top: 1px solid var(--border); color: var(--text-3); font-size: var(--fs-subhead); }
 .field-wrap { position: relative; display: flex; align-items: flex-end; border-radius: 22px; background: var(--surface); box-shadow: 0 18px 40px -24px rgba(17, 26, 46, 0.35), inset 0 0 0 1px var(--border); transition: box-shadow var(--dur) var(--ease); }
 .field-wrap:focus-within { box-shadow: 0 18px 40px -24px rgba(17, 26, 46, 0.35), inset 0 0 0 1.5px var(--tint), var(--ring); }
 .field-wrap textarea { flex: 1; resize: none; border: none; background: transparent; color: var(--text); font: inherit; font-size: var(--fs-body); line-height: 1.5; padding: 15px 8px 15px 20px; min-height: 54px; max-height: 200px; field-sizing: content; }

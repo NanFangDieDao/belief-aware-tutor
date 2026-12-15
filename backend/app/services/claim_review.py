@@ -245,7 +245,7 @@ class ClaimReviewService:
             pr.status, pr.decided_by, pr.decided_at = 'accepted', p.id, now
             self.lectures._refresh_summary(s, s.get(Topic, c.topic_id))
             self.lectures._log(s, p, 'lecture.review.decide', f'claim_proposal:{pr.id}', {'code': c.code, 'choice': choice})
-            self.lectures._new_kb_version(s, lec.course_id, f'{c.code} {dict(lecture="按讲义", suggested="按建议改", disable="停用")[choice]}',
+            self.lectures._new_kb_version(s, lec.course_id, f'{c.code} { {"lecture": "按讲义", "suggested": "按建议改", "disable": "停用"}[choice]}',
                                           p.id)
             return self._view(s, v)
 

@@ -61,6 +61,7 @@ async function create() {
     err.value = e instanceof ApiError ? (e.detail.fields ? `${e.message}（${(e.detail.fields as string[]).join('、')}）` : e.message) : '登记失败'
   }
 }
+const usedBy = (m: ModelRow, role: 'tutor' | 'reviewer') => (m.used_by || []).filter((u) => u.role === role)
 </script>
 
 <template>
@@ -90,6 +91,15 @@ async function create() {
         <dl>
           <dt>地址</dt><dd class="num url">{{ m.base_url }}</dd>
           <dt>密钥变量</dt><dd class="num">{{ m.api_key_env || '（无需密钥）' }}</dd>
+          <template v-if="m.purpose !== 'embedding'"><dt>使用中</dt>
+          <dd>
+            <template v-if="usedBy(m, 'tutor').length || usedBy(m, 'reviewer').length">
+              <span v-if="usedBy(m, 'tutor').length">导师：<template v-for="(u, k) in usedBy(m, 'tutor')" :key="u.course_id"><template v-if="k">、</template><RouterLink :to="`/teach/courses/${u.course_id}#tutor`">{{ u.name }}</RouterLink></template></span>
+              <span v-if="usedBy(m, 'tutor').length && usedBy(m, 'reviewer').length">；</span>
+              <span v-if="usedBy(m, 'reviewer').length">审稿：<template v-for="(u, k) in usedBy(m, 'reviewer')" :key="u.course_id"><template v-if="k">、</template><RouterLink :to="`/teach/courses/${u.course_id}#tutor`">{{ u.name }}</RouterLink></template></span>
+            </template>
+            <span v-else class="dim">没有课程在用</span>
+          </dd></template>
           <template v-if="m.purpose !== 'embedding'"><dt>体检建议</dt>
           <dd>
             <template v-if="m.latest_checkup">

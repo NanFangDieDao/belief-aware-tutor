@@ -21,6 +21,15 @@ class CourseOut(BaseModel):
     domain_auto: bool = False       # 领域还是推断出来的（教师没有改过）
     archived: bool = False          # 已归档（U9-06）：教师端课程列表收起；学生端不列出
     name_auto: bool = False         # 课程名是按讲义起的或还是占位名（U10-06）；教师改过名为 False
+    ended: bool = False             # 学生：这门课已不开放，但他学过，只能看（U11-03）
+
+
+class CourseCard(CourseOut):
+    """课程页的卡片（U11-03）。"""
+    lectures: int = 0               # 启用中的讲义数
+    scope: str = '不开放'           # 开放给（摘要）：全体学生 / 2 个班级 / 不开放
+    closed: bool = True
+    students: int = 0               # 开放范围算出的学生数
 
 
 class LoginIn(BaseModel):
@@ -72,6 +81,7 @@ class BatchRow(BaseModel):
     count: int
     active: int                      # 仍有效的账号数
     created_at: str
+    group: str | None = None         # 学生批次所在的班级（U11-03）
 
 
 class InviteBatch(BaseModel):
@@ -109,6 +119,27 @@ class TeacherRow(BaseModel):
     joined_at: str
     disabled: bool
     last_login_at: str | None
+
+
+class CourseName(BaseModel):
+    id: int
+    name: str
+
+
+class TeacherAccount(BaseModel):
+    """设置 › 教师账号（U11-03）。"""
+    id: int
+    login_name: str
+    display_name: str
+    disabled: bool
+    last_login_at: str | None
+    admin: bool                      # 系统管理教师
+    batch: str | None
+    courses: list[CourseName]        # 任教的课程
+
+
+class TeacherAdd(BaseModel):
+    user_id: int
 
 
 class RevokeOut(BaseModel):

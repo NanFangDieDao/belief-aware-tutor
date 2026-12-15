@@ -38,6 +38,7 @@ from app.db.models import (
     Chunk,
     Course,
     CourseConfig,
+    CourseMember,
     Event,
     Exercise,
     Invite,
@@ -63,7 +64,7 @@ from app.services.checkup import resolve_level
 from app.services.domain import domain_of
 from app.services.guard import RouteTracker, bound_chat, review_cfg
 from app.services.purge import Purger
-from app.services.scope import allowed_lectures
+from app.services.scope import allowed_lectures, require_open
 
 log = logging.getLogger('app.tutor')
 MAX_TEXT, MAX_CODE = 4000, 20000
@@ -259,8 +260,9 @@ class TutorService:
         """新建对话：课程当前设置版本与最新课程知识版本，检查范围为空（DOC-04 5.2）。
 
         scope：只有评估脚本账号可以指定（知识点编码列表），此时关闭检索与规划，检查范围固定（DOC-04 5.2 评估对话）。"""
-        if cid not in p.course_ids:
-            raise AppError('E_FORBIDDEN')
+        if cid not in p.course_ids:                                      # 学生看不到的课程（含已归档）当作不存在（U9-10）
+            raise AppError('E_NOT_FOUND' if p.role == 'student' else 'E_FORBIDDEN')
+        require_open(p, cid)                                             # 已结束的课程不开新对话（U11-03）
         self._rate(p.id, 'conversation', CONVS_PER_MINUTE)
         with self.db.tx() as s:
             course = s.get(Course, cid)
@@ -306,13 +308,17 @@ class TutorService:
             return True
         return False
 
-    def _owned(self, s, p, cid) -> Session:
+    def _owned(self, s, p, cid, write=False) -> Session:
         sess = s.get(Session, cid)
         # 2：删除中（N8-03）。别人的对话也当作不存在，不透露这个编号有没有对话（R8-15）
         if sess is None or sess.archived == 2 or sess.user_id != p.id:
             raise AppError('E_NOT_FOUND')
         if p.role != 'teacher' and s.scalar(select(Course.archived).where(Course.id == sess.course_id)):
             raise AppError('E_NOT_FOUND', '这门课已归档')                # 归档的课程不再接受新消息（U9-10）
+        if p.role == 'student' and sess.course_id not in p.course_ids:
+            raise AppError('E_NOT_FOUND', '这门课没有开放')             # 没开放给他、他也没学过（U11-03）
+        if write:
+            require_open(p, sess.course_id)                              # 已结束的课程只能看（U11-03）
         return sess
 
     def _title(self, sess):
@@ -382,6 +388,7 @@ class TutorService:
         with self.db.tx() as s:
             q = select(Session).where(Session.user_id == p.id, Session.origin == 'live', Session.archived == int(bool(archived)))
             q = q.where(Session.course_id.in_(select(Course.id).where(Course.archived == 0)))   # 归档课程的对话不列（U9-09）
+            q = q.where(Session.course_id.in_(p.course_ids or [-1]))          # 没开放、也没学过的课程不列（U11-03）
             if course_id:
                 q = q.where(Session.course_id == course_id)
             total = s.scalar(select(func.count()).select_from(q.subquery()))
@@ -516,7 +523,7 @@ class TutorService:
         if not code or len(code) > MAX_CODE:
             raise AppError('E_VALIDATION', detail={'fields': ['code']})
         with self.db.tx() as s:
-            self._owned(s, p, cid)
+            self._owned(s, p, cid, write=True)
         self._rate(p.id)
         r = self.sandbox.run(code)
         return {'ok': r.ok, 'stdout': r.stdout, 'stderr': r.stderr, 'elapsed_ms': r.elapsed_ms, 'limited': r.limited,
@@ -564,8 +571,10 @@ class TutorService:
             raise AppError('E_VALIDATION', detail={'fields': ['code']})
         self._rate(p.id, 'send', SENDS_PER_MINUTE)
         with self.db.tx() as s:
-            sess = self._owned(s, p, cid)
+            sess = self._owned(s, p, cid, write=True)
             t = self._new_turn(s, sess, text, code, agent={'request': request} if request else None)
+            if sess.origin == 'live' and s.get(CourseMember, (sess.course_id, p.id)) is None:   # 学过这门课的记录（U11-03）
+                s.add(CourseMember(course_id=sess.course_id, user_id=p.id, role='student', created_at=utcnow()))
             tid, seq, level = t.id, t.seq, sess.guard_level
         self.executor.submit(self._process, tid)
         return {'turn_id': tid, 'seq': seq, 'stream': f'/api/v1/turns/{tid}/stream', 'level': level}
@@ -574,7 +583,7 @@ class TutorService:
         """学生点“出一道练习”：作为一轮处理，规划必出题（DOC-05 3.2）。"""
         title = None
         with self.db.tx() as s:
-            sess = self._owned(s, p, cid)
+            sess = self._owned(s, p, cid, write=True)
             if section_id:
                 sec = s.get(Section, section_id)
                 if sec is None or sec.topic_id is None:
@@ -615,7 +624,7 @@ class TutorService:
             e = s.get(Exercise, eid)
             if e is None:
                 raise AppError('E_NOT_FOUND')
-            sess = self._owned(s, p, e.session_id)
+            sess = self._owned(s, p, e.session_id, write=True)
             if e.status != 'ready':
                 raise AppError('E_EXERCISE_CLOSED')
             if sess.busy_turn_id is not None:
@@ -628,7 +637,7 @@ class TutorService:
               'failed': [] if j.get('not_run') else [{'name': x['name'], 'hint': x.get('hint', '')} for x in j['results'] if x['status'] != 'pass'],
               'error': j['error'], 'not_run': bool(j.get('not_run'))}
         with self.db.tx() as s:
-            sess = self._owned(s, p, cid)
+            sess = self._owned(s, p, cid, write=True)
             sub = Submission(exercise_id=eid, user_id=p.id, code=code, passed=j['passed'], total=j['total'],
                              results_json=_j(j['results']), error=j['error'], created_at=utcnow())
             s.add(sub)
@@ -657,7 +666,7 @@ class TutorService:
             e = s.get(Exercise, eid)
             if e is None:
                 raise AppError('E_NOT_FOUND')
-            sess = self._owned(s, p, e.session_id)
+            sess = self._owned(s, p, e.session_id, write=True)
             if e.status != 'ready':
                 raise AppError('E_EXERCISE_CLOSED')
             if sess.busy_turn_id is not None:
@@ -680,7 +689,7 @@ class TutorService:
               'error': j['error'], 'not_run': False, 'kind': kind}
         judge = text + '。' + j['detail'] + ('。学生答错的地方先引导学生自己想，不要直接说出答案。' if j['passed'] < j['total'] else '')
         with self.db.tx() as s:
-            sess = self._owned(s, p, cid)
+            sess = self._owned(s, p, cid, write=True)
             sub = Submission(exercise_id=eid, user_id=p.id, code=stored, passed=j['passed'], total=j['total'],
                              results_json=_j(j['results']), error=j['error'], created_at=utcnow())
             s.add(sub)

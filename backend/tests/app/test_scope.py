@@ -23,7 +23,7 @@ def _sections(sc, cid):
 
 
 def test_scope_by_group_takes_effect_immediately(kb):  # noqa: F811
-    """TC-152：新讲义不开放；开放给一班后只有一班能看到、检索到、练到；改为全体后二班立即能用；移出后已有对话保留、不再用这份讲义。"""
+    """TC-152：新讲义随课程；改为只开放给一班后只有一班能看到、检索到、练到；改为全体后二班立即能用；移出后已有对话保留、不再用这份讲义。"""
     client, cid, _ = kb
     (a,) = _students(client, cid, 'b-one', '一班')
     (b,) = _students(client, cid, 'b-two', '二班')
@@ -35,8 +35,9 @@ def test_scope_by_group_takes_effect_immediately(kb):  # noqa: F811
     lid, vid = r.json()['lecture_id'], r.json()['version_id']
     assert wait(client, vid)['status'] == 'ready'
     lec = client.get(f'{API}/courses/{cid}/lectures').json()[0]
-    assert lec['scope'] == {'all': False, 'groups': [], 'users': [], 'closed': False}               # 新导入的讲义默认不开放
-    assert _sections(a, cid) == [] and _sections(b, cid) == []
+    assert lec['scope'] == {'mode': 'course', 'all': False, 'groups': [], 'users': [], 'closed': False,   # 新导入的讲义随课程（U11-03）
+                            'course': {'label': '2 个班级', 'closed': False}}
+    assert _sections(a, cid) and _sections(b, cid)
 
     r = client.put(f'{API}/lectures/{lid}/scope', json={'groups': [gid['一班']]})
     assert r.status_code == 200 and r.json()['groups'] == [{'id': gid['一班'], 'name': '一班'}]
@@ -57,7 +58,8 @@ def test_scope_by_group_takes_effect_immediately(kb):  # noqa: F811
     with client.container.db.tx() as s:
         assert '【课程讲义】' in s.get(Turn, tb2).context_text
 
-    assert client.put(f'{API}/lectures/{lid}/scope', json={}).json() == {'all': False, 'groups': [], 'users': [], 'closed': True}
+    assert client.put(f'{API}/lectures/{lid}/scope', json={}).json() == {'mode': 'custom', 'all': False, 'groups': [], 'users': [],
+                                                                          'closed': True, 'course': {'label': '2 个班级', 'closed': False}}
     ta2, _ = turn(a, ca, '再讲讲默认参数？')
     with client.container.db.tx() as s:
         assert '【课程讲义】' not in (s.get(Turn, ta2).context_text or '')

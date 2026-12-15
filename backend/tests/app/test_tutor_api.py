@@ -69,8 +69,13 @@ def add_models(c, base, level='full'):
 def student_client(client, n=1):
     c = client.container
     out = []
+    from sqlalchemy import select
+
+    from app.db.models import CourseScope, User
     with c.db.tx() as s:
         creds = [c.auth.create_user(s, 'student', 1) for _ in range(n)]
+        for uid in s.scalars(select(User.id).where(User.login_name.in_([x for x, _ in creds]))):   # 课程开放给他（U11-03）
+            s.add(CourseScope(course_id=1, target='user', target_id=uid))
     for login, code in creds:
         sc = TestClient(client.app, headers={'X-Requested-With': 'fetch'})
         assert sc.post(f'{API}/auth/login', json={'login_name': login, 'invite_code': code}).status_code == 200
@@ -350,7 +355,7 @@ def test_busy_and_validation(ready):
     with client.container.db.tx() as s:
         assert s.scalars(select(Turn).where(Turn.session_id == cid)).all() == []
     assert s1.post(f'{API}/conversations', json={'course_id': 1, 'scope': ['DF']}).status_code == 403   # 只有评估账号可指定范围
-    assert s1.post(f'{API}/conversations', json={'course_id': 99}).status_code == 403
+    assert s1.post(f'{API}/conversations', json={'course_id': 99}).status_code == 404
 
 
 def test_rename_and_archive(ready):

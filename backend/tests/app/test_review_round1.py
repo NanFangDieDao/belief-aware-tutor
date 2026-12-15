@@ -183,13 +183,16 @@ def test_adv09_static_files_stay_in_dist(tmp_path):
 def test_adv08_revoke_scoped_to_course(lead):
     client, cid, first = lead
     t2 = login(client, client.post(f'{API}/courses/{cid}/invites', json={'role': 'teacher', 'count': 1, 'batch': 'co'}).json()['items'][0])
-    # T02 自己再开一门课；T01 作废 T02 所在批次：T02 只被移出本课程，另一门课照常
+    # T02 自己再开一门课；T01 把 T02 移出本课程：另一门课照常（U11-03 起教师账号不随课程，移出在课程的协作教师里做）
     other = t2.post(f'{API}/courses', json={'name': '数据结构'}).json()['id']
-    assert client.post(f'{API}/courses/{cid}/invites/co/revoke').json()['revoked'] == 1
+    uid2 = t2.get(f'{API}/me').json()['user']['id']
+    assert client.delete(f'{API}/courses/{cid}/teachers/{uid2}').status_code == 200
     me = t2.get(f'{API}/me')
     assert me.status_code == 200 and [c['id'] for c in me.json()['courses']] == [other]
     assert t2.get(f'{API}/courses/{cid}/teachers').status_code == 403
-    assert client.get(f'{API}/courses/{cid}/invites', params={'batch': 'co'}).json()['items'][0]['disabled'] is True
+    # 停用整批时，T02 是“数据结构”的首位教师，不会被停用
+    assert client.post(f'{API}/invite-batches/co/revoke').json()['revoked'] == 0
+    assert t2.get(f'{API}/me').status_code == 200
     # 协作教师不能停用首位教师所在的批次里的首位教师
     t3 = login(client, client.post(f'{API}/courses/{cid}/invites', json={'role': 'teacher', 'count': 1, 'batch': 'co3'}).json()['items'][0])
     with client.container.db.tx() as s:

@@ -41,7 +41,7 @@ describe('讲义导入进度（U11-01）', () => {
       es.emit('section', 2, { title: '第一章 › 变量' })
       es.emit('progress', 3, { done: 12, total: 40 })
       await nextTick()
-      expect(bar.value).toBe('整理知识点：变量 12/40')
+      expect(bar.value).toBe('刚整理完：变量 12/40')
       es.fail()                                            // 断开 5 秒后才提示
       vi.advanceTimersByTime(4000)
       expect(states[7].offline).toBe(false)
@@ -50,7 +50,7 @@ describe('讲义导入进度（U11-01）', () => {
       FakeES.all[FakeES.all.length - 1].emit('progress', 1797358050971, { done: 13, total: 40 })
       await nextTick()
       expect(states[7].offline).toBe(false)
-      expect(bar.value).toBe('整理知识点：变量 13/40')
+      expect(bar.value).toBe('刚整理完：变量 13/40')
     })
     scope.stop()
   })

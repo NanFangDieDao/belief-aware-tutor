@@ -23,7 +23,7 @@ def test_migration_matches_models(container):
         assert conn.exec_driver_sql('PRAGMA journal_mode').scalar() == 'wal'
         assert conn.exec_driver_sql('PRAGMA foreign_keys').scalar() == 1
     names = inspect(container.db.engine).get_table_names()
-    assert len([n for n in names if not n.startswith('chunk_fts')]) == 44   # 43 张表 + alembic_version（迁移 0004 新增 4 张，0007 新增 1 张，0008 新增 3 张）
+    assert len([n for n in names if not n.startswith('chunk_fts')]) == 45   # 44 张表 + alembic_version（迁移 0004 新增 4 张，0007 新增 1 张，0008 新增 3 张，0012 新增 1 张）
     assert 'chunk_fts' in names                                             # FTS5 三元组索引（迁移 0003）
 
 
@@ -207,13 +207,14 @@ def test_migration_0008_scope_seed(tmp_path):
           f"(3, 1, '秋季一班', 1, '{t}'), (4, 1, 'eval-1', 1, '{t}')")
         x(f"INSERT INTO lecture (id, course_id, title, is_sample, status, created_by, created_at) VALUES "
           f"(1, 1, 'L', 0, 'active', 1, '{t}')")
-    migrate(eng, 'head')
+    migrate(eng, '0011')
     with eng.connect() as c:
         x = c.exec_driver_sql
         assert x('SELECT domain, has_code, domain_auto FROM course').one() == ('Python', 1, 0)
         assert x('SELECT lecture_id, target, target_id FROM lecture_scope').all() == [(1, 'all', None)]
         assert x('SELECT name FROM course_group').all() == [('秋季一班',)]
         assert sorted(r[0] for r in x('SELECT user_id FROM course_group_member')) == [2, 3]
+    migrate(eng, 'head')
     migrate(eng, '0007', True)
     assert 'domain' not in {col['name'] for col in inspect(eng).get_columns('course')}
     assert 'lecture_scope' not in inspect(eng).get_table_names()

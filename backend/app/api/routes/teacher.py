@@ -58,9 +58,10 @@ def process(tid: int, p: Principal = Depends(staff), c=Depends(container)):
 
 # ---------------------------------------------------------------- 学生（FR-DSH-06）
 @router.get('/courses/{cid}/students')
-def students(cid: int, frm: str | None = FROM, to: str | None = TO, group: int | None = None, p: Principal = Depends(staff),
-             c=Depends(container)):
-    return c.insights.students(p, cid, frm, to, group)
+def students(cid: int, frm: str | None = FROM, to: str | None = TO, group: int | None = None, disabled: bool = False,
+             p: Principal = Depends(staff), c=Depends(container)):
+    """课程的学生名单（U11-03）：开放给他、或在本课学过的；in_scope 为假表示已不在开放范围内。disabled=1 时含已停用的。"""
+    return c.insights.students(p, cid, frm, to, group, disabled)
 
 
 @router.get('/courses/{cid}/students/{uid}')

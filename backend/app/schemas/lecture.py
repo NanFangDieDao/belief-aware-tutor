@@ -71,12 +71,19 @@ class ScopeUser(BaseModel):
     login_name: str
 
 
+class CourseScopeRef(BaseModel):
+    label: str                    # 课程现在开放给谁：全体学生 / 2 个班级 / 不开放
+    closed: bool
+
+
 class LectureScopeOut(BaseModel):
-    """讲义开放给谁（N8-05）：三项都空表示还没开放给学生。"""
+    """讲义开放给谁（N8-05）：mode 为 course 时随课程（U11-03），为 custom 时按 all / groups / users，都空就是不开放。"""
+    mode: Literal['course', 'custom'] = 'course'
     all: bool = False
     groups: list[ScopeRef] = []
     users: list[ScopeUser] = []
-    closed: bool = False          # 教师明确设为不开放（W10-02）；新导入还没选过的为假
+    closed: bool = False          # 自定范围里一项都没选
+    course: CourseScopeRef | None = None
 
 
 class LectureOut(BaseModel):

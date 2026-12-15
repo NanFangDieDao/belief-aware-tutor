@@ -24,6 +24,14 @@ const rows = computed(() => cv.list.filter((x) => x.n_turns > 0 || x.id === curr
 const groups = computed(() => groupByAge(rows.value))
 const menuFor = ref<number | null>(null)
 const showArchived = ref(false)
+// 学过、后来不再开放的课程排在后面，标“已结束”，只能看（U11-03）
+const courses = computed(() => auth.me?.courses ?? [])
+const open = computed(() => courses.value.filter((c) => !c.ended))
+const ended = computed(() => courses.value.filter((c) => c.ended))
+function switchCourse(e: Event) {
+  auth.selectCourse(Number((e.target as HTMLSelectElement).value))
+  window.location.assign('/learn')
+}
 
 onMounted(() => { if (!cv.listLoaded) cv.loadList().catch(toastError) })
 function go() { if (compact.value) toggleSidebar(false) }
@@ -86,9 +94,19 @@ const when = (ts: string) => {
       <div class="who">
         <LogoMark :size="30" label="" aria-hidden="true" class="mark" />
         <span class="course">{{ auth.course?.name }}</span>
+        <span v-if="auth.course?.ended" class="ended-tag">已结束</span>
       </div>
+      <label v-if="courses.length > 1" class="course-switch">
+        <span class="sr-only">切换课程</span>
+        <select class="select" :value="auth.course?.id" @change="switchCourse">
+          <option v-for="c in open" :key="c.id" :value="c.id">{{ c.name }}</option>
+          <optgroup v-if="ended.length" label="已结束">
+            <option v-for="c in ended" :key="c.id" :value="c.id">{{ c.name }}</option>
+          </optgroup>
+        </select>
+      </label>
       <div class="actions">
-        <button class="btn btn-primary new" type="button" :disabled="!auth.course || auth.course.configured === false" @click="newChat"><Icon name="compose" :size="16" />新对话</button>
+        <button class="btn btn-primary new" type="button" :disabled="!auth.course || auth.course.configured === false || auth.course.ended" @click="newChat"><Icon name="compose" :size="16" />新对话</button>
         <RouterLink to="/learn/progress" class="item" :class="{ on: route.path === '/learn/progress' }"
                     :aria-current="route.path === '/learn/progress' ? 'page' : undefined" @click="go">
           <Icon name="target" :size="18" /><span>学习进度</span>
@@ -191,4 +209,8 @@ ul { position: relative; list-style: none; margin: 0; padding: 0; }
 .archived .conv-link { color: var(--text-muted); }
 @media (pointer: coarse) { .conv-link, .item, .new { min-height: 44px; } .more { width: 40px; height: 40px; } }
 @media (max-width: 900px) { .sb { position: fixed; left: 0; top: 0; bottom: 0; height: auto; z-index: 60; background: var(--glass-strong); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); border-radius: 0 var(--r-panel) var(--r-panel) 0; box-shadow: var(--shadow-xl); } }
+/* 课程切换：学生同时在几门课时才出现；已结束的课程收在“已结束”里（U11-03） */
+.course-switch { display: block; padding: 0 0 12px; }
+.course-switch .select { width: 100%; min-height: 34px; font-size: var(--fs-subhead); }
+.ended-tag { flex-shrink: 0; height: 20px; padding: 0 7px; display: inline-flex; align-items: center; border-radius: var(--r-tag); background: var(--fill); color: var(--text-muted); font-size: var(--fs-caption); font-weight: 600; }
 </style>

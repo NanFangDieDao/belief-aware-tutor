@@ -1,5 +1,5 @@
 // 对抗式审查第 11 轮的界面复核（TC-203）。
-// U11-01：教师上传一份多节讲义后停在讲义页不动，每 0.5 秒读一次进度：x/x 至少涨三次、横条变宽、进行中有流动光泽，不离开页面就走到完成。
+// U11-01、W11-01/02：教师上传一份多节讲义后停在讲义页不动，每 0.5 秒读一次进度：x/x 至少涨三次、横条变宽、进行中有流动光泽，章节行与“知识点 N”跟着更新，不离开页面就走到完成。
 // R11-02、R11-03：一键处理后“讲义这里可能写错了”“这次没处理成”单列；选“按建议改”立即生效；“再处理一次”只跑那几条。
 // 用法：先 python tools/demo.py --data D --exit 灌数据，再 python tools/demo.py --data D --serve --mock-delay 0.3,0.8，
 // 然后 node tests/e2e/review-round11.mjs D/demo.json <截图目录>。
@@ -36,10 +36,11 @@ await page.waitForURL((u) => !u.pathname.startsWith('/login'))
 // ---------------------------------------------------------------- U11-01 停在页面上看进度
 await page.goto(demo.base + '/teach/lectures')
 await page.locator('input[type=file]').setInputFiles(file)
-await page.waitForURL((u) => /\/teach\/lectures\/\d+$/.test(u.pathname), { timeout: 30000 })
+await page.waitForURL((u) => /\/lectures\/\d+$/.test(u.pathname), { timeout: 30000 })
 const prog = page.locator('[data-test=import-progress]')
 const seen = []
 let glossed = false
+const live = []
 const t0 = Date.now()
 while (Date.now() - t0 < 180000) {
   if (await page.locator('.tile').count()) break                    // 导入完成后出现质量摘要
@@ -50,6 +51,11 @@ while (Date.now() - t0 < 180000) {
     const w = await prog.locator('.fill').evaluate((el) => el.getBoundingClientRect().width).catch(() => 0)
     if (m) seen.push({ done: Number(m[1]), total: Number(m[2]), w, txt: txt.trim() })
     if (await prog.locator('.fill.moving').count()) glossed = true
+    // W11-01：导入中章节行与“知识点 N”跟着整理更新
+    const tabTxt = (await page.getByRole('tab', { name: /知识点/ }).textContent().catch(() => '')) || ''
+    const nTopic = Number((tabTxt.match(/\d+/) || ['0'])[0])
+    const nDone = await page.locator('[data-test=section-row] .pill.ok').count()
+    if (m && Number(m[1]) < Number(m[2])) live.push({ nTopic, nDone })
     if (seen.length === 6) await page.screenshot({ path: `${outDir}/P1-progress.png` })
   }
   await page.waitForTimeout(500)
@@ -60,13 +66,15 @@ console.log('进度采样：', seen.map((x) => `${x.done}/${x.total}`).join(' ')
 if (rises < 3) errors.push(`停在页面上进度只涨了 ${rises} 次：${dones.join(',')}`)
 if (seen.length >= 2 && !(seen[seen.length - 1].w > seen[0].w)) errors.push('横条没有变宽')
 if (!glossed) errors.push('进行中的横条没有流动光泽')
-if (!seen.some((x) => /整理知识点：/.test(x.txt))) errors.push('没有显示正在整理哪一节')
+if (!seen.some((x) => /刚整理完：/.test(x.txt))) errors.push('没有显示刚整理完哪一节')
+if (!live.some((x) => x.nTopic > 0) || !live.some((x) => x.nDone > 0)) errors.push(`导入中章节行与知识点数没有跟着更新：${JSON.stringify(live.slice(-3))}`)
+console.log('导入中知识点数：', [...new Set(live.map((x) => x.nTopic))].join(','))
 if (!(await page.locator('.tile').count())) errors.push('停在页面上没有等到导入完成')
 
 // ---------------------------------------------------------------- R11-02、R11-03 一键处理的两组
 await page.goto(demo.base + '/teach/lectures')
 await page.locator('input[type=file]').setInputFiles(marked)
-await page.waitForURL((u) => /\/teach\/lectures\/\d+$/.test(u.pathname), { timeout: 30000 })
+await page.waitForURL((u) => /\/lectures\/\d+$/.test(u.pathname), { timeout: 30000 })
 await page.locator('.tile').first().waitFor({ timeout: 180000 })
 const scope = page.locator('[data-test=scope-save]')
 if (await scope.count()) { await scope.click(); await page.waitForTimeout(500) }

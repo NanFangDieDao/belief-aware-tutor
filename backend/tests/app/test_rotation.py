@@ -48,6 +48,7 @@ def test_small_lecture_not_blocked_and_old_version_keeps_serving(kb):  # noqa: F
         v3_view = client.get(f'{API}/lecture-versions/{v3}').json()
         assert 'queue_ahead' in v3_view
         assert wait(client, v3)['status'] == 'ready'
+        assert client.put(f'{API}/lectures/{r3.json()["lecture_id"]}/scope', json={'mode': 'custom'}).status_code == 200  # 小讲义暂不开放
         mid = client.get(f'{API}/lecture-versions/{v2}').json()
         assert mid['status'] != 'ready' and mid['task']['done'] < mid['task']['total']     # 小讲义整理完时大讲义还没做完
 

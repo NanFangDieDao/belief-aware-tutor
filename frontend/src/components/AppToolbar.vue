@@ -24,7 +24,9 @@ const back = computed(() => {
   const path = prev?.split(/[?#]/)[0] || ''
   const item = Object.values(NAV).flat().flatMap((g) => g.items).find((n) => isActive(n, path))
   const label = path === '/learn' ? '学习' : item?.label
-  return prev && label ? { to: prev, label, history: true } : { ...meta, history: false }
+  if (prev && label) return { to: prev, label, history: true }
+  // 默认上级页面里的 :参数 用当前地址的参数补上（如讲义回到所属课程）
+  return { ...meta, to: meta.to.replace(/:(\w+)/g, (_, k: string) => String(route.params[k] ?? '')), history: false }
 })
 const scrolled = ref(false)
 const onScroll = () => { scrolled.value = window.scrollY > 2 }

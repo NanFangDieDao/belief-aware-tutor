@@ -78,7 +78,7 @@ def init_db(data):
     from app.core.clock import utcnow
     from app.core.settings import Settings
     from app.db.database import Database
-    from app.db.models import Course
+    from app.db.models import Course, CourseScope
     from app.services.auth import AuthService
     settings = Settings.from_env()
     db = Database(settings.db_path)
@@ -92,6 +92,7 @@ def init_db(data):
         for role, n in (('teacher', 2), ('student', 3)):
             creds[role] = [dict(zip(('login_name', 'invite_code'), auth.create_user(s, role, c.id, batch='demo'), strict=True))
                            for _ in range(n)]
+        s.add(CourseScope(course_id=c.id, target='all', target_id=None))     # 学生按课程开放范围进课（U11-03）
     db.dispose()
     return creds
 
