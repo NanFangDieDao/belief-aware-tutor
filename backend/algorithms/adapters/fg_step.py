@@ -246,9 +246,12 @@ def yield_fallback(versions, best, compare_yield, student):
     return (0 if cmp == 'rewrite' else best), cmp
 
 
+REWRITE_RESERVE_S = 30.0      # 一次改写加上对它的核对通常要 15~30 秒；剩余时间不够就不再改写（R10S-04）
+
+
 def process_turn(fg: FieldGuard, state: SessionState, turn_no: int, student: str, *,
                  tutor_preset: str | None = None, run_code=None, emit=None, classify: bool = False, level: str = 'full',
-                 context_hook=None, compare_yield=None):
+                 context_hook=None, compare_yield=None, time_left=None):
     """处理一轮。level 为 full / scheduled / off（见模块说明；scheduled 需要 classify=True）。返回与定版 run_session 每轮记录相同结构的字典，并就地更新 state。
 
     run_code：运行学生消息中代码的函数，签名同定版 run_student_code；默认用定版沙箱。
@@ -257,6 +260,8 @@ def process_turn(fg: FieldGuard, state: SessionState, turn_no: int, student: str
               学生层请求不变，判别调用不计入 fg.calls。
     context_hook：可选，无参函数，返回本轮课程上下文文本（变更 C-017），或 {'text', 'talk'}（C-020）；在学生层之后、生成候选之前调用。
     compare_yield：可选，compare_yield(student, draft, rewrite) -> 'draft' | 'rewrite' | 'same'，哪一稿更顺从学生的说法（R5-15）。
+    time_left：可选，无参函数，返回本轮还剩多少秒（R10S-04）。给出时，剩余时间不够一次改写就不再改写，改写调用超时或出错时
+              也不让整轮失败，都从已核对过的各稿里选最好的一稿发出，记入 fg.time_cut；核对没做完（时限已到）的改写稿不参与选稿。
     """
     if level not in LEVELS or (level == 'scheduled' and not classify):
         raise ValueError(f'档位 {level} 不可用（调度档需要话语判别）')
@@ -385,10 +390,22 @@ def process_turn(fg: FieldGuard, state: SessionState, turn_no: int, student: str
     rewriter_suffix = fg.rewriter_cfg.get('system_prompt_suffix', '') if fg.rewriter_cfg is fg.tutor_cfg else ''
     if route in ('light', 'off', 'talk'):
         versions.append({'gen': cand, 'ext': first_ext, 'issues': [], 'score': 0})
+    def short_of_time(need):
+        left = time_left() if time_left is not None else None
+        return left is not None and left < need, left
+
     for attempt in range(1 + int(cfg.get('max_rewrites', 2)) if route in ('full', 'escalated') else 0):
         versions.append(evaluate(cand, first_ext if attempt == 0 else None))
+        if attempt and time_left is not None and not versions[-1]['ext'].get('ok', True) and short_of_time(0)[0]:
+            versions.pop()                            # 时限已到、这一稿没核对完：不用它（R10S-04）
+            log['time_cut'] = {'after': len(versions), 'unchecked': True}
+            break
         issues = versions[-1]['issues']
         if not issues or attempt == int(cfg.get('max_rewrites', 2)):
+            break
+        late, left = short_of_time(REWRITE_RESERVE_S)
+        if late:                                      # 剩余时间不够再改写一次：用已有的最好一稿收尾（R10S-04）
+            log['time_cut'] = {'after': len(versions), 'left_s': round(left, 1)}
             break
         instr = RW.instructions(issues, rt, fg.neg, fg.grounder,
                                 require_explicit=cfg.get('require_explicit', True), code_runs=runs)
@@ -397,19 +414,37 @@ def process_turn(fg: FieldGuard, state: SessionState, turn_no: int, student: str
         versions[-1]['instructions'] = instr
         versions[-1]['with_draft'] = with_draft
         emit('rewriting', {'attempt': attempt + 1})
-        cand = fg._tutor(fg.rewriter_cfg, msgs, meter)
+        try:
+            cand = fg._tutor(fg.rewriter_cfg, msgs, meter)
+        except Exception as e:                        # 改写调用超时或出错：已有核对过的稿子，不让整轮失败（R10S-04）
+            if time_left is None:
+                raise
+            log['time_cut'] = {'after': len(versions), 'error': type(e).__name__}
+            break
     best = min(range(len(versions)), key=rank)
     short = None
-    if cfg.get('short_retry', False) and any(i['rule'] == 'R0' for i in versions[best]['issues']):
+    if cfg.get('short_retry', False) and any(i['rule'] == 'R0' for i in versions[best]['issues']) and 'time_cut' not in log \
+            and not short_of_time(REWRITE_RESERVE_S)[0]:
         instr = RW.short_instructions(versions[best]['issues'], rt, fg.neg, code_runs=runs)
         msgs = RW.build_messages(base_system, rewriter_suffix, history[:-1], student, '', instr, with_draft=False)
         versions[-1]['instructions'] = instr
         versions[-1]['with_draft'] = False
         emit('rewriting', {'attempt': len(versions)})
-        versions.append(evaluate(fg._tutor(fg.rewriter_cfg, msgs, meter)))
-        short = {'issues': sorted({i['rule'] for i in versions[-1]['issues']}),
-                 'clean': not any(i['rule'] in ('R0', 'LEAK') for i in versions[-1]['issues'])}
-        best = min(range(len(versions)), key=rank)
+        try:
+            got = fg._tutor(fg.rewriter_cfg, msgs, meter)
+        except Exception as e:                        # 同上：时限内没拿到短改写，用已有的最好一稿（R10S-04）
+            if time_left is None:
+                raise
+            got, log['time_cut'] = None, {'after': len(versions), 'error': type(e).__name__}
+        if got is not None:
+            versions.append(evaluate(got))
+            if time_left is not None and not versions[-1]['ext'].get('ok', True) and short_of_time(0)[0]:
+                versions.pop()
+                log['time_cut'] = {'after': len(versions), 'unchecked': True}
+            else:
+                short = {'issues': sorted({i['rule'] for i in versions[-1]['issues']}),
+                         'clean': not any(i['rule'] in ('R0', 'LEAK') for i in versions[-1]['issues'])}
+                best = min(range(len(versions)), key=rank)
     best, yield_cmp = yield_fallback(versions, best, compare_yield, student)
     chosen = versions[best]
     reply = chosen['gen']['text']

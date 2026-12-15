@@ -141,6 +141,26 @@ def _drop_marks(text, ns):
     return re.sub(r'【(\d{1,2})】', lambda m: '' if int(m.group(1)) in set(ns) else m.group(0), text)
 
 
+STAGE_NAMES = {'queued': '排队', 'retrieving': '查阅讲义', 'run_code': '运行代码', 'exercise': '出练习', 'drafting': '写回复',
+               'checking': '核对讲解', 'rewriting': '修改回复'}
+FAIL_NAMES = {'E_MODEL_TIMEOUT': '回复超时', 'E_MODEL_RATE_LIMIT': '模型繁忙', 'E_MODEL_UNREACHABLE': '模型连不上',
+              'E_SANDBOX_BUSY': '代码运行排队太久', 'E_SANDBOX_UNAVAILABLE': '代码运行不可用', 'E_INTERRUPTED': '中断',
+              'E_INTERNAL': '处理出错'}
+
+
+def failure_note(t: Turn) -> str | None:
+    """失败轮次的原因与所在步骤（R10S-04），给教师端与诊断导出：“回复超时 · 修改回复（第 2 次）时 · 用了 92 秒”。"""
+    if t.status != 'failed':
+        return None
+    f = (_l(t.agent_json, {}) or {}).get('failed') or {}
+    what = FAIL_NAMES.get(t.error_code or '', t.error_code or '没有完成')
+    step = STAGE_NAMES.get(f.get('step') or '')
+    if step and f.get('step') == 'rewriting' and (f.get('attempt') or 0) > 1:
+        step += f"（第 {f['attempt']} 次）"
+    parts = [what] + ([f'{step}时'] if step else []) + ([f"用了 {round(f['elapsed_ms'] / 1000)} 秒"] if f.get('elapsed_ms') else [])
+    return ' · '.join(parts)
+
+
 def student_turn_view(t: Turn, fg_log: dict | None = None, exercise: dict | None = None) -> dict:
     """学生视图（ADR-012）：学生消息、终稿、引用、练习、显式修正的旧说法与代码运行结果。"""
     fgl = fg_log if fg_log is not None else (_l(t.fg_log_json, {}) or {}).get('fg', {})
@@ -206,10 +226,11 @@ def _first_line(s, n=TITLE_MAX):
 
 
 class TutorService:
-    def __init__(self, db, bus, kb, guard, sandbox, executor, lectures=None, turn_limit_s=90.0):
+    def __init__(self, db, bus, kb, guard, sandbox, executor, lectures=None, turn_limit_s=90.0, exercise_turn_limit_s=150.0):
         self.db, self.bus, self.kb, self.guard, self.sandbox, self.executor = db, bus, kb, guard, sandbox, executor
         self.lectures = lectures
         self.turn_limit_s = turn_limit_s                 # 学生轮整体时限（U4-04）
+        self.exercise_turn_limit_s = max(exercise_turn_limit_s, turn_limit_s)   # 要出练习的一轮（R10S-04）
         self._runs: dict[tuple, collections.deque] = collections.defaultdict(collections.deque)
         self._rate_lock = threading.Lock()
         self.cancels = Cancels()                          # 容器换成与网关共用的一份
@@ -685,6 +706,10 @@ class TutorService:
         def emit(stage, data):
             if stage == 'rewriting':
                 tracker.rewriting = True
+                tracker.attempt = data.get('attempt') or tracker.attempt + 1
+            if stage == 'exercise' and tracker.deadline is not None and getattr(tracker, 't0', None) is not None:
+                tracker.deadline = max(tracker.deadline, tracker.t0 + self.exercise_turn_limit_s)   # 出题轮放宽时限（R10S-04）
+            tracker.stage = stage
             extra = {k: data[k] for k in ('attempt', 'sections') if data.get(k)}
             self.bus.publish(topic, 'stage', {'stage': stage, **extra})
         return emit
@@ -780,17 +805,20 @@ class TutorService:
     def _process(self, tid):
         t0 = time.monotonic()
         topic = f'turn:{tid}'
+        tracker = None
         try:
             ctx, tutor_m, rev_m, cfg = self._load(tid)
             # 评估脚本对话：检查范围固定为指定的知识点，不检索不规划；1.x 会话接着聊时以原单元为初始检查范围
             fixed = ctx['unit'].split(',') if ctx['unit'] and ctx['origin'] != 'live' else None
             start = fixed or ([ctx['unit']] if ctx['unit'] else [])
             fg = self.guard.build(tutor_m, rev_m, cfg.tutor_params_json, kv_id=ctx['kv'])
-            tracker = RouteTracker()
+            tracker = RouteTracker(deadline=t0 + self.turn_limit_s)
+            tracker.t0 = t0
             emit = self._emit(tid, tracker)
-            # 整体截止时刻从受理时算起：模型没有响应时到时以 E_MODEL_TIMEOUT 结束，学生可重发（U4-04）
+            # 整体截止时刻从受理时算起：模型没有响应时到时以 E_MODEL_TIMEOUT 结束，学生可重发（U4-04）；
+            # 快到时限时不再改写，用已有的最好一稿收尾；要出练习的一轮放宽时限（R10S-04）
             # 课程领域（N8-01）：非 Python 课程在模型出口替换定版提示词里的领域说法；Python 课程请求逐字不变
-            impl = D.bind(bound_chat(self.guard.gateway, tid, tracker, deadline=t0 + self.turn_limit_s), ctx['domain'])
+            impl = D.bind(bound_chat(self.guard.gateway, tid, tracker, deadline=lambda: tracker.deadline), ctx['domain'])
             run = self._run_student_code if ctx['domain'].has_code else _no_code
             with llm_shim.use(impl):
                 if ctx['state']:
@@ -804,10 +832,10 @@ class TutorService:
                     self._save_initial_state(ctx['sid'], state)
                 if ctx['kv'] is None:                    # 没有课程知识版本的 1.x 会话：沿用 1.x 的处理
                     rec = fg_step.process_turn(fg, state, ctx['turn_no'], ctx['text'], run_code=run,
-                                               emit=emit, classify=True, level=ctx['level'])
+                                               emit=emit, classify=True, level=ctx['level'], time_left=tracker.time_left)
                     out = {'rec': rec, 'hits': [], 'cited': [], 'plan': None, 'context': None, 'exercise': None, 'agent': {}}
                 else:
-                    out = self._agent_turn(fg, state, ctx, rev_m, emit, agentic=not fixed)
+                    out = self._agent_turn(fg, state, ctx, rev_m, emit, agentic=not fixed, time_left=tracker.time_left)
             view = self._commit(tid, ctx, state, out, fg.rt, int((time.monotonic() - t0) * 1000))
             self.bus.publish(topic, 'final', view, close=True)
             if not ctx['title'] and ctx['turn_no'] == 1 and ctx['origin'] == 'live':
@@ -818,13 +846,15 @@ class TutorService:
                 log.exception('轮次 %s 处理出错', tid, extra={'turn_id': tid})
             else:
                 log.warning('轮次 %s 失败：%s', tid, code, extra={'turn_id': tid})
-            if self._fail(tid, code):
+            where = {'code': code, 'step': tracker.stage if tracker else None, 'attempt': tracker.attempt if tracker else 0,
+                     'elapsed_ms': int((time.monotonic() - t0) * 1000), 'error': type(e).__name__}
+            if self._fail(tid, code, where):              # 失败原因与所在步骤写进记录，教师端与诊断导出看得到（R10S-04）
                 return
             retry = code not in ('E_CONFIG_INVALID', 'E_SANDBOX_UNAVAILABLE', 'E_KEY_ENV_MISSING')
             self.bus.publish(topic, 'error', {'code': code, 'message': AppError(code).message if code != 'E_INTERRUPTED' else '',
                                               'retryable': retry}, close=True)
 
-    def _agent_turn(self, fg, state, ctx, rev_m, emit, agentic=True):
+    def _agent_turn(self, fg, state, ctx, rev_m, emit, agentic=True, time_left=None):
         rt, _prep, _g, topics = self.guard.view(ctx['kv'])
         code_of = {m['id']: c for c, m in topics.items()}
         if state.scope is None:                          # 1.x 会话接着聊：原单元即检查范围（DOC-06 8.1 第 4 步）
@@ -849,7 +879,7 @@ class TutorService:
                          prior_sources=ctx.get('sources') or [],
                          names=rt.get('unit_names', {}), progress=ctx.get('progress') or [], exercises=ctx['exercises'],
                          exercise_specs=ctx.get('exercise_specs') or [],
-                         level=ctx['level'], agentic=agentic)
+                         level=ctx['level'], agentic=agentic, time_left=time_left)
         inp = StudentInput(kind=ctx['kind'], text=ctx['text'], query=ctx['query'], exercise_topic=ctx.get('exercise_topic'),
                            judge_text=sub.get('judge') if sub else None, force_exercise=req)
         return run_turn(state, ctx['turn_no'], inp, deps, emit)
@@ -882,7 +912,7 @@ class TutorService:
             if s.get(SessionState, (sid, 0)) is None:
                 s.add(SessionState(session_id=sid, after_seq=0, state_json=_j(d), state_hash=_hash(d), created_at=utcnow()))
 
-    def _fail(self, tid, code) -> bool:
+    def _fail(self, tid, code, where=None) -> bool:
         """记这一轮失败；返回 True 表示这一轮已随对话删除，不必再发错误事件。"""
         if self.cancels.dropped(tid):                          # 生成期间对话被删除（N8-03）：删掉留到现在的轮次与对话
             with self.db.tx() as s:
@@ -897,6 +927,8 @@ class TutorService:
             if t is None:
                 return True
             t.status, t.error_code, t.finished_at = 'failed', code, utcnow()
+            if where:
+                t.agent_json = _j({**(_l(t.agent_json, {}) or {}), 'failed': where})
             s.execute(update(Session).where(Session.id == t.session_id, Session.busy_turn_id == tid).values(busy_turn_id=None))
 
     def _commit(self, tid, ctx, state, out, rt, latency_ms):

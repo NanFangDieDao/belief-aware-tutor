@@ -67,7 +67,7 @@ class Container:
         self.tasks = TaskService(self.db, self.task_runner)
         self.guard.runtime_loader = self.lectures.runtime
         self.tutor = TutorService(self.db, self.bus, self.kb, self.guard, self.sandbox, self.executor, self.lectures,
-                                 turn_limit_s=settings.turn_limit_s)
+                                 turn_limit_s=settings.turn_limit_s, exercise_turn_limit_s=settings.exercise_turn_limit_s)
         self.admin = AdminService(self.db, self.gateway, checkups=self.checkups, key_envs=settings.model_key_envs)
         self.insights = InsightsService(self.db, self.kb, self.audits, self.guard, self.tutor)
         self.tutor.on_delete.append(self.insights.forget)
@@ -104,6 +104,7 @@ class Container:
             log.error('沙箱自检未通过：%s', rep.checks)
         await loop.run_in_executor(self.executor, self.kb.warm_up)
         await loop.run_in_executor(self.executor, self.lectures.ensure_samples)
+        await loop.run_in_executor(self.executor, self.lectures.scrub_meta)     # 混进核对说明的说法改回待确认（R10S-01）
         await loop.run_in_executor(self.executor, self.tutor.backfill)          # 1.x 会话关联到示例讲义的知识版本
         self.recover()
         await self.task_runner.start()

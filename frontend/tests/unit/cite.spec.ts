@@ -61,6 +61,14 @@ describe('公式与宽松加粗（R10-08、R10-05）', () => {
     expect(flat(inline('票价 $5 和 $10', []))).toBe('票价 $5 和 $10')
     expect(flat(inline('用 `echo $HOME $PATH` 看', []))).toBe('用 <c>echo $HOME $PATH</c> 看')
   })
+  it('两侧留空格的短式子也认（R10S-03，服务器复测 P4、B03 原文）', () => {
+    const p4 = '对你做受力分析：重力 $ mg $ 向下，支持力 $ N $ 向上。所以支持力 $ N $ 小于重力 $ mg $，只取决于你的质量 $ m $ 和当地重力加速度 $ g $，加速度 $ a $ 向下。'
+    expect(flat(inline(p4, []))).toBe('对你做受力分析：重力 <m>mg</m> 向下，支持力 <m>N</m> 向上。所以支持力 <m>N</m> 小于重力 <m>mg</m>，只取决于你的质量 <m>m</m> 和当地重力加速度 <m>g</m>，加速度 <m>a</m> 向下。')
+    const b03 = '当一个方阵 $ A $ 对向量做线性变换时……若存在一个非零向量 $ \\mathbf{v} $ 和一个数 $ \\lambda $，那么 $ \\lambda $ 就称为矩阵 $ A $ 的一个特征值。想象矩阵 $ A $ 是一个“变形规则”。'
+    expect(flat(inline(b03, []))).toBe('当一个方阵 <m>A</m> 对向量做线性变换时……若存在一个非零向量 <m>\\mathbf{v}</m> 和一个数 <m>\\lambda</m>，那么 <m>\\lambda</m> 就称为矩阵 <m>A</m> 的一个特征值。想象矩阵 <m>A</m> 是一个“变形规则”。')
+    expect(flat(inline('买了 $ 5 $ 的东西，又花 $ 12.5 $', []))).toBe('买了 $ 5 $ 的东西，又花 $ 12.5 $')
+    expect(flat(inline('$ 这里有汉字 abc $', []))).toBe('$ 这里有汉字 abc $')
+  })
   it('独立公式成块', () => {
     const b = toBlocks('先看公式：\n\n$$\nh = \\frac{1}{2} g t^2\n$$\n\n再算。', [])
     expect(b.map((x) => x.kind)).toEqual(['para', 'math', 'para'])

@@ -17,6 +17,9 @@
 学生误解（编码以 M- 开头）只有 confirm / disable / keep 三种处理：confirm 要求写出能纠正它的原文段落，
 并且忠实度复核认为它与那一段恰好相反（faithful）才算通过。
 
+kb-2.2（第 10 轮服务器复测）：改写带核对说明的重写，重写不成不采用；带核对说明的说法不能确认（R10S-01）。
+讲 Python 2、用第三方库、依赖 help() 输出的说法不靠代码，按原文核对，Python 2 的带上“（Python 2）”（R10S-02）。
+
 本模块不依赖 Web 框架与 ORM：模型调用（chat）与代码运行（run）由调用方传入。
 """
 import re
@@ -36,7 +39,8 @@ MU_ACTIONS = ('confirm', 'disable', 'keep')
 USER = """下面是一个章节的讲义原文（【n】是段落编号），以及从中整理出、但还没能自动核实的条目。请逐条给出处理意见：
 
 - confirm：说法与讲义原文一致，可以直接采用。
-{probe_rule}- rewrite：说法与原文有出入、范围不对或表述含糊。在 text 里写改写后的说法：一句话，只说原文讲到的事。
+{probe_rule}- rewrite：说法与原文有出入、范围不对或表述含糊。在 text 里写改写后的说法：一句话，只说原文讲到的事；
+  只写说法本身，像教材里的一句话，不写段落编号，不提讲义、原文或这条说法，不写理由或改动过程。
   原本是与原文相反的错误说法（用来表示学生误解）的，改写后仍应与原文某句话恰好相反。{rewrite_probe}
 - disable：原文没有讲到这件事、与别的说法重复，或者没有可以判断真假的内容。
 - keep：你也拿不准。
@@ -56,6 +60,8 @@ USER = """下面是一个章节的讲义原文（【n】是段落编号），以
 
 PROBE_RULE = """- fix_probe：说法与原文一致，但验证代码写得不对。在 probe 里写新的验证代码：只用标准库，不读写文件、不联网、不读输入，
   1 秒内结束，最后只打印一行 HOLDS=True 或 HOLDS=False（说法成立时打印 True），不打印其他内容。
+  验证代码在 Python 3 的标准库环境里运行：讲 Python 2 的写法或行为、用到第三方库、依赖 help() 输出的说法不写验证代码，
+  按原文判断（confirm 或 rewrite）。
 """
 REWRITE_PROBE = '能用一小段代码验证的，同时在 probe 里写验证代码（要求同上）。'
 MU_RULE = """
@@ -130,14 +136,24 @@ def propose(chat, cfg, claims: dict, numbered_text: str, n_paras: int, domain: s
         out[v] = {'action': a, 'reason': reason, 'src': B._src(r.get('src'), n_paras) or [str(x) for x in claims[v].get('src') or []],
                   **({'text': text} if a == 'rewrite' else {}),
                   **({'probe': probe.strip('\n') + '\n'} if probe and a in ('fix_probe', 'rewrite') else {})}
+    texts = {v: r['text'] for v, r in out.items() if r['action'] == 'rewrite'}
+    if any(V.meta_talk(t) for t in texts.values()):     # 改写里混进了核对说明：重问，仍不行就不采用这条改写（R10S-01）
+        clean = V.clean_texts(chat, cfg, texts, domain)
+        for v in texts:
+            if v in clean:
+                out[v]['text'] = clean[v]
+            else:
+                out[v] = {'action': 'keep', 'reason': out[v]['reason'], 'src': out[v]['src']}
     return out
 
 
 def _probe_ok(chat, cfg, run, text, probe, section_text):
-    """返回 (取值, 探针缓存项, 不通过的原因)。"""
+    """返回 (取值, 探针缓存项, 不通过的原因)。超出沙箱能力时原因为 V.ENV_WHY（R10S-02）。"""
+    if V.env_gap(text, probe):
+        return None, {}, V.ENV_WHY
     val, why, cache = V.run_probe(run, probe)
     if val is None:
-        return None, cache, f'新的验证代码没有通过：{why}'
+        return None, cache, V.ENV_WHY if V.env_gap(text, probe, cache.get('stderr')) else f'新的验证代码没有通过：{why}'
     r = V.review_probes(chat, cfg, {'x': {'text': text, 'probe': probe}}, section_text).get('x')
     if r and r['direction'] == 'opposite':
         return None, cache, '新的验证代码与说法的方向不一致'
@@ -147,6 +163,8 @@ def _probe_ok(chat, cfg, run, text, probe, section_text):
 
 
 def _faithful(chat, cfg, text, src, numbered_text, domain):
+    if V.meta_talk(text):                                  # 说法本身带核对说明的不能确认（R10S-01）
+        return False, META_WHY
     rev = V.review_faithfulness(chat, cfg, {'x': {'text': text, 'src': src}}, numbered_text, domain).get('x')
     if not rev:
         return False, '没能完成与原文的核对'
@@ -155,6 +173,31 @@ def _faithful(chat, cfg, text, src, numbered_text, domain):
     if rev['verdict'] == 'distorted' and rev.get('fix'):
         return False, f'核对时发现与原文有出入，可以改成：{rev["fix"]}'
     return False, '原文没有讲到这条说法' if rev['verdict'] == 'unsupported' else '核对时发现与原文有出入'
+
+
+META_WHY = '说法里混进了核对说明'
+CLEANED_NOTE = '去掉了说法里的核对说明'
+ENV_NOTE = {'py2': '讲义按 Python 2 写的，改为按原文核对', 'lib': '用到第三方库，改为按原文核对',
+            'help': '要看帮助文档的输出，改为按原文核对', 'const': '验证代码没有实际检验，改为按原文核对',
+            None: '验证代码跑不通，改为按原文核对'}
+
+
+def _gap(claim: dict) -> str | None:
+    """说法（及它原来的验证代码、运行输出）是否超出沙箱能力（R10S-02）。"""
+    if claim.get('mu'):
+        return None
+    return V.env_gap(claim.get('text') or '', claim.get('probe'), claim.get('stderr'))
+
+
+def _by_text(chat, cfg, claim, text, src, numbered_text, domain, gap):
+    """改按原文核对：Python 2 的说法带上“（Python 2）”；核对通过时，文字有变或原来是可执行说法的作为改写（转成概念说法）。"""
+    text2 = V.py2_tag(text) if gap == 'py2' else text
+    ok, why = _faithful(chat, cfg, text2, src, numbered_text, domain)
+    if not ok:
+        return {'outcome': 'needs_you', 'why': why, **({'text': text} if text != claim['text'] else {})}
+    if text2 == claim['text'] and claim.get('kind') != 'exec':
+        return {'outcome': 'confirmed', 'status': 'confirmed', 'settled': 'env'}
+    return {'outcome': 'rewritten', 'status': 'confirmed', 'text': text2, 'settled': 'env', 'why': ENV_NOTE.get(gap, ENV_NOTE[None])}
 
 
 def verify_proposal(chat, cfg, run, claim: dict, prop: dict, numbered_text: str, section_text: str, docs: dict, source: str,
@@ -170,13 +213,21 @@ def verify_proposal(chat, cfg, run, claim: dict, prop: dict, numbered_text: str,
         return {'outcome': 'confirmed', 'status': 'confirmed'} if ok else {'outcome': 'needs_you', 'why': why}
     if a == 'disable':
         return {'outcome': 'disabled'} if prop.get('reason') else {'outcome': 'needs_you', 'why': '建议停用但没有说明理由'}
+    if a in ('confirm', 'fix_probe') and V.meta_talk(claim['text']):   # 文字不变的处理不能让带核对说明的说法生效（R10S-06）
+        return {'outcome': 'needs_you', 'why': META_WHY}
     if a == 'keep':
         return {'outcome': 'needs_you', 'why': prop.get('reason') or '模型也拿不准'}
+    gap = _gap(claim)
+    if gap and a in ('confirm', 'fix_probe'):               # 超出沙箱能力：不靠代码，按原文核对（R10S-02）
+        return _by_text(chat, cfg, claim, claim['text'], src, numbered_text, domain, gap)
     if a == 'confirm':
         ok, why = _faithful(chat, cfg, claim['text'], src, numbered_text, domain)
         return {'outcome': 'confirmed', 'status': 'confirmed'} if ok else {'outcome': 'needs_you', 'why': why}
     if a == 'fix_probe':
         val, cache, why = _probe_ok(chat, cfg, run, claim['text'], prop['probe'], section_text)
+        if why == V.ENV_WHY:
+            return _by_text(chat, cfg, claim, claim['text'], src, numbered_text, domain, V.env_gap(claim['text'], prop['probe'],
+                                                                                                   cache.get('stderr')))
         if val is None:
             return {'outcome': 'needs_you', 'why': why, 'probe': prop['probe'], 'cache': cache}
         return {'outcome': 'rewritten', 'status': 'verified_exec', 'value': val, 'text': claim['text'], 'probe': prop['probe'],
@@ -185,6 +236,8 @@ def verify_proposal(chat, cfg, run, claim: dict, prop: dict, numbered_text: str,
     text, probe = prop['text'], prop.get('probe')
     if probe:
         val, cache, why = _probe_ok(chat, cfg, run, text, probe, section_text)
+        if why == V.ENV_WHY:
+            return _by_text(chat, cfg, claim, text, src, numbered_text, domain, V.env_gap(text, probe, cache.get('stderr')))
         if val is None:
             return {'outcome': 'needs_you', 'why': why, 'text': text, 'probe': probe, 'cache': cache}
         return {'outcome': 'rewritten', 'status': 'verified_exec', 'value': val, 'text': text, 'probe': probe, 'cache': cache}
@@ -203,8 +256,18 @@ def verify_proposal(chat, cfg, run, claim: dict, prop: dict, numbered_text: str,
 # ---------------------------------------------------------------- 二次处理（第 10 轮 U10-01）
 # 一键处理之后不留“还要你看”：验证没通过的条目再按原文做一次文字核对，核对通过的确认（验证代码跑不通的改为按原文核对），
 # 核对时给出改法的按改法改写；仍不行的先停用，写明原因，教师可以一键恢复。
-FALLBACK_WHY = (('核对时发现与原文有出入', '和讲义原文有出入'), ('原文没有讲到', '讲义里没找到依据'),
+FALLBACK_WHY = ((META_WHY, META_WHY), ('核对时发现与原文有出入', '和讲义原文有出入'), ('原文没有讲到', '讲义里没找到依据'),
                 ('没能完成与原文的核对', '没能和讲义原文核对上'), ('没有找到能纠正它的原文', '讲义里没找到能纠正它的原文'))
+
+
+LIVE = ('confirmed', 'rewritten')                     # 会让条目生效的结果
+
+
+def final_check(claim: dict, res: dict) -> dict:
+    """最后一道：会让条目生效的结果，最终文字不能带核对说明，否则先停用（R10S-06）。"""
+    if res.get('outcome') in LIVE and V.meta_talk(res.get('text') or claim['text']):
+        return fallback(META_WHY)
+    return res
 
 
 def fallback(why: str | None) -> dict:
@@ -216,23 +279,43 @@ def fallback(why: str | None) -> dict:
 
 
 def settle(chat, cfg, claim: dict, prop: dict, res: dict, numbered_text: str, domain: str = B.DEFAULT_DOMAIN) -> dict:
-    """needs_you 的二次处理。claim、prop 同 verify_proposal；res 为它的结果。返回新的结果（outcome 不再是 needs_you）。"""
+    """needs_you 的二次处理。claim、prop 同 verify_proposal；res 为它的结果。返回新的结果（outcome 不再是 needs_you）。
+    会让说法或误解生效的结果，最终文字带核对说明时先重写，重写不成就先停用（R10S-06）。"""
+    if res.get('outcome') in LIVE and V.meta_talk(res.get('text') or claim['text']):
+        res = {'outcome': 'needs_you', 'why': META_WHY, **({'text': res['text']} if res.get('text') else {})}
     if res.get('outcome') != 'needs_you':
         return res
     src = prop.get('src') or claim.get('src') or []
     if claim.get('mu'):                                   # 误解：要有能纠正它的原文，且与那一段恰好相反
         if not src:
             return fallback('没有找到能纠正它的原文')
-        ok, why = _faithful(chat, cfg, claim['text'], src, numbered_text, domain)
-        return {'outcome': 'confirmed', 'status': 'confirmed', 'settled': 'text'} if ok else fallback(why)
+        text = claim['text']
+        if V.meta_talk(text):                              # 带核对说明的先重写成独立的一句（R10S-06）
+            text = V.clean_texts(chat, cfg, {'x': text}, domain).get('x')
+            if not text:
+                return fallback(META_WHY)
+        ok, why = _faithful(chat, cfg, text, src, numbered_text, domain)
+        if not ok:
+            return fallback(why)
+        return {'outcome': 'confirmed', 'status': 'confirmed', 'settled': 'text',
+                **({'text': text, 'why': CLEANED_NOTE} if text != claim['text'] else {})}
     text = res.get('text') or claim['text']
-    ok, why = _faithful(chat, cfg, text, src, numbered_text, domain)
+    cleaned = V.meta_talk(text)
+    if cleaned:                                            # 带核对说明的先重写成独立的一句，重写不成就先停用（R10S-01）
+        text = V.clean_texts(chat, cfg, {'x': text}, domain).get('x')
+        if not text:
+            return fallback(META_WHY)
+    gap = _gap(claim) or (V.env_gap(text) if not claim.get('mu') else None)
+    text2 = V.py2_tag(text) if gap == 'py2' else text
+    ok, why = _faithful(chat, cfg, text2, src, numbered_text, domain)
     if ok:
-        if text == claim['text'] and claim.get('kind') != 'exec':
+        if text2 == claim['text'] and claim.get('kind') != 'exec':
             return {'outcome': 'confirmed', 'status': 'confirmed', 'settled': 'text'}
-        out = {'outcome': 'rewritten', 'status': 'confirmed', 'text': text, 'settled': 'text'}
-        if claim.get('kind') == 'exec':
-            out['why'] = '验证代码跑不通，改为按原文核对'
+        out = {'outcome': 'rewritten', 'status': 'confirmed', 'text': text2, 'settled': 'text'}
+        if cleaned:                                        # 说明写实际做了什么（R10S-08）
+            out['why'] = CLEANED_NOTE + ('，改为按原文核对' if claim.get('kind') == 'exec' else '')
+        elif claim.get('kind') == 'exec':
+            out['why'] = ENV_NOTE.get(gap, ENV_NOTE[None])
         return out
     fix = why.split('可以改成：', 1)[1].strip() if why and '可以改成：' in why else None
     if fix and fix != text:

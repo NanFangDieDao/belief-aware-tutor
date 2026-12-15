@@ -129,7 +129,7 @@ const rewritten = computed(() => r.value?.turns.filter((t) => t.n_rewrites > 0).
           </div>
           <ProcessPanel v-if="open.has(t.turn_id)" :turn-id="t.turn_id" class="rise" @audit="showAudit" />
         </div>
-        <div v-else class="msg tutor"><div class="bubble failed">这一轮没有完成（{{ t.error_code || t.status }}）</div></div>
+        <div v-else class="msg tutor"><div class="bubble failed">这一轮没有完成：{{ t.failure || t.error_code || t.status }}</div></div>
       </li>
     </ol>
 

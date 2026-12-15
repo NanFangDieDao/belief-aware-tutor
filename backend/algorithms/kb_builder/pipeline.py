@@ -1,7 +1,9 @@
 """一个章节从原文到已验证知识点的完整步骤（DOC-04 3.8；kb-2.0）：
 构建（含覆盖补抽）→ 忠实度复核（失真的改写、无据的删除）→ 验证代码（失败的修复两轮）→ 验证代码复核（kb-1.1）→
 准备步骤 → 概念说法（只对照它依据的段落）→ 关系 → 误解（须有能纠正它的原文）。
-kb-2.1（R10-10）：修复两轮后验证代码仍跑不通的（多是沙箱里不能读写文件、读输入、联网），改按原文做文字核对，不再停在待确认。"""
+kb-2.1（R10-10）：修复两轮后验证代码仍跑不通的（多是沙箱里不能读写文件、读输入、联网），改按原文做文字核对，不再停在待确认。
+kb-2.2（第 10 轮服务器复测 R10S-01、R10S-02）：说法里混进核对说明的先重写成独立的一句（重写不成的删掉）；讲 Python 2、
+用第三方库或依赖 help()/pydoc 输出的说法不跑代码（跑了也不说明对错），直接改按原文核对，Python 2 的带上“（Python 2）”。"""
 from algorithms import llm_shim
 
 from . import build as B
@@ -35,10 +37,37 @@ def _faithfulness(cfg, g, numbered_text, domain, chat):
     return out
 
 
+def _restate(cfg, g, domain, chat):
+    """说法、误解里混进核对说明的，请模型重写成独立的一句；重写不成的删掉（R10S-01）。"""
+    out = {'restated': [], 'dropped': []}
+    where = {v: part for part in ('nodes', 'misconceptions') for v, n in (g.get(part) or {}).items() if V.meta_talk(n.get('text'))}
+    if not where:
+        return out
+    bad = {v: g[part][v]['text'] for v, part in where.items()}           # 说法与误解的编码不重复，一起问
+    clean = V.clean_texts(chat, cfg, bad, domain)
+    for v, t in bad.items():
+        if v in clean:
+            out['restated'].append({'code': v, 'from': t, 'to': clean[v]})
+            g[where[v]][v]['text'] = clean[v]
+        else:
+            out['dropped'].append({'code': v, 'text': t})
+            del g[where[v]][v]
+    return out
+
+
 def _run_probes(cfg, run, nodes, chat):
-    """运行验证代码；没运行好的（报错、没有输出 HOLDS 等）请模型修复，最多 REPAIR_ROUNDS 轮。"""
-    probe_cache, values, reasons, repaired = {}, {}, {}, []
-    todo = [v for v, n in nodes.items() if n['kind'] == 'exec']
+    """运行验证代码；没运行好的（报错、没有输出 HOLDS 等）请模型修复，最多 REPAIR_ROUNDS 轮。
+    超出沙箱能力的（V.env_gap）不跑或不修，原因记为 ENV_WHY，类别记在 gaps 里（R10S-02）。"""
+    probe_cache, values, reasons, repaired, gaps = {}, {}, {}, [], {}
+    todo = []
+    for v, n in nodes.items():
+        if n['kind'] != 'exec':
+            continue
+        gap = V.env_gap(n['text'], n.get('probe'))
+        if gap:
+            reasons[v], gaps[v] = V.ENV_WHY, gap
+        else:
+            todo.append(v)
     for rnd in range(REPAIR_ROUNDS + 1):
         failed = {}
         for v in todo:
@@ -46,7 +75,10 @@ def _run_probes(cfg, run, nodes, chat):
             probe_cache[v] = cache
             if val is None:
                 reasons[v] = why
-                if why in V.REPAIRABLE:
+                gap = V.env_gap(nodes[v]['text'], nodes[v]['probe'], cache.get('stderr'))
+                if gap:
+                    reasons[v], gaps[v] = V.ENV_WHY, gap
+                elif why in V.REPAIRABLE:
                     failed[v] = {'text': nodes[v]['text'], 'probe': nodes[v]['probe'], 'why': why, 'stderr': cache.get('stderr', '')}
             else:
                 values[v] = val
@@ -61,7 +93,7 @@ def _run_probes(cfg, run, nodes, chat):
         todo = list(fixes)
         if not todo:
             break
-    return probe_cache, values, reasons, repaired
+    return probe_cache, values, reasons, repaired, gaps
 
 
 def _doc_judgements(cfg, concept, docs, negs, source):
@@ -82,8 +114,10 @@ def verify_topic(cfg, run, g: dict, section_text: str, source: str, domain: str 
     docs, dropped_docs = V.check_excerpts(g['docs'], section_text)
     for d in docs.values():
         d['source'] = source
+    restate = _restate(cfg, g, domain, chat)
     faith = _faithfulness(cfg, g, numbered_text or section_text, domain, chat)
-    probe_cache, values, reasons, repaired = _run_probes(cfg, run, g['nodes'], chat)
+    faith['restated'], faith['meta_dropped'] = restate['restated'], restate['dropped']
+    probe_cache, values, reasons, repaired, gaps = _run_probes(cfg, run, g['nodes'], chat)
     # 验证代码复核（R5-16）：代码检验的方向与说法相反、或原文没有讲到这件事时，不算已验证
     review = V.review_probes(chat, cfg, {v: g['nodes'][v] for v in values}, section_text)
     for v, r in review.items():
@@ -95,10 +129,13 @@ def verify_topic(cfg, run, g: dict, section_text: str, source: str, domain: str 
             continue
         values.pop(v, None)
         probe_cache.pop(v, None)
-    to_text = [v for v, why in reasons.items() if why in V.REPAIRABLE and g['nodes'][v]['kind'] == 'exec' and v not in values]
-    for v in to_text:                                  # 代码跑不通：改按原文核对（kb-2.1）
+    to_text = [v for v, why in reasons.items()
+               if (why in V.REPAIRABLE or why == V.ENV_WHY) and g['nodes'][v]['kind'] == 'exec' and v not in values]
+    for v in to_text:                                  # 代码跑不通或超出沙箱能力：改按原文核对（kb-2.1、kb-2.2）
         n = g['nodes'][v]
         n['kind'], n['failed_probe'] = 'concept', n.pop('probe', None)
+        if gaps.get(v) == 'py2':
+            n['text'] = V.py2_tag(n['text'])
         reasons.pop(v, None)
         probe_cache.pop(v, None)
     negs = P.negations(cfg, {v: {'text': n['text']} for v, n in g['nodes'].items()})
@@ -126,7 +163,7 @@ def verify_topic(cfg, run, g: dict, section_text: str, source: str, domain: str 
     return {'name': g['name'], 'claims': claims, 'constraints': cons, 'dropped_constraints': dropped_cons,
             'misconceptions': mus, 'docs': docs, 'dropped_docs': dropped_docs,
             'prep': {'negations': negs, 'doc_judgements': doc_j, 'doc_detail': doc_detail, 'probe_review': review,
-                     'faithfulness': faith, 'probe_repaired': repaired, 'probe_to_text': to_text},
+                     'faithfulness': faith, 'probe_repaired': repaired, 'probe_to_text': to_text, 'probe_env': gaps},
             'probe_cache': {v: c for v, c in probe_cache.items() if v in values}}
 
 

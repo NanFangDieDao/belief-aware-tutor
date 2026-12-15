@@ -42,7 +42,7 @@ from app.db.models import (
     User,
 )
 from app.services.audit import AuditService
-from app.services.tutor import EVAL_BATCH, KAPPA, student_turn_view
+from app.services.tutor import EVAL_BATCH, KAPPA, failure_note, student_turn_view
 
 BJ = dt.timezone(dt.timedelta(hours=8))
 ALL_PASS = case((and_(Submission.total > 0, Submission.passed == Submission.total), 1), else_=0)     # 一次提交全部通过
@@ -428,7 +428,9 @@ class InsightsService:
                           'exercise_note': next((f[3:] for f in (_jl(t.agent_json, {}) or {}).get('failures') or []
                                                  if isinstance(f, str) and f.startswith('出题：')), None),
                           # 这一轮起换用新版课程知识（讲义更新后，U10-02）：标出新版本号
-                          'kb_switch': kvn.get(t.kb_version_id) if prev_kv and t.kb_version_id and t.kb_version_id != prev_kv else None})
+                          'kb_switch': kvn.get(t.kb_version_id) if prev_kv and t.kb_version_id and t.kb_version_id != prev_kv else None,
+                          # 没完成的一轮：原因与所在步骤（R10S-04）
+                          'failure': failure_note(t)})
                 prev_kv = t.kb_version_id or prev_kv
                 out.append(v)
             return {'conversation': {'id': sess.id, 'title': self._title(sess), 'student': self._student(u),

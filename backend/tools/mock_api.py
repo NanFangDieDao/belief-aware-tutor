@@ -90,8 +90,15 @@ def kb_reply(user, attempt):
         '4': {'text': f'【支持】{title}的概念说法', 'kind': 'concept', 'src': ['1']},
         '5': {'text': f'【否定】{title}的概念说法', 'kind': 'concept', 'src': ['1']},
         '6': {'text': f'{title}：说法六', 'kind': 'concept', 'src': []},
-        '7': {'text': f'{title}：说法七也成立', 'kind': 'exec', 'probe': "print('HOLDS=True')", 'src': allp},
+        '7': {'text': f'{title}：说法七也成立', 'kind': 'exec', 'probe': "print('HOLDS=' + str(len('ab') == 2))", 'src': allp},
     }
+    if '【评语说法】' in text:                   # R10S-01：说法里混进核对说明；带“【改不好】”的重写也去不掉
+        nodes['9'] = {'text': f'段落【1】指出{title}讲到的事', 'kind': 'concept', 'src': ['1']}
+        nodes['10'] = {'text': f'【改不好】讲义未提及{title}的例外', 'kind': 'concept', 'src': ['1']}
+    if '【py2】' in text:                        # R10S-02：Python 2 的写法（不跑代码，改按原文核对）与第三方库
+        nodes['11'] = {'text': f'{title}：2/5 的结果是 0', 'kind': 'exec', 'probe': "print 'HOLDS=' + str(2/5 == 0)", 'src': ['1']}
+        nodes['12'] = {'text': f'{title}：tornado 有 web 模块', 'kind': 'exec',
+                       'probe': "import tornado.web\nprint('HOLDS=True')", 'src': ['1']}
     if '【append】' in text:                      # R5-16：验证代码检验的是相反的意思（说法说返回新列表，代码检验返回 None）
         nodes['8'] = {'text': f'{title}：对列表调用 append 会返回一个新的列表对象', 'kind': 'exec',
                       'probe': "xs = [1]\nr = xs.append(2)\nprint('HOLDS=' + str(r is None))", 'src': ['1']}
@@ -119,7 +126,9 @@ def faith_reply(user):
     lect = user.split('<<<', 1)[1].split('>>>', 1)[0]
     items = {}
     for code, text in re.findall(r'^\[([^\]]+)\] (.+?)（', user.split('## 说法', 1)[1], re.MULTILINE):
-        if '【失真】' in lect and '说法六' in text:
+        if '【评语】' in lect and '说法六' in text:       # 改法里混进核对说明（R10S-01）；“【改不好】”的重写也去不掉
+            items[code] = {'verdict': 'distorted', 'fix': text + '（段落【1】明确说过）'}
+        elif '【失真】' in lect and '说法六' in text:
             items[code] = {'verdict': 'distorted', 'fix': text + '（按原文改正）'}
         elif '【失真】' in lect and '说法二' in text:
             items[code] = {'verdict': 'unsupported'}
@@ -130,11 +139,24 @@ def faith_reply(user):
     return json.dumps({'items': items}, ensure_ascii=False)
 
 
+def restate_reply(user):
+    """说法改写（R10S-01）：去掉段落编号、“讲义未提及”、括号里的核对说明和“改正为”之后的部分；带“【改不好】”的原样返回。"""
+    out = {}
+    for code, text in re.findall(r'^\[([^\]]+)\] (.+)$', user.split('## 说法', 1)[1], re.MULTILINE):
+        if '【改不好】' in text:
+            out[code] = text
+            continue
+        t = re.sub(r'^段落【\d+】(指出|说明)?', '', text)
+        t = re.sub(r'（段落.*?）', '', t).split('，改正为')[0]
+        out[code] = t.replace('讲义未提及', '')
+    return json.dumps({'items': out}, ensure_ascii=False)
+
+
 def repair_reply(user):
     """验证代码修复：说法里有“【可修】”的改成能运行的代码，其余原样返回（仍然报错）。"""
     out = {}
     for code, text, probe in re.findall(r'^\[([^\]]+)\] (.+?)\n```python\n(.*?)\n```', user, re.MULTILINE | re.DOTALL):
-        out[code] = "print('HOLDS=True')" if '【可修】' in text else probe
+        out[code] = "print('HOLDS=' + str(2 > 1))" if '【可修】' in text else probe
     return json.dumps({'probes': out}, ensure_ascii=False)
 
 
@@ -155,10 +177,13 @@ def review_reply(user):
             items[code] = {'action': 'keep', 'reason': '原文对这一点说得不清楚'}
         elif code.startswith('M-'):
             items[code] = {'action': 'confirm', 'src': ['1'], 'reason': '原文讲了正确的做法'}
+        elif '【评语改写】' in text:                  # 改写里混进核对说明（R10S-01）
+            items[code] = {'action': 'rewrite', 'text': text.replace('【评语改写】', '') + '，改正为：按原文', 'src': ['1'],
+                           'reason': '说法范围比原文大'}
         elif '【改写】' in text:
             items[code] = {'action': 'rewrite', 'text': text.replace('【改写】', '') + '（改写）', 'src': ['1'], 'reason': '说法范围比原文大'}
         elif '```python' in block:
-            items[code] = {'action': 'fix_probe', 'probe': "print('HOLDS=True')", 'reason': '原来的代码会报错'}
+            items[code] = {'action': 'fix_probe', 'probe': "print('HOLDS=' + str(2 > 1))", 'reason': '原来的代码会报错'}
         else:
             items[code] = {'action': 'confirm', 'reason': '与原文一致'}
     return json.dumps({'items': items}, ensure_ascii=False)
@@ -365,6 +390,8 @@ class H(BaseHTTPRequestHandler):
             content = kb_supplement(user)
         elif '讲义核对助手' in system:
             content = faith_reply(user)
+        elif '说法改写助手' in system:
+            content = restate_reply(user)
         elif '验证代码修复助手' in system:
             content = repair_reply(user)
         elif '知识整理助手' in system:

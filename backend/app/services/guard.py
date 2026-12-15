@@ -53,10 +53,17 @@ def prompt_version() -> str:
 
 
 class RouteTracker:
-    """本轮进入重写阶段后，导师模型的调用记为 rewrite。"""
+    """本轮进入重写阶段后，导师模型的调用记为 rewrite。另记本轮的截止时刻（出题轮会放宽，R10S-04）与最近的处理阶段。"""
 
-    def __init__(self):
+    def __init__(self, deadline=None):
         self.rewriting = False
+        self.deadline = deadline
+        self.stage = None
+        self.attempt = 0
+
+    def time_left(self):
+        import time
+        return None if self.deadline is None else self.deadline - time.monotonic()
 
 
 def bound_chat(gateway, turn_id, tracker: RouteTracker, priority=0, task_id=None, deadline=None):
@@ -68,7 +75,8 @@ def bound_chat(gateway, turn_id, tracker: RouteTracker, priority=0, task_id=None
         purpose = cfg.get('purpose', 'review')
         if purpose == 'tutor' and tracker.rewriting:
             purpose = 'rewrite'
-        with call_context(purpose, priority, turn_id=turn_id, task_id=task_id, step=cfg.get('step'), deadline=deadline):
+        dl = deadline() if callable(deadline) else deadline      # 截止时刻可在本轮中途放宽（出题轮，R10S-04）
+        with call_context(purpose, priority, turn_id=turn_id, task_id=task_id, step=cfg.get('step'), deadline=dl):
             return gateway.chat_cfg(cfg, messages)
     return chat
 
