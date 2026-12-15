@@ -5,7 +5,7 @@ import json
 
 from sqlalchemy import select
 
-from app.db.models import Claim, ClaimProposal, KbVersion, Section, Topic
+from app.db.models import Claim, ClaimProposal, KbVersion, Misconception, Section, Topic
 from tests.app.test_claim_review import MARKED, _accept, _run
 from tests.app.test_lecture_api import API, container, kb, upload, wait  # noqa: F401  container、kb 是夹具
 
@@ -97,3 +97,31 @@ def test_startup_scrub_moves_notes_back_to_pending(kb):  # noqa: F811
         assert s.get(Claim, live[1]['id']).status == live[1]['status']
     assert c.lectures.scrub_meta() == 0
     assert client.get(f'{API}/lecture-versions/{vid}/review').json()['pending'] >= 1
+
+
+def test_fix_probe_does_not_revive_notes(kb):  # noqa: F811
+    """R10S-06：被清理改回待确认的带核对说明的说法，一键处理给出“修正验证代码”时不再原文生效：重写成独立的一句后按原文核对，
+    接受后新条目文字干净；误解同样。再启动清理不再改动，不会来回循环。"""
+    client, cid, _ = kb
+    vid = upload(client, cid).json()['version_id']
+    assert wait(client, vid)['status'] == 'ready'
+    c = client.container
+    ex = next(x for x in _claims(c, vid) if x['status'] == 'verified_exec')
+    with c.db.tx() as s:
+        s.get(Claim, ex['id']).text = ex['text'] + '（段落【3】明确说，改正为：原说法）'
+        mu = s.scalars(select(Misconception).where(Misconception.topic_id == ex['topic_id'], Misconception.status == 'active')).first()
+        mu.text = '段落【1】指出' + mu.text
+        mu_id, mu_text = mu.id, mu.text
+    assert c.lectures.scrub_meta() == 2
+    res = _run(client, vid)
+    got = next(x for x in res['items'] if x['claim_id'] == ex['id'])
+    assert got['action'] == 'fix_probe' and got['outcome'] == 'rewritten' and got['to_status'] == 'confirmed'
+    assert got['text'] == ex['text']
+    m = next(x for x in res['items'] if x['kind'] == 'misconception' and x['claim_id'] == mu_id)
+    assert m['outcome'] == 'confirmed' and m['text'] == mu_text.removeprefix('段落【1】指出')
+    _accept(client, vid)
+    with c.db.tx() as s:
+        new = s.scalars(select(Claim).where(Claim.replaces_id == ex['id'])).one()
+        assert new.text == ex['text'] and new.status == 'confirmed' and new.kind == 'concept'
+        assert s.get(Misconception, mu_id).text == m['text'] and s.get(Misconception, mu_id).status == 'confirmed'
+    assert c.lectures.scrub_meta() == 0

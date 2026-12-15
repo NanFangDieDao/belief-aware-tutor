@@ -251,6 +251,10 @@ def clean_texts(chat, cfg, texts: dict, domain: str = 'Python') -> dict:
 # 验证代码在 Python 3 标准库的沙箱里运行。讲义用 Python 2、第三方库或 help()/pydoc 输出时，代码跑不通或跑出相反的结果
 # 都不说明说法错了：这类说法改按原文核对；讲的是 Python 2 行为的，确认时带上“（Python 2）”。
 PY2_TEXT = re.compile(r'Python\s*2(?!\d)|Py2\b|2\.x\b', re.I)
+PY2_API = re.compile(r'\burllib\.(urlopen|quote|unquote|quote_plus|unquote_plus|urlencode|urlretrieve|pathname2url|url2pathname)\b|'
+                     r'\burllib2\b|\.(has_key|iteritems|iterkeys|itervalues)\b|\bstring\.(letters|lowercase|uppercase|maketrans)\b|'
+                     r'\bsys\.maxint\b|(?<![.\w])(xrange|raw_input|basestring|unichr|execfile)\b')     # Python 2 才有的接口（R10S-07）
+PY3_TEXT = re.compile(r'Python\s*3(?!\d)|3\.x\b', re.I)
 PY2_CODE = re.compile(r'^\s*print\s+[^\s(=]|^\s*print\s*$|\.(iteritems|iterkeys|itervalues|has_key)\s*\(|'
                       r'(?<![.\w])(xrange|raw_input|unicode|unichr|basestring|long|cmp|execfile|reload)\s*\(|\burllib2\b|'
                       r'\burllib\.(unquote|quote|urlencode|urlopen)\b|(?:^|[=(,\[\s])0\d+\b(?![.\-:\'"])|\bexcept\s+\w+\s*,\s*\w+\s*:|\d+L\b',
@@ -262,6 +266,17 @@ PY2_ERR = re.compile(r"Missing parentheses in call to 'print'|has no attribute '
                      r"StringIO|ConfigParser|Queue|Tkinter|HTMLParser|httplib|urlparse|cookielib)\b")
 IMPORT_ERR = re.compile(r'\b(ModuleNotFoundError|ImportError)\b|No module named')
 HELP_CODE = re.compile(r'\bhelp\s*\(|\bpydoc\b')
+_CONST_LINE = re.compile(r"""^(HOLDS\s*=\s*(True|False)|pass|"""
+                         r"""print\(\s*(['"])HOLDS=(True|False)\3\s*\)|"""
+                         r"""print\(\s*(['"])HOLDS=\5\s*\+\s*str\(\s*(HOLDS|True|False)\s*\)\s*\)|"""
+                         r"""print\(\s*f(['"])HOLDS=\{\s*(HOLDS|True|False)\s*\}\7\s*\))\s*;?$""")
+
+
+def const_probe(probe: str | None) -> bool:
+    """验证代码只把 HOLDS 写死成 True/False、不做任何计算（R10S-07）：这样的代码检验不了什么。"""
+    lines = [ln.split('#', 1)[0].strip() for ln in (probe or '').splitlines()]
+    lines = [ln for ln in lines if ln]
+    return bool(lines) and all(_CONST_LINE.match(ln) for ln in lines)
 
 
 def _third_party(probe: str) -> bool:
@@ -272,21 +287,23 @@ def _third_party(probe: str) -> bool:
 
 
 def env_gap(text: str = '', probe: str | None = '', stderr: str | None = '') -> str | None:
-    """说法或验证代码超出沙箱能力时返回类别：'py2'（Python 2 写法或行为）、'lib'（第三方库）、'help'（依赖 help()/pydoc 输出）；
-    否则 None。"""
+    """说法或验证代码超出沙箱能力时返回类别：'py2'（Python 2 写法或行为，含说法文字里 Python 2 才有的接口）、'lib'（第三方库）、
+    'help'（依赖 help()/pydoc 输出）、'const'（验证代码把 HOLDS 写死、不做计算，R10S-07）；否则 None。"""
     probe, stderr = probe or '', stderr or ''
-    if PY2_TEXT.search(text or '') or PY2_ERR.search(stderr) or PY2_CODE.search(probe):
+    if PY2_TEXT.search(text or '') or PY2_API.search(text or '') or PY2_ERR.search(stderr) or PY2_CODE.search(probe):
         return 'py2'
     if IMPORT_ERR.search(stderr) or _third_party(probe):
         return 'lib'
     if HELP_CODE.search(probe) or HELP_CODE.search(text or ''):
         return 'help'
+    if const_probe(probe):
+        return 'const'
     return None
 
 
 def py2_tag(text: str) -> str:
     """讲 Python 2 行为、但没写明版本的说法，带上“（Python 2）”（放在句末标点之前）。"""
-    if not text or PY2_TEXT.search(text):
+    if not text or PY2_TEXT.search(text) or PY3_TEXT.search(text):
         return text
     body = text.rstrip()
     end = body[-1] if body[-1:] in '。.；;' else ''

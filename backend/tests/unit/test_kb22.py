@@ -127,7 +127,10 @@ def test_env_gap_probes_skip_run_and_repair():
     """TC-193：导入时超出沙箱能力的说法不跑代码、不请模型修，原因记为“验证代码超出运行环境”；跑了才发现缺库的同样处理。"""
     nodes = {'a': {'text': '2/5 的结果是 0', 'kind': 'exec', 'probe': "print 'HOLDS=' + str(2/5 == 0)"},
              'b': {'text': 'tornado 有 web 模块', 'kind': 'exec', 'probe': "import tornado.web\nprint('HOLDS=True')"},
-             'c': {'text': '1+1 等于 2', 'kind': 'exec', 'probe': "print('HOLDS=True')"}}
+             'c': {'text': '1+1 等于 2', 'kind': 'exec', 'probe': "print('HOLDS=' + str(1 + 1 == 2))"},
+             'e': {'text': 'urllib.quote() 将空格编码为 %20', 'kind': 'exec',
+                   'probe': "from urllib.parse import quote\nprint('HOLDS=' + str(quote(' ') == '%20'))"},
+             'f': {'text': '字符串可以相加', 'kind': 'exec', 'probe': "HOLDS = False\nprint('HOLDS=' + str(HOLDS))"}}
 
     def run(code):
         if 'missing_mod' in code:
@@ -137,7 +140,7 @@ def test_env_gap_probes_skip_run_and_repair():
     chat, calls = _chat()
     _cache, values, reasons, _rep, gaps = PL._run_probes({}, run, nodes, chat)
     assert values == {'c': 1} and not calls                                     # 没有请模型修
-    assert reasons == {'a': V.ENV_WHY, 'b': V.ENV_WHY, 'd': V.ENV_WHY} and gaps == {'a': 'py2', 'b': 'lib', 'd': 'lib'}
+    assert reasons == {v: V.ENV_WHY for v in 'abdef'} and gaps == {'a': 'py2', 'b': 'lib', 'd': 'lib', 'e': 'py2', 'f': 'const'}
 
 
 def test_review_rewrite_with_notes_is_restated_or_kept():
@@ -186,3 +189,65 @@ def test_settle_restates_or_disables_notes_and_confirm_rejects_them():
     chat, _calls = _chat({'items': {}}, {'items': {}})
     out = RV.settle(chat, {}, claim, {'action': 'confirm', 'src': ['2']}, res, '【1】……', '大学物理')
     assert out == {'outcome': 'disabled', 'fallback': True, 'why': RV.META_WHY}
+
+
+NOTE = '默认参数在定义函数时求值一次（段落【3】明确说，改正为：原说法）'
+
+
+def test_no_path_makes_notes_live():
+    """TC-195（R10S-06）：确认、修正代码、按原文核对、二次处理、误解确认，凡是会让条目生效的，最终文字都不能带核对说明：
+    先重写成独立的一句，重写不成就先停用。"""
+    claim = {'code': 'T1.1', 'text': NOTE, 'kind': 'exec', 'probe': "print('HOLDS=' + str(1 > 2))", 'src': ['3']}
+    # 修正代码：文字不变，不能直接生效；二次处理重写后按原文核对，作为改写（转成概念说法）
+    chat, calls = _chat()
+    res = RV.verify_proposal(chat, {}, _run, claim, {'action': 'fix_probe', 'probe': "print('HOLDS=' + str(2 > 1))", 'src': ['3']},
+                             '【3】……', '', {}, '讲义', 'Python')
+    assert res == {'outcome': 'needs_you', 'why': RV.META_WHY} and not calls
+    chat, _calls = _chat({'items': {'x': '默认参数在定义函数时求值一次'}}, FAITHFUL)
+    out = RV.settle(chat, {}, claim, {'action': 'fix_probe', 'src': ['3']}, res, '【3】……', 'Python')
+    assert out['outcome'] == 'rewritten' and out['text'] == '默认参数在定义函数时求值一次' and out['status'] == 'confirmed'
+    # 确认：同样不能直接生效；重写两次都不成就先停用
+    chat, _calls = _chat()
+    res = RV.verify_proposal(chat, {}, _run, claim, {'action': 'confirm', 'src': ['3']}, '【3】……', '', {}, '讲义', 'Python')
+    assert res['why'] == RV.META_WHY
+    chat, _calls = _chat({'items': {}}, {'items': {'x': '讲义未提及'}})
+    assert RV.settle(chat, {}, claim, {'action': 'confirm', 'src': ['3']}, res, '【3】……', 'Python') == \
+        {'outcome': 'disabled', 'fallback': True, 'why': RV.META_WHY}
+    # 二次处理拿到的结果本身会生效但文字带核对说明（如修正代码的旧结果）：改走重写
+    live = {'outcome': 'rewritten', 'status': 'verified_exec', 'value': 1, 'text': NOTE, 'probe': 'p'}
+    chat, _calls = _chat({'items': {'x': '默认参数在定义函数时求值一次'}}, FAITHFUL)
+    out = RV.settle(chat, {}, claim, {'action': 'fix_probe', 'src': ['3']}, live, '【3】……', 'Python')
+    assert out['text'] == '默认参数在定义函数时求值一次' and out['status'] == 'confirmed'
+    # 误解确认：重写后的文字随结果给出，接受时替换；重写不成先停用
+    mu = {'code': 'M-T1-1', 'text': '段落【3】中说默认参数每次调用都重新创建', 'mu': True, 'src': ['3']}
+    chat, _calls = _chat({'items': {'x': '默认参数每次调用都重新创建'}}, FAITHFUL)
+    res = RV.verify_proposal(chat, {}, _run, mu, {'action': 'confirm', 'src': ['3']}, '【3】……', '', {}, '讲义', 'Python')
+    assert res['why'] == RV.META_WHY
+    out = RV.settle(chat, {}, mu, {'action': 'confirm', 'src': ['3']}, res, '【3】……', 'Python')
+    assert out == {'outcome': 'confirmed', 'status': 'confirmed', 'settled': 'text', 'text': '默认参数每次调用都重新创建'}
+    # 最后一道
+    assert RV.final_check(claim, {'outcome': 'confirmed', 'status': 'confirmed'})['outcome'] == 'disabled'
+    assert RV.final_check(claim, {'outcome': 'rewritten', 'text': '干净的说法'})['outcome'] == 'rewritten'
+
+
+def test_py2_api_in_text_and_const_probe_go_to_text_check():
+    """TC-193（R10S-07）：说法文字里有 Python 2 才有的接口（验证代码已改成 urllib.parse 也一样），或验证代码把 HOLDS 写死的，
+    一键处理按原文核对，不按“方向不一致”停用。"""
+    for text in ('urllib.urlopen() 返回一个类文件对象', 'urllib.unquote_plus() 把加号还原成空格', 'd.has_key(k) 判断键是否存在',
+                 'string.letters 包含全部字母', 'sys.maxint 是最大整数'):
+        assert V.env_gap(text, "from urllib.parse import quote\nprint('HOLDS=' + str(1 > 0))") == 'py2', text
+    assert V.env_gap('urllib.parse.quote() 把空格编码为 %20', "from urllib.parse import quote\nprint('HOLDS=' + str(1 > 0))") is None
+    for probe in ("HOLDS = False\nprint('HOLDS=' + str(HOLDS))", "print('HOLDS=True')", "# 无法验证\nprint(f'HOLDS={False}')"):
+        assert V.const_probe(probe) and V.env_gap('x', probe) == 'const', probe
+    assert not V.const_probe("x = [1]\nHOLDS = x == [1]\nprint('HOLDS=' + str(HOLDS))")
+    assert V.py2_tag('Python 3 中没有 xrange') == 'Python 3 中没有 xrange'
+    chat, _calls = _chat(FAITHFUL)
+    claim = {'code': 'T1.1', 'text': 'urllib.quote() 将空格编码为 %20', 'kind': 'exec', 'probe': "HOLDS = False\nprint('HOLDS=' + str(HOLDS))"}
+    res = RV.verify_proposal(chat, {}, _run, claim, {'action': 'confirm', 'src': ['1']}, '【1】……', '', {}, '讲义', 'Python')
+    assert res == {'outcome': 'rewritten', 'status': 'confirmed', 'text': 'urllib.quote() 将空格编码为 %20（Python 2）', 'settled': 'env',
+                   'why': '讲义按 Python 2 写的，改为按原文核对'}
+    chat, _calls = _chat(FAITHFUL)
+    claim = {'code': 'T1.2', 'text': '字符串可以相加', 'kind': 'exec', 'probe': 'p'}
+    res = RV.verify_proposal(chat, {}, _run, claim, {'action': 'fix_probe', 'probe': "HOLDS = True\nprint('HOLDS=' + str(HOLDS))", 'src': []},
+                             '【1】……', '', {}, '讲义', 'Python')
+    assert res['outcome'] == 'rewritten' and res['why'] == '验证代码没有实际检验，改为按原文核对'

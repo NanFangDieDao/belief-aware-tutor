@@ -177,7 +177,8 @@ def _faithful(chat, cfg, text, src, numbered_text, domain):
 
 META_WHY = '说法里混进了核对说明'
 ENV_NOTE = {'py2': '讲义按 Python 2 写的，改为按原文核对', 'lib': '用到第三方库，改为按原文核对',
-            'help': '要看帮助文档的输出，改为按原文核对', None: '验证代码跑不通，改为按原文核对'}
+            'help': '要看帮助文档的输出，改为按原文核对', 'const': '验证代码没有实际检验，改为按原文核对',
+            None: '验证代码跑不通，改为按原文核对'}
 
 
 def _gap(claim: dict) -> str | None:
@@ -211,6 +212,8 @@ def verify_proposal(chat, cfg, run, claim: dict, prop: dict, numbered_text: str,
         return {'outcome': 'confirmed', 'status': 'confirmed'} if ok else {'outcome': 'needs_you', 'why': why}
     if a == 'disable':
         return {'outcome': 'disabled'} if prop.get('reason') else {'outcome': 'needs_you', 'why': '建议停用但没有说明理由'}
+    if a in ('confirm', 'fix_probe') and V.meta_talk(claim['text']):   # 文字不变的处理不能让带核对说明的说法生效（R10S-06）
+        return {'outcome': 'needs_you', 'why': META_WHY}
     if a == 'keep':
         return {'outcome': 'needs_you', 'why': prop.get('reason') or '模型也拿不准'}
     gap = _gap(claim)
@@ -256,6 +259,16 @@ FALLBACK_WHY = ((META_WHY, META_WHY), ('核对时发现与原文有出入', '和
                 ('没能完成与原文的核对', '没能和讲义原文核对上'), ('没有找到能纠正它的原文', '讲义里没找到能纠正它的原文'))
 
 
+LIVE = ('confirmed', 'rewritten')                     # 会让条目生效的结果
+
+
+def final_check(claim: dict, res: dict) -> dict:
+    """最后一道：会让条目生效的结果，最终文字不能带核对说明，否则先停用（R10S-06）。"""
+    if res.get('outcome') in LIVE and V.meta_talk(res.get('text') or claim['text']):
+        return fallback(META_WHY)
+    return res
+
+
 def fallback(why: str | None) -> dict:
     """安全的默认结论：先停用，写明原因（不用“系统”“模型”等字样）。"""
     for k, v in FALLBACK_WHY:
@@ -265,15 +278,25 @@ def fallback(why: str | None) -> dict:
 
 
 def settle(chat, cfg, claim: dict, prop: dict, res: dict, numbered_text: str, domain: str = B.DEFAULT_DOMAIN) -> dict:
-    """needs_you 的二次处理。claim、prop 同 verify_proposal；res 为它的结果。返回新的结果（outcome 不再是 needs_you）。"""
+    """needs_you 的二次处理。claim、prop 同 verify_proposal；res 为它的结果。返回新的结果（outcome 不再是 needs_you）。
+    会让说法或误解生效的结果，最终文字带核对说明时先重写，重写不成就先停用（R10S-06）。"""
+    if res.get('outcome') in LIVE and V.meta_talk(res.get('text') or claim['text']):
+        res = {'outcome': 'needs_you', 'why': META_WHY, **({'text': res['text']} if res.get('text') else {})}
     if res.get('outcome') != 'needs_you':
         return res
     src = prop.get('src') or claim.get('src') or []
     if claim.get('mu'):                                   # 误解：要有能纠正它的原文，且与那一段恰好相反
         if not src:
             return fallback('没有找到能纠正它的原文')
-        ok, why = _faithful(chat, cfg, claim['text'], src, numbered_text, domain)
-        return {'outcome': 'confirmed', 'status': 'confirmed', 'settled': 'text'} if ok else fallback(why)
+        text = claim['text']
+        if V.meta_talk(text):                              # 带核对说明的先重写成独立的一句（R10S-06）
+            text = V.clean_texts(chat, cfg, {'x': text}, domain).get('x')
+            if not text:
+                return fallback(META_WHY)
+        ok, why = _faithful(chat, cfg, text, src, numbered_text, domain)
+        if not ok:
+            return fallback(why)
+        return {'outcome': 'confirmed', 'status': 'confirmed', 'settled': 'text', **({'text': text} if text != claim['text'] else {})}
     text = res.get('text') or claim['text']
     if V.meta_talk(text):                                  # 带核对说明的先重写成独立的一句，重写不成就先停用（R10S-01）
         text = V.clean_texts(chat, cfg, {'x': text}, domain).get('x')

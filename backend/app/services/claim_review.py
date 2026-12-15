@@ -217,7 +217,7 @@ class ClaimReviewService:
                     except Exception:
                         log.warning('一键处理：%s 二次处理出错', v, exc_info=True)
                         res = RV.fallback('核对时出错')
-                    rows.append((c, pr, res))
+                    rows.append((c, pr, RV.final_check(claim, res)))
         now = utcnow()
         with self.db.tx() as s:
             for c, pr, res in rows:
@@ -321,6 +321,9 @@ class ClaimReviewService:
             if pr.misconception_id and pr.src_json:                  # 误解：记下能纠正它的段落
                 d['src_before'] = c.src_json
                 pr.detail_json, c.src_json = _j(d), pr.src_json
+            if pr.misconception_id and pr.text:                      # 误解：去掉核对说明后的文字（R10S-06）
+                d['text_before'] = c.text
+                pr.detail_json, c.text = _j(d), pr.text
             return
         if pr.outcome == 'disabled':
             c.status, c.updated_by, c.updated_at = 'disabled', p.id, now
@@ -367,6 +370,8 @@ class ClaimReviewService:
                 c.status, c.updated_by, c.updated_at = 'pending', p.id, now
                 if 'src_before' in d:
                     c.src_json = d['src_before']
+                if 'text_before' in d:
+                    c.text = d['text_before']
             else:
                 new = s.get(Claim, d.get('new_claim_id'))
                 if new is None or new.status == 'superseded':

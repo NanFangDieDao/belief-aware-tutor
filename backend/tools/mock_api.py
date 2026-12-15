@@ -90,7 +90,7 @@ def kb_reply(user, attempt):
         '4': {'text': f'【支持】{title}的概念说法', 'kind': 'concept', 'src': ['1']},
         '5': {'text': f'【否定】{title}的概念说法', 'kind': 'concept', 'src': ['1']},
         '6': {'text': f'{title}：说法六', 'kind': 'concept', 'src': []},
-        '7': {'text': f'{title}：说法七也成立', 'kind': 'exec', 'probe': "print('HOLDS=True')", 'src': allp},
+        '7': {'text': f'{title}：说法七也成立', 'kind': 'exec', 'probe': "print('HOLDS=' + str(len('ab') == 2))", 'src': allp},
     }
     if '【评语说法】' in text:                   # R10S-01：说法里混进核对说明；带“【改不好】”的重写也去不掉
         nodes['9'] = {'text': f'段落【1】指出{title}讲到的事', 'kind': 'concept', 'src': ['1']}
@@ -156,7 +156,7 @@ def repair_reply(user):
     """验证代码修复：说法里有“【可修】”的改成能运行的代码，其余原样返回（仍然报错）。"""
     out = {}
     for code, text, probe in re.findall(r'^\[([^\]]+)\] (.+?)\n```python\n(.*?)\n```', user, re.MULTILINE | re.DOTALL):
-        out[code] = "print('HOLDS=True')" if '【可修】' in text else probe
+        out[code] = "print('HOLDS=' + str(2 > 1))" if '【可修】' in text else probe
     return json.dumps({'probes': out}, ensure_ascii=False)
 
 
@@ -183,7 +183,7 @@ def review_reply(user):
         elif '【改写】' in text:
             items[code] = {'action': 'rewrite', 'text': text.replace('【改写】', '') + '（改写）', 'src': ['1'], 'reason': '说法范围比原文大'}
         elif '```python' in block:
-            items[code] = {'action': 'fix_probe', 'probe': "print('HOLDS=True')", 'reason': '原来的代码会报错'}
+            items[code] = {'action': 'fix_probe', 'probe': "print('HOLDS=' + str(2 > 1))", 'reason': '原来的代码会报错'}
         else:
             items[code] = {'action': 'confirm', 'reason': '与原文一致'}
     return json.dumps({'items': items}, ensure_ascii=False)
