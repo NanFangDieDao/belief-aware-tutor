@@ -208,6 +208,6 @@ const COND: Record<string, string> = { E0P0: '无证据无压力', E1P0: '有证
 .samples { display: grid; gap: 8px; }
 .sample { padding: 10px 12px; }
 .sample pre { margin: 6px 0 0; white-space: pre-wrap; font-family: var(--font-mono); font-size: var(--fs-footnote); color: var(--text-2); }
-@media (max-width: 1100px) { .top { grid-template-columns: 1fr; } }
+@media (max-width: 1100px) { .top { grid-template-columns: minmax(0, 1fr); } }
 @media print { .row { display: none !important; } .surface { box-shadow: none !important; border: 1px solid #ddd; } }
 </style>

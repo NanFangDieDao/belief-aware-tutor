@@ -233,3 +233,7 @@ kbd { font-family: var(--font-mono); font-size: var(--fs-caption); padding: 1px 
 /* 语义胶囊：淡底同色字 */
 .sem-pill.solid { background: var(--c-text); color: #fbfcfd; }
 .sem-pill { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-footnote); font-weight: 600; padding: 2px 9px; border-radius: var(--r-pill); white-space: nowrap; color: var(--c-text); background: var(--c-soft); }
+
+/* 练习按钮（学习进度“练一练”、对话里的练习卡）：松绿描边 */
+.btn-practice { background: var(--surface); color: var(--pine-text); box-shadow: inset 0 0 0 1.5px var(--pine); }
+.btn-practice:not(:disabled):hover { background: var(--pine-soft); }

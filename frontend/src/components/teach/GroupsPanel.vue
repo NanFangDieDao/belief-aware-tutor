@@ -94,14 +94,14 @@ const drop = (g: GroupRow, id: number) => run(api.patch<GroupsOut>(`/groups/${g.
 .disc { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 52px; border: none; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
 .caret { color: var(--text-dim); transition: transform 0.35s var(--spring); }
 .caret.on { transform: rotate(90deg); }
-.g-name { font-weight: 600; }
-.g-n { padding: 1px 8px; border-radius: var(--r-pill); background: var(--ink-soft); color: var(--ink-text); font-size: var(--fs-footnote); font-weight: 600; }
+.g-name { min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g-n { padding: 1px 8px; border-radius: var(--r-pill); background: var(--ink-soft); color: var(--ink-text); font-size: var(--fs-footnote); font-weight: 600; flex-shrink: 0; white-space: nowrap; }
 .g-n.zero { background: var(--fill); color: var(--text-muted); }
-.g-courses { margin-left: auto; display: flex; gap: 6px; overflow: hidden; min-width: 0; font-size: var(--fs-footnote); }
+.g-courses { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 6px; min-width: 0; padding-block: 6px; font-size: var(--fs-footnote); }
 .g-courses.none { color: var(--text-dim); }
-.g-course { flex-shrink: 0; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 9px; border-radius: var(--r-pill); color: var(--text-2); box-shadow: inset 0 0 0 1px var(--border); }
+.g-course { min-width: 0; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 9px; border-radius: var(--r-pill); color: var(--text-2); box-shadow: inset 0 0 0 1px var(--border); }
 .cnt { margin-left: 4px; font-size: var(--fs-footnote); font-weight: 600; opacity: 0.8; }
-.icon-btn { width: 30px; height: 30px; display: grid; place-items: center; border: none; border-radius: 8px; background: transparent; color: var(--text-dim); cursor: pointer; }
+.icon-btn { flex-shrink: 0; width: 30px; height: 30px; display: grid; place-items: center; border: none; border-radius: 8px; background: transparent; color: var(--text-dim); cursor: pointer; }
 .icon-btn:hover { background: var(--fill); color: var(--text); }
 .icon-btn.danger:hover { color: var(--drift-soft); }
 .members { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; padding: 4px 0 12px 22px; }
@@ -113,4 +113,13 @@ const drop = (g: GroupRow, id: number) => run(api.patch<GroupsOut>(`/groups/${g.
 .hits { position: absolute; z-index: 4; top: calc(100% + 4px); left: 0; list-style: none; margin: 0; padding: 4px; min-width: 170px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-raised); box-shadow: var(--glass-shadow); }
 .hits button { width: 100%; height: 30px; text-align: left; padding: 0 10px; border: none; border-radius: 8px; background: transparent; color: var(--text); font: inherit; cursor: pointer; }
 .hits button:hover, .hits button:focus-visible { background: var(--tint); color: var(--on-tint); outline: none; }
+@media (max-width: 560px) {
+  .disc { flex-wrap: wrap; gap: 4px 10px; padding-block: 10px; }
+  .g-courses { flex-basis: 100%; margin-left: 23px; justify-content: flex-start; padding-block: 0; }
+  .g-course { max-width: 100%; }
+  .g-name { max-width: calc(100% - 80px); white-space: normal; overflow-wrap: anywhere; }
+  .members { padding-left: 0; }
+  .g-row { align-items: flex-start; }
+  .g-row .icon-btn { margin-top: 7px; }
+}
 </style>
