@@ -1,4 +1,4 @@
-/* finesse · register=product · design-language=apple · apple-mode=app · palette=porcelain+ink+seal · material=ink & water */
+/* finesse · register=product · design-language=apple · apple-mode=app · palette=porcelain+ink+teal+pine+ochre+seal · material=ink & water · round-13 semantic hues */
 /*
  * 设计令牌（DOC-07 5.0 第 2–4 节，变更 C-019 “蓝黑墨水”）。
  * 冷灰瓷面上的一滴蓝黑墨水：整个应用是一块浮起的面板，主色是蓝黑墨水，更正用朱笔。
@@ -139,14 +139,53 @@
   /* 功能层（工具栏、菜单、抽屉、对话框）：苹果式半透明材质，阅读面保持不透明 */
   --glass: rgba(246, 248, 251, 0.72);
   --glass-strong: rgba(251, 252, 253, 0.9);
+  --glass-solid: #fbfcfd;
   --glass-edge: rgba(17, 26, 46, 0.08);
   --glass-blur: blur(24px) saturate(1.8);
   --glass-hi: rgba(255, 255, 255, 0.6);
   --glass-shadow: var(--shadow-md);
   /* 对话框遮罩：半透明墨色，后面的页面同时后退 */
   --scrim: rgba(13, 20, 38, 0.32);
-  /* 内容层顶部的一团很淡的墨光，随内容滚走 */
-  --wall: radial-gradient(520px 320px at 92% -8%, rgba(31, 58, 147, 0.09), transparent 70%);
+  /* 内容层顶部：左上角一团很淡的墨，向下渐隐成底色，随内容滚走（第 13 轮） */
+  --wall: radial-gradient(680px 420px at 0% -12%, rgba(31, 58, 147, 0.13), transparent 70%), linear-gradient(180deg, rgba(31, 58, 147, 0.04), transparent 520px);
+
+  /* 语义色板（第 13 轮 C-021）：同一个指标在所有页面同一种颜色。
+     墨蓝 = 学生与活跃；青 = 对话与提问；松绿 = 练习与掌握；赭 = 待处理；朱 = 只用于更正。
+     X 用于图形与色块（≥3:1），X-text 用于同色文字（≥4.5:1，在 X-soft 上也是），X-soft 是约 10% 的淡底，X-on 是墨带上的浅色版本 */
+  --ink: #1f3a93;
+  --ink-text: #1c3485;
+  --ink-soft: #e8ecf8;
+  --ink-on: #b7c6f5;
+  --teal: #17707f;
+  --teal-text: #11606d;
+  --teal-soft: #e1f0f2;
+  --teal-on: #86d4de;
+  --pine: #2a6e4f;
+  --pine-text: #215c41;
+  --pine-soft: #e3efe8;
+  --pine-on: #93d6b3;
+  --ochre: #b06a1c;
+  --ochre-text: #8a5114;
+  --ochre-soft: #f7ecdc;
+  --ochre-on: #f2c27e;
+  --seal-on: #f3a99b;
+  /* X-tint：比 X-soft 深一档的语义底（R13-11 复看），用于面板语义表头与统计块，让白底页面在页头以下也有成片的颜色；X-text 在上面 ≥4.5:1 */
+  --ink-tint: #cdd6f2;
+  --teal-tint: #c4e3e8;
+  --pine-tint: #c2e3d0;
+  --ochre-tint: #f3dcb9;
+  /* 墨带：总览页页首唯一的一大块深色（深墨渐变 + 很淡的墨迹纹理），上面的文字用 on-band */
+  --band-deep: #14256a;
+  --band: radial-gradient(70% 140% at 100% 0%, rgba(71, 102, 200, 0.55), transparent 62%), radial-gradient(60% 120% at 0% 100%, rgba(10, 22, 70, 0.55), transparent 60%), linear-gradient(120deg, #14256a 0%, #1a3184 52%, #213e9a 100%);
+  --on-band: #f5f7fc;
+  --on-band-2: rgba(245, 247, 252, 0.74);
+  --band-glass: rgba(245, 247, 252, 0.08);
+  --band-edge: rgba(245, 247, 252, 0.14);
+  --band-shadow: 0 22px 44px -28px rgba(20, 37, 106, 0.7);
+  /* 浅墨页头（列表页，R13-14）：整条均匀的淡墨底，再铺满一层墨迹纹理；正文色文字在上面 ≥4.5:1 */
+  --band-light: #cdd6f2;   /* 与 ink-tint 同值 */
+  /* 墨迹纹理：分形噪声只留下浓处，像一滴墨在水里化开；整幅铺满不平铺，没有拼接缝 */
+  --ink-tex: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1600' height='640' viewBox='0 0 1600 640' preserveAspectRatio='none'%3E%3Cfilter id='f' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.0032 .0068' numOctaves='4' seed='11'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1.6 -0.78'/%3E%3C/filter%3E%3Crect width='1600' height='640' filter='url(%23f)'/%3E%3C/svg%3E");
 }
 
 /* 提高对比度：说明文字、主色与语义文字色 ≥ 7:1，描边加深，半透明全部改为实色 */
@@ -186,3 +225,4 @@
 @media (pointer: coarse) {
   :root { --ctl-h: 2.75rem; }
 }
+

@@ -21,6 +21,7 @@ const route = useRoute()
 const router = useRouter()
 const cid = computed(() => auth.course?.id)
 const data = ref<Page<ConvRow> | null>(null)
+const maxTurns = computed(() => Math.max(1, ...(data.value?.items || []).map((c) => c.turns)))
 const students = ref<StudentRow[]>([])
 const sections = ref<WeakSection[]>([])
 const page = ref(1)
@@ -135,8 +136,8 @@ function clear() { ins.student = null; ins.section = null; ins.rewritten = false
         <tbody>
           <tr v-for="(c, i) in data?.items || []" :key="c.id" class="rise row-link" :style="stagger(i % 10)" @click="openRow($event, c.id)">
             <td class="c-title"><span class="t-ic" aria-hidden="true"><Icon name="bubble" :size="13" /></span><RouterLink :to="`/teach/conversations/${c.id}`" class="title">{{ c.title }}</RouterLink></td>
-            <td class="c-who"><RouterLink :to="`/teach/students/${c.student.id}`" class="num who">{{ c.student.login_name }}</RouterLink></td>
-            <td class="num r c-turns">{{ c.turns }}<span class="u"> 轮</span></td>
+            <td class="c-who"><RouterLink :to="`/teach/students/${c.student.id}`" class="num who"><span class="av" aria-hidden="true">{{ c.student.login_name.slice(0, 1) }}</span>{{ c.student.login_name }}</RouterLink></td>
+            <td class="num r c-turns"><span class="tbar" aria-hidden="true"><i :style="{ width: `${Math.max(8, (100 * c.turns) / maxTurns)}%` }" /></span>{{ c.turns }}<span class="u"> 轮</span></td>
             <td class="c-marks"><div class="marks">
               <span v-if="c.rewritten" class="sem-pill sem-seal" :title="`改写 ${c.rewritten} 轮`">改写过 {{ c.rewritten }}</span>
               <span v-if="c.exercises" class="sem-pill sem-pine">练习 {{ c.exercises }}</span>
@@ -178,6 +179,7 @@ function clear() { ins.student = null; ins.section = null; ins.rewritten = false
   table.data tr.row-link td { padding: 0; border: none; }
   .c-title { grid-column: 1 / -1; }
   .c-turns { text-align: left; color: var(--text-muted); }
+  .tbar { display: none; }
   .u { display: inline; }
   .c-time { grid-column: 4; }
   .go { display: none; }
@@ -194,7 +196,11 @@ function clear() { ins.student = null; ins.section = null; ins.rewritten = false
 .marks { display: flex; flex-wrap: wrap; gap: 6px; }
 .mark { font-size: var(--fs-footnote); font-weight: 600; padding: 2px 9px; border-radius: var(--r-pill); white-space: nowrap; color: var(--text-2); background: var(--fill); }
 /* 第 13 轮 U13-05：标记按语义着色（改写过朱、练习松绿、未覆盖青），标题前一枚青色对话图标 */
-.t-ic { display: inline-grid; place-items: center; width: 24px; height: 24px; margin-right: 10px; border-radius: 8px; background: var(--teal-soft); color: var(--teal-text); vertical-align: middle; }
+.t-ic { display: inline-grid; place-items: center; width: 24px; height: 24px; margin-right: 10px; border-radius: 50%; background: var(--teal); color: #f5f7fc; vertical-align: middle; box-shadow: 0 4px 10px -6px var(--teal); }
+.av { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: 8px; border-radius: 50%; background: var(--ink); color: #f5f7fc; font-size: 11px; font-weight: 700; vertical-align: middle; }
+.c-turns { white-space: nowrap; color: var(--teal-text); font-weight: 600; }
+.tbar { display: inline-block; width: 56px; height: 6px; margin-right: 10px; border-radius: 3px; background: var(--teal-soft); vertical-align: middle; overflow: hidden; }
+.tbar i { display: block; height: 100%; border-radius: inherit; background: var(--teal); }
 .pager { justify-content: center; margin-top: 12px; }
 .go a { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: var(--text-muted); }
 .go a:hover { background: var(--fill); color: var(--text); }

@@ -43,7 +43,7 @@ let glossed = false
 const live = []
 const t0 = Date.now()
 while (Date.now() - t0 < 180000) {
-  if (await page.locator('.tile').count()) break                    // 导入完成后出现质量摘要
+  if (await page.locator('.tiles .tile').count()) break             // 导入完成后出现质量摘要（第 13 轮起课程页墨带里也有统计块，只认讲义页的）
   if (await prog.count()) {
     const txt = (await prog.locator('.step .what').textContent().catch(() => '')) || ''
     const num = (await prog.locator('.step .num').textContent().catch(() => '')) || ''

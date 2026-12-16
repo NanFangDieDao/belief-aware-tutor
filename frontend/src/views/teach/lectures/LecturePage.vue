@@ -504,7 +504,7 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
 .disc { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 200px; padding: 4px 0; border: none; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .caret { color: var(--text-dim); transition: transform 0.35s var(--spring); flex-shrink: 0; }
 .caret.on { transform: rotate(90deg); }
-.n { width: 26px; color: var(--text-muted); font-size: var(--fs-footnote); }
+.n { width: 24px; height: 24px; flex-shrink: 0; display: grid; place-items: center; border-radius: 50%; background: var(--ink-tint); color: var(--ink-text); font-size: var(--fs-footnote); font-weight: 700; }
 .st-title { font-weight: 600; min-width: 0; }
 .loc { flex-shrink: 0; }
 .pill { flex-shrink: 0; height: 22px; padding: 0 8px; display: inline-flex; align-items: center; border-radius: var(--r-tag); font-size: var(--fs-footnote); font-weight: 600; color: var(--text-muted); background: var(--fill); }
