@@ -7,8 +7,11 @@ import Icon from '@/components/Icon.vue'
 import PopOver from '@/components/PopOver.vue'
 
 interface Item { id: number; name: string }
-const props = defineProps<{ parts: { label?: string; items: Item[] }[]; total?: number; to: (id: number) => string; label: string; empty?: string }>()
-const shown = computed(() => props.parts.filter((p) => p.items.length))
+// popOnly 的一组（如已归档的课程）不进计数，只在弹出列表最后列出；只有这一组时才写进按钮（W12-04）
+interface Part { label?: string; items: Item[]; popOnly?: boolean }
+const props = defineProps<{ parts: Part[]; total?: number; to: (id: number) => string; label: string; empty?: string }>()
+const listed = computed(() => props.parts.filter((p) => p.items.length))
+const shown = computed(() => (listed.value.some((p) => !p.popOnly) ? listed.value.filter((p) => !p.popOnly) : listed.value))
 const word = (p: { items: Item[] }) => (props.total && props.total > 1 && p.items.length >= props.total ? '全部课程' : p.items.length === 1 ? p.items[0].name : `${p.items.length} 门课`)
 </script>
 
@@ -22,7 +25,7 @@ const word = (p: { items: Item[] }) => (props.total && props.total > 1 && p.item
     </template>
     <template #default>
       <div class="uc-pop">
-        <section v-for="(p, i) in shown" :key="i">
+        <section v-for="(p, i) in listed" :key="i">
           <div class="pop-title">{{ p.label ? `${p.label}（${p.items.length}）` : `${p.items.length} 门课` }}</div>
           <RouterLink v-for="c in p.items" :key="c.id" class="pop-mi" :to="to(c.id)">{{ c.name }}</RouterLink>
         </section>

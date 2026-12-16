@@ -224,6 +224,11 @@ const scopeText = (l: LectureOut) => (l.scope.mode === 'course' ? '随课程' : 
 .dropzone-leave-active { transition: opacity 0.12s var(--ease-in); }
 .dropzone-enter-from, .dropzone-leave-to { opacity: 0; }
 .dropzone-enter-from .page-drop-card { transform: scale(0.92); }
-@media (max-width: 560px) { .count { min-width: 0; } .count .dim { display: none; } }
+@media (max-width: 560px) {
+  .count { min-width: 0; } .count .dim { display: none; }
+  /* 窄屏：讲义名占满一行，示例、停用、待确认的胶囊放到第二行（W12-06） */
+  .title-line { flex-wrap: wrap; row-gap: 4px; }
+  .title { flex: 1 0 100%; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+}
 @media (prefers-reduced-motion: reduce) { .dropzone-enter-active .page-drop-card { transition: none; } }
 </style>

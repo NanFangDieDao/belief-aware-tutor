@@ -28,7 +28,7 @@ onMounted(load)
         <tbody>
           <tr v-for="t in rows || []" :key="t.id">
             <td class="num strong">{{ t.login_name }}<span v-if="t.id === auth.me?.user.id" class="dim">（你）</span><span v-if="t.admin" class="pill muted tag">系统管理</span></td>
-            <td><UsageCount :parts="[{ items: t.courses }]" :to="(id) => `/teach/courses/${id}#teachers`" :label="`${t.login_name} 任教的课程`" empty="还没有加入课程" /></td>
+            <td><UsageCount :parts="[{ items: t.courses.filter((c) => !c.archived) }, { label: '已归档', items: t.courses.filter((c) => c.archived), popOnly: true }]" :to="(id) => `/teach/courses/${id}#teachers`" :label="`${t.login_name} 任教的课程`" empty="还没有加入课程" /></td>
             <td class="num muted">{{ fmtTime(t.last_login_at) }}</td>
             <td><span v-if="t.disabled" class="pill muted">已停用</span><span v-else>有效</span></td>
           </tr>

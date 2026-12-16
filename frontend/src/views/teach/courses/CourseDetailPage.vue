@@ -207,6 +207,8 @@ watch(cid, () => { rename.open = false; editScope.value = false; resetSubject();
 .desc { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--text-muted); font-size: var(--fs-callout); }
 .desc-btn { display: inline-flex; align-items: center; gap: 4px; min-height: 30px; padding: 0 8px; border: none; border-radius: 8px; background: transparent; color: var(--text-muted); font: inherit; cursor: pointer; transition: background var(--dur-fast), color var(--dur-fast); }
 .desc-btn.first { margin-left: -8px; }
+/* 窄屏：学科与开放范围各占一行，不留悬空的分隔点（W12-06） */
+@media (max-width: 560px) { .desc { flex-direction: column; align-items: flex-start; gap: 0; } .desc .dot { display: none; } .desc > .desc-btn, .desc > :deep(.desc-btn) { margin-left: -8px; } }
 .desc-btn:hover, .desc-btn[aria-expanded='true'] { background: var(--fill); color: var(--text); }
 .dot { color: var(--text-dim); }
 .s-skel { width: 140px; height: 14px; }

@@ -1943,6 +1943,11 @@ export interface components {
             id: number;
             /** Name */
             name: string;
+            /**
+             * Archived
+             * @default false
+             */
+            archived: boolean;
         };
         /** CourseOut */
         CourseOut: {
@@ -6335,7 +6340,9 @@ export interface operations {
     };
     groups_api_v1_groups_get: {
         parameters: {
-            query?: never;
+            query?: {
+                course?: number | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -6349,6 +6356,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GroupsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

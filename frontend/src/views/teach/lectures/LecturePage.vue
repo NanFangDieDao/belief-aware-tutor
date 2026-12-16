@@ -310,7 +310,7 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
         <div>
           <span class="eyebrow">
             <template v-if="d.current || shown">第 {{ (d.current || shown)!.version_no }} 版 · {{ (d.current || shown)!.file_name }}</template>
-            <template v-if="d.is_sample"> · 示例</template><template v-if="d.status === 'disabled'"> · 已停用</template>
+            <template v-if="d.is_sample && !(d.current || shown)?.file_name?.includes('示例')"> · 示例</template><template v-if="d.status === 'disabled'"> · 已停用</template>
           </span>
           <h1>{{ d.title }}</h1>
           <button v-if="d.current && !scopeFresh(d.scope) && !scopeOpen" class="scope-line" type="button" data-test="scope-line" @click="scopeOpen = true">
