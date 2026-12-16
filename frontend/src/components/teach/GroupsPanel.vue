@@ -67,7 +67,7 @@ const drop = (g: GroupRow, id: number) => run(api.patch<GroupsOut>(`/groups/${g.
           <button class="disc" type="button" :aria-expanded="!!open[g.id]" @click="open[g.id] = !open[g.id]">
             <Icon name="chevron" :size="13" class="caret" :class="{ on: open[g.id] }" />
             <span class="g-name">{{ g.name }}</span><span class="g-n num" :class="{ zero: !g.members.length }">{{ g.members.length }} 人</span>
-            <span v-if="g.courses?.length" class="g-courses"><span v-for="c in g.courses" :key="c.id" class="g-course">{{ c.name }}</span></span>
+            <span v-if="g.courses?.length" class="g-courses"><span v-for="c in g.courses" :key="c.id" class="g-course" :title="c.name">{{ c.name }}</span></span>
             <span v-else class="g-courses none">还没有开放课程</span>
           </button>
           <button class="icon-btn" type="button" :aria-label="`${g.name}：改名`" :disabled="busy" @click="rename(g)"><Icon name="pencil" :size="14" /></button>
@@ -88,9 +88,10 @@ const drop = (g: GroupRow, id: number) => run(api.patch<GroupsOut>(`/groups/${g.
 
 <style scoped>
 .groups { margin-bottom: 16px; }
-.g-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.g-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
+.g-list > li { min-width: 0; }
 .g-list > li + li { border-top: 1px solid var(--divider); }
-.g-row { display: flex; align-items: center; gap: 6px; }
+.g-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .disc { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 52px; border: none; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
 .caret { color: var(--text-dim); transition: transform 0.35s var(--spring); }
 .caret.on { transform: rotate(90deg); }
