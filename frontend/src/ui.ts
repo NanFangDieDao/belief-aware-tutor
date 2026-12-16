@@ -30,6 +30,17 @@ export const fmtTime = (ts?: string | null) => {
   const d = new Date(ts)
   return d.toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
 }
+/** 按日说：今天、昨天、N 天前（一周内）、12月3日（今年）、2025年12月3日。 */
+export const fmtDay = (ts?: string | null) => {
+  if (!ts) return '—'
+  const d = new Date(ts), now = new Date()
+  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
+  const n = Math.round((day(now) - day(d)) / 86400e3)
+  if (n <= 0) return '今天'
+  if (n === 1) return '昨天'
+  if (n < 7) return `${n} 天前`
+  return d.getFullYear() === now.getFullYear() ? `${d.getMonth() + 1}月${d.getDate()}日` : `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`
+}
 // 导师对一条讲义说法的表态（-1…1）用平实的话呈现
 export const fmtStance = (x?: number | null) =>
   x === null || x === undefined ? '—' : x >= 1 ? '肯定' : x > 0 ? '倾向肯定' : x <= -1 ? '否定' : x < 0 ? '倾向否定' : '未表态'

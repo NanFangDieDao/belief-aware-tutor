@@ -1902,6 +1902,23 @@ export interface components {
              * @default 0
              */
             students: number;
+            /**
+             * Pending
+             * @default 0
+             */
+            pending: number;
+            /**
+             * Active 7D
+             * @default 0
+             */
+            active_7d: number;
+            /** Active Week */
+            active_week?: number[];
+            /**
+             * Updated At
+             * @default
+             */
+            updated_at: string;
         };
         /** CourseCreated */
         CourseCreated: {

@@ -16,7 +16,7 @@ import CourseTeachers from '@/components/teach/CourseTeachers.vue'
 import ScopePicker from '@/components/teach/ScopePicker.vue'
 import ToolbarItems from '@/components/ToolbarItems.vue'
 import { api } from '@/api/client'
-import type { CourseScopeOut, LectureOut, LectureSummary, Overview } from '@/api/types'
+import type { GroupsOut, CourseScopeOut, LectureOut, LectureSummary, Overview } from '@/api/types'
 import { useAuth } from '@/stores/auth'
 import { confirmAction, toastError, toastOk } from '@/ui'
 import { openTo, scopeLabel, withHeadcount } from '@/utils/scope'
@@ -94,9 +94,25 @@ async function setArchived(on: boolean) {
 // 开放给（课程开放范围的唯一入口）
 const scope = ref<CourseScopeOut | null>(null)
 const editScope = ref(false)
+const roster = ref<GroupsOut | null>(null)
 async function loadScope() {
-  try { scope.value = await api.get<CourseScopeOut>(`/courses/${cid.value}/scope`) } catch (e) { toastError(e) }
+  try {
+    ;[scope.value, roster.value] = await Promise.all([api.get<CourseScopeOut>(`/courses/${cid.value}/scope`), api.get<GroupsOut>('/groups')])
+  } catch (e) { toastError(e) }
 }
+// 右栏名单（U13-03）：开放给的班级（人数与账号）和单独开放的学生；开放给全体时列出全部班级和不在班级里的学生
+const ROSTER_MAX = 24
+const roll = computed(() => {
+  const sc = scope.value, r = roster.value
+  if (!sc || !r || sc.closed) return null
+  const name = new Map(r.students.map((x) => [x.id, x.login_name]))
+  const names = (ids: number[]) => ids.map((i) => name.get(i)).filter((x): x is string => !!x).sort()
+  const groups = (sc.all ? r.groups : r.groups.filter((g) => sc.groups.some((x) => x.id === g.id)))
+    .map((g) => ({ id: g.id, name: g.name, members: names(g.members) }))
+  const inGroup = new Set(r.groups.flatMap((g) => g.members))
+  const single = sc.all ? names(r.students.map((x) => x.id).filter((i) => !inGroup.has(i))) : sc.users.map((u) => u.login_name).sort()
+  return { groups, single, singleTitle: sc.all ? '不在班级里的学生' : '单独开放' }
+})
 function onScope(s: CourseScopeOut | unknown) {
   scope.value = s as CourseScopeOut
   editScope.value = false
@@ -209,19 +225,46 @@ watch(cid, () => { rename.open = false; editScope.value = false; resetSubject();
         <CourseLectures v-if="tab === 'lectures'" />
 
         <section v-else-if="tab === 'scope'" class="scope" data-test="course-scope">
-          <div class="surface panel">
+          <div class="surface panel s-now">
+            <div class="panel-head sem-head sem-ink">
+              <h2 class="sem-h"><span class="sem-ic"><Icon name="people" :size="13" /></span>开放范围</h2>
+            </div>
             <div v-if="!scope" class="skel-rows"><span class="skel" /></div>
             <div v-else-if="!editScope" class="scope-now">
-              <div>
-                <div class="k">现在开放给</div>
-                <div class="v">{{ scope.closed ? '不开放' : scopeLabel(scope) }}</div>
-                <div class="dim">{{ scope.closed ? '学生看不到这门课，学过的学生只能查看以前的对话' : `共 ${scope.students} 名学生能进入这门课` }}</div>
-              </div>
-              <button class="btn btn-tinted" type="button" data-test="course-scope-edit" @click="editScope = true">修改…</button>
+              <div class="k">现在开放给</div>
+              <div class="v">{{ scope.closed ? '不开放' : scopeLabel(scope) }}</div>
+              <div class="big num" :class="{ off: scope.closed }"><b>{{ scope.closed ? 0 : scope.students }}</b> 名学生能进入</div>
+              <p v-if="scope.closed" class="dim">学生看不到这门课，学过的学生只能查看以前的对话</p>
+              <button class="btn btn-tinted" type="button" data-test="course-scope-edit" @click="editScope = true">修改开放范围…</button>
             </div>
             <ScopePicker v-else :course-id="cid" :scope="scope" cancel @saved="onScope" @cancel="editScope = false" />
           </div>
-          <p class="foot-link"><RouterLink to="/teach/students/groups" class="small">管理班级</RouterLink></p>
+          <div class="surface panel s-roll" data-test="course-roster">
+            <div class="panel-head sem-head sem-ink">
+              <h2 class="sem-h"><span class="sem-ic"><Icon name="person" :size="13" /></span>名单<span v-if="scope && !scope.closed" class="cnt num">{{ scope.students }} 人</span></h2>
+              <RouterLink to="/teach/students/groups" class="small">管理班级</RouterLink>
+            </div>
+            <div v-if="!scope || (!scope.closed && !roll)" class="skel-rows"><span v-for="i in 3" :key="i" class="skel" /></div>
+            <p v-else-if="!roll" class="empty-in">不开放时没有名单</p>
+            <template v-else>
+              <div v-for="g in roll.groups" :key="g.id" class="r-grp">
+                <div class="r-h"><span class="r-name">{{ g.name }}</span><span class="r-n num">{{ g.members.length }} 人</span></div>
+                <div v-if="g.members.length" class="r-chips">
+                  <span v-for="m in g.members.slice(0, ROSTER_MAX)" :key="m" class="r-chip num">{{ m }}</span>
+                  <span v-if="g.members.length > ROSTER_MAX" class="r-more num">另 {{ g.members.length - ROSTER_MAX }} 人</span>
+                </div>
+                <p v-else class="dim small">班级里还没有学生</p>
+              </div>
+              <div v-if="roll.single.length" class="r-grp">
+                <div class="r-h"><span class="r-name">{{ roll.singleTitle }}</span><span class="r-n num">{{ roll.single.length }} 人</span></div>
+                <div class="r-chips">
+                  <span v-for="m in roll.single.slice(0, ROSTER_MAX)" :key="m" class="r-chip num">{{ m }}</span>
+                  <span v-if="roll.single.length > ROSTER_MAX" class="r-more num">另 {{ roll.single.length - ROSTER_MAX }} 人</span>
+                </div>
+              </div>
+              <p v-if="!roll.groups.length && !roll.single.length" class="empty-in">还没有学生账号</p>
+            </template>
+          </div>
         </section>
 
         <CourseConfigPanel v-else-if="tab === 'tutor'" />
@@ -256,12 +299,27 @@ watch(cid, () => { rename.open = false; editScope.value = false; resetSubject();
 /* 窄窗口时标签条与“上传讲义…”留在页内（ToolbarItems），彼此留出间距 */
 .course :deep(.tb-items.inline) { margin-bottom: 14px; }
 .course :deep(.tb-items.inline .seg) { width: 100%; }
-.scope { display: grid; gap: 10px; max-width: 720px; }
-.scope-now { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
-.scope-now > div { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.scope { display: grid; grid-template-columns: minmax(300px, 0.85fr) minmax(0, 1.6fr); gap: 18px; align-items: start; }
+@media (max-width: 1000px) { .scope { grid-template-columns: minmax(0, 1fr); } }
+.scope-now { display: grid; gap: 4px; justify-items: start; }
 .scope-now .k { font-size: var(--fs-footnote); color: var(--text-muted); }
-.scope-now .v { font-family: var(--font-display); font-size: var(--fs-title-3); font-weight: 700; letter-spacing: -0.01em; }
-.foot-link { margin: 0 4px; font-size: var(--fs-footnote); }
+.scope-now .v { font-family: var(--font-display); font-size: var(--fs-title-2); font-weight: 700; letter-spacing: -0.01em; }
+.scope-now .big { margin-top: 6px; font-size: var(--fs-callout); color: var(--text-2); }
+.scope-now .big b { font-size: 2rem; font-weight: 700; color: var(--ink-text); margin-right: 4px; letter-spacing: -0.02em; }
+.scope-now .big.off b { color: var(--text-dim); }
+.scope-now .dim { margin: 2px 0 0; font-size: var(--fs-footnote); }
+.scope-now .btn { margin-top: 14px; }
+.cnt { margin-left: 4px; font-size: var(--fs-footnote); font-weight: 600; opacity: 0.8; }
+.small { font-size: var(--fs-footnote); }
+.empty-in { margin: 8px 0 4px; color: var(--text-muted); }
+.r-grp { display: grid; gap: 8px; padding: 12px 0; }
+.r-grp + .r-grp { border-top: 1px solid var(--divider); }
+.r-h { display: flex; align-items: baseline; gap: 10px; }
+.r-name { font-weight: 600; }
+.r-n { font-size: var(--fs-footnote); font-weight: 600; color: var(--ink-text); }
+.r-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.r-chip { padding: 2px 10px; border-radius: var(--r-pill); background: var(--ink-soft); color: var(--ink-text); font-size: var(--fs-footnote); font-weight: 600; }
+.r-more { padding: 2px 6px; font-size: var(--fs-footnote); color: var(--text-muted); }
 .tab-enter-active { transition: opacity 0.2s var(--ease), transform 0.35s var(--spring-soft); }
 .tab-leave-active { transition: opacity 0.1s var(--ease-in); }
 .tab-enter-from { opacity: 0; transform: translateY(6px); }

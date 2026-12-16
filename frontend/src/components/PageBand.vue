@@ -59,7 +59,7 @@ defineProps<{ title?: string; light?: boolean }>()
 
 /* 浅墨页头（列表页）：淡墨渐变底，正文色文字，不压暗 */
 .band.light { padding: 16px 22px; margin-bottom: 18px; color: var(--text); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 9%, transparent);
-  background: radial-gradient(80% 180% at 0% 0%, color-mix(in srgb, var(--ink) 13%, transparent), transparent 70%), linear-gradient(100deg, var(--ink-soft), color-mix(in srgb, var(--ink-soft) 40%, var(--surface)));
+  background: radial-gradient(60% 240% at 0% 0%, color-mix(in srgb, var(--ink) 34%, transparent), color-mix(in srgb, var(--ink) 12%, transparent) 55%, transparent 80%), linear-gradient(100deg, var(--ink-soft), color-mix(in srgb, var(--ink-soft) 40%, var(--surface)));
   --text: #111a2e; --text-2: #354058; --text-muted: #4d586e; --text-dim: #5a6579; --fill: #e7ebf1; --fill-strong: #dce1e9; --seg-on: #fdfdfe; }
 .band.light::after { display: none; }
 .band.light .b-sub { color: var(--text-muted); }
