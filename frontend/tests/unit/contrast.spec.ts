@@ -64,3 +64,14 @@ describe('提高对比度', () => {
     for (const fg of ['series-1', 'bar']) expect(ratio(m(fg), m('surface'))).toBeGreaterThanOrEqual(4.5)
   })
 })
+
+// 第 13 轮语义色（C-021）：同色文字在自己的淡底上、正文与说明在浅墨页头上都 ≥ 4.5:1；色块（图形）在白底上 ≥ 3:1
+describe('语义色', () => {
+  it.each(['ink', 'teal', 'pine', 'ochre'])('%s-text 在白底与 %s-soft 上 ≥ 4.5:1，%s 作为图形 ≥ 3:1', (c) => {
+    for (const g of ['surface', 'bg', `${c}-soft`, `${c}-tint`]) expect(ratio(t(`${c}-text`), t(g))).toBeGreaterThanOrEqual(4.5)
+    expect(ratio(t(c), t('surface'))).toBeGreaterThanOrEqual(3)
+  })
+  it('浅墨页头上的正文、说明与墨蓝文字 ≥ 4.5:1', () => {
+    for (const fg of ['text', 'text-muted', 'ink-text']) expect(ratio(t(fg), t('band-light'))).toBeGreaterThanOrEqual(4.5)
+  })
+})

@@ -197,10 +197,11 @@ for (const [w, h, minCard] of [[1290, 800, 400], [1440, 900, 420], [1920, 1080, 
   const c = await b.newContext({ viewport: { width: w, height: h }, locale: 'zh-CN' })
   const q = await c.newPage(); await q.goto(BASE + '/login'); await q.waitForTimeout(1500)
   const box = async (sel) => q.locator(sel).first().boundingBox()
-  const [ti, gr, de, ca, he] = [await box('.title'), await box('.greet h2'), await box('.demo'), await box('.card-wrap'), await box('.hero')]
-  ok(`${w}×${h} 构图线：标题与问候同顶、演示窗与卡片同顶、首屏等于视口、卡片 ≥${minCard}`,
-    Math.abs(ti.y - gr.y) <= 6 && Math.abs(de.y - ca.y) <= 6 && Math.abs(he.height - h) <= 2 && de.y + de.height <= h - 20 && ca.width >= minCard,
-    `title ${Math.round(ti.y)} greet ${Math.round(gr.y)} demo ${Math.round(de.y)}–${Math.round(de.y + de.height)} card ${Math.round(ca.y)} w${Math.round(ca.width)} hero ${Math.round(he.height)}`)
+  const [co, gr, de, ca, he] = [await box('.copy'), await box('.greet'), await box('.demo'), await box('.card-wrap'), await box('.hero')]
+  const gap = ca.y - (gr.y + gr.height)
+  ok(`${w}×${h} 构图线：问候与左侧文案同底、问候紧挨卡片（≤48px）、演示窗与卡片同顶、首屏等于视口、卡片 ≥${minCard}`,
+    Math.abs(co.y + co.height - gr.y - gr.height) <= 8 && gap <= 48 && Math.abs(de.y - ca.y) <= 6 && Math.abs(he.height - h) <= 2 && de.y + de.height <= h - 20 && ca.width >= minCard,
+    `copy 底 ${Math.round(co.y + co.height)} greet 底 ${Math.round(gr.y + gr.height)} 间距 ${Math.round(gap)} demo ${Math.round(de.y)}–${Math.round(de.y + de.height)} card ${Math.round(ca.y)} w${Math.round(ca.width)} hero ${Math.round(he.height)}`)
   await q.screenshot({ path: `${out}/${w}-login.png` })
   await c.close()
 }

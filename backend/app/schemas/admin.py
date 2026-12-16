@@ -42,6 +42,19 @@ class ConfigIn(Strict):
     note: str | None = Field(default=None, max_length=200)
 
 
+class ExportRow(BaseModel):
+    """最近导出（第 13 轮 U13-03）：本课 24 小时内发起的导出。status：done 可下载、running 打包中、failed 失败、lost 服务重启后中断。"""
+    export_id: str
+    created_at: str
+    by: str
+    since: str | None = None
+    until: str | None = None
+    status: Literal['done', 'running', 'failed', 'lost']
+    size: int | None = None
+    expires_at: str
+    download: str
+
+
 class ExportIn(Strict):
     course_id: int
     since: str | None = Field(default=None, pattern=r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$')

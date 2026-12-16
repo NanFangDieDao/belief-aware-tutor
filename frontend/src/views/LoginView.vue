@@ -326,7 +326,7 @@ onBeforeUnmount(() => io?.disconnect())
 @keyframes bloom { from { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); } to { transform: translate3d(5%, -6%, 0) rotate(14deg) scale(1.16); } }
 
 /* 问候：舞台上的大字，左边与卡片对齐 */
-.greet { grid-area: greet; z-index: 2; align-self: start; justify-self: center; width: var(--card-w); color: var(--on-band); }
+.greet { grid-area: greet; z-index: 2; align-self: end; justify-self: center; width: var(--card-w); color: var(--on-band); }
 .greet h2 { margin: 0; font-family: var(--font-display); font-size: clamp(2.25rem, min(3.4vw, 5.6vh), 3.25rem); font-weight: 800; line-height: 1.1; letter-spacing: -0.03em; color: var(--on-band); }
 .greet p { margin: 12px 0 0; font-size: var(--fs-callout); color: var(--on-band-2); }
 

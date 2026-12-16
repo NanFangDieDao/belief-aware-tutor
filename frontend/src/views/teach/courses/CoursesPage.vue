@@ -2,8 +2,9 @@
 // 课程（第 11 轮 U11-03；第 12 轮 U12-02，DOC-07 5.20 第 5.4 节）：分组列表（设置式的行），分“开放中”“不开放”两组，
 // 已归档的收在最后、默认折叠。每行写课程名和一行说明（学科 · 讲义数 · 学生数），右侧一枚状态胶囊：开放给谁（淡墨）或“不开放”（灰）。
 // 整行可点、悬停微微浮起；课程多于 8 门时页首出现搜索框。
-// 第 13 轮 U13-03：占满宽度的表格式列表。浅墨页头下一排语义统计块（开放中墨蓝、讲义松绿、待确认赭）；每组一张表，表头淡墨底，
-// 列为课程（学科在下）、讲义、学生（墨蓝）、待确认（赭色胶囊）、近 7 天（墨蓝小折线 + 去重人数）、开放给、最后更新。
+// 第 13 轮 U13-03：占满宽度的表格式列表。浅墨页头下一排语义统计块（开放中墨蓝、近 7 天有提问青、待确认赭；R13-13 讲义不借用松绿）；
+// 每组一张表，表头淡墨底，列为课程（学科在下，列宽有上限）、讲义、学生（墨蓝）、待确认（赭色胶囊）、近 7 天提问（青色小折线 + 去重人数，
+// 为 0 写“—”，R13-12）、开放给、最后更新；余下宽度分给走势和开放给（R13-15）。
 // 列表变窄时依次收起最后更新、讲义与开放给；很窄时每门课排成两行。
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -38,13 +39,14 @@ const line = (c: CourseCard) => [c.domain || '学科待定', `${c.lectures} 份�
 const pill = (c: CourseCard) => (c.archived ? '已归档' : c.closed ? '不开放' : c.scope)
 const totals = computed(() => ({
   open: live.value.filter((c) => !c.closed).length,
-  lectures: live.value.reduce((n, c) => n + c.lectures, 0),
-  withLectures: live.value.filter((c) => c.lectures).length,
+  closed: live.value.filter((c) => c.closed).length,
+  asked: live.value.filter((c) => c.active_7d).length,
+  today: live.value.filter((c) => (c.active_week || [])[6]).length,
   pending: live.value.reduce((n, c) => n + (c.pending || 0), 0),
   pendingCourses: live.value.filter((c) => c.pending).length,
 }))
-// 近 7 天小折线：7 个点，最高点贴顶；全是 0 时画一条贴底的平线
-const SW = 72, SH = 22
+// 近 7 天小折线：7 个点，最高点贴顶；全是 0 时不画，写“—”
+const SW = 96, SH = 24
 function spark(v: number[] | undefined) {
   const a = v && v.length ? v : [0, 0, 0, 0, 0, 0, 0]
   const max = Math.max(1, ...a)
@@ -83,8 +85,8 @@ async function create() {
       </template>
     </PageBand>
     <div v-if="cards && live.length" class="kpis" data-test="course-counts">
-      <StatTile tone="ink" icon="people" label="开放中" unit="门" :value="totals.open" :hint="`共 ${live.length} 门课`" :index="0" />
-      <StatTile tone="pine" icon="book" label="讲义" unit="份" :value="totals.lectures" :hint="`${totals.withLectures} 门课有讲义`" :index="1" />
+      <StatTile tone="ink" icon="people" label="开放中" unit="门" :value="totals.open" :hint="totals.closed ? `${totals.closed} 门不开放` : '都已开放'" :index="0" />
+      <StatTile tone="teal" icon="bubble" label="近 7 天有提问" unit="门" :value="totals.asked" :hint="totals.today ? `今天 ${totals.today} 门课有人来` : '今天还没有人来'" :index="1" />
       <StatTile tone="ochre" icon="question" label="待确认" unit="条" :value="totals.pending" :hint="totals.pending ? `${totals.pendingCourses} 门课` : '都已确认'" :index="2" />
     </div>
     <ToolbarItems area="trailing">
@@ -129,13 +131,14 @@ async function create() {
               <span v-if="c.pending" class="sem-pill sem-ochre num" data-test="course-pending">{{ c.pending }} 条</span>
               <span v-else class="dim">—</span>
             </span>
-            <span class="c-act" role="cell" :title="`近 7 天每天来提问的学生数：${(c.active_week || []).join('、')}`">
-              <svg class="spark" :class="{ flat: !c.active_7d }" :width="SW" :height="SH" :viewBox="`0 0 ${SW} ${SH}`" aria-hidden="true">
+            <span v-if="!c.active_7d" class="c-act" role="cell"><span class="dim">—</span></span>
+            <span v-else class="c-act" role="cell" :title="`近 7 天每天来提问的学生数：${(c.active_week || []).join('、')}`">
+              <svg class="spark" :width="SW" :height="SH" :viewBox="`0 0 ${SW} ${SH}`" aria-hidden="true">
                 <path class="sp-area" :d="spark(c.active_week).area" />
                 <path class="sp-line" :d="spark(c.active_week).line" />
                 <circle class="sp-dot" :cx="spark(c.active_week).last[0]" :cy="spark(c.active_week).last[1]" r="2.5" />
               </svg>
-              <span class="num" :class="{ dim: !c.active_7d }"><b>{{ c.active_7d }}</b> 人</span>
+              <span class="num"><b>{{ c.active_7d }}</b> 人</span>
             </span>
             <span class="c-scope" role="cell"><span class="pill" :class="{ muted: c.closed }" :title="pill(c)">{{ pill(c) }}</span></span>
             <span class="c-upd" role="cell" :title="c.updated_at">{{ fmtDay(c.updated_at) }}</span>
@@ -187,7 +190,7 @@ async function create() {
 
 /* 表：表头淡墨底，行用同一套列宽；列表变窄时按容器宽度收列 */
 .tbl { container-type: inline-size; padding: 0 0 4px; overflow: hidden; }
-.tbl { --cols: minmax(220px, 2.2fr) 56px 76px 96px 150px minmax(140px, 1.4fr) 88px; }
+.tbl { --cols: minmax(220px, 380px) 56px 76px 96px minmax(170px, 1fr) minmax(150px, 1.2fr) 88px; }
 .thead, .trow { display: grid; grid-template-columns: var(--cols); align-items: center; gap: 16px; padding: 0 20px; }
 .thead { min-height: 38px; background: var(--ink-soft); color: var(--ink-text); font-size: var(--fs-footnote); font-weight: 600; }
 .trow {
@@ -211,31 +214,28 @@ async function create() {
 .c-stu b { color: var(--ink-text); font-size: var(--fs-headline); font-weight: 700; }
 .unit { margin-left: 2px; font-size: var(--fs-footnote); color: var(--text-muted); }
 .c-act { display: inline-flex; align-items: center; gap: 10px; white-space: nowrap; font-size: var(--fs-footnote); color: var(--text-muted); }
-.c-act b { color: var(--ink-text); font-size: var(--fs-callout); font-weight: 700; }
+.c-act b { color: var(--teal-text); font-size: var(--fs-callout); font-weight: 700; }
 .dim { color: var(--text-dim); }
 .dim b { color: var(--text-dim); }
 .spark { flex-shrink: 0; overflow: visible; }
-.sp-area { fill: var(--ink-soft); }
-.sp-line { fill: none; stroke: var(--ink); stroke-width: 1.75; stroke-linejoin: round; stroke-linecap: round; }
-.sp-dot { fill: var(--ink); }
-.flat .sp-line { stroke: var(--border-strong); }
-.flat .sp-dot { fill: var(--border-strong); }
-.flat .sp-area { fill: none; }
+.sp-area { fill: var(--teal-soft); }
+.sp-line { fill: none; stroke: var(--teal); stroke-width: 1.75; stroke-linejoin: round; stroke-linecap: round; }
+.sp-dot { fill: var(--teal); }
 .c-scope { min-width: 0; }
 .pill { max-width: 100%; overflow: hidden; text-overflow: ellipsis; display: inline-block; line-height: 22px; vertical-align: middle; }
 .c-upd { font-size: var(--fs-footnote); color: var(--text-muted); white-space: nowrap; }
 
 @container (max-width: 900px) {
-  .tbl { --cols: minmax(200px, 2fr) 56px 76px 96px 150px minmax(120px, 1.3fr); }
+  .tbl { --cols: minmax(200px, 2fr) 56px 76px 96px 170px minmax(120px, 1.3fr); }
   .c-upd { display: none; }
 }
 @container (max-width: 800px) {
-  .tbl { --cols: minmax(200px, 2fr) 76px 96px 150px minmax(120px, 1.3fr); }
+  .tbl { --cols: minmax(200px, 2fr) 76px 96px 170px minmax(120px, 1.3fr); }
   .c-lec { display: none; }
   .c-narrow { display: inline; }
 }
 @container (max-width: 720px) {
-  .tbl { --cols: minmax(0, 1fr) 64px 88px 120px; }
+  .tbl { --cols: minmax(0, 1fr) 64px 88px 150px; }
   .c-scope { display: none; }
 }
 @container (max-width: 500px) {

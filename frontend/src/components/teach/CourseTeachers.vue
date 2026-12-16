@@ -60,7 +60,7 @@ async function remove(t: TeacherRow) {
             </button>
           </template>
         </PopOver>
-        <span v-else class="note">其他教师都已加入</span>
+        <span v-else title="其他教师都已加入这门课" data-test="teacher-add-none"><button class="btn btn-tinted btn-sm" type="button" disabled aria-label="添加协作教师（其他教师都已加入这门课）"><Icon name="plus" :size="14" />添加协作教师…</button></span>
       </div>
     </div>
     <div v-if="!rows" class="skel-rows"><span v-for="i in 2" :key="i" class="skel" /></div>
@@ -90,7 +90,6 @@ async function remove(t: TeacherRow) {
 .cnt { margin-left: 4px; font-size: var(--fs-footnote); font-weight: 600; color: var(--ink-text); opacity: 0.8; }
 .add { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-left: auto; }
 .small { font-size: var(--fs-footnote); }
-.note { font-size: var(--fs-footnote); color: var(--text-muted); }
 .tbl { display: grid; margin: 4px calc(-1 * var(--pad)) 0; }
 .thead, .trow { display: grid; grid-template-columns: minmax(180px, 1.6fr) minmax(110px, 1fr) minmax(110px, 1fr) minmax(110px, 1fr) 96px; gap: 16px; align-items: center; padding: 0 var(--pad); }
 .thead { min-height: 34px; font-size: var(--fs-footnote); font-weight: 600; color: var(--text-muted); }
