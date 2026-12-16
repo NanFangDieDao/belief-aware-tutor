@@ -6,6 +6,7 @@ import 'element-plus/es/components/dialog/style/css'
 import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import Icon from '@/components/Icon.vue'
+import PageBand from '@/components/PageBand.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
 import SemTag from '@/components/SemTag.vue'
 import ToolbarItems from '@/components/ToolbarItems.vue'
@@ -72,10 +73,11 @@ const usage = (m: ModelRow) => [{ label: '导师', items: usedBy(m, 'tutor') }, 
 <template>
   <div class="page">
     <SettingsTabs />
-    <div class="page-head">
-      <div>
-        <h1>模型与体检</h1>
-      </div>
+    <PageBand light>
+      <template #title><h1>模型与体检</h1></template>
+      <template #sub>{{ loaded ? `${models.length} 个模型 · ${models.filter((m) => m.last_ping_ok).length} 个连接正常` : '\u00a0' }}</template>
+    </PageBand>
+    <div>
       <ToolbarItems area="trailing">
         <RouterLink class="btn btn-ghost" to="/teach/settings/compare">对比体检</RouterLink>
         <button class="btn btn-primary" type="button" :disabled="!auth.isAdmin" :title="auth.isAdmin ? undefined : '由管理员登记'" @click="dialog = true"><Icon name="plus" :size="16" />登记模型…</button>
@@ -83,7 +85,7 @@ const usage = (m: ModelRow) => [{ label: '导师', items: usedBy(m, 'tutor') }, 
     </div>
 
     <div class="cards" :class="{ one: models.length === 1 }">
-      <article v-for="(m, i) in models" :key="m.id" class="card surface rise" :class="{ off: m.disabled }" :style="stagger(i)" data-test="model-card">
+      <article v-for="(m, i) in models" :key="m.id" class="card surface rise" :class="[{ off: m.disabled }, m.purpose === 'embedding' ? 'sem-ink' : 'sem-teal']" :style="stagger(i)" data-test="model-card">
         <header class="c-head">
           <div class="c-id">
             <h3 class="num">{{ m.name }}</h3>
@@ -155,17 +157,20 @@ const usage = (m: ModelRow) => [{ label: '导师', items: usedBy(m, 'tutor') }, 
 
 <style scoped>
 /* 卡片铺满一行（auto-fit），不在右侧留空；只有一个模型时不拉到整行宽 */
-.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: 16px; max-width: 1180px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; }
 .cards.one { max-width: 560px; }
-.card { padding: 18px 20px 14px; display: flex; flex-direction: column; gap: 14px; }
+.card { padding: 0 20px 14px; display: flex; flex-direction: column; gap: 14px; overflow: hidden; }
+/* 卡片头：语义色底（对话模型青、向量模型墨蓝，第 13 轮 U13-05） */
+.c-head { margin: 0 -20px; padding: 16px 20px 14px; background: linear-gradient(120deg, var(--c-tint) 0%, var(--c-soft) 100%); }
+.c-head h3 { color: var(--c-text); }
 .card.off { opacity: 0.6; }
 .c-head { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
 .c-id { min-width: 0; }
 .c-head h3 { font-size: var(--fs-title-3); overflow-wrap: anywhere; }
 .status { display: inline-flex; gap: 6px; align-items: center; font-size: var(--fs-footnote); font-weight: 600; white-space: nowrap; color: var(--text-2); }
 .status i { width: 8px; height: 8px; border-radius: 50%; background: var(--text-dim); }
-.status.ok i { background: var(--fix); }
-.status.bad { color: var(--drift-soft); } .status.bad i { background: var(--drift); }
+.status.ok { color: var(--pine-text); } .status.ok i { background: var(--pine); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pine) 22%, transparent); }
+.status.bad { color: var(--ochre-text); } .status.bad i { background: var(--ochre); }
 .status.unk { color: var(--text-muted); }
 dl { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 8px 12px; margin: 0; font-size: var(--fs-subhead); align-items: center; }
 dt { color: var(--text-muted); } dd { margin: 0; display: flex; gap: 10px; align-items: center; min-width: 0; }
