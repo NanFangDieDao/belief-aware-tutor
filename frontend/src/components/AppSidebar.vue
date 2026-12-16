@@ -116,8 +116,8 @@ onBeforeUnmount(() => ro?.disconnect())
 .item .ico { color: var(--text-muted); transition: color var(--dur-fast), transform 0.45s var(--spring); }
 .item:not(.on):hover { background: rgba(17, 26, 46, 0.045); color: var(--text); }
 .item:active { transform: scale(0.97); transition-duration: 0.1s; }
-.item.on { color: var(--text); font-weight: 700; }
-.item.on .ico { color: var(--tint); }
+.item.on { color: var(--ink-text); font-weight: 700; background: var(--ink-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent); }
+.item.on .ico { color: var(--ink); stroke-width: 2.4; }
 @media (pointer: coarse) { .item { min-height: 44px; } }
 @media (prefers-reduced-motion: reduce) { .cs-wrap { transition: none; } }
 @media (max-width: 900px) {

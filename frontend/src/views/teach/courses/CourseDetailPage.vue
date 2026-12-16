@@ -6,15 +6,17 @@
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Icon from '@/components/Icon.vue'
+import PageBand from '@/components/PageBand.vue'
 import PopOver from '@/components/PopOver.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
+import StatTile from '@/components/StatTile.vue'
 import CourseConfigPanel from '@/components/teach/CourseConfigPanel.vue'
 import CourseLectures from '@/components/teach/CourseLectures.vue'
 import CourseTeachers from '@/components/teach/CourseTeachers.vue'
 import ScopePicker from '@/components/teach/ScopePicker.vue'
 import ToolbarItems from '@/components/ToolbarItems.vue'
 import { api } from '@/api/client'
-import type { CourseScopeOut } from '@/api/types'
+import type { CourseScopeOut, LectureOut, LectureSummary, Overview } from '@/api/types'
 import { useAuth } from '@/stores/auth'
 import { confirmAction, toastError, toastOk } from '@/ui'
 import { openTo, scopeLabel, withHeadcount } from '@/utils/scope'
@@ -102,64 +104,98 @@ function onScope(s: CourseScopeOut | unknown) {
 }
 const scopeLine = computed(() => (scope.value && !scope.value.closed ? openTo(withHeadcount(scopeLabel(scope.value), scope.value.students)) : ''))
 
-onMounted(() => { resetSubject(); loadScope() })
-watch(cid, () => { rename.open = false; editScope.value = false; resetSubject(); loadScope() })
+// 墨带上的关键数字（第 13 轮 U13-02）：能进入的学生（墨蓝）· 近 7 天对话（青）· 已生效条目（松绿）· 待确认（赭）
+const week = ref<Overview | null>(null)
+const lecs = ref<LectureOut[] | null>(null)
+async function loadKpi() {
+  const iso = (d: Date) => new Date(d.getTime() + 8 * 3600e3).toISOString().slice(0, 10)
+  const to = new Date()
+  try {
+    ;[week.value, lecs.value] = await Promise.all([
+      api.get<Overview>(`/courses/${cid.value}/insights/overview`, { from: iso(new Date(to.getTime() - 6 * 86400e3)), to: iso(to) }),
+      api.get<LectureOut[]>(`/courses/${cid.value}/lectures`),
+    ])
+  } catch (e) { toastError(e) }
+}
+const sums = computed(() => {
+  if (!lecs.value) return null
+  let eff = 0, pend = 0
+  for (const l of lecs.value) {
+    const s = (l.current?.summary || null) as LectureSummary | null
+    if (!s || l.status === 'disabled') continue
+    eff += s.verified_exec + s.verified_source + (s.confirmed || 0)
+    pend += s.pending + s.misconceptions_pending
+  }
+  return { eff, pend, n: lecs.value.filter((l) => l.status !== 'disabled').length }
+})
+const weekSpark = (k: 'students' | 'conversations') => week.value?.trend.map((d) => d[k])
+
+onMounted(() => { resetSubject(); loadScope(); loadKpi() })
+watch(cid, () => { rename.open = false; editScope.value = false; resetSubject(); loadScope(); loadKpi() })
 </script>
 
 <template>
   <div v-if="course" :key="cid" class="page course">
-    <header class="c-head">
-      <div class="title-row">
-        <template v-if="!rename.open">
-          <h1 class="cname">{{ course.name }}</h1>
-          <button class="icon-round pen" type="button" aria-label="改名" data-test="course-rename" @click="startRename"><Icon name="pencil" :size="15" /></button>
-        </template>
-        <form v-else class="rename" @submit.prevent="saveRename" @keydown.esc="rename.open = false">
-          <input ref="nameInput" v-model="rename.name" class="input name-input" maxlength="60" required aria-label="课程名" />
-          <button class="btn btn-tinted btn-sm" type="submit" :disabled="rename.busy || !rename.name.trim()">完成</button>
-          <button class="btn btn-plain btn-sm" type="button" @click="rename.open = false">取消</button>
-        </form>
-        <span class="sp" />
-        <PopOver label="课程操作" menu align="end">
-          <template #trigger="{ attrs }">
-            <button class="icon-round more" type="button" aria-label="更多" data-test="course-more" v-bind="attrs"><Icon name="more" :size="20" /></button>
+    <PageBand class="c-band">
+      <template #title>
+        <div class="title-row">
+          <template v-if="!rename.open">
+            <h1 class="cname">{{ course.name }}</h1>
+            <button class="icon-round pen" type="button" aria-label="改名" data-test="course-rename" @click="startRename"><Icon name="pencil" :size="15" /></button>
           </template>
-          <template #default="{ close }">
-            <button class="pop-mi" role="menuitem" type="button" :disabled="rename.busy" data-test="course-auto-name" @click="close(); autoRename()"><Icon name="sparkle" :size="15" />按讲义起名</button>
-            <button class="pop-mi" role="menuitem" type="button" @click="close(); startRename()"><Icon name="pencil" :size="15" />改名</button>
-            <div class="pop-sep" role="separator" />
-            <button v-if="!course.archived" class="pop-mi" role="menuitem" type="button" data-test="course-archive" @click="close(); setArchived(true)"><Icon name="archive" :size="15" />归档…</button>
-            <button v-else class="pop-mi" role="menuitem" type="button" data-test="course-restore" @click="close(); setArchived(false)"><Icon name="restore" :size="15" />恢复</button>
-          </template>
-        </PopOver>
-      </div>
-      <div class="desc">
-        <PopOver label="学科与练习" :width="320">
-          <template #trigger="{ attrs }">
-            <button class="desc-btn first" type="button" data-test="subject-edit" v-bind="attrs">
-              {{ course.domain || '未设学科' }} · {{ course.has_code !== false ? '有编程练习' : '没有编程练习' }}<Icon name="chevron-down" :size="12" />
-            </button>
-          </template>
-          <template #default="{ close }">
-            <form class="subject" data-test="subject" @submit.prevent="saveSubject(close)">
-              <label class="field"><span>学科</span><input v-model="subject.domain" class="input" maxlength="12" placeholder="导入讲义后自动填写" /></label>
-              <label class="sw-row"><input v-model="subject.has_code" type="checkbox" class="switch" role="switch" />有编程练习</label>
-              <div class="sub-act">
-                <button class="btn btn-plain btn-sm" type="button" @click="resetSubject(); close()">取消</button>
-                <button class="btn btn-primary btn-sm" type="submit" :disabled="subject.busy || !subjectDirty">保存</button>
-              </div>
-            </form>
-          </template>
-        </PopOver>
-        <span class="dot" aria-hidden="true">·</span>
-        <button class="desc-btn" type="button" data-test="course-scope-line" @click="setTab('scope')">
-          <span v-if="!scope" class="skel s-skel" />
-          <span v-else-if="scope.closed" class="pill muted">不开放</span>
-          <span v-else>{{ scopeLine }}</span>
-        </button>
-        <span v-if="course.archived" class="pill muted">已归档</span>
-      </div>
-    </header>
+          <form v-else class="rename" @submit.prevent="saveRename" @keydown.esc="rename.open = false">
+            <input ref="nameInput" v-model="rename.name" class="input name-input" maxlength="60" required aria-label="课程名" />
+            <button class="btn btn-tinted btn-sm" type="submit" :disabled="rename.busy || !rename.name.trim()">完成</button>
+            <button class="btn btn-plain btn-sm" type="button" @click="rename.open = false">取消</button>
+          </form>
+          <span class="sp" />
+          <PopOver label="课程操作" menu align="end">
+            <template #trigger="{ attrs }">
+              <button class="icon-round more" type="button" aria-label="更多" data-test="course-more" v-bind="attrs"><Icon name="more" :size="20" /></button>
+            </template>
+            <template #default="{ close }">
+              <button class="pop-mi" role="menuitem" type="button" :disabled="rename.busy" data-test="course-auto-name" @click="close(); autoRename()"><Icon name="sparkle" :size="15" />按讲义起名</button>
+              <button class="pop-mi" role="menuitem" type="button" @click="close(); startRename()"><Icon name="pencil" :size="15" />改名</button>
+              <div class="pop-sep" role="separator" />
+              <button v-if="!course.archived" class="pop-mi" role="menuitem" type="button" data-test="course-archive" @click="close(); setArchived(true)"><Icon name="archive" :size="15" />归档…</button>
+              <button v-else class="pop-mi" role="menuitem" type="button" data-test="course-restore" @click="close(); setArchived(false)"><Icon name="restore" :size="15" />恢复</button>
+            </template>
+          </PopOver>
+        </div>
+      </template>
+      <template #sub>
+        <div class="desc">
+          <PopOver label="学科与练习" :width="320">
+            <template #trigger="{ attrs }">
+              <button class="desc-btn first" type="button" data-test="subject-edit" v-bind="attrs">
+                {{ course.domain || '未设学科' }} · {{ course.has_code !== false ? '有编程练习' : '没有编程练习' }}<Icon name="chevron-down" :size="12" />
+              </button>
+            </template>
+            <template #default="{ close }">
+              <form class="subject" data-test="subject" @submit.prevent="saveSubject(close)">
+                <label class="field"><span>学科</span><input v-model="subject.domain" class="input" maxlength="12" placeholder="导入讲义后自动填写" /></label>
+                <label class="sw-row"><input v-model="subject.has_code" type="checkbox" class="switch" role="switch" />有编程练习</label>
+                <div class="sub-act">
+                  <button class="btn btn-plain btn-sm" type="button" @click="resetSubject(); close()">取消</button>
+                  <button class="btn btn-primary btn-sm" type="submit" :disabled="subject.busy || !subjectDirty">保存</button>
+                </div>
+              </form>
+            </template>
+          </PopOver>
+          <span class="dot" aria-hidden="true">·</span>
+          <button class="desc-btn" type="button" data-test="course-scope-line" @click="setTab('scope')">
+            <span v-if="!scope" class="skel s-skel" />
+            <span v-else-if="scope.closed" class="pill muted">不开放</span>
+            <span v-else>{{ scopeLine }}</span>
+          </button>
+          <span v-if="course.archived" class="pill muted">已归档</span>
+        </div>
+      </template>
+      <StatTile band tone="ink" label="学生" icon="person" :value="scope ? (scope.closed ? 0 : scope.students) : null" :hint="scope?.closed ? '不开放' : '能进入这门课'" :index="0" />
+      <StatTile band tone="teal" label="近 7 天对话" icon="bubble" :value="week?.total.conversations" :spark="weekSpark('conversations')" :hint="week ? `${week.total.students} 人参与 · ${week.total.turns} 轮` : ''" :index="1" />
+      <StatTile band tone="pine" label="已生效条目" icon="check" :value="sums?.eff" :hint="sums ? `${sums.n} 份讲义` : ''" :index="2" />
+      <StatTile band tone="ochre" label="待确认" icon="question" :value="sums?.pend" :hint="sums?.pend ? '在讲义里逐条确认' : '都已处理'" :index="3" />
+    </PageBand>
 
     <ToolbarItems area="center">
       <SegmentedControl :model-value="tab" label="课程" tabs :options="TABS" @update:model-value="setTab" />
@@ -194,14 +230,13 @@ watch(cid, () => { rename.open = false; editScope.value = false; resetSubject();
 </template>
 
 <style scoped>
-.c-head { margin: 6px 0 24px; display: grid; gap: 4px; }
-.title-row { display: flex; align-items: center; gap: 6px; min-height: 48px; }
+.c-band :deep(.b-title) { flex: 1; }
+.title-row { display: flex; align-items: center; gap: 6px; min-height: 44px; }
 .cname { overflow-wrap: anywhere; min-width: 0; }
 .pen { opacity: 0; transition: opacity var(--dur-fast), background var(--dur-fast), color var(--dur-fast); }
 .title-row:hover .pen, .pen:focus-visible { opacity: 1; }
 @media (hover: none) { .pen { opacity: 1; } }
 .sp { flex: 1; }
-.more { background: var(--surface); box-shadow: var(--shadow-card); color: var(--text); }
 .rename { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; flex: 1; min-width: 0; }
 .name-input { max-width: 460px; font-size: var(--fs-title-3); font-weight: 700; font-family: var(--font-display); }
 .desc { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--text-muted); font-size: var(--fs-callout); }
@@ -209,7 +244,7 @@ watch(cid, () => { rename.open = false; editScope.value = false; resetSubject();
 .desc-btn.first { margin-left: -8px; }
 /* 窄屏：学科与开放范围各占一行，不留悬空的分隔点（W12-06） */
 @media (max-width: 560px) { .desc { flex-direction: column; align-items: flex-start; gap: 0; } .desc .dot { display: none; } .desc > .desc-btn, .desc > :deep(.desc-btn) { margin-left: -8px; } }
-.desc-btn:hover, .desc-btn[aria-expanded='true'] { background: var(--fill); color: var(--text); }
+.desc-btn:hover, .desc-btn[aria-expanded='true'] { background: var(--fill-strong); color: var(--text); }
 .dot { color: var(--text-dim); }
 .s-skel { width: 140px; height: 14px; }
 .subject { display: grid; gap: 14px; padding: 10px 10px 6px; }

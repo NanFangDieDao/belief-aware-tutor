@@ -20,6 +20,14 @@ import { router } from './router'
 import { useAuth } from './stores/auth'
 import { toastInfo } from './ui'
 
+// 第 13 轮色彩方向比较：地址带 ?scheme=b 时切到方案 B（审查选定一套后删掉）
+try {
+  const q = new URLSearchParams(location.search).get('scheme')
+  if (q) sessionStorage.setItem('bat.scheme', q)
+  const s = sessionStorage.getItem('bat.scheme')
+  if (s && s !== 'a') document.documentElement.dataset.scheme = s
+} catch { /* 无痕窗口里拿不到会话存储时用默认方案 */ }
+
 const app = createApp(App)
 app.use(createPinia())
 app.use(router)

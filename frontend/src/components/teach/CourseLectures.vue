@@ -119,6 +119,8 @@ const effective = (s: LectureSummary) => s.verified_exec + s.verified_source + (
 const inflight = (l: LectureOut) => { const v = l.latest || l.current; return v && ACTIVE.includes(v.status) ? v : null }
 const failedLatest = (l: LectureOut) => (l.latest && ['failed', 'cancelled'].includes(l.latest.status) ? l.latest : null)
 const pending = (s: LectureSummary) => s.pending + s.misconceptions_pending
+// 条目确认进度：已生效 /（已生效 + 待确认），松绿填充，余下是赭色
+const ratio = (s: LectureSummary) => { const e = effective(s), p = pending(s); return e + p ? Math.round((100 * e) / (e + p)) : 100 }
 const sorted = computed(() => items.value || [])
 const scopeText = (l: LectureOut) => (l.scope.mode === 'course' ? '随课程' : scopeEmpty(l.scope) ? '不开放' : openTo(scopeLabel(l.scope)))
 </script>
@@ -151,7 +153,7 @@ const scopeText = (l: LectureOut) => (l.scope.mode === 'course' ? '随课程' : 
                 <span class="title">{{ l.title }}</span>
                 <span v-if="l.is_sample" class="tag">示例</span>
                 <span v-if="l.status === 'disabled'" class="pill muted">已停用</span>
-                <span v-if="summ(l) && pending(summ(l)!) > 0" class="pill num">{{ pending(summ(l)!) }} 条待确认</span>
+                <span v-if="summ(l) && pending(summ(l)!) > 0" class="sem-pill sem-ochre num" data-test="lecture-pending">{{ pending(summ(l)!) }} 条待确认</span>
               </div>
               <ImportProgress v-if="inflight(l)" compact :done="states[inflight(l)!.id]?.done || 0" :total="states[inflight(l)!.id]?.total || 0"
                               :step="states[inflight(l)!.id]?.step || '排队中'" :offline="states[inflight(l)!.id]?.offline"
@@ -163,7 +165,7 @@ const scopeText = (l: LectureOut) => (l.scope.mode === 'course' ? '随课程' : 
             </div>
             <div v-if="summ(l)" class="count">
               <span class="big"><b class="rounded num">{{ summ(l)!.topics }}</b><small>知识点</small></span>
-              <span class="dim num">{{ effective(summ(l)!) }} 条已生效</span>
+              <span class="eff num"><i class="ratio" aria-hidden="true"><i :style="{ width: `${ratio(summ(l)!)}%` }" /></i>{{ effective(summ(l)!) }} 条已生效</span>
             </div>
           </RouterLink>
         </li>
@@ -211,9 +213,12 @@ const scopeText = (l: LectureOut) => (l.scope.mode === 'course' ? '随课程' : 
 .meta { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .open { color: var(--text-2); }
 .err { color: var(--drift-soft); }
-.count { display: grid; justify-items: end; flex-shrink: 0; line-height: 1.2; min-width: 96px; }
+.count { display: grid; justify-items: end; gap: 4px; flex-shrink: 0; line-height: 1.2; min-width: 150px; }
 .big { display: inline-flex; align-items: baseline; gap: 4px; }
-.big b { font-size: var(--fs-title-2); color: var(--text); }
+.big b { font-size: var(--fs-title-2); color: var(--ink-text); }
+.eff { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fs-footnote); color: var(--pine-text); font-weight: 600; }
+.ratio { display: block; width: 56px; height: 6px; border-radius: 3px; background: var(--ochre); overflow: hidden; }
+.ratio > i { display: block; height: 100%; border-radius: 3px; background: var(--pine); transition: width 0.6s var(--ease-out); }
 .big small { font-size: var(--fs-caption); color: var(--text-muted); }
 .page-drop { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; background: color-mix(in srgb, var(--tint-soft) 70%, transparent); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); pointer-events: none; }
 .page-drop::before { content: ''; position: absolute; inset: 16px; border: 2px dashed var(--tint); border-radius: var(--r-window); }
@@ -225,7 +230,7 @@ const scopeText = (l: LectureOut) => (l.scope.mode === 'course' ? '随课程' : 
 .dropzone-enter-from, .dropzone-leave-to { opacity: 0; }
 .dropzone-enter-from .page-drop-card { transform: scale(0.92); }
 @media (max-width: 560px) {
-  .count { min-width: 0; } .count .dim { display: none; }
+  .count { min-width: 0; } .count .eff { display: none; }
   /* 窄屏：讲义名占满一行，示例、停用、待确认的胶囊放到第二行（W12-06） */
   .title-line { flex-wrap: wrap; row-gap: 4px; }
   .title { flex: 1 0 100%; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }

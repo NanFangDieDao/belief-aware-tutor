@@ -84,7 +84,7 @@ body.el-popup-parent--hidden .shell > .col { transform: scale(0.985); transform-
 body.el-popup-parent--hidden .shell > .sb { filter: saturate(0.9); }
 .col { position: relative; flex: 1; min-width: 0; isolation: isolate; }
 /* 墨光属于内容层：只在页面右上角一团，随内容一起滚走 */
-.col::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 440px; z-index: -1; pointer-events: none; background: var(--wall); }
+.col::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 560px; z-index: -1; pointer-events: none; background: var(--wall); }
 main:focus { outline: none; }
 .scrim { position: fixed; inset: 0; z-index: 50; background: var(--scrim); backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); }
 /* 边栏收起与展开（N8-02）：边栏向左滑出，内容区同步展开；展开时反过来。
