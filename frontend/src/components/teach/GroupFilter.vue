@@ -6,7 +6,7 @@ import type { GroupsOut } from '@/api/types'
 import { useAuth } from '@/stores/auth'
 import { useInsights } from '@/stores/insights'
 
-defineProps<{ bare?: boolean }>()
+defineProps<{ bare?: boolean; chip?: boolean }>()
 const auth = useAuth()
 const ins = useInsights()
 const groups = ref<GroupsOut['groups']>([])
@@ -17,7 +17,11 @@ onMounted(async () => {
 </script>
 
 <template>
-  <label v-if="groups.length" class="f" data-test="group-filter">
+  <select v-if="groups.length && chip" v-model.number="ins.group" class="fchip-sel" :class="{ on: ins.group }" aria-label="班级" data-test="group-filter">
+    <option :value="null">全部班级</option>
+    <option v-for="g in groups" :key="g.id" :value="g.id">{{ g.name }}</option>
+  </select>
+  <label v-else-if="groups.length" class="f" data-test="group-filter">
     <span v-if="!bare" class="label">班级</span>
     <select v-model.number="ins.group" class="select" :aria-label="bare ? '班级' : undefined">
       <option :value="null">全部班级</option>

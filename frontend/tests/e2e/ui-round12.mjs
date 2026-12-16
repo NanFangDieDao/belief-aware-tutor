@@ -125,10 +125,30 @@ for (const w of [1280, 1024, 390]) {
   }
 }
 
+// W12-08：对话记录的筛选是一行不带标签的胶囊；“练习”是中性计数；整行可点
+await t.goto(demo.base + '/teach/conversations')
+await t.locator('tr.row-link').first().waitFor({ timeout: 10000 })
+check(!(await t.locator('.fbar .label, .fbar label').count()), '对话记录：筛选还带着标签')
+check(await t.locator('[data-test=rewritten-filter][aria-pressed]').count() === 1, '对话记录：“只看改写过的”不是切换胶囊')
+const exNeutral = await t.evaluate(() => {
+  const el = document.querySelector('.mark.ex')
+  if (!el) return true
+  const probe = document.createElement('span'); probe.style.color = 'var(--text-2)'; document.body.append(probe)
+  const want = getComputedStyle(probe).color; probe.remove()
+  return getComputedStyle(el).color === want
+})
+check(exNeutral, '对话记录：“练习 N”不是中性计数')
+const whoColor = await t.locator('a.who').first().evaluate((el) => getComputedStyle(el).color)
+const textColor = await t.evaluate(() => getComputedStyle(document.body).color)
+check(whoColor === textColor, `对话记录：学生列不是正文色（${whoColor}）`)
+await t.locator('tr.row-link').first().locator('td.c-turns').click()
+await t.waitForURL(/\/teach\/conversations\/\d+/, { timeout: 5000 }).catch(() => errors.push('对话记录：点整行没有打开对话'))
+await t.screenshot({ path: `${outDir}/T5-conversation.png` })
+
 // W12-01：各档宽度下，工具栏（或窄屏时页面里）的每个分段标签都没有被别的按钮盖住
 for (const w of [1440, 1280, 1100, 1024, 900, 760, 390]) {
   const p = await login(demo.credentials.teacher[0], w)
-  for (const [name, path] of [['course', `/teach/courses/${cid}`], ['models', '/teach/settings/models'], ['insights', '/teach/insights']]) {
+  for (const [name, path] of [['course', `/teach/courses/${cid}`], ['models', '/teach/settings/models'], ['insights', '/teach/insights'], ['conversations', '/teach/conversations']]) {
     await p.goto(demo.base + path)
     await p.waitForTimeout(900)
     const bad = await p.evaluate(() => [...document.querySelectorAll('[role=tab]')].filter((el) => {
