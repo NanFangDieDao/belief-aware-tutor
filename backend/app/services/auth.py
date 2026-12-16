@@ -332,7 +332,8 @@ class AuthService:
                          .where(Invite.batch == batch).order_by(User.login_name)).all()
 
     def batches(self, teacher: Principal, course_id: int | None = None) -> list[dict]:
-        """账号批次（U9-07；U11-03 起不按课程）：批次名、角色、账号数、仍有效的数目、生成时间、学生所在班级，新的在前。测评批次不列。"""
+        """账号批次（U9-07；U11-03 起不按课程）：批次名、角色、账号数、仍有效的数目、生成时间、学生所在班级，新的在前。测评批次不列。
+        第 13 轮 U13-04 加有效期（批内最晚的，没有则为空）与登录过的账号数。"""
         if course_id is not None:
             self.require_teacher(teacher, course_id)
         elif teacher.role != 'teacher':
@@ -344,9 +345,12 @@ class AuthService:
             for u, inv in s.execute(select(User, Invite).join(Invite, Invite.user_id == User.id)
                                     .where(~Invite.batch.startswith(SC.EVAL_BATCH))):
                 b = out.setdefault(inv.batch, {'batch': inv.batch, 'role': u.role, 'count': 0, 'active': 0, 'created_at': inv.created_at,
-                                               'group': None, 'last': 0})
+                                               'group': None, 'last': 0, 'expires_at': None, 'logged_in': 0})
                 b['count'] += 1
                 b['active'] += int(not u.disabled)
+                b['logged_in'] += int(bool(u.last_login_at))
+                if inv.expires_at:
+                    b['expires_at'] = max(b['expires_at'] or '', inv.expires_at)
                 b['group'] = b['group'] or gname.get(u.id)
                 b['created_at'], b['last'] = max(b['created_at'], inv.created_at), max(b['last'], inv.id)
             return [{k: v for k, v in b.items() if k != 'last'} for b in sorted(out.values(), key=lambda x: x['last'], reverse=True)]
@@ -480,22 +484,55 @@ class AuthService:
         return self.teachers(p, course_id)
 
     def teacher_courses(self, p: Principal, archived: bool = False) -> list[dict]:
-        """课程页的卡片（U11-03）：我任教的课程，名称、学科、讲义数、开放给（摘要）、学生数、状态。归档的只在 archived 时列。"""
-        from app.db.models import Lecture
+        """课程页的卡片（U11-03）：我任教的课程，名称、学科、讲义数、开放给（摘要）、学生数、状态。归档的只在 archived 时列。
+        第 13 轮 U13-03 加：待确认条目数（启用中讲义的当前版本，含待确认误解）、近 7 天每天来提问的学生数与 7 天去重人数、最后更新时间
+        （讲义版本、导师设置与课程本身的最近时间）。"""
+        import datetime as dt
+        from app.db.models import Lecture, LectureVersion, Session, Turn
         if p.role != 'teacher':
             raise AppError('E_FORBIDDEN')
+        today = dt.datetime.now(dt.UTC).date()
+        days = [(today - dt.timedelta(days=6 - i)).isoformat() for i in range(7)]
+        since = days[0] + 'T00:00:00Z'
         with self.db.tx() as s:
             rows = s.scalars(select(Course).where(Course.id.in_(p.course_ids)).order_by(Course.id)).all()
-            done = set(s.scalars(select(CourseConfig.course_id).where(CourseConfig.course_id.in_([c.id for c in rows]))).all())
+            ids = [c.id for c in rows]
+            done = set(s.scalars(select(CourseConfig.course_id).where(CourseConfig.course_id.in_(ids))).all())
             nlec = dict(s.execute(select(Lecture.course_id, func.count()).where(Lecture.status == 'active')
                                   .group_by(Lecture.course_id)).all())
+            pend: dict[int, int] = {}
+            for cid, summ in s.execute(select(Lecture.course_id, LectureVersion.summary_json)
+                                       .join(LectureVersion, LectureVersion.id == Lecture.current_version_id)
+                                       .where(Lecture.course_id.in_(ids), Lecture.status == 'active')).all():
+                sm = json.loads(summ) if summ else {}
+                pend[cid] = pend.get(cid, 0) + int(sm.get('pending') or 0) + int(sm.get('misconceptions_pending') or 0)
+            upd: dict[int, str] = {}
+            for cid, ts in [*s.execute(select(Lecture.course_id, func.max(LectureVersion.created_at))
+                                       .join(LectureVersion, LectureVersion.lecture_id == Lecture.id)
+                                       .where(Lecture.course_id.in_(ids)).group_by(Lecture.course_id)).all(),
+                            *s.execute(select(CourseConfig.course_id, func.max(CourseConfig.created_at))
+                                       .where(CourseConfig.course_id.in_(ids)).group_by(CourseConfig.course_id)).all()]:
+                if ts and ts > upd.get(cid, ''):
+                    upd[cid] = ts
+            day = func.substr(Turn.created_at, 1, 10)
+            act = s.execute(select(Session.course_id, day, Session.user_id).distinct()
+                            .join(Turn, Turn.session_id == Session.id).join(User, User.id == Session.user_id)
+                            .where(Session.course_id.in_(ids), Session.origin == 'live', User.role == 'student', Turn.created_at >= since)).all()
+            week: dict[int, list[int]] = {}
+            uniq: dict[int, set[int]] = {}
+            for cid, d, uid in act:
+                if d in days:
+                    week.setdefault(cid, [0] * 7)[days.index(d)] += 1
+                    uniq.setdefault(cid, set()).add(uid)
             out = []
             for c in rows:
                 if c.archived and not archived:
                     continue
                 sc = SC.course_scope_of(s, c.id)
                 out.append({'id': c.id, 'name': c.name, 'configured': c.id in done, **course_domain(c), 'lectures': nlec.get(c.id, 0),
-                            'scope': SC.scope_label(sc), 'closed': sc['closed'], 'students': sc['students']})
+                            'scope': SC.scope_label(sc), 'closed': sc['closed'], 'students': sc['students'],
+                            'pending': pend.get(c.id, 0), 'active_week': week.get(c.id, [0] * 7), 'active_7d': len(uniq.get(c.id, ())),
+                            'updated_at': max(upd.get(c.id, ''), c.created_at)})
             return out
 
 

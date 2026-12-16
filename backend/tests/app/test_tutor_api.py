@@ -452,3 +452,17 @@ def test_legacy_session_continues(ready):
     with c.db.tx() as s:
         st = json.loads(s.get(SessionState, (sid, 1)).state_json)
         assert 'IS' in st['units'] and s.get(Session, sid).kb_version_id
+
+
+def test_course_card_activity(ready):
+    """TC-217（U13-03）：课程卡片带待确认数、近 7 天每天来提问的学生数、7 天去重人数与最后更新时间。"""
+    client, s1, _s2 = ready
+    card = lambda: next(x for x in client.get(f'{API}/courses').json() if x['id'] == client.get(f'{API}/me').json()['courses'][0]['id'])
+    before = card()
+    assert before['active_7d'] == 0 and before['active_week'] == [0] * 7
+    assert isinstance(before['pending'], int) and before['pending'] >= 0 and before['updated_at'].endswith('Z')
+    conv = new_conv(s1)
+    turn(s1, conv['id'], '函数的默认参数用列表，每次调用都会重新创建吧？')
+    turn(s1, conv['id'], '那为什么第二次调用结果变了？')
+    after = card()
+    assert after['active_7d'] == 1 and after['active_week'][-1] == 1 and sum(after['active_week']) == 1

@@ -63,5 +63,5 @@ defineExpose({ chart })
 </template>
 
 <style scoped>
-.chart { width: 100%; }
+.chart { width: 100%; min-width: 0; contain: inline-size; }
 </style>

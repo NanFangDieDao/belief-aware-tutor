@@ -3,12 +3,13 @@
 // 前端：边栏开关与返回放在同一个玻璃胶囊里，后面紧跟行内标题；中部：页面放进来的视图控件（如时间范围）；
 // 末端：页面放进来的操作（最多一个突出的主操作）与账号菜单。页面通过 <ToolbarItems> 把控件送到 #tb-center / #tb-trailing。
 // 返回按钮只有箭头，上一屏的名称放在无障碍标签与悬停提示里。
-// 工具栏本身没有底色，内容滚到下面时才出现苹果式半透明材质与底部发丝线。
+// 工具栏本身没有底色，内容滚到下面时才出现苹果式半透明材质与底部发丝线；
+// 总览页的墨带滚出去以后，工具栏换成一条细墨条（墨带收进工具栏），控件改用浅色（第 13 轮）。
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AccountMenu from './AccountMenu.vue'
 import Icon from './Icon.vue'
-import { inlineTitle, pinnedTitle, showInlineTitle, sidebarOpen, toggleSidebar } from '@/composables/useShell'
+import { inkBar, inlineTitle, pinnedTitle, showInlineTitle, sidebarOpen, toggleSidebar } from '@/composables/useShell'
 import { isActive, NAV } from '@/nav'
 import { SIDEBAR_SHORTCUT } from '@/composables/useShell'
 
@@ -71,7 +72,7 @@ function goBack() {
 </script>
 
 <template>
-  <header ref="tb" class="tb" :class="{ scrolled, tight }">
+  <header ref="tb" class="tb" :class="{ scrolled, tight, ink: inkBar }">
     <div class="lead">
       <div v-if="withSidebar || back" class="cap glass group">
         <button v-if="withSidebar" class="icon-btn" type="button" :aria-label="sidebarOpen ? '隐藏边栏' : '显示边栏'"
@@ -131,5 +132,19 @@ function goBack() {
 .back-enter-from { opacity: 0; transform: translateX(-8px) scale(0.8); width: 0; }
 .back-leave-to { opacity: 0; width: 0; }
 @media (pointer: coarse) { .group { min-height: 44px; } .icon-btn { width: 44px; height: 42px; } }
+/* 细墨条：深墨渐变从上沿落下（sheet 曲线），带内控件用浅色 */
+.tb::after { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--band); box-shadow: var(--band-shadow);
+  transform: scaleY(0); transform-origin: top; opacity: 0; transition: transform 0.45s var(--sheet), opacity 0.25s var(--ease); }
+.tb.ink::after { transform: none; opacity: 1; }
+.tb.ink { --text: var(--on-band); --text-2: var(--on-band); --text-muted: var(--on-band-2); --fill: rgba(245, 247, 252, 0.12); --seg-on: #f5f7fc;
+  --glass: rgba(245, 247, 252, 0.1); --glass-strong: rgba(245, 247, 252, 0.14); --glass-edge: rgba(245, 247, 252, 0.16); --divider: rgba(245, 247, 252, 0.18); --tint: var(--ink-on); color: var(--on-band); }
+.tb.ink .title { color: var(--on-band); }
+/* 细墨条里弹出的账号菜单仍是浅色材质，取回原来的取值 */
+.tb.ink :deep(.menu) { --text: #111a2e; --text-2: #354058; --text-muted: #4d586e; --fill: #e7ebf1; --seg-on: #fdfdfe; --divider: #e7eaf0; --tint: #1f3a93;
+  --glass: rgba(246, 248, 251, 0.72); --glass-strong: rgba(251, 252, 253, 0.9); --glass-edge: rgba(17, 26, 46, 0.08); color: var(--text); }
+.tb.ink :deep(.seg button.on) { color: var(--ink-text); }
+.tb.ink :deep(.btn-primary) { background: #f5f7fc; color: var(--ink-text); box-shadow: none; }
+@media (hover: hover) { .tb.ink .icon-btn:hover { background: rgba(245, 247, 252, 0.12); } }
+@media (prefers-reduced-motion: reduce) { .tb::after { transition: opacity 0.2s var(--ease); transform: none; } }
 @media print { .tb { display: none; } }
 </style>

@@ -30,6 +30,10 @@ class CourseCard(CourseOut):
     scope: str = '不开放'           # 开放给（摘要）：全体学生 / 2 个班级 / 不开放
     closed: bool = True
     students: int = 0               # 开放范围算出的学生数
+    pending: int = 0                # 待确认条目（含误解）：启用中讲义的当前版本（U13-03）
+    active_7d: int = 0              # 近 7 天来提问的学生数（去重）
+    active_week: list[int] = Field(default_factory=lambda: [0] * 7)   # 近 7 天每天来提问的学生数，最后一个是今天
+    updated_at: str = ''            # 最后更新：讲义版本、导师设置或课程本身最近的时间
 
 
 class LoginIn(BaseModel):
@@ -82,6 +86,8 @@ class BatchRow(BaseModel):
     active: int                      # 仍有效的账号数
     created_at: str
     group: str | None = None         # 学生批次所在的班级（U11-03）
+    expires_at: str | None = None    # 有效期（U13-04）：批内最晚的到期时间，不限期为空
+    logged_in: int = 0               # 登录过的账号数（U13-04）
 
 
 class InviteBatch(BaseModel):

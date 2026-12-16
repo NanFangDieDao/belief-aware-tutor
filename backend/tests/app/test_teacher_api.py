@@ -332,3 +332,22 @@ def test_export(course, monkeypatch):
     assert not any(ln in blob for ln in logins)                     # 账号已替换
     assert client.get(f'{API}/exports/0123456789abcdef').status_code == 404
     assert client.get(f'{API}/exports/..%2Fapp.db').status_code == 404
+
+
+def test_recent_exports(course):
+    """TC-218（U13-03）：数据导出页的“最近导出”列出本课 24 小时内的导出，带状态、大小、到期时间；学生与非本课教师看不到。"""
+    client, s1, _s2, _sid1, _sid2, tc = course
+    assert client.get(f'{API}/courses/1/exports').json() == []
+    eid = client.post(f'{API}/exports', json={'course_id': 1}).json()['export_id']
+    t0 = time.monotonic()
+    while client.get(f'{API}/exports/{eid}').status_code != 200 and time.monotonic() - t0 < 30:
+        time.sleep(0.05)
+    rows = client.get(f'{API}/courses/1/exports').json()
+    assert len(rows) == 1 and rows[0]['export_id'] == eid and rows[0]['status'] == 'done' and rows[0]['size'] > 0
+    assert rows[0]['download'] == f'/api/v1/exports/{eid}' and rows[0]['expires_at'] > rows[0]['created_at'] and rows[0]['by']
+    assert tc.get(f'{API}/courses/1/exports').json()[0]['export_id'] == eid          # 协作教师也能看到
+    assert s1.get(f'{API}/courses/1/exports').status_code == 403
+    client.container.exports.status.pop(eid)
+    import os
+    os.remove(client.container.exports._path(eid))
+    assert client.get(f'{API}/courses/1/exports').json()[0]['status'] == 'lost'       # 文件没了、进程也不记得：重启后中断

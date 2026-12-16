@@ -6,6 +6,7 @@ import DataBar from '@/components/DataBar.vue'
 import CourseNotReady from '@/components/teach/CourseNotReady.vue'
 import GroupFilter from '@/components/teach/GroupFilter.vue'
 import Icon from '@/components/Icon.vue'
+import PageBand from '@/components/PageBand.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
 import StatTile from '@/components/StatTile.vue'
 import { api } from '@/api/client'
@@ -67,38 +68,33 @@ const where = (x: { lecture?: string; section?: string }) => (x.section ? `${x.l
 
 <template>
   <div class="page">
-    <div class="page-head">
-      <div>
-        <h1>学情</h1>
-        <p>{{ ov ? `${md(ov.from)} – ${md(ov.to)}` : '\u00a0' }}</p>
-      </div>
-      <!-- 筛选放在页首右侧，工具栏中部只放本页的分区标签（第 12 轮 U12-06） -->
-      <div class="head-filters">
+    <PageBand class="ins-band">
+      <template #title><h1>学情</h1></template>
+      <template #sub>{{ ov ? `${md(ov.from)} – ${md(ov.to)}` : '\u00a0' }}</template>
+      <!-- 筛选放在墨带右侧，工具栏中部只放本页的分区标签（第 12 轮 U12-06） -->
+      <template #actions>
         <GroupFilter bare />
         <SegmentedControl v-model="days" label="时间范围" :options="[{ value: 7, label: '7 天' }, { value: 30, label: '30 天' }, { value: 90, label: '90 天' }]" />
-      </div>
-    </div>
+      </template>
+      <StatTile band tone="ink" label="活跃学生" icon="person" :value="ov?.total.students" :spark="spark('students')" :hint="`${ov?.total.turns ?? 0} 轮问答`" :index="0" />
+      <StatTile band tone="teal" label="对话" icon="bubble" :value="ov?.total.conversations" :spark="spark('conversations')" :hint="`改写 ${ov?.total.rewritten ?? 0} 轮`" :index="1" />
+      <StatTile band tone="pine" label="练习通过率" icon="check" :value="pct(ov?.total.pass_rate)" unit="%" :spark="passSpark" :hint="ov?.total.submissions ? `${ov.total.passed}/${ov.total.submissions} 次提交全部通过` : '还没有提交'" :index="2" />
+      <StatTile band tone="teal" label="讲义未覆盖" icon="question" :value="ov?.total.uncovered" :spark="spark('uncovered')" hint="个提问" :index="3" />
+    </PageBand>
 
     <CourseNotReady />
-    <div class="grid grid-4">
-      <StatTile label="活跃学生" icon="person" :value="ov?.total.students" :spark="spark('students')" :hint="`${ov?.total.conversations ?? 0} 段对话 · ${ov?.total.turns ?? 0} 轮`" :index="0" />
-      <StatTile label="对话" icon="bubble" :value="ov?.total.conversations" :spark="spark('conversations')" :hint="`改写 ${ov?.total.rewritten ?? 0} 轮`" :index="1" />
-      <StatTile label="练习通过率" icon="check" :value="pct(ov?.total.pass_rate)" unit="%" :spark="passSpark" :hint="ov?.total.submissions ? `${ov.total.passed}/${ov.total.submissions} 次提交全部通过` : '还没有提交'" :index="2" />
-      <StatTile label="讲义未覆盖" icon="question" :value="ov?.total.uncovered" :spark="spark('uncovered')" :index="3" />
-    </div>
-
-    <div class="grid grid-2 mt">
+    <div class="grid grid-2">
       <section class="surface panel rise" style="--i: 2">
-        <div class="panel-head"><h2>常见误解</h2></div>
+        <div class="panel-head sem-head sem-ochre"><h2 class="sem-h"><span class="sem-ic"><Icon name="question" :size="13" /></span>常见误解</h2><span class="dim">按仍有误解的学生数</span></div>
         <div v-if="!mus" class="list-skel" aria-hidden="true"><span v-for="i in 4" :key="i" class="skel" /></div>
         <ol v-else-if="mus.length" class="mus grouped">
           <li v-for="(m, i) in mus.slice(0, 8)" :key="m.mu_id">
             <button class="mu-top" type="button" :aria-expanded="open === m.mu_id" @click="open = open === m.mu_id ? null : m.mu_id">
               <Icon name="chevron-right" :size="13" class="chev" :class="{ on: open === m.mu_id }" />
               <span class="mu-text">{{ m.text }}</span>
-              <span class="num cnt" title="仍有这个误解的学生">{{ m.students }}<small v-if="m.students !== m.students_7d_ago" class="muted" title="与 7 天前相比"> {{ m.students > m.students_7d_ago ? '↑' : '↓' }}{{ Math.abs(m.students - m.students_7d_ago) }}</small></span>
+              <span class="cnt-wrap"><span class="num cnt" title="仍有这个误解的学生">{{ m.students }}<small>人</small></span><small v-if="m.students !== m.students_7d_ago" class="chg num" :class="m.students > m.students_7d_ago ? 'up' : 'down'">较 7 天前 {{ m.students > m.students_7d_ago ? '+' : '−' }}{{ Math.abs(m.students - m.students_7d_ago) }}</small></span>
             </button>
-            <DataBar :value="m.students" :max="muMax" :index="i" color="var(--series-1)" />
+            <DataBar :value="m.students" :max="muMax" :index="i" color="var(--ochre)" />
             <span v-if="where(m)" class="dim sec">{{ where(m) }}</span>
             <div v-if="open === m.mu_id" class="mu-more rise">
               <template v-if="m.phrasings.length">
@@ -119,7 +115,7 @@ const where = (x: { lecture?: string; section?: string }) => (x.section ? `${x.l
       </section>
 
       <section class="surface panel rise" style="--i: 3">
-        <div class="panel-head"><h2>薄弱章节</h2>
+        <div class="panel-head sem-head sem-ochre"><h2 class="sem-h"><span class="sem-ic"><Icon name="book" :size="13" /></span>薄弱章节</h2>
           <select v-if="weakLectures.length > 1" v-model.number="ins.lecture" class="select sel-sm" aria-label="讲义">
             <option :value="null">全部讲义</option>
             <option v-for="[id, name] in weakLectures" :key="id" :value="id">{{ name }}</option>
@@ -145,7 +141,7 @@ const where = (x: { lecture?: string; section?: string }) => (x.section ? `${x.l
     </div>
 
     <section class="surface panel rise mt" style="--i: 4">
-      <div class="panel-head"><h2>讲义未覆盖的提问</h2></div>
+      <div class="panel-head sem-head sem-teal"><h2 class="sem-h"><span class="sem-ic"><Icon name="bubble" :size="13" /></span>讲义未覆盖的提问</h2><span v-if="unc" class="dim">{{ unc.total }} 条</span></div>
       <div v-if="!unc" class="list-skel" aria-hidden="true"><span v-for="i in 3" :key="i" class="skel" /></div>
       <ul v-else-if="unc.items.length" class="grouped unc">
         <li v-for="u in unc.items" :key="u.turn_id">
@@ -162,15 +158,18 @@ const where = (x: { lecture?: string; section?: string }) => (x.section ? `${x.l
 <style scoped>
 .head-filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .mt { margin-top: 16px; }
-.sel-sm { width: auto; max-width: 220px; height: 30px; font-size: var(--fs-footnote); }
+.sel-sm { width: auto; max-width: 220px; height: 32px; min-height: 32px; padding-top: 0; padding-bottom: 0; font-size: var(--fs-footnote); }
 .list-skel { display: grid; gap: 14px; } .list-skel .skel { height: 38px; }
 .empty .ico { color: var(--text-dim); margin-bottom: 6px; }
 .mu-top { display: flex; width: 100%; align-items: baseline; gap: 8px; margin-bottom: 6px; padding: 0; border: none; background: none; font: inherit; font-size: var(--fs-callout); color: var(--text); text-align: left; cursor: pointer; }
 .chev { flex-shrink: 0; color: var(--text-muted); transition: transform 0.3s var(--spring); align-self: center; }
 .chev.on { transform: rotate(90deg); }
 .mu-text { flex: 1; }
-.cnt { font-weight: 700; font-size: var(--fs-headline); white-space: nowrap; }
-.cnt small { font-size: var(--fs-footnote); font-weight: 500; }
+.cnt-wrap { display: grid; justify-items: end; line-height: 1.15; flex-shrink: 0; }
+.cnt { font-weight: 700; font-size: var(--fs-title-3); white-space: nowrap; color: var(--ochre-text); }
+.cnt small { font-size: var(--fs-footnote); font-weight: 600; margin-left: 2px; }
+.chg { font-size: var(--fs-caption); font-weight: 600; white-space: nowrap; }
+.chg.up { color: var(--ochre-text); } .chg.down { color: var(--pine-text); }
 .sec { display: block; margin-top: 4px; }
 .mu-more { margin: 10px 0 0 21px; padding: 10px 12px; border-radius: var(--r-card); background: var(--surface-2); display: grid; gap: 4px; }
 .phr, .convs { margin: 0 0 6px; padding: 0; list-style: none; display: grid; gap: 4px; font-size: var(--fs-subhead); }
@@ -180,9 +179,9 @@ const where = (x: { lecture?: string; section?: string }) => (x.section ? `${x.l
 .w-title { color: var(--text); }
 .w-stats { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
 .tag { font-size: var(--fs-footnote); font-weight: 600; padding: 2px 8px; border-radius: var(--r-tag); color: var(--text-2); background: var(--fill); }
-/* 第 12 轮 U12-06：标签只分“要留意”（淡墨）与普通（灰），不再用橙、红、绿三色 */
-.tag.pr, .tag.bad { color: var(--accent-text); background: var(--tint-soft); }
-.tag.ok { color: var(--text-2); background: var(--fill); }
+/* 第 13 轮语义色：仍有误解、通过率偏低是待处理（赭），通过率达标是掌握（松绿） */
+.tag.pr, .tag.bad { color: var(--ochre-text); background: var(--ochre-soft); }
+.tag.ok { color: var(--pine-text); background: var(--pine-soft); }
 .small { font-size: var(--fs-footnote); white-space: nowrap; }
 .unc li { display: grid; gap: 2px; }
 .q { color: var(--text); font-size: var(--fs-callout); }

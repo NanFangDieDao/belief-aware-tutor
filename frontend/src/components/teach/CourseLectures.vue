@@ -2,14 +2,14 @@
 // 课程详情的“讲义”标签（DOC-07 5.20 第 5.4 节；第 12 轮 U12-01）：讲义列表。主操作“上传讲义…”在工具栏末端；
 // 还没有讲义时才显示大块拖放区，有讲义后把文件拖进窗口任意位置，整页出现“松开即上传”的提示（drag-and-drop.md）。
 // 上传完成即进入该讲义的导入进度视图（DOC-04 6.2）。每行写开放范围，只显示，改在讲义页里（一样东西只有一个家）。
-// 行右侧只有一个主数字（知识点），已生效写在下面一行小字；有待确认时标题旁一枚淡墨胶囊“N 条待确认”。
+// 行右侧只有一个主数字（知识点），已生效写在下面一行小字；有待确认时标题前一枚赭色圆点（第 13 轮：胶囊挤掉了讲义名，改为圆点，数目在右栏）。
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import ImportProgress from '@/components/ImportProgress.vue'
 import Icon from '@/components/Icon.vue'
 import LectureBadge from '@/components/LectureBadge.vue'
 import { api, ApiError, upload } from '@/api/client'
-import type { LectureOut, LectureSummary, UploadOut } from '@/api/types'
+import type { LectureOut, LectureSummary, Overview, UploadOut } from '@/api/types'
 import { useLectureImport } from '@/composables/useLectureImport'
 import ToolbarItems from '@/components/ToolbarItems.vue'
 import { stagger } from '@/composables/useMotion'
@@ -39,6 +39,13 @@ async function load() {
   } catch (e) { toastError(e) }
 }
 onMounted(load)
+// 右栏“近 7 天”：要老师看一眼的几件事（未覆盖的提问 · 改写过的回答 · 参与的学生），点进去是对应的列表
+const week = ref<Overview['total'] | null>(null)
+onMounted(async () => {
+  const iso = (d: Date) => new Date(d.getTime() + 8 * 3600e3).toISOString().slice(0, 10)
+  const to = new Date()
+  try { week.value = (await api.get<Overview>(`/courses/${auth.course?.id}/insights/overview`, { from: iso(new Date(to.getTime() - 6 * 86400e3)), to: iso(to) })).total } catch { week.value = null }
+})
 
 // 示例讲义是 Python 的常见误区，只在 Python 课程里提示（W10-08）
 const pythonCourse = computed(() => auth.course?.has_code !== false && (!auth.course?.domain || /python/i.test(auth.course.domain)))
@@ -119,7 +126,18 @@ const effective = (s: LectureSummary) => s.verified_exec + s.verified_source + (
 const inflight = (l: LectureOut) => { const v = l.latest || l.current; return v && ACTIVE.includes(v.status) ? v : null }
 const failedLatest = (l: LectureOut) => (l.latest && ['failed', 'cancelled'].includes(l.latest.status) ? l.latest : null)
 const pending = (s: LectureSummary) => s.pending + s.misconceptions_pending
+// 条目确认进度：已生效 /（已生效 + 待确认），松绿填充，余下是赭色
+const ratio = (s: LectureSummary) => { const e = effective(s), p = pending(s); return e + p ? Math.round((100 * e) / (e + p)) : 100 }
 const sorted = computed(() => items.value || [])
+// 整门课的条目确认情况（停用的讲义不算）
+const live = computed(() => sorted.value.filter((l) => l.status !== 'disabled' && summ(l)))
+const totals = computed(() => {
+  let eff = 0, pend = 0
+  for (const l of live.value) { eff += effective(summ(l)!); pend += pending(summ(l)!) }
+  const all = eff + pend
+  return { eff, pend, all, pct: all ? Math.round((100 * eff) / all) : 0 }
+})
+const todo = computed(() => live.value.filter((l) => pending(summ(l)!) > 0).sort((a, b) => pending(summ(b)!) - pending(summ(a)!)))
 const scopeText = (l: LectureOut) => (l.scope.mode === 'course' ? '随课程' : scopeEmpty(l.scope) ? '不开放' : openTo(scopeLabel(l.scope)))
 </script>
 
@@ -141,34 +159,77 @@ const scopeText = (l: LectureOut) => (l.scope.mode === 'course' ? '随课程' : 
       <p class="drop-main">把讲义文件拖到这里，或 <button class="link" type="button" @click="choose">选择文件…</button></p>
       <p class="dim">PDF、Word、PPT、Markdown，30 MB 以内</p>
     </section>
-    <section v-else-if="sorted.length" class="surface list-panel">
-      <ul class="grouped rows">
-        <li v-for="(l, i) in sorted" :key="l.id" class="rise" :style="stagger(i)">
-          <RouterLink class="lrow" :class="{ off: l.status === 'disabled' }" :to="at(l.id)">
-            <LectureBadge :id="l.id" :type="(l.current || l.latest)?.file_type" />
-            <div class="main">
-              <div class="title-line">
-                <span class="title">{{ l.title }}</span>
-                <span v-if="l.is_sample" class="tag">示例</span>
-                <span v-if="l.status === 'disabled'" class="pill muted">已停用</span>
-                <span v-if="summ(l) && pending(summ(l)!) > 0" class="pill num">{{ pending(summ(l)!) }} 条待确认</span>
+    <div v-else-if="sorted.length" class="split">
+      <section class="surface panel list-panel">
+        <div class="panel-head sem-head sem-ink lhead">
+          <h2 class="sem-h"><span class="sem-ic"><Icon name="book" :size="13" /></span>讲义</h2>
+          <span class="cols" aria-hidden="true"><span>知识点</span><span>条目确认</span></span>
+        </div>
+        <ul class="grouped rows">
+          <li v-for="(l, i) in sorted" :key="l.id" class="rise" :style="stagger(i)">
+            <RouterLink class="lrow" :class="{ off: l.status === 'disabled' }" :to="at(l.id)">
+              <LectureBadge :id="l.id" :type="(l.current || l.latest)?.file_type" />
+              <div class="main">
+                <div class="title-line">
+                  <i v-if="summ(l) && pending(summ(l)!) > 0" class="pdot" :title="`${pending(summ(l)!)} 条待确认`" data-test="lecture-pending" />
+                  <span class="title" :title="l.title">{{ l.title }}</span>
+                  <span v-if="l.is_sample" class="tag">示例</span>
+                  <span v-if="l.status === 'disabled'" class="pill muted">已停用</span>
+                </div>
+                <ImportProgress v-if="inflight(l)" compact :done="states[inflight(l)!.id]?.done || 0" :total="states[inflight(l)!.id]?.total || 0"
+                                :step="states[inflight(l)!.id]?.step || '排队中'" :offline="states[inflight(l)!.id]?.offline"
+                                :idle="states[inflight(l)!.id]?.status === 'queued'" />
+                <p v-else class="dim meta">
+                  <template v-if="l.current"><span class="open" data-test="lecture-scope">{{ scopeText(l) }}</span> · 第 {{ l.current.version_no }} 版 · 导入于 {{ fmtTime(l.current.finished_at || l.current.created_at) }}</template>
+                  <template v-if="failedLatest(l)"><span class="err"> · 第 {{ failedLatest(l)!.version_no }} 版{{ failedLatest(l)!.status === 'cancelled' ? '已取消' : '导入失败' }}</span></template>
+                </p>
               </div>
-              <ImportProgress v-if="inflight(l)" compact :done="states[inflight(l)!.id]?.done || 0" :total="states[inflight(l)!.id]?.total || 0"
-                              :step="states[inflight(l)!.id]?.step || '排队中'" :offline="states[inflight(l)!.id]?.offline"
-                              :idle="states[inflight(l)!.id]?.status === 'queued'" />
-              <p v-else class="dim meta">
-                <template v-if="l.current"><span class="open" data-test="lecture-scope">{{ scopeText(l) }}</span> · 第 {{ l.current.version_no }} 版 · 导入于 {{ fmtTime(l.current.finished_at || l.current.created_at) }}</template>
-                <template v-if="failedLatest(l)"><span class="err"> · 第 {{ failedLatest(l)!.version_no }} 版{{ failedLatest(l)!.status === 'cancelled' ? '已取消' : '导入失败' }}</span></template>
-              </p>
-            </div>
-            <div v-if="summ(l)" class="count">
-              <span class="big"><b class="rounded num">{{ summ(l)!.topics }}</b><small>知识点</small></span>
-              <span class="dim num">{{ effective(summ(l)!) }} 条已生效</span>
-            </div>
-          </RouterLink>
-        </li>
-      </ul>
-    </section>
+              <template v-if="summ(l)">
+                <span class="c-topics"><b class="rounded num">{{ summ(l)!.topics }}</b><small>知识点</small></span>
+                <span class="c-conf">
+                  <i class="ratio" aria-hidden="true"><i :style="{ width: `${ratio(summ(l)!)}%` }" /></i>
+                  <span class="num"><b class="eff">{{ effective(summ(l)!) }}</b> 已生效<template v-if="pending(summ(l)!)"> · <b class="pend">{{ pending(summ(l)!) }}</b> 待确认</template></span>
+                </span>
+              </template>
+            </RouterLink>
+          </li>
+        </ul>
+      </section>
+
+      <div class="side">
+      <!-- 右栏：整门课的条目确认情况（松绿已生效 / 赭待确认）与要处理的讲义 -->
+      <aside v-if="totals.all" class="surface panel conf" data-test="course-confirm">
+        <div class="panel-head sem-head" :class="totals.pend ? 'sem-ochre' : 'sem-pine'">
+          <h2 class="sem-h"><span class="sem-ic"><Icon :name="totals.pend ? 'question' : 'check'" :size="13" /></span>条目确认</h2>
+        </div>
+        <div class="donut-row">
+          <svg class="donut" viewBox="0 0 120 120" aria-hidden="true">
+            <circle cx="60" cy="60" r="47" class="d-pend" />
+            <circle cx="60" cy="60" r="47" class="d-eff" pathLength="100" :stroke-dasharray="`${totals.pct} 100`" />
+          </svg>
+          <div class="d-mid"><b class="rounded num">{{ totals.pct }}<small>%</small></b><span>已生效</span></div>
+          <ul class="legend">
+            <li class="sem-pine"><i /><span class="num">{{ totals.eff }}</span> 条已生效</li>
+            <li class="sem-ochre"><i /><span class="num">{{ totals.pend }}</span> 条待确认</li>
+          </ul>
+        </div>
+        <ul v-if="totals.pend" class="todo">
+          <li v-for="l in todo" :key="l.id">
+            <RouterLink :to="at(l.id)" class="todo-row"><span class="t">{{ l.title }}</span><span class="chip-solid num">{{ pending(summ(l)!) }}</span></RouterLink>
+          </li>
+        </ul>
+        <p v-else class="dim all-done">全部条目都已生效</p>
+      </aside>
+      <aside v-if="week" class="surface panel wk" data-test="course-week">
+        <div class="panel-head sem-head sem-teal"><h2 class="sem-h"><span class="sem-ic"><Icon name="bubble" :size="13" /></span>近 7 天</h2></div>
+        <ul class="todo plain">
+          <li><RouterLink to="/teach" class="todo-row sem-teal"><span class="t">讲义没讲到的提问</span><span class="chip-solid num">{{ week.uncovered }}</span></RouterLink></li>
+          <li><RouterLink :to="{ path: '/teach/conversations', query: { rewritten: '1' } }" class="todo-row sem-seal"><span class="t">改写过的回答</span><span class="chip-solid num">{{ week.rewritten }}</span></RouterLink></li>
+          <li><RouterLink to="/teach/students" class="todo-row sem-ink"><span class="t">来提问的学生</span><span class="chip-solid num">{{ week.students }}</span></RouterLink></li>
+        </ul>
+      </aside>
+      </div>
+    </div>
 
     <Teleport to="body">
       <Transition name="dropzone">
@@ -198,12 +259,20 @@ const scopeText = (l: LectureOut) => (l.scope.mode === 'course' ? '随课程' : 
 .link { border: none; background: none; padding: 0; font: inherit; color: var(--tint); cursor: pointer; font-weight: 600; }
 .link:hover { text-decoration: underline; }
 .drop .dim { margin: 0; }
-.list-panel { padding: 4px 8px; }
+.split { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+@media (max-width: 1100px) { .split { grid-template-columns: minmax(0, 1fr); } }
+.list-panel { padding-bottom: 8px; container-type: inline-size; }
+/* 有待确认条目的讲义：标题前一枚赭色圆点（数目写在右边“条目确认”一栏），讲义名优先占宽（第 13 轮复看） */
+.pdot { flex-shrink: 0; width: 8px; height: 8px; border-radius: 50%; background: var(--ochre); box-shadow: 0 0 0 3px var(--ochre-soft); }
+.lhead .cols { display: flex; gap: 14px; font-size: var(--fs-caption); font-weight: 700; color: var(--c-text); }
+.lhead .cols span:first-child { width: 96px; text-align: right; }
+.lhead .cols span:last-child { width: 220px; text-align: right; padding-right: 2px; }
+.rows { margin: 0 -10px; }
 .rows > li { padding: 0; }
-.lrow { display: flex; align-items: center; gap: 14px; padding: 14px 12px; border-radius: 14px; color: inherit; text-decoration: none !important; transition: background 0.15s, transform 0.4s var(--spring); }
+.lrow { display: flex; align-items: center; gap: 14px; padding: 12px 10px; border-radius: 14px; color: inherit; text-decoration: none !important; transition: background 0.15s, transform 0.4s var(--spring); }
 .lrow:hover { background: var(--surface-2); }
 .lrow:active { transform: scale(0.99); transition-duration: 0.1s; }
-.lrow.off .main, .lrow.off .count { opacity: 0.55; }
+.lrow.off .main, .lrow.off .c-topics, .lrow.off .c-conf { opacity: 0.55; }
 .main { flex: 1; min-width: 0; display: grid; gap: 4px; }
 .title-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .title { font-weight: 600; font-size: var(--fs-headline); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
@@ -211,10 +280,40 @@ const scopeText = (l: LectureOut) => (l.scope.mode === 'course' ? '随课程' : 
 .meta { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .open { color: var(--text-2); }
 .err { color: var(--drift-soft); }
-.count { display: grid; justify-items: end; flex-shrink: 0; line-height: 1.2; min-width: 96px; }
-.big { display: inline-flex; align-items: baseline; gap: 4px; }
-.big b { font-size: var(--fs-title-2); color: var(--text); }
-.big small { font-size: var(--fs-caption); color: var(--text-muted); }
+.c-topics { width: 96px; flex-shrink: 0; display: inline-flex; align-items: baseline; justify-content: flex-end; gap: 4px; }
+.c-topics b { font-size: var(--fs-title-2); color: var(--ink-text); font-weight: 400; }
+.c-topics small { font-size: var(--fs-caption); color: var(--text-muted); }
+.c-conf { width: 220px; flex-shrink: 0; display: grid; justify-items: end; gap: 6px; padding-right: 2px; font-size: var(--fs-footnote); color: var(--text-muted); }
+.c-conf .eff { color: var(--pine-text); } .c-conf .pend { color: var(--ochre-text); }
+.ratio { display: block; width: 100%; max-width: 200px; height: 10px; border-radius: 5px; background: var(--ochre); overflow: hidden; }
+.ratio > i { display: block; height: 100%; border-radius: 5px; background: var(--pine); transition: width 0.6s var(--ease-out); }
+/* 右栏：环形图（松绿已生效、赭待确认）+ 要处理的讲义 */
+/* R13-20：右栏和清单的轨道都按 minmax(0, 1fr)，长讲义名只省略、不把右栏撑出主区（1290 边栏展开时曾横向滚动） */
+.side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; position: sticky; top: 84px; min-width: 0; }
+.side > * { min-width: 0; }
+.todo.plain { margin: 0; padding: 0; border: none; }
+.todo-row.sem-teal:hover, .todo-row.sem-seal:hover, .todo-row.sem-ink:hover { background: var(--c-soft); }
+.todo-row[class*='sem-'] .chip-solid { background: var(--c-text); }
+.donut-row { display: grid; grid-template-columns: 150px minmax(0, 1fr); align-items: center; gap: 18px; position: relative; }
+.donut { width: 150px; height: 150px; transform: rotate(-90deg); }
+.donut circle { fill: none; stroke-width: 20; }
+.d-pend { stroke: var(--ochre); }
+.d-eff { stroke: var(--pine); stroke-linecap: butt; transition: stroke-dasharray 0.9s var(--ease-out); }
+.d-mid { position: absolute; left: 0; top: 0; width: 150px; height: 150px; display: grid; place-content: center; text-align: center; line-height: 1.1; }
+.d-mid b { font-size: 1.625rem; font-weight: 400; color: var(--pine-text); }
+.d-mid b small { font-size: var(--fs-footnote); }
+.d-mid span { font-size: var(--fs-caption); color: var(--text-muted); }
+.legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: var(--fs-subhead); color: var(--text-2); }
+.legend li { display: flex; align-items: center; gap: 8px; }
+.legend i { width: 10px; height: 10px; border-radius: 3px; background: var(--c); }
+.legend .num { font-weight: 700; color: var(--c-text); }
+.todo { list-style: none; margin: 16px 0 0; padding: 12px 0 0; border-top: 1px solid var(--divider); display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.todo > li { min-width: 0; }
+.todo-row { display: flex; align-items: center; gap: 10px; padding: 8px 8px; margin: 0 -8px; border-radius: 10px; color: var(--text); text-decoration: none !important; font-size: var(--fs-subhead); }
+.todo-row:hover { background: var(--ochre-soft); }
+.todo-row .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip-solid { min-width: 30px; height: 24px; padding: 0 9px; border-radius: 12px; display: grid; place-items: center; background: var(--ochre); color: #fbfcfd; font-size: var(--fs-caption); font-weight: 700; }
+.all-done { margin: 14px 0 0; }
 .page-drop { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; background: color-mix(in srgb, var(--tint-soft) 70%, transparent); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); pointer-events: none; }
 .page-drop::before { content: ''; position: absolute; inset: 16px; border: 2px dashed var(--tint); border-radius: var(--r-window); }
 .page-drop-card { display: grid; justify-items: center; gap: 4px; padding: 28px 40px; border-radius: var(--r-panel); background: var(--surface); box-shadow: var(--shadow-float); }
@@ -225,10 +324,14 @@ const scopeText = (l: LectureOut) => (l.scope.mode === 'course' ? '随课程' : 
 .dropzone-enter-from, .dropzone-leave-to { opacity: 0; }
 .dropzone-enter-from .page-drop-card { transform: scale(0.92); }
 @media (max-width: 560px) {
-  .count { min-width: 0; } .count .dim { display: none; }
+  .c-conf, .lhead .cols { display: none; } .c-topics { width: auto; }
   /* 窄屏：讲义名占满一行，示例、停用、待确认的胶囊放到第二行（W12-06） */
   .title-line { flex-wrap: wrap; row-gap: 4px; }
   .title { flex: 1 0 100%; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 }
 @media (prefers-reduced-motion: reduce) { .dropzone-enter-active .page-drop-card { transition: none; } }
+@container (max-width: 640px) {
+  .c-conf, .lhead .cols span:last-child { width: 150px; }
+  .lhead .cols span:first-child, .c-topics { width: 72px; }
+}
 </style>

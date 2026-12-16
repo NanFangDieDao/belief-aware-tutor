@@ -5,6 +5,9 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import Icon from '@/components/Icon.vue'
+import PageBand from '@/components/PageBand.vue'
+import ProgressRing from '@/components/ProgressRing.vue'
+import StatTile from '@/components/StatTile.vue'
 import { api } from '@/api/client'
 import type { ProgressOut, ProgressSection } from '@/api/types'
 import { useAuth } from '@/stores/auth'
@@ -25,13 +28,22 @@ const STATE: Record<ProgressSection['state'], { label: string; cls: string }> = 
   new: { label: '未开始', cls: 'new' }, learned: { label: '已学', cls: 'learned' },
   practiced: { label: '已练', cls: 'practiced' }, review: { label: '建议巩固', cls: 'review' },
 }
+// 墨带上的关键数字（第 13 轮 U13-05）：章节、已学（墨蓝，学习；R13-24 与教师端统一）· 已练（松绿，练习）· 建议巩固（赭，待处理）
 const tiles = computed(() => {
   const s = data.value?.summary
-  if (!s) return []
   return [
-    { k: '章节', v: s.sections, cls: 'all' }, { k: '已学', v: s.learned, cls: 'learned' },
-    { k: '已练', v: s.practiced, cls: 'practiced' }, { k: '建议巩固', v: s.review, cls: 'review' },
+    { k: '章节', v: s?.sections, tone: 'ink', icon: 'book', hint: data.value ? `${data.value.lectures.length} 份讲义` : '' }, { k: '已学', v: s?.learned, tone: 'ink', icon: 'check' },
+    { k: '已练', v: s?.practiced, tone: 'pine', icon: 'pencil' }, { k: '建议巩固', v: s?.review, tone: s?.review === 0 ? 'neutral' : 'ochre', icon: 'question' },
   ]
+})
+const touched = (secs: ProgressSection[]) => secs.filter((x) => x.state !== 'new').length
+// 每份讲义的标题行按情况上色：有建议巩固的节是赭，练过的是松绿，其余（学过、还没开始）是墨蓝（学习内容）
+// 整页只有一个主按钮：全局下一节该学的（按讲义顺序第一节还没开始的）
+const nextUp = computed(() => (data.value?.lectures || []).flatMap((l) => l.sections).find((x) => x.state === 'new')?.section_id)
+const lecTone = (secs: ProgressSection[]) => (secs.some((x) => x.state === 'review') ? 'sem-ochre' : secs.some((x) => x.state === 'practiced') ? 'sem-pine' : 'sem-ink')
+const overall = computed(() => {
+  const all = (data.value?.lectures || []).flatMap((l) => l.sections)
+  return { done: touched(all), total: all.length }
 })
 async function study(sec: ProgressSection) {
   going.value = sec.section_id
@@ -57,46 +69,46 @@ async function practice(sec: ProgressSection) {
 
 <template>
   <div class="page prog">
-    <div class="page-head">
-      <div>
-        <h1>学习进度</h1>
-        <p v-if="auth.course?.ended" class="sub">这门课已经结束</p>
-      </div>
-    </div>
+    <PageBand>
+      <template #title><h1>学习进度</h1></template>
+      <template #sub>{{ auth.course?.name }}<template v-if="auth.course?.ended"> · 这门课已经结束</template></template>
+      <template v-if="data && overall.total" #actions>
+        <div class="overall" data-test="progress-overall">
+          <ProgressRing :done="overall.done" :total="overall.total" :size="64" color="var(--pine-on)" track="rgba(245, 247, 252, 0.16)" />
+          <div class="ov-t"><b>学过 {{ overall.done }} 节</b><span>共 {{ overall.total }} 节</span></div>
+        </div>
+      </template>
+      <template v-if="auth.course">
+        <StatTile v-for="(t, i) in tiles" :key="t.k" band :tone="t.tone" :label="t.k" :icon="t.icon" :value="t.v" :hint="t.hint" :index="i" />
+      </template>
+    </PageBand>
 
     <div v-if="!auth.course" class="surface panel empty">
       <Icon name="book" :size="28" /><p>现在没有正在开的课程</p>
     </div>
     <template v-else>
-    <div v-if="!data" class="grid grid-4" aria-hidden="true"><span v-for="i in 4" :key="i" class="skel tile-skel" /></div>
-    <div v-else class="grid grid-4 tiles">
-      <div v-for="(t, i) in tiles" :key="t.k" class="tile surface stagger" :class="t.cls" :style="{ '--i': i }">
-        <span class="tk">{{ t.k }}</span>
-        <span class="tv rounded">{{ t.v }}</span>
-      </div>
-    </div>
-
-    <div v-if="!data" class="surface panel" style="margin-top: 16px"><div class="skel-rows"><span v-for="i in 6" :key="i" class="skel" /></div></div>
-    <div v-else-if="!data.lectures.length" class="surface panel empty" style="margin-top: 16px">
+    <div v-if="!data" class="surface panel"><div class="skel-rows"><span v-for="i in 6" :key="i" class="skel" /></div></div>
+    <div v-else-if="!data.lectures.length" class="surface panel empty">
       <Icon name="book" :size="28" /><p>还没有可学的讲义</p>
     </div>
-    <section v-for="lec in data?.lectures || []" :key="lec.id" class="surface panel lec rise">
-      <div class="panel-head">
-        <h2>{{ lec.title }}</h2>
-        <span class="dim">{{ lec.sections.filter((x) => x.state !== 'new').length }}/{{ lec.sections.length }} 节学过</span>
+    <div v-if="data?.lectures.length" class="lecs">
+    <section v-for="lec in data.lectures" :key="lec.id" class="surface panel lec rise">
+      <div class="panel-head sem-head" :class="lecTone(lec.sections)">
+        <h2 class="sem-h"><span class="sem-ic"><Icon :name="lecTone(lec.sections) === 'sem-ochre' ? 'question' : lecTone(lec.sections) === 'sem-pine' ? 'check' : 'book'" :size="13" /></span>{{ lec.title }}</h2>
+        <span class="lec-prog"><i class="bar" aria-hidden="true"><i :style="{ width: `${(100 * touched(lec.sections)) / Math.max(1, lec.sections.length)}%` }" /></i><span class="num">{{ touched(lec.sections) }}/{{ lec.sections.length }} 节学过</span></span>
       </div>
       <ul class="grouped">
         <li v-for="sec in lec.sections" :key="sec.section_id" class="sec">
-          <span class="n num">{{ sec.n }}</span>
+          <span class="n num" :class="STATE[sec.state].cls">{{ sec.n }}</span>
           <div class="sec-main">
             <div class="sec-t">{{ sec.title }}</div>
             <div v-if="sec.last_seen_at" class="dim">最近 {{ fmtTime(sec.last_seen_at) }}<template v-if="sec.submissions"> · 提交 {{ sec.submissions }} 次{{ sec.passed ? '，已通过' : '' }}</template></div>
           </div>
           <div v-if="!auth.course?.ended" class="acts">
-            <button class="btn btn-plain btn-sm" type="button" :disabled="going !== null" @click="study(sec)">
+            <button class="btn btn-sm" :class="sec.section_id === nextUp ? 'btn-primary' : 'btn-plain'" type="button" :disabled="going !== null" @click="study(sec)">
               <span v-if="going === sec.section_id && goingKind === 'study'" class="spinner" aria-hidden="true" />{{ sec.state === 'new' ? '从这里开始' : '再学一遍' }}
             </button>
-            <button class="btn btn-sm" :class="sec.state === 'review' ? 'btn-tinted' : 'btn-ghost'" type="button" :disabled="going !== null" @click="practice(sec)">
+            <button class="btn btn-sm btn-practice" type="button" :disabled="going !== null" @click="practice(sec)">
               <span v-if="going === sec.section_id && goingKind === 'practice'" class="spinner" aria-hidden="true" />练一练
             </button>
           </div>
@@ -104,32 +116,45 @@ async function practice(sec: ProgressSection) {
         </li>
       </ul>
     </section>
+    </div>
     </template>
   </div>
 </template>
 
 <style scoped>
-.prog { max-width: 960px; }
-/* 与统计块同一套：类别色名称、细字重大数字 */
-.tiles .tile { position: relative; overflow: hidden; display: grid; gap: 6px; padding: 18px 20px; }
-.tile-skel { height: 88px; border-radius: var(--r-card); }
-.tk { font-size: var(--fs-subhead); font-weight: 700; color: var(--c, var(--text-muted)); }
-.tv { font-size: 2.5rem; font-weight: 300; line-height: 1.05; letter-spacing: -0.04em; color: var(--text); }
-.all { --c: var(--tint); } .learned { --c: var(--evidence); } .practiced { --c: var(--fix); } .review { --c: var(--pressure); }
-.lec { margin-top: 16px; }
+.overall { display: flex; align-items: center; gap: 14px; }
+.overall :deep(.big) { font-size: 1.0625rem; font-weight: 600; letter-spacing: 0; }
+.overall :deep(.big small) { font-size: var(--fs-caption); color: var(--on-band-2); }
+.overall :deep(.center .muted) { display: none; }
+.ov-t { display: grid; gap: 2px; font-size: var(--fs-subhead); color: var(--on-band-2); }
+.ov-t b { color: var(--on-band); font-size: var(--fs-callout); }
+.lecs { display: grid; gap: 16px; }
+/* 练一练一律松绿描边、松绿字（练习；R13-29 同一列只用一种样式） */
+.lec-prog { display: inline-flex; align-items: center; gap: 10px; font-size: var(--fs-footnote); color: var(--c-text); font-weight: 600; }
+.lec-prog .bar { display: block; width: 160px; height: 8px; border-radius: 4px; background: rgba(17, 26, 46, 0.08); overflow: hidden; }
+.lec-prog .bar > i { display: block; height: 100%; border-radius: 4px; background: var(--c); transition: width 0.8s var(--ease-out); }
 .sec { display: flex; align-items: center; gap: 12px; min-height: 44px; }
 .n { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: var(--surface-2); color: var(--text-muted); font-family: var(--font-display); font-size: var(--fs-footnote); font-weight: 600; flex-shrink: 0; }
+/* 节号圆标跟着状态上色：学过墨蓝淡底、练过松绿淡底、建议巩固赭淡底，未开始保持灰 */
+.n.learned { background: var(--ink-soft); color: var(--ink-text); }
+.n.practiced { background: var(--pine-soft); color: var(--pine-text); }
+.n.review { background: var(--ochre-soft); color: var(--ochre-text); }
 .sec-main { flex: 1; min-width: 0; }
 .sec-t { font-size: var(--fs-callout); }
 .acts { display: flex; gap: 6px; flex-shrink: 0; }
-.state { font-size: var(--fs-footnote); font-weight: 600; padding: 2px 9px; border-radius: var(--r-pill); white-space: nowrap; color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); }
-.state.new { --c: var(--question-soft); }
+.state { font-size: var(--fs-footnote); font-weight: 600; padding: 2px 9px; border-radius: var(--r-pill); white-space: nowrap; color: var(--c-text); background: var(--c-soft); }
+.state.new { --c-text: var(--question-soft); --c-soft: var(--fill); }
+/* 状态一律是淡底胶囊（不像按钮）：已学墨蓝、已练松绿（与教师端学生详情相同），建议巩固赭，未开始灰 */
+.state.learned { --c-text: var(--ink-text); --c-soft: var(--ink-soft); }
+.state.practiced { --c-text: var(--pine-text); --c-soft: var(--pine-soft); }
+.state.review { --c-text: var(--ochre-text); --c-soft: var(--ochre-soft); }
 /* 手机宽度：入口按钮与状态标签移到章节名下面一行，章节名不被挤窄 */
 @media (max-width: 600px) {
   .sec { flex-wrap: wrap; padding: 6px 0; row-gap: 6px; }
   .sec-main { flex-basis: calc(100% - 40px); }
   .sec .acts { margin-left: 40px; }
   .sec .state { margin-left: auto; }
+  .lec-prog .bar { width: 64px; }
 }
 .empty { display: grid; justify-items: center; gap: 6px; color: var(--text-muted); }
 .empty p { margin: 0; }

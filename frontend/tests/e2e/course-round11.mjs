@@ -38,7 +38,7 @@ await t.locator('nav.sb .item', { hasText: '课程' }).click()
 await t.waitForURL(/\/teach\/courses$/)
 const card = t.locator('[data-test=course-card]').first()
 await card.waitFor({ timeout: 10000 }).catch(() => errors.push('课程页没有课程卡片'))
-check(!(await t.locator('.course-switch').count()), '课程页还显示课程切换')
+check(!(await t.locator('.cs-wrap:not(.shut) .course-switch').count()), '课程页还显示课程切换')   // 第 12 轮起切换框收起而不移除
 await t.waitForTimeout(600)
 await t.screenshot({ path: `${outDir}/C1-courses.png` })
 const cardTxt = (await card.textContent()) || ''
@@ -95,14 +95,13 @@ await t.screenshot({ path: `${outDir}/C5-teachers.png`, fullPage: true })
 // ---------------------------------------------------------------- 课程改为“不开放”：学过的学生只读
 async function setCourseScope(label) {
   await t.goto(demo.base + `/teach/courses/${cid}#scope`)
-  await t.locator('[data-test=course-scope-edit]').click()
+  // 第 13 轮 R13-16：左栏就是编辑面，选中即保存
   await t.locator('[data-test=course-scope]').getByRole('radio', { name: label }).click()
-  await t.locator('[data-test=course-scope] [data-test=scope-save]').click()
-  await t.locator('[data-test=course-scope-edit]').waitFor({ timeout: 10000 })
+  await t.locator('[data-test=scope-status]', { hasText: '已保存' }).waitFor({ timeout: 10000 })
 }
 await setCourseScope('不开放')
-const now = (await t.locator('[data-test=course-scope]').textContent()) || ''
-check(now.includes('不开放'), `课程开放范围没有变成不开放：${now}`)
+const now = (await t.locator('[data-test=course-scope-line]').textContent()) || ''
+check(now.includes('不开放') && (await t.locator('[data-test=course-scope]').getByRole('radio', { name: '不开放' }).getAttribute('aria-checked')) === 'true', `课程开放范围没有变成不开放：${now}`)
 
 const s = await login(demo.credentials.student[0])
 await s.waitForURL(/\/learn/)

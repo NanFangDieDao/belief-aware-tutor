@@ -16,7 +16,7 @@ import zipfile
 
 from sqlalchemy import select
 
-from app.core.clock import utcnow
+from app.core.clock import parse, utcnow
 from app.core.errors import AppError
 from app.db.models import AdminLog, Event, Exercise, KbVersion, LLMCall, Session, Submission, Turn, TurnRetrieval
 
@@ -69,6 +69,33 @@ class ExportService:
                            detail_json=_j({'course_id': course_id, 'from': frm, 'to': to}), created_at=utcnow()))
         self.executor.submit(self._run, eid, course_id, frm, to)
         return {'export_id': eid, 'status': 'running', 'download': f'/api/v1/exports/{eid}'}
+
+    def recent(self, course_id):
+        """本课最近 24 小时内发起的导出，新的在前（第 13 轮 U13-03）。文件按创建时间保留 24 小时。"""
+        from datetime import timedelta
+
+        from app.db.models import User
+        now = utcnow()
+        cutoff = (parse(now) - timedelta(seconds=KEEP_S)).strftime('%Y-%m-%dT%H:%M:%SZ')
+        out = []
+        with self.db.tx() as s:
+            rows = s.execute(select(AdminLog, User.login_name).join(User, User.id == AdminLog.user_id)
+                             .where(AdminLog.action == 'export.create', AdminLog.created_at >= cutoff)
+                             .order_by(AdminLog.id.desc())).all()
+        for lg, who in rows:
+            d = json.loads(lg.detail_json or '{}')
+            if d.get('course_id') != course_id:
+                continue
+            fp = self._path(lg.target)
+            st = self.status.get(lg.target)
+            if os.path.isfile(fp):
+                status, size = 'done', os.path.getsize(fp)
+            else:
+                status, size = (st['status'] if st else 'lost'), None
+            exp = (parse(lg.created_at) + timedelta(seconds=KEEP_S)).strftime('%Y-%m-%dT%H:%M:%SZ')
+            out.append({'export_id': lg.target, 'created_at': lg.created_at, 'by': who, 'since': d.get('from'), 'until': d.get('to'),
+                        'status': status, 'size': size, 'expires_at': exp, 'download': f'/api/v1/exports/{lg.target}'})
+        return out
 
     def get(self, p, eid):
         """返回（状态, 文件路径或 None）。只有导出所属课程的教师可以下载。"""

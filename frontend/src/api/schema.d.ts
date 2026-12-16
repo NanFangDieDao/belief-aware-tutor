@@ -970,6 +970,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/courses/{cid}/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recent Exports */
+        get: operations["recent_exports_api_v1_courses__cid__exports_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/exports/{eid}": {
         parameters: {
             query?: never;
@@ -1601,6 +1618,13 @@ export interface components {
             created_at: string;
             /** Group */
             group?: string | null;
+            /** Expires At */
+            expires_at?: string | null;
+            /**
+             * Logged In
+             * @default 0
+             */
+            logged_in: number;
         };
         /** Best */
         Best: {
@@ -1902,6 +1926,23 @@ export interface components {
              * @default 0
              */
             students: number;
+            /**
+             * Pending
+             * @default 0
+             */
+            pending: number;
+            /**
+             * Active 7D
+             * @default 0
+             */
+            active_7d: number;
+            /** Active Week */
+            active_week?: number[];
+            /**
+             * Updated At
+             * @default
+             */
+            updated_at: string;
         };
         /** CourseCreated */
         CourseCreated: {
@@ -2114,6 +2155,33 @@ export interface components {
             since?: string | null;
             /** Until */
             until?: string | null;
+        };
+        /**
+         * ExportRow
+         * @description 最近导出（第 13 轮 U13-03）：本课 24 小时内发起的导出。status：done 可下载、running 打包中、failed 失败、lost 服务重启后中断。
+         */
+        ExportRow: {
+            /** Export Id */
+            export_id: string;
+            /** Created At */
+            created_at: string;
+            /** By */
+            by: string;
+            /** Since */
+            since?: string | null;
+            /** Until */
+            until?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "done" | "running" | "failed" | "lost";
+            /** Size */
+            size?: number | null;
+            /** Expires At */
+            expires_at: string;
+            /** Download */
+            download: string;
         };
         /** FailedTest */
         FailedTest: {
@@ -5284,6 +5352,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recent_exports_api_v1_courses__cid__exports_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportRow"][];
                 };
             };
             /** @description Validation Error */
