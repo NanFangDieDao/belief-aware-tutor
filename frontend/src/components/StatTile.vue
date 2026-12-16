@@ -65,7 +65,7 @@ const gid = `sp-${Math.random().toString(36).slice(2, 8)}`
 .chip :deep(.ico) { stroke-width: 2.2; }
 .body { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 4px 10px; }
 .body > div { flex: 1 1 130px; min-width: 0; }
-.val { font-size: 2.75rem; font-weight: 300; line-height: 1; color: var(--c-text); letter-spacing: -0.04em; }
+.val { font-size: 2.375rem; font-weight: 600; line-height: 1; color: var(--c-text); letter-spacing: -0.03em; }
 .unit { font-size: 1rem; font-weight: 600; margin-left: 4px; color: var(--c-text); opacity: 0.8; letter-spacing: 0; }
 .foot { display: flex; gap: 8px; font-size: var(--fs-footnote); min-height: 18px; margin-top: 8px; }
 .hint { color: var(--text-2); }

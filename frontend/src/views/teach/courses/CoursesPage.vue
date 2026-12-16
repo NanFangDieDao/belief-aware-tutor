@@ -2,15 +2,20 @@
 // 课程（第 11 轮 U11-03；第 12 轮 U12-02，DOC-07 5.20 第 5.4 节）：分组列表（设置式的行），分“开放中”“不开放”两组，
 // 已归档的收在最后、默认折叠。每行写课程名和一行说明（学科 · 讲义数 · 学生数），右侧一枚状态胶囊：开放给谁（淡墨）或“不开放”（灰）。
 // 整行可点、悬停微微浮起；课程多于 8 门时页首出现搜索框。
+// 第 13 轮 U13-03：占满宽度的表格式列表。浅墨页头下一排语义统计块（开放中墨蓝、讲义松绿、待确认赭）；每组一张表，表头淡墨底，
+// 列为课程（学科在下）、讲义、学生（墨蓝）、待确认（赭色胶囊）、近 7 天（墨蓝小折线 + 去重人数）、开放给、最后更新。
+// 列表变窄时依次收起最后更新、讲义与开放给；很窄时每门课排成两行。
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import Icon from '@/components/Icon.vue'
+import PageBand from '@/components/PageBand.vue'
+import StatTile from '@/components/StatTile.vue'
 import ToolbarItems from '@/components/ToolbarItems.vue'
 import { api } from '@/api/client'
 import type { CourseCard, CourseCreated } from '@/api/types'
 import { stagger } from '@/composables/useMotion'
 import { useAuth } from '@/stores/auth'
-import { toastError, toastInfo, toastOk } from '@/ui'
+import { fmtDay, toastError, toastInfo, toastOk } from '@/ui'
 
 const auth = useAuth()
 const router = useRouter()
@@ -31,6 +36,22 @@ const groups = computed(() => [
 const shelvedShown = computed(() => shelved.value.filter(match))
 const line = (c: CourseCard) => [c.domain || '学科待定', `${c.lectures} 份讲义`, `${c.students} 名学生`].join(' · ')
 const pill = (c: CourseCard) => (c.archived ? '已归档' : c.closed ? '不开放' : c.scope)
+const totals = computed(() => ({
+  open: live.value.filter((c) => !c.closed).length,
+  lectures: live.value.reduce((n, c) => n + c.lectures, 0),
+  withLectures: live.value.filter((c) => c.lectures).length,
+  pending: live.value.reduce((n, c) => n + (c.pending || 0), 0),
+  pendingCourses: live.value.filter((c) => c.pending).length,
+}))
+// 近 7 天小折线：7 个点，最高点贴顶；全是 0 时画一条贴底的平线
+const SW = 72, SH = 22
+function spark(v: number[] | undefined) {
+  const a = v && v.length ? v : [0, 0, 0, 0, 0, 0, 0]
+  const max = Math.max(1, ...a)
+  const pts = a.map((x, i) => [(i / (a.length - 1)) * SW, SH - 2 - (x / max) * (SH - 4)])
+  const d = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join(' ')
+  return { line: d, area: `${d} L${SW} ${SH} L0 ${SH} Z`, last: pts[pts.length - 1] }
+}
 
 // 新建课程（U4-01、U4-02）：默认沿用当前课程的设置，建完即可给学生用；示例讲义按需勾选
 const nc = reactive({ open: false, name: '', busy: false, copy: true, sample: false })
@@ -51,16 +72,24 @@ async function create() {
 
 <template>
   <div class="page">
-    <div class="page-head">
-      <div><h1>课程</h1><p>{{ cards ? `${live.length} 门课` : ' ' }}</p></div>
-      <label v-if="(cards?.length || 0) > 8" class="search">
-        <Icon name="search" :size="15" /><span class="sr-only">搜索课程</span>
-        <input v-model="q" class="input" type="search" placeholder="搜索课程" data-test="course-search" />
-      </label>
-      <ToolbarItems area="trailing">
-        <button class="btn btn-primary" type="button" :aria-expanded="nc.open" data-test="course-new" @click="nc.open = !nc.open"><Icon name="plus" :size="16" />新建课程</button>
-      </ToolbarItems>
+    <PageBand light>
+      <template #title><h1>课程</h1></template>
+      <template #sub>{{ cards ? `${live.length} 门课` : ' ' }}</template>
+      <template #actions>
+        <label v-if="(cards?.length || 0) > 8" class="search">
+          <Icon name="search" :size="15" /><span class="sr-only">搜索课程</span>
+          <input v-model="q" class="input" type="search" placeholder="搜索课程" data-test="course-search" />
+        </label>
+      </template>
+    </PageBand>
+    <div v-if="cards && live.length" class="kpis" data-test="course-counts">
+      <StatTile tone="ink" icon="people" label="开放中" unit="门" :value="totals.open" :hint="`共 ${live.length} 门课`" :index="0" />
+      <StatTile tone="pine" icon="book" label="讲义" unit="份" :value="totals.lectures" :hint="`${totals.withLectures} 门课有讲义`" :index="1" />
+      <StatTile tone="ochre" icon="question" label="待确认" unit="条" :value="totals.pending" :hint="totals.pending ? `${totals.pendingCourses} 门课` : '都已确认'" :index="2" />
     </div>
+    <ToolbarItems area="trailing">
+      <button class="btn btn-primary" type="button" :aria-expanded="nc.open" data-test="course-new" @click="nc.open = !nc.open"><Icon name="plus" :size="16" />新建课程</button>
+    </ToolbarItems>
     <Transition name="drop-in">
       <form v-if="nc.open" class="surface panel nc" @submit.prevent="create">
         <div class="nc-row">
@@ -79,34 +108,59 @@ async function create() {
     <template v-else>
       <section v-for="(g, gi) in groups" :key="g.key" class="grp">
         <h2 class="g-title">{{ g.title }}<span class="num">{{ g.rows.length }}</span></h2>
-        <ul class="surface list">
-          <li v-for="(c, i) in g.rows" :key="c.id" class="rise" :style="stagger(gi * 4 + i)">
-            <RouterLink :to="`/teach/courses/${c.id}`" class="crow" data-test="course-card">
-              <span class="c-main">
-                <span class="c-name">{{ c.name }}</span>
-                <span class="c-line">{{ line(c) }}<template v-if="!c.configured"> · 导师还没设置</template></span>
-              </span>
-              <span class="pill" :class="{ muted: c.closed }" :title="pill(c)">{{ pill(c) }}</span>
-            </RouterLink>
-          </li>
-        </ul>
+        <div class="surface tbl" role="table" :aria-label="`${g.title}的课程`">
+          <div class="thead" role="row">
+            <span role="columnheader">课程</span>
+            <span role="columnheader" class="c-lec">讲义</span>
+            <span role="columnheader">学生</span>
+            <span role="columnheader">待确认</span>
+            <span role="columnheader">近 7 天提问</span>
+            <span role="columnheader" class="c-scope">开放给</span>
+            <span role="columnheader" class="c-upd">最后更新</span>
+          </div>
+          <RouterLink v-for="(c, i) in g.rows" :key="c.id" :to="`/teach/courses/${c.id}`" class="trow rise" :style="stagger(gi * 4 + i)" role="row" data-test="course-card">
+            <span class="c-main" role="cell">
+              <span class="c-name">{{ c.name }}</span>
+              <span class="c-line"><span class="c-dom">{{ c.domain || '学科待定' }}</span><span class="c-narrow"> · {{ c.lectures }} 份讲义</span><template v-if="!c.configured"> · <span class="unset">导师还没设置</span></template></span>
+            </span>
+            <span class="c-lec num" role="cell">{{ c.lectures }}</span>
+            <span class="c-stu num" :class="{ dim: !c.students }" role="cell"><b>{{ c.students }}</b><span class="unit">人</span></span>
+            <span class="c-pend" role="cell">
+              <span v-if="c.pending" class="sem-pill sem-ochre num" data-test="course-pending">{{ c.pending }} 条</span>
+              <span v-else class="dim">—</span>
+            </span>
+            <span class="c-act" role="cell" :title="`近 7 天每天来提问的学生数：${(c.active_week || []).join('、')}`">
+              <svg class="spark" :class="{ flat: !c.active_7d }" :width="SW" :height="SH" :viewBox="`0 0 ${SW} ${SH}`" aria-hidden="true">
+                <path class="sp-area" :d="spark(c.active_week).area" />
+                <path class="sp-line" :d="spark(c.active_week).line" />
+                <circle class="sp-dot" :cx="spark(c.active_week).last[0]" :cy="spark(c.active_week).last[1]" r="2.5" />
+              </svg>
+              <span class="num" :class="{ dim: !c.active_7d }"><b>{{ c.active_7d }}</b> 人</span>
+            </span>
+            <span class="c-scope" role="cell"><span class="pill" :class="{ muted: c.closed }" :title="pill(c)">{{ pill(c) }}</span></span>
+            <span class="c-upd" role="cell" :title="c.updated_at">{{ fmtDay(c.updated_at) }}</span>
+          </RouterLink>
+        </div>
       </section>
       <section v-if="shelvedShown.length" class="grp">
         <button class="g-title fold" type="button" :aria-expanded="showArchived" data-test="course-archived-toggle" @click="showArchived = !showArchived">
           已归档<span class="num">{{ shelvedShown.length }}</span><Icon name="chevron-down" :size="13" class="chev" />
         </button>
         <Transition name="drop-in">
-          <ul v-if="showArchived" class="surface list">
-            <li v-for="c in shelvedShown" :key="c.id">
-              <RouterLink :to="`/teach/courses/${c.id}`" class="crow off" data-test="course-card">
-                <span class="c-main">
-                  <span class="c-name">{{ c.name }}</span>
-                  <span class="c-line">{{ line(c) }}</span>
-                </span>
-                <span class="pill muted">已归档</span>
-              </RouterLink>
-            </li>
-          </ul>
+          <div v-if="showArchived" class="surface tbl off" role="table" aria-label="已归档的课程">
+            <RouterLink v-for="c in shelvedShown" :key="c.id" :to="`/teach/courses/${c.id}`" class="trow" role="row" data-test="course-card">
+              <span class="c-main" role="cell">
+                <span class="c-name">{{ c.name }}</span>
+                <span class="c-line">{{ line(c) }}</span>
+              </span>
+              <span class="c-lec num" role="cell">{{ c.lectures }}</span>
+              <span class="c-stu num" role="cell"><b>{{ c.students }}</b><span class="unit">人</span></span>
+              <span class="c-pend" role="cell"><span class="dim">—</span></span>
+              <span class="c-act" role="cell"><span class="dim">—</span></span>
+              <span class="c-scope" role="cell"><span class="pill muted">已归档</span></span>
+              <span class="c-upd" role="cell">{{ fmtDay(c.updated_at) }}</span>
+            </RouterLink>
+          </div>
         </Transition>
       </section>
     </template>
@@ -114,15 +168,15 @@ async function create() {
 </template>
 
 <style scoped>
-.page-head { align-items: center; max-width: 880px; }
-.search { position: relative; display: inline-flex; align-items: center; width: min(280px, 100%); margin-left: auto; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin: -4px 0 22px; }
+.search { position: relative; display: inline-flex; align-items: center; width: min(260px, 100%); }
 .search .ico { position: absolute; left: 12px; color: var(--text-muted); pointer-events: none; }
 .search .input { padding-left: 34px; min-height: 36px; border-radius: var(--r-pill); }
-.nc { display: grid; gap: 12px; margin-bottom: 20px; max-width: 880px; }
+.nc { display: grid; gap: 12px; margin-bottom: 20px; }
 .nc-row { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
-.grow { flex: 1; min-width: 200px; }
+.grow { flex: 1; min-width: 200px; max-width: 560px; }
 .sw-row { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fs-callout); cursor: pointer; }
-.grp { max-width: 880px; display: grid; gap: 8px; }
+.grp { display: grid; gap: 8px; }
 .grp + .grp { margin-top: 26px; }
 .g-title { display: inline-flex; align-items: center; gap: 8px; margin: 0 4px; font-size: var(--fs-footnote); font-weight: 700; color: var(--text-muted); font-family: var(--font-sans); letter-spacing: 0; }
 .g-title .num { font-weight: 600; color: var(--text-dim); }
@@ -130,21 +184,67 @@ async function create() {
 .fold:hover { background: var(--fill); color: var(--text); }
 .fold .chev { transition: transform 0.4s var(--spring); }
 .fold[aria-expanded='true'] .chev { transform: rotate(180deg); }
-.list { list-style: none; margin: 0; padding: 4px; }
-.list > li + li { border-top: 1px solid var(--divider); margin: 0 12px; }
-.list > li + li > .crow { margin: 0 -12px; }
-.crow {
-  display: flex; align-items: center; gap: 16px; min-height: 64px; padding: 10px 16px; border-radius: 14px; color: inherit; text-decoration: none !important;
+
+/* 表：表头淡墨底，行用同一套列宽；列表变窄时按容器宽度收列 */
+.tbl { container-type: inline-size; padding: 0 0 4px; overflow: hidden; }
+.tbl { --cols: minmax(220px, 2.2fr) 56px 76px 96px 150px minmax(140px, 1.4fr) 88px; }
+.thead, .trow { display: grid; grid-template-columns: var(--cols); align-items: center; gap: 16px; padding: 0 20px; }
+.thead { min-height: 38px; background: var(--ink-soft); color: var(--ink-text); font-size: var(--fs-footnote); font-weight: 600; }
+.trow {
+  position: relative; min-height: 66px; margin: 0 4px; padding: 10px 16px; border-radius: 14px; color: inherit; text-decoration: none !important;
   transition: background var(--dur-fast), transform 0.45s var(--spring-soft), box-shadow var(--dur) var(--ease);
 }
+.trow + .trow::before { content: ''; position: absolute; top: 0; left: 16px; right: 16px; border-top: 1px solid var(--divider); }
+.thead + .trow { margin-top: 4px; }
 @media (hover: hover) and (pointer: fine) {
-  .crow:hover { background: var(--surface-raised); transform: translateY(-1px); box-shadow: var(--shadow-lift); position: relative; z-index: 1; }
+  .trow:hover { background: var(--surface-raised); transform: translateY(-1px); box-shadow: var(--shadow-lift); z-index: 1; }
+  .trow:hover::before, .trow:hover + .trow::before { opacity: 0; }
 }
-.crow:active { transform: scale(0.99); transition-duration: 0.1s; }
-.crow.off .c-main { opacity: 0.6; }
-.c-main { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.trow:active { transform: scale(0.995); transition-duration: 0.1s; }
+.off .trow { opacity: 0.62; }
+.c-main { min-width: 0; display: grid; gap: 1px; }
 .c-name { font-weight: 600; font-size: var(--fs-headline); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .c-line { font-size: var(--fs-subhead); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pill { max-width: 40%; overflow: hidden; text-overflow: ellipsis; display: inline-block; line-height: 22px; }
-@media (prefers-reduced-motion: reduce) { .crow { transition: background var(--dur-fast); } .crow:hover { transform: none; } }
+.c-narrow { display: none; }
+.unset { color: var(--ochre-text); font-weight: 600; }
+.c-lec { color: var(--text-2); }
+.c-stu b { color: var(--ink-text); font-size: var(--fs-headline); font-weight: 700; }
+.unit { margin-left: 2px; font-size: var(--fs-footnote); color: var(--text-muted); }
+.c-act { display: inline-flex; align-items: center; gap: 10px; white-space: nowrap; font-size: var(--fs-footnote); color: var(--text-muted); }
+.c-act b { color: var(--ink-text); font-size: var(--fs-callout); font-weight: 700; }
+.dim { color: var(--text-dim); }
+.dim b { color: var(--text-dim); }
+.spark { flex-shrink: 0; overflow: visible; }
+.sp-area { fill: var(--ink-soft); }
+.sp-line { fill: none; stroke: var(--ink); stroke-width: 1.75; stroke-linejoin: round; stroke-linecap: round; }
+.sp-dot { fill: var(--ink); }
+.flat .sp-line { stroke: var(--border-strong); }
+.flat .sp-dot { fill: var(--border-strong); }
+.flat .sp-area { fill: none; }
+.c-scope { min-width: 0; }
+.pill { max-width: 100%; overflow: hidden; text-overflow: ellipsis; display: inline-block; line-height: 22px; vertical-align: middle; }
+.c-upd { font-size: var(--fs-footnote); color: var(--text-muted); white-space: nowrap; }
+
+@container (max-width: 900px) {
+  .tbl { --cols: minmax(200px, 2fr) 56px 76px 96px 150px minmax(120px, 1.3fr); }
+  .c-upd { display: none; }
+}
+@container (max-width: 800px) {
+  .tbl { --cols: minmax(200px, 2fr) 76px 96px 150px minmax(120px, 1.3fr); }
+  .c-lec { display: none; }
+  .c-narrow { display: inline; }
+}
+@container (max-width: 720px) {
+  .tbl { --cols: minmax(0, 1fr) 64px 88px 120px; }
+  .c-scope { display: none; }
+}
+@container (max-width: 500px) {
+  .thead { display: none; }
+  .trow { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'main main' 'stu pend' 'act act'; gap: 6px 12px; }
+  .c-main { grid-area: main; }
+  .c-stu { grid-area: stu; }
+  .c-pend { grid-area: pend; justify-self: end; }
+  .c-act { grid-area: act; }
+}
+@media (prefers-reduced-motion: reduce) { .trow { transition: background var(--dur-fast); } .trow:hover { transform: none; } }
 </style>
