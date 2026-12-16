@@ -2,7 +2,7 @@
 // 课程详情的“讲义”标签（DOC-07 5.20 第 5.4 节；第 12 轮 U12-01）：讲义列表。主操作“上传讲义…”在工具栏末端；
 // 还没有讲义时才显示大块拖放区，有讲义后把文件拖进窗口任意位置，整页出现“松开即上传”的提示（drag-and-drop.md）。
 // 上传完成即进入该讲义的导入进度视图（DOC-04 6.2）。每行写开放范围，只显示，改在讲义页里（一样东西只有一个家）。
-// 行右侧只有一个主数字（知识点），已生效写在下面一行小字；有待确认时标题旁一枚淡墨胶囊“N 条待确认”。
+// 行右侧只有一个主数字（知识点），已生效写在下面一行小字；有待确认时标题前一枚赭色圆点（第 13 轮：胶囊挤掉了讲义名，改为圆点，数目在右栏）。
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import ImportProgress from '@/components/ImportProgress.vue'
@@ -161,7 +161,7 @@ const scopeText = (l: LectureOut) => (l.scope.mode === 'course' ? '随课程' : 
     </section>
     <div v-else-if="sorted.length" class="split">
       <section class="surface panel list-panel">
-        <div class="panel-head sem-head sem-pine lhead">
+        <div class="panel-head sem-head sem-ink lhead">
           <h2 class="sem-h"><span class="sem-ic"><Icon name="book" :size="13" /></span>讲义</h2>
           <span class="cols" aria-hidden="true"><span>知识点</span><span>条目确认</span></span>
         </div>
@@ -171,10 +171,10 @@ const scopeText = (l: LectureOut) => (l.scope.mode === 'course' ? '随课程' : 
               <LectureBadge :id="l.id" :type="(l.current || l.latest)?.file_type" />
               <div class="main">
                 <div class="title-line">
-                  <span class="title">{{ l.title }}</span>
+                  <i v-if="summ(l) && pending(summ(l)!) > 0" class="pdot" :title="`${pending(summ(l)!)} 条待确认`" data-test="lecture-pending" />
+                  <span class="title" :title="l.title">{{ l.title }}</span>
                   <span v-if="l.is_sample" class="tag">示例</span>
                   <span v-if="l.status === 'disabled'" class="pill muted">已停用</span>
-                  <span v-if="summ(l) && pending(summ(l)!) > 0" class="sem-pill solid sem-ochre num" data-test="lecture-pending">{{ pending(summ(l)!) }} 条待确认</span>
                 </div>
                 <ImportProgress v-if="inflight(l)" compact :done="states[inflight(l)!.id]?.done || 0" :total="states[inflight(l)!.id]?.total || 0"
                                 :step="states[inflight(l)!.id]?.step || '排队中'" :offline="states[inflight(l)!.id]?.offline"
@@ -261,7 +261,9 @@ const scopeText = (l: LectureOut) => (l.scope.mode === 'course' ? '随课程' : 
 .drop .dim { margin: 0; }
 .split { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
 @media (max-width: 1100px) { .split { grid-template-columns: minmax(0, 1fr); } }
-.list-panel { padding-bottom: 8px; }
+.list-panel { padding-bottom: 8px; container-type: inline-size; }
+/* 有待确认条目的讲义：标题前一枚赭色圆点（数目写在右边“条目确认”一栏），讲义名优先占宽（第 13 轮复看） */
+.pdot { flex-shrink: 0; width: 8px; height: 8px; border-radius: 50%; background: var(--ochre); box-shadow: 0 0 0 3px var(--ochre-soft); }
 .lhead .cols { display: flex; gap: 14px; font-size: var(--fs-caption); font-weight: 700; color: var(--c-text); }
 .lhead .cols span:first-child { width: 96px; text-align: right; }
 .lhead .cols span:last-child { width: 220px; text-align: right; padding-right: 2px; }
@@ -325,4 +327,8 @@ const scopeText = (l: LectureOut) => (l.scope.mode === 'course' ? '随课程' : 
   .title { flex: 1 0 100%; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 }
 @media (prefers-reduced-motion: reduce) { .dropzone-enter-active .page-drop-card { transition: none; } }
+@container (max-width: 640px) {
+  .c-conf, .lhead .cols span:last-child { width: 150px; }
+  .lhead .cols span:first-child, .c-topics { width: 72px; }
+}
 </style>

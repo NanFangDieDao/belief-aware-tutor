@@ -213,6 +213,8 @@ function onGlobalKey(e: KeyboardEvent) {
   else if (e.key === 'Escape' && cv.panelOpen && !e.defaultPrevented) cv.openPanel(false)
 }
 const suggestionIcon = (s: Suggestion) => (s.label.startsWith('再练') ? 'code' : s.label.startsWith('接着') ? 'arrow' : 'book')
+// 第 13 轮 U13-05：开场建议按语义上色（再练一下 = 松绿练习，接着学 = 墨蓝学习，从这里开始 = 青色新内容）
+const suggestionTone = (s: Suggestion) => (s.label.startsWith('再练') ? 'sem-pine' : s.label.startsWith('接着') ? 'sem-ink' : 'sem-teal')
 const splitLabel = (s: Suggestion) => { const i = s.label.indexOf('：'); return i < 0 ? ['', s.label] : [s.label.slice(0, i), s.label.slice(i + 1)] }
 const showRef = (c: Cite, e: Event) => openCite(c, e.currentTarget as HTMLElement, true)
 
@@ -273,11 +275,12 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
           </div>
 
           <!-- 新对话：欢迎与开场建议（generative-ai.md › Inputs、Transparency） -->
-          <div v-if="empty && !ended" class="hello">
+          <div v-if="empty && !ended" class="hello hello-new" data-test="chat-hello">
+            <span class="hello-tex" aria-hidden="true" />
             <span class="hello-mark drop-in" aria-hidden="true"><LogoMark :size="56" label="" /></span>
             <h1 class="hello-t">今天想学点什么？</h1>
             <div v-if="cv.suggestions.length" class="sugg" role="list" aria-label="开场建议">
-              <button v-for="(s, i) in cv.suggestions" :key="s.label" class="pill stagger" type="button" role="listitem"
+              <button v-for="(s, i) in cv.suggestions" :key="s.label" class="pill stagger" :class="suggestionTone(s)" type="button" role="listitem" data-test="chat-suggestion"
                       :style="{ '--i': i + 2 }" :disabled="busy" @click="pick(s)">
                 <span class="pill-ico"><Icon :name="suggestionIcon(s)" :size="16" /></span>
                 <span class="pill-txt"><span class="pill-k">{{ splitLabel(s)[0] }}</span><span class="pill-v">{{ splitLabel(s)[1] }}</span></span>
@@ -409,13 +412,21 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
   background: var(--surface); color: var(--text); font: inherit; font-size: var(--fs-subhead); box-shadow: var(--shadow-card), var(--shadow-sm);
   transition: transform 0.45s var(--spring-soft), box-shadow var(--dur) var(--ease);
 }
-.pill-ico { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; background: var(--tint-soft); color: var(--tint); }
+.pill-ico { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; background: var(--c, var(--tint)); color: #f5f7fc; box-shadow: 0 6px 14px -8px var(--c, var(--tint)); }
+.pill[class*='sem-'] { background: linear-gradient(135deg, var(--c-tint, var(--c-soft)) 0%, var(--c-soft) 70%, var(--surface) 100%); }
+.pill[class*='sem-'] .pill-k { color: var(--c-text); }
+.hello-new { position: relative; isolation: isolate; }
+.hello-tex { position: absolute; z-index: -1; left: 50%; top: -6%; width: min(980px, 120%); height: 112%; transform: translateX(-50%); pointer-events: none;
+  background: var(--ink); opacity: 0.1; -webkit-mask: var(--ink-tex) center / 100% 100% no-repeat, radial-gradient(closest-side, #000 55%, transparent) center / 100% 100% no-repeat; -webkit-mask-composite: source-in; mask: var(--ink-tex) center / 100% 100% no-repeat, radial-gradient(closest-side, #000 55%, transparent) center / 100% 100% no-repeat; mask-composite: intersect;
+  animation: hello-drift 50s linear infinite alternate; }
+@keyframes hello-drift { to { transform: translateX(-50%) translate3d(-3%, 4%, 0) scale(1.04); } }
+@media (prefers-reduced-motion: reduce) { .hello-tex { animation: none; } }
 .pill-txt { flex: 1; min-width: 0; display: grid; line-height: 1.4; }
 .pill-k { color: var(--text-muted); font-size: var(--fs-caption); font-weight: 600; }
 .pill-k:empty { display: none; }
 .pill-v { font-weight: 600; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .pill-go { color: var(--text-dim); flex-shrink: 0; transition: transform 0.4s var(--spring), color var(--dur); }
-@media (hover: hover) { .pill:not(:disabled):hover { transform: translateY(-2px); box-shadow: var(--shadow-card), var(--shadow-lift); } .pill:not(:disabled):hover .pill-go { color: var(--tint); transform: translateX(3px); } }
+@media (hover: hover) { .pill:not(:disabled):hover { transform: translateY(-2px); box-shadow: var(--shadow-card), var(--shadow-lift); } .pill:not(:disabled):hover .pill-go { color: var(--c-text, var(--tint)); transform: translateX(3px); } }
 .pill:not(:disabled):active { transform: scale(0.97); transition-duration: 0.1s; }
 .pill:disabled { opacity: 0.5; cursor: not-allowed; }
 @media (max-width: 560px) { .sugg { grid-template-columns: 1fr; } }
