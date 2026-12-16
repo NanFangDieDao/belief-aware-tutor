@@ -14,6 +14,7 @@ import Icon from '@/components/Icon.vue'
 import LectureBadge from '@/components/LectureBadge.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
 import StatTile from '@/components/StatTile.vue'
+import PageBand from '@/components/PageBand.vue'
 import ToolbarItems from '@/components/ToolbarItems.vue'
 import TopicPanel from '@/components/TopicPanel.vue'
 import { api, upload } from '@/api/client'
@@ -304,8 +305,8 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
 
 <template>
   <div v-if="d" class="page">
-    <div class="page-head">
-      <div class="head">
+    <PageBand light class="lp-band">
+      <template #title><div class="head">
         <LectureBadge :id="d.id" :type="shown?.file_type" :size="52" />
         <div>
           <span class="eyebrow">
@@ -317,15 +318,15 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
             <Icon name="people" :size="14" />{{ d.scope.mode === 'course' ? `开放给：${scopeLabel(d.scope)}` : scopeEmpty(d.scope) ? '不开放' : openTo(scopeLabel(d.scope)) }}<Icon name="pencil" :size="12" class="ed" />
           </button>
         </div>
-      </div>
-      <ToolbarItems area="trailing">
+      </div></template>
+    </PageBand>
+    <ToolbarItems area="trailing">
         <a v-if="d.current && !d.is_sample" class="btn btn-ghost" :href="api.url(`/lecture-versions/${d.current.id}/file`)"><Icon name="download" :size="16" />下载原件</a>
         <button v-if="!d.is_sample && d.current" class="btn btn-ghost" type="button" data-test="resplit" :disabled="!canAdjust || !!draft" @click="resplit">重新切分…</button>
         <button v-if="!d.is_sample" class="btn btn-ghost" type="button" :disabled="!!importing || sending !== null" @click="picker?.click()">上传新版本…</button>
         <button class="btn btn-ghost" type="button" @click="toggleLecture">{{ d.status === 'active' ? '停用讲义' : '启用讲义' }}</button>
         <button v-if="!d.is_sample" class="btn btn-ghost btn-danger" type="button" data-test="lecture-delete" :disabled="!!importing" @click="removeLecture">删除…</button>
       </ToolbarItems>
-    </div>
     <input ref="picker" class="sr-only" type="file" accept=".pdf,.docx,.pptx,.md,.markdown,.txt" tabindex="-1" aria-hidden="true" @change="onPick">
 
     <Transition name="drop-in">
@@ -350,10 +351,10 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
     </section>
 
     <div v-if="summary" class="grid grid-4 tiles">
-      <StatTile label="知识点" :value="summary.topics" :hint="`来自 ${summary.sections} 节${summary.coverage != null ? ` · 原文覆盖 ${Math.round(summary.coverage * 100)}%` : ''}`" icon="book" :index="0" />
-      <StatTile label="已生效条目" :value="effective" :hint="effHint" icon="check" :index="1" />
-      <StatTile label="待确认" :value="pendingCount" icon="question" :index="2" />
-      <StatTile label="讲义片段" :value="summary.chunks" icon="bubble" :index="3" />
+      <StatTile label="知识点" :value="summary.topics" :hint="`来自 ${summary.sections} 节${summary.coverage != null ? ` · 原文覆盖 ${Math.round(summary.coverage * 100)}%` : ''}`" icon="book" tone="ink" :index="0" />
+      <StatTile label="已生效条目" :value="effective" :hint="effHint" icon="check" tone="pine" :index="1" />
+      <StatTile label="待确认" :value="pendingCount" icon="question" tone="ochre" :index="2" />
+      <StatTile label="讲义片段" :value="summary.chunks" icon="bubble" tone="teal" :index="3" />
     </div>
 
     <section v-if="summary?.injections?.length" class="surface panel inj rise" data-test="injections">
@@ -391,8 +392,8 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
                 <span v-else-if="r.base.status === 'pending'" class="pill">等待整理</span>
                 <span v-else-if="!r.base.topic" class="pill">没有可核对的内容</span>
                 <template v-else>
-                  <span v-if="r.base.pending" class="pill tint">{{ r.base.pending }} 条待确认</span>
-                  <span class="dim eff" data-test="section-done">{{ r.base.effective }} 条生效</span>
+                  <span v-if="r.base.pending" class="sem-pill sem-ochre" data-test="section-pending"><i class="pdot" aria-hidden="true" />{{ r.base.pending }} 条待确认</span>
+                  <span class="eff" data-test="section-done">{{ r.base.effective }} 条生效</span>
                 </template>
               </template>
               <span v-if="canAdjust" class="menu-wrap">
@@ -503,11 +504,14 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
 .disc { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 200px; padding: 4px 0; border: none; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .caret { color: var(--text-dim); transition: transform 0.35s var(--spring); flex-shrink: 0; }
 .caret.on { transform: rotate(90deg); }
-.n { width: 26px; color: var(--text-muted); font-size: var(--fs-footnote); }
+.n { width: 24px; height: 24px; flex-shrink: 0; display: grid; place-items: center; border-radius: 50%; background: var(--ink-tint); color: var(--ink-text); font-size: var(--fs-footnote); font-weight: 700; }
 .st-title { font-weight: 600; min-width: 0; }
 .loc { flex-shrink: 0; }
 .pill { flex-shrink: 0; height: 22px; padding: 0 8px; display: inline-flex; align-items: center; border-radius: var(--r-tag); font-size: var(--fs-footnote); font-weight: 600; color: var(--text-muted); background: var(--fill); }
-.eff { flex-shrink: 0; white-space: nowrap; }
+.eff { flex-shrink: 0; white-space: nowrap; color: var(--pine-text); font-size: var(--fs-footnote); font-weight: 600; }
+.pdot { width: 7px; height: 7px; border-radius: 50%; background: var(--ochre); }
+.lp-band :deep(.b-title) { align-items: center; }
+.lp-band .eyebrow { color: var(--text-muted); }
 .pill.bad { color: var(--drift-soft); background: color-mix(in srgb, var(--drift-soft) 12%, transparent); }
 .why { margin: 6px 0 0 36px; font-size: var(--fs-footnote); color: var(--drift-soft); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .src { margin: 10px 0 4px 36px; padding: 14px 16px; border-radius: var(--r-card); background: var(--surface-2); white-space: pre-wrap; line-height: 1.7; font-size: var(--fs-subhead); max-height: 420px; overflow: auto; }

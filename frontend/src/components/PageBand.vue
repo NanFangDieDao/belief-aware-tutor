@@ -2,13 +2,13 @@
 // 墨带（第 13 轮 C-021，DOC-07 第 5.4 节）：总览页（学情、课程详情、学习进度、学生详情）的页首。
 // 深墨渐变上一层很淡的墨迹纹理，缓慢漂移；标题与说明在同一行，右侧是筛选或操作，下面一排关键数字（StatTile band）。
 // 这是页面里唯一的一大块深色，800 高的窗口里不超过 300px；滚出去以后工具栏变成一条细墨条，标题留在上面（App.vue 同步）。
-// light：列表页用的浅墨页头（淡墨渐变底，标题在左，右边两三个语义色计数胶囊放在 actions），不放统计块。
+// light：列表页用的浅墨页头（整条均匀淡墨底 + 墨色墨迹纹理，标题在左，右边放筛选或操作），不放统计块。
 defineProps<{ title?: string; light?: boolean }>()
 </script>
 
 <template>
   <header class="band" :class="light ? 'light' : 'dark'" data-test="page-band">
-    <div v-if="!light" class="tex" aria-hidden="true" />
+    <div class="tex" aria-hidden="true" />
     <div class="b-top">
       <div class="b-title">
         <slot name="title"><h1>{{ title }}</h1></slot>
@@ -57,11 +57,13 @@ defineProps<{ title?: string; light?: boolean }>()
 @media (prefers-reduced-motion: reduce) { .tex, .band { animation: none; } }
 @media (prefers-contrast: more) { .band { --text-muted: var(--on-band); --text-dim: var(--on-band); --on-band-2: var(--on-band); } .tex { display: none; } }
 
-/* 浅墨页头（列表页）：淡墨渐变底，正文色文字，不压暗 */
-.band.light { padding: 16px 22px; margin-bottom: 18px; color: var(--text); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 9%, transparent);
-  background: radial-gradient(60% 240% at 0% 0%, color-mix(in srgb, var(--ink) 34%, transparent), color-mix(in srgb, var(--ink) 12%, transparent) 55%, transparent 80%), linear-gradient(100deg, var(--ink-soft), color-mix(in srgb, var(--ink-soft) 40%, var(--surface)));
-  --text: #111a2e; --text-2: #354058; --text-muted: #4d586e; --text-dim: #5a6579; --fill: #e7ebf1; --fill-strong: #dce1e9; --seg-on: #fdfdfe; }
+/* 浅墨页头（列表页，R13-14）：整条均匀的淡墨底，墨迹纹理用墨色铺满整条（深墨带的白纹理在这里换成墨色蒙版），正文色文字 */
+.band.light { padding: 16px 22px; margin-bottom: 18px; color: var(--text); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 12%, transparent);
+  background: var(--band-light);
+  --text: #111a2e; --text-2: #2f3a52; --text-muted: #3f4a61; --text-dim: #4a556b; --fill: #e7ebf1; --fill-strong: #dce1e9; --seg-on: #fdfdfe; }
 .band.light::after { display: none; }
+.band.light .tex { inset: -40% -8%; background: var(--ink); opacity: 0.12;
+  -webkit-mask: var(--ink-tex) center / 100% 100% no-repeat; mask: var(--ink-tex) center / 100% 100% no-repeat; }
 .band.light .b-sub { color: var(--text-muted); }
 @media (max-width: 720px) { .band.light { padding: 14px 16px; } }
 </style>

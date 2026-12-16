@@ -37,10 +37,10 @@ const tiles = computed(() => {
   ]
 })
 const touched = (secs: ProgressSection[]) => secs.filter((x) => x.state !== 'new').length
-// 每份讲义的标题行按掌握程度上色：有建议巩固的节是赭，学过的是松绿，还没开始是中性灰
+// 每份讲义的标题行按掌握程度上色：有建议巩固的节是赭，学过的是松绿，还没开始是墨蓝（学习内容；第 13 轮复看由中性灰改，避免整屏未开始的讲义一片灰）
 // 整页只有一个主按钮：全局下一节该学的（按讲义顺序第一节还没开始的）
 const nextUp = computed(() => (data.value?.lectures || []).flatMap((l) => l.sections).find((x) => x.state === 'new')?.section_id)
-const lecTone = (secs: ProgressSection[]) => (secs.some((x) => x.state === 'review') ? 'sem-ochre' : touched(secs) ? 'sem-pine' : 'sem-new')
+const lecTone = (secs: ProgressSection[]) => (secs.some((x) => x.state === 'review') ? 'sem-ochre' : touched(secs) ? 'sem-pine' : 'sem-ink')
 const overall = computed(() => {
   const all = (data.value?.lectures || []).flatMap((l) => l.sections)
   return { done: touched(all), total: all.length }
@@ -132,7 +132,6 @@ async function practice(sec: ProgressSection) {
 /* 建议巩固的节：练一练用松绿描边、松绿字（练习与掌握） */
 .btn-practice { background: var(--surface); color: var(--pine-text); box-shadow: inset 0 0 0 1.5px var(--pine); }
 .btn-practice:not(:disabled):hover { background: var(--pine-soft); }
-.sem-new { --c: var(--text-dim); --c-text: var(--text); --c-soft: var(--surface-2); }
 .lec-prog { display: inline-flex; align-items: center; gap: 10px; font-size: var(--fs-footnote); color: var(--c-text); font-weight: 600; }
 .lec-prog .bar { display: block; width: 160px; height: 8px; border-radius: 4px; background: rgba(17, 26, 46, 0.08); overflow: hidden; }
 .lec-prog .bar > i { display: block; height: 100%; border-radius: 4px; background: var(--pine); transition: width 0.8s var(--ease-out); }

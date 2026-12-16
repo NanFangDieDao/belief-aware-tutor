@@ -4,6 +4,8 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import EChart from '@/components/EChart.vue'
 import Icon from '@/components/Icon.vue'
+import PageBand from '@/components/PageBand.vue'
+import StatTile from '@/components/StatTile.vue'
 import { api } from '@/api/client'
 import type { StudentDetail } from '@/api/types'
 import { stagger, useMotion } from '@/composables/useMotion'
@@ -24,6 +26,10 @@ const STATE: Record<string, { label: string; cls: string }> = {
 }
 const sum = computed(() => d.value?.progress.summary)
 const held = computed(() => (d.value?.misconceptions || []).filter((m) => m.active).length)
+const cleared = computed(() => (d.value?.misconceptions || []).filter((m) => !m.active).length)
+const turns = computed(() => (d.value?.conversations || []).reduce((a, c) => a + (c.turns || 0), 0))
+const lastSeen = computed(() => (d.value?.conversations || []).map((c) => c.last_active_at).filter(Boolean).sort().pop())
+const passed = computed(() => (d.value?.exercises || []).filter((e) => e.passed).length)
 // 误解变化：每个误解一条线，横轴为时间顺序的估计点，纵轴为持有程度，虚线为活跃阈值
 const shown = computed(() => (d.value?.misconceptions || []).slice(0, 6))
 // 全部估计点在两天之内时横轴按时刻标注，否则按日期
@@ -54,17 +60,18 @@ const chartLabel = computed(() => '误解变化：' + shown.value.map((m) => `${
 
 <template>
   <div v-if="d" class="page">
-    <div class="page-head">
-      <div>
-        <span class="eyebrow">学生</span>
-        <h1 class="num">{{ d.student.login_name }}</h1>
-        <p>学过 {{ sum?.learned }}/{{ sum?.sections }} 节 · 仍有 {{ held }} 个误解</p>
-      </div>
-    </div>
+    <PageBand>
+      <template #title><h1 class="num">{{ d.student.login_name }}</h1></template>
+      <template #sub>学生<template v-if="lastSeen"> · 最近来过 {{ fmtTime(lastSeen) }}</template></template>
+      <StatTile band tone="ink" label="学过" unit="节" icon="book" :value="sum?.learned" :hint="sum ? `共 ${sum.sections} 节` : ''" :index="0" />
+      <StatTile band tone="teal" label="对话" unit="段" icon="bubble" :value="d.conversations.length" :hint="`${turns} 轮`" :index="1" />
+      <StatTile band tone="pine" label="练习通过" icon="check" :value="passed" :hint="`共 ${d.exercises.length} 道`" :index="2" />
+      <StatTile band tone="ochre" label="仍有误解" icon="question" :value="held" :hint="cleared ? `已消除 ${cleared} 个` : ''" :index="3" />
+    </PageBand>
 
     <div class="layout">
       <section class="surface panel rise">
-        <div class="panel-head"><h2>学习进度</h2></div>
+        <div class="panel-head sem-head sem-ink"><h2>学习进度</h2></div>
         <div v-for="lec in d.progress.lectures" :key="lec.id" class="lec">
           <div class="label">{{ lec.title }}</div>
           <ul class="grouped">
@@ -85,7 +92,7 @@ const chartLabel = computed(() => '误解变化：' + shown.value.map((m) => `${
 
       <div class="col">
         <section class="surface panel rise" style="--i: 1">
-          <div class="panel-head"><h2>误解变化</h2></div>
+          <div class="panel-head sem-head sem-ochre"><h2>误解变化</h2></div>
           <template v-if="d.misconceptions.length">
             <EChart :option="option" :label="chartLabel" :height="220" />
             <ul class="grouped mlist">
@@ -100,7 +107,7 @@ const chartLabel = computed(() => '误解变化：' + shown.value.map((m) => `${
         </section>
 
         <section class="surface panel rise" style="--i: 2">
-          <div class="panel-head"><h2>练习记录</h2></div>
+          <div class="panel-head sem-head sem-pine"><h2>练习记录</h2></div>
           <ul v-if="d.exercises.length" class="grouped">
             <li v-for="(e, i) in d.exercises" :key="e.id" class="ex" :style="stagger(i)">
               <span class="ex-ico" :class="{ ok: e.passed }"><Icon :name="e.passed ? 'check' : 'code'" :size="15" /></span>
@@ -115,7 +122,7 @@ const chartLabel = computed(() => '误解变化：' + shown.value.map((m) => `${
         </section>
 
         <section class="surface panel rise" style="--i: 3">
-          <div class="panel-head"><h2>对话</h2><span class="dim">{{ d.conversations.length }} 段</span></div>
+          <div class="panel-head sem-head sem-teal"><h2>对话</h2><span class="dim">{{ d.conversations.length }} 段</span></div>
           <ul v-if="d.conversations.length" class="grouped">
             <li v-for="c in d.conversations" :key="c.id" class="conv">
               <RouterLink :to="`/teach/conversations/${c.id}`">{{ c.title }}</RouterLink>
@@ -140,18 +147,19 @@ const chartLabel = computed(() => '误解变化：' + shown.value.map((m) => `${
 .sec-t { flex: 1; min-width: 0; font-size: var(--fs-callout); }
 .sec-sub { margin: 4px 0 0 32px; display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
 .state { font-size: var(--fs-footnote); font-weight: 600; padding: 2px 8px; border-radius: var(--r-tag); white-space: nowrap; color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); }
-.state.new { --c: var(--question-soft); } .state.learned { --c: var(--evidence); } .state.practiced { --c: var(--fix); } .state.review { --c: var(--pressure); }
-.mu { font-size: var(--fs-footnote); padding: 1px 8px; border-radius: var(--r-tag); color: var(--pressure); background: color-mix(in srgb, var(--pressure) 10%, transparent); }
+.state { color: var(--c-text); background: var(--c-soft); }
+.state.new { --c-text: var(--text-muted); --c-soft: var(--fill); } .state.learned { --c-text: var(--ink-text); --c-soft: var(--ink-soft); } .state.practiced { --c-text: var(--pine-text); --c-soft: var(--pine-soft); } .state.review { --c-text: var(--ochre-text); --c-soft: var(--ochre-soft); }
+.mu { font-size: var(--fs-footnote); padding: 1px 8px; border-radius: var(--r-tag); color: var(--ochre-text); background: var(--ochre-soft); }
 .mlist { margin-top: 8px; }
 .mlist li { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
 .mlist .dim { flex-basis: 100%; }
 .m-t { font-size: var(--fs-callout); }
 .tag { font-size: var(--fs-footnote); font-weight: 600; padding: 1px 8px; border-radius: var(--r-tag); }
-.tag.pr { color: var(--pressure); background: color-mix(in srgb, var(--pressure) 12%, transparent); }
-.tag.ok { color: var(--fix); background: color-mix(in srgb, var(--fix) 12%, transparent); }
+.tag.pr { color: var(--ochre-text); background: var(--ochre-soft); }
+.tag.ok { color: var(--pine-text); background: var(--pine-soft); }
 .ex { display: flex; gap: 12px; align-items: center; }
 .ex-ico { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--fill); color: var(--text-muted); flex-shrink: 0; }
-.ex-ico.ok { background: color-mix(in srgb, var(--fix) 14%, transparent); color: var(--fix); }
+.ex-ico.ok { background: var(--pine); color: #f5f7fc; }
 .ex-main { flex: 1; min-width: 0; }
 .ex-t { color: var(--text); font-weight: 600; }
 .ex-t:hover { color: var(--tint); }

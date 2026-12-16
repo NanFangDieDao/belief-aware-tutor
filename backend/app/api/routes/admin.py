@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from app.api.deps import container, require_admin, require_course_teacher, require_role
 from app.core.errors import AppError
 from app.core.sse import resume_after, sse_response, with_pings
-from app.schemas.admin import ConfigIn, ExportIn, ModelIn, ModelPatch
+from app.schemas.admin import ConfigIn, ExportIn, ExportRow, ModelIn, ModelPatch
 from app.services.auth import Principal
 
 router = APIRouter()
@@ -110,6 +110,11 @@ def config_history(cid: int, p: Principal = Depends(require_course_teacher), c=D
 @router.post('/exports', status_code=202)
 def create_export(body: ExportIn, p: Principal = Depends(teacher), c=Depends(container)):
     return c.exports.start(p, body.course_id, body.since, body.until)
+
+
+@router.get('/courses/{cid}/exports', response_model=list[ExportRow])
+def recent_exports(cid: int, p: Principal = Depends(require_course_teacher), c=Depends(container)):
+    return c.exports.recent(cid)
 
 
 @router.get('/exports/{eid}')

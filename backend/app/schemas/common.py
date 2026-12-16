@@ -86,6 +86,8 @@ class BatchRow(BaseModel):
     active: int                      # 仍有效的账号数
     created_at: str
     group: str | None = None         # 学生批次所在的班级（U11-03）
+    expires_at: str | None = None    # 有效期（U13-04）：批内最晚的到期时间，不限期为空
+    logged_in: int = 0               # 登录过的账号数（U13-04）
 
 
 class InviteBatch(BaseModel):

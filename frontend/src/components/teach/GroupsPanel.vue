@@ -55,9 +55,9 @@ const drop = (g: GroupRow, id: number) => run(api.patch<GroupsOut>(`/groups/${g.
 
 <template>
   <section class="surface panel groups rise" data-test="groups">
-    <div class="panel-head">
-      <h2>班级</h2>
-      <button class="btn btn-ghost btn-sm" type="button" :disabled="busy" data-test="group-new" @click="create"><Icon name="plus" :size="14" />新建班级</button>
+    <div class="panel-head sem-head sem-ink">
+      <h2 class="sem-h"><span class="sem-ic"><Icon name="people" :size="13" /></span>班级<span v-if="data" class="cnt num">{{ data.groups.length }} 个</span></h2>
+      <button class="btn btn-tinted btn-sm" type="button" :disabled="busy" data-test="group-new" @click="create"><Icon name="plus" :size="14" />新建班级</button>
     </div>
     <div v-if="!data" class="skel-rows"><span v-for="i in 2" :key="i" class="skel" /></div>
     <p v-else-if="!data.groups.length" class="dim">还没有班级</p>
@@ -66,8 +66,9 @@ const drop = (g: GroupRow, id: number) => run(api.patch<GroupsOut>(`/groups/${g.
         <div class="g-row">
           <button class="disc" type="button" :aria-expanded="!!open[g.id]" @click="open[g.id] = !open[g.id]">
             <Icon name="chevron" :size="13" class="caret" :class="{ on: open[g.id] }" />
-            <span class="g-name">{{ g.name }}</span><span class="dim num">{{ g.members.length }} 人</span>
-            <span class="g-courses" :class="{ none: !g.courses?.length }">{{ g.courses?.length ? `开放了 ${g.courses.map((c) => c.name).join('、')}` : '还没有开放课程' }}</span>
+            <span class="g-name">{{ g.name }}</span><span class="g-n num" :class="{ zero: !g.members.length }">{{ g.members.length }} 人</span>
+            <span v-if="g.courses?.length" class="g-courses"><span v-for="c in g.courses" :key="c.id" class="g-course">{{ c.name }}</span></span>
+            <span v-else class="g-courses none">还没有开放课程</span>
           </button>
           <button class="icon-btn" type="button" :aria-label="`${g.name}：改名`" :disabled="busy" @click="rename(g)"><Icon name="pencil" :size="14" /></button>
           <button class="icon-btn danger" type="button" :aria-label="`删除 ${g.name}`" :disabled="busy" @click="remove(g)"><Icon name="xmark" :size="14" /></button>
@@ -87,19 +88,24 @@ const drop = (g: GroupRow, id: number) => run(api.patch<GroupsOut>(`/groups/${g.
 
 <style scoped>
 .groups { margin-bottom: 16px; }
-.g-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.g-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.g-list > li + li { border-top: 1px solid var(--divider); }
 .g-row { display: flex; align-items: center; gap: 6px; }
-.disc { flex: 1; display: flex; align-items: center; gap: 8px; min-height: 36px; border: none; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+.disc { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 52px; border: none; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
 .caret { color: var(--text-dim); transition: transform 0.35s var(--spring); }
 .caret.on { transform: rotate(90deg); }
 .g-name { font-weight: 600; }
-.g-courses { margin-left: 6px; color: var(--text-2); font-size: var(--fs-footnote); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.g-n { padding: 1px 8px; border-radius: var(--r-pill); background: var(--ink-soft); color: var(--ink-text); font-size: var(--fs-footnote); font-weight: 600; }
+.g-n.zero { background: var(--fill); color: var(--text-muted); }
+.g-courses { margin-left: auto; display: flex; gap: 6px; overflow: hidden; min-width: 0; font-size: var(--fs-footnote); }
 .g-courses.none { color: var(--text-dim); }
+.g-course { flex-shrink: 0; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 9px; border-radius: var(--r-pill); color: var(--text-2); box-shadow: inset 0 0 0 1px var(--border); }
+.cnt { margin-left: 4px; font-size: var(--fs-footnote); font-weight: 600; opacity: 0.8; }
 .icon-btn { width: 30px; height: 30px; display: grid; place-items: center; border: none; border-radius: 8px; background: transparent; color: var(--text-dim); cursor: pointer; }
 .icon-btn:hover { background: var(--fill); color: var(--text); }
 .icon-btn.danger:hover { color: var(--drift-soft); }
 .members { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; padding: 4px 0 12px 22px; }
-.chip { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 4px 0 10px; border-radius: var(--r-pill); background: var(--fill); font-size: var(--fs-footnote); }
+.chip { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 4px 0 10px; border-radius: var(--r-pill); background: var(--ink-soft); color: var(--ink-text); font-weight: 600; font-size: var(--fs-footnote); }
 .x { width: 20px; height: 20px; display: grid; place-items: center; border: none; border-radius: 50%; background: transparent; color: var(--text-dim); cursor: pointer; }
 .x:hover { background: var(--fill-strong); color: var(--text); }
 .adder { position: relative; }

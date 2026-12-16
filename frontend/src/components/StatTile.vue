@@ -19,7 +19,7 @@ const vars = computed(() => {
   const t = tone.value
   return t === 'seal'
     ? { '--c': 'var(--seal)', '--c-text': 'var(--drift-soft)', '--c-soft': 'var(--seal-soft)', '--c-on': 'var(--seal-on)' }
-    : { '--c': `var(--${t})`, '--c-text': `var(--${t}-text)`, '--c-soft': `var(--${t}-soft)`, '--c-on': `var(--${t}-on)` }
+    : { '--c': `var(--${t})`, '--c-text': `var(--${t}-text)`, '--c-soft': `var(--${t}-soft)`, '--c-on': `var(--${t}-on)`, '--c-tint': `var(--${t}-tint)` }
 })
 // 走势小图：72×28 的折线与渐隐面积
 const W = 72, H = 28
@@ -58,7 +58,7 @@ const gid = `sp-${Math.random().toString(36).slice(2, 8)}`
 <style scoped>
 /* 统计块：淡语义底、实色图标与数字，右下角走势小图描线出现 */
 .tile { position: relative; overflow: hidden; padding: 18px 20px 16px; display: grid; gap: 8px; align-content: start; transition: box-shadow var(--dur) var(--ease), transform 0.5s var(--spring-soft), background var(--dur) var(--ease); }
-.tile.surface { background: var(--c-soft); box-shadow: 0 0 0 1px color-mix(in srgb, var(--c) 14%, transparent); }
+.tile.surface { background: linear-gradient(135deg, var(--c-tint, var(--c-soft)) 0%, var(--c-soft) 78%); box-shadow: 0 0 0 1px color-mix(in srgb, var(--c) 14%, transparent); }
 @media (hover: hover) { .tile.surface:hover { box-shadow: 0 0 0 1px color-mix(in srgb, var(--c) 26%, transparent), var(--shadow-lg); transform: translateY(-2px); } }
 .lbl { display: flex; align-items: center; gap: 8px; font-size: var(--fs-subhead); font-weight: 700; color: var(--c-text); }
 .chip { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--c); color: var(--on-band); box-shadow: 0 4px 10px -4px color-mix(in srgb, var(--c) 70%, transparent); }

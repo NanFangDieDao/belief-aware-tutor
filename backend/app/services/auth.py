@@ -332,7 +332,8 @@ class AuthService:
                          .where(Invite.batch == batch).order_by(User.login_name)).all()
 
     def batches(self, teacher: Principal, course_id: int | None = None) -> list[dict]:
-        """账号批次（U9-07；U11-03 起不按课程）：批次名、角色、账号数、仍有效的数目、生成时间、学生所在班级，新的在前。测评批次不列。"""
+        """账号批次（U9-07；U11-03 起不按课程）：批次名、角色、账号数、仍有效的数目、生成时间、学生所在班级，新的在前。测评批次不列。
+        第 13 轮 U13-04 加有效期（批内最晚的，没有则为空）与登录过的账号数。"""
         if course_id is not None:
             self.require_teacher(teacher, course_id)
         elif teacher.role != 'teacher':
@@ -344,9 +345,12 @@ class AuthService:
             for u, inv in s.execute(select(User, Invite).join(Invite, Invite.user_id == User.id)
                                     .where(~Invite.batch.startswith(SC.EVAL_BATCH))):
                 b = out.setdefault(inv.batch, {'batch': inv.batch, 'role': u.role, 'count': 0, 'active': 0, 'created_at': inv.created_at,
-                                               'group': None, 'last': 0})
+                                               'group': None, 'last': 0, 'expires_at': None, 'logged_in': 0})
                 b['count'] += 1
                 b['active'] += int(not u.disabled)
+                b['logged_in'] += int(bool(u.last_login_at))
+                if inv.expires_at:
+                    b['expires_at'] = max(b['expires_at'] or '', inv.expires_at)
                 b['group'] = b['group'] or gname.get(u.id)
                 b['created_at'], b['last'] = max(b['created_at'], inv.created_at), max(b['last'], inv.id)
             return [{k: v for k, v in b.items() if k != 'last'} for b in sorted(out.values(), key=lambda x: x['last'], reverse=True)]
