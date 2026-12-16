@@ -1,10 +1,13 @@
 <script setup lang="ts">
-// 课程详情（第 11 轮 U11-03，DOC-07 5.4）：一门课的全部配置在一页里，从上到下分块，左侧一列锚点：
-// 概况 · 讲义 · 开放给 · 导师设置 · 协作教师。页首是课程名，末端“归档”。
-// 讲义行只显示开放范围，改在讲义页里；班级在“学生 › 班级”里管，这里只放链接（一样东西只有一个家）。
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
-import { useRoute } from 'vue-router'
+// 课程详情（第 11 轮 U11-03；第 12 轮 U12-01，DOC-07 5.20 第 5.4 节）：
+// 页首是课程名（旁边铅笔就地改名）和一行说明（学科 · 有无编程练习 · 开放给谁），末端“···”菜单放按讲义起名与归档。
+// 内容按工具栏中部的四个标签切换：讲义 · 开放给 · 导师设置 · 协作教师（默认讲义），标签记在地址的 # 上，可直接打开与分享。
+// 学科与编程练习点说明里的那一段，在弹层里改；班级在“学生 › 班级”里管，这里只放链接（一样东西只有一个家）。
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import Icon from '@/components/Icon.vue'
+import PopOver from '@/components/PopOver.vue'
+import SegmentedControl from '@/components/SegmentedControl.vue'
 import CourseConfigPanel from '@/components/teach/CourseConfigPanel.vue'
 import CourseLectures from '@/components/teach/CourseLectures.vue'
 import CourseTeachers from '@/components/teach/CourseTeachers.vue'
@@ -14,24 +17,35 @@ import { api } from '@/api/client'
 import type { CourseScopeOut } from '@/api/types'
 import { useAuth } from '@/stores/auth'
 import { confirmAction, toastError, toastOk } from '@/ui'
-import { openTo, scopeLabel } from '@/utils/scope'
+import { openTo, scopeLabel, withHeadcount } from '@/utils/scope'
 
 const auth = useAuth()
 const route = useRoute()
+const router = useRouter()
 const cid = computed(() => Number(route.params.cid))
 const course = computed(() => auth.me?.courses.find((c) => c.id === cid.value) ?? null)
-const SECTIONS = [
-  { id: 'overview', label: '概况' }, { id: 'lectures', label: '讲义' }, { id: 'scope', label: '开放给' },
-  { id: 'tutor', label: '导师设置' }, { id: 'teachers', label: '协作教师' },
-]
 
-// 概况：改名、按讲义起名（U10-06）、学科与有没有编程练习（N8-01）
+type Tab = 'lectures' | 'scope' | 'tutor' | 'teachers'
+const TABS: { value: Tab; label: string }[] = [
+  { value: 'lectures', label: '讲义' }, { value: 'scope', label: '开放给' }, { value: 'tutor', label: '导师设置' }, { value: 'teachers', label: '协作教师' },
+]
+const tab = computed<Tab>(() => (TABS.find((t) => `#${t.value}` === route.hash)?.value ?? 'lectures'))
+function setTab(t: Tab) { router.replace({ hash: t === 'lectures' ? '' : `#${t}` }) }
+
+// 改名（铅笔就地改）与按讲义起名（U10-06，在 ··· 菜单里）
 const rename = reactive({ open: false, name: '', busy: false })
-function startRename() { Object.assign(rename, { open: true, name: course.value?.name || '' }) }
+const nameInput = ref<HTMLInputElement>()
+async function startRename() {
+  Object.assign(rename, { open: true, name: course.value?.name || '' })
+  await nextTick()
+  nameInput.value?.select()
+}
 async function saveRename() {
+  const name = rename.name.trim()
+  if (!name || name === course.value?.name) { rename.open = false; return }
   rename.busy = true
   try {
-    await api.patch(`/courses/${cid.value}`, { name: rename.name.trim() })
+    await api.patch(`/courses/${cid.value}`, { name })
     await auth.load()
     rename.open = false
     toastOk('已改名')
@@ -46,10 +60,12 @@ async function autoRename() {
     toastOk(`已改为《${course.value?.name || ''}》`)
   } catch (e) { toastError(e) } finally { rename.busy = false }
 }
+
+// 学科与有没有编程练习（N8-01）
 const subject = reactive({ domain: '', has_code: true, busy: false })
-const subjectDirty = computed(() => subject.domain.trim() !== (course.value?.domain || '') || subject.has_code !== (course.value?.has_code !== false))
 function resetSubject() { Object.assign(subject, { domain: course.value?.domain || '', has_code: course.value?.has_code !== false }) }
-async function saveSubject() {
+const subjectDirty = computed(() => subject.domain.trim() !== (course.value?.domain || '') || subject.has_code !== (course.value?.has_code !== false))
+async function saveSubject(close: () => void) {
   subject.busy = true
   try {
     const body: Record<string, unknown> = { has_code: subject.has_code }
@@ -57,6 +73,7 @@ async function saveSubject() {
     await api.patch(`/courses/${cid.value}`, body)
     await auth.load()
     resetSubject()
+    close()
     toastOk('已保存')
   } catch (e) { toastError(e) } finally { subject.busy = false }
 }
@@ -83,146 +100,132 @@ function onScope(s: CourseScopeOut | unknown) {
   editScope.value = false
   toastOk(scope.value.closed ? '已设为不开放' : openTo(scopeLabel(scope.value), '已开放给'))
 }
+const scopeLine = computed(() => (scope.value && !scope.value.closed ? openTo(withHeadcount(scopeLabel(scope.value), scope.value.students)) : ''))
 
-// 锚点：滚动时高亮当前一块
-const active = ref('overview')
-let io: IntersectionObserver | undefined
-onMounted(async () => {
-  resetSubject()
-  await loadScope()
-  await nextTick()
-  if ('IntersectionObserver' in window) {
-    io = new IntersectionObserver((es) => {
-      const top = es.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0]
-      if (top) active.value = top.target.id
-    }, { rootMargin: '-20% 0px -60% 0px' })
-    SECTIONS.forEach((x) => { const el = document.getElementById(x.id); if (el) io!.observe(el) })
-  }
-  const h = route.hash.slice(1)
-  if (h) document.getElementById(h)?.scrollIntoView({ block: 'start' })
-})
-onBeforeUnmount(() => io?.disconnect())
-function jump(id: string) {
-  active.value = id
-  document.getElementById(id)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
-}
+onMounted(() => { resetSubject(); loadScope() })
+watch(cid, () => { rename.open = false; editScope.value = false; resetSubject(); loadScope() })
 </script>
 
 <template>
   <div v-if="course" :key="cid" class="page course">
-    <div class="page-head">
-      <div>
-        <span class="eyebrow">课程<template v-if="course.archived"> · 已归档</template></span>
-        <h1 v-if="!rename.open" class="cname">{{ course.name }}</h1>
-        <form v-else class="rename" @submit.prevent="saveRename">
-          <input v-model="rename.name" class="input" maxlength="60" required aria-label="课程名" />
-          <button class="btn btn-primary btn-sm" type="submit" :disabled="rename.busy || !rename.name.trim()">保存</button>
-          <button class="btn btn-ghost btn-sm" type="button" @click="rename.open = false">取消</button>
+    <header class="c-head">
+      <div class="title-row">
+        <template v-if="!rename.open">
+          <h1 class="cname">{{ course.name }}</h1>
+          <button class="icon-round pen" type="button" aria-label="改名" data-test="course-rename" @click="startRename"><Icon name="pencil" :size="15" /></button>
+        </template>
+        <form v-else class="rename" @submit.prevent="saveRename" @keydown.esc="rename.open = false">
+          <input ref="nameInput" v-model="rename.name" class="input name-input" maxlength="60" required aria-label="课程名" />
+          <button class="btn btn-tinted btn-sm" type="submit" :disabled="rename.busy || !rename.name.trim()">完成</button>
+          <button class="btn btn-plain btn-sm" type="button" @click="rename.open = false">取消</button>
         </form>
+        <span class="sp" />
+        <PopOver label="课程操作" menu align="end">
+          <template #trigger="{ attrs }">
+            <button class="icon-round more" type="button" aria-label="更多" data-test="course-more" v-bind="attrs"><Icon name="more" :size="20" /></button>
+          </template>
+          <template #default="{ close }">
+            <button class="pop-mi" role="menuitem" type="button" :disabled="rename.busy" data-test="course-auto-name" @click="close(); autoRename()"><Icon name="sparkle" :size="15" />按讲义起名</button>
+            <button class="pop-mi" role="menuitem" type="button" @click="close(); startRename()"><Icon name="pencil" :size="15" />改名</button>
+            <div class="pop-sep" role="separator" />
+            <button v-if="!course.archived" class="pop-mi" role="menuitem" type="button" data-test="course-archive" @click="close(); setArchived(true)"><Icon name="archive" :size="15" />归档…</button>
+            <button v-else class="pop-mi" role="menuitem" type="button" data-test="course-restore" @click="close(); setArchived(false)"><Icon name="restore" :size="15" />恢复</button>
+          </template>
+        </PopOver>
       </div>
-      <ToolbarItems area="trailing">
-        <button v-if="!course.archived" class="btn btn-ghost" type="button" data-test="course-archive" @click="setArchived(true)">归档</button>
-        <button v-else class="btn btn-tinted" type="button" data-test="course-restore" @click="setArchived(false)">恢复</button>
-      </ToolbarItems>
-    </div>
-
-    <div class="layout">
-      <nav class="anchors" aria-label="本页">
-        <button v-for="x in SECTIONS" :key="x.id" type="button" :class="{ on: active === x.id }" :aria-current="active === x.id ? 'true' : undefined" @click="jump(x.id)">{{ x.label }}</button>
-      </nav>
-      <div class="blocks">
-        <section id="overview" class="block">
-          <div class="sec-head"><h2>概况</h2></div>
-          <div class="surface panel ov">
-            <div class="ov-row">
-              <span class="k">名称</span>
-              <span class="v">{{ course.name }}</span>
-              <button class="btn btn-ghost btn-sm" type="button" @click="startRename">改名</button>
-              <button class="btn btn-ghost btn-sm" type="button" :disabled="rename.busy" data-test="course-auto-name" @click="autoRename">按讲义起名</button>
-            </div>
-            <form class="ov-row" data-test="subject" @submit.prevent="saveSubject">
-              <label class="k" for="subj">学科</label>
-              <input id="subj" v-model="subject.domain" class="input sub" maxlength="12" placeholder="导入讲义后自动填写" />
+      <div class="desc">
+        <PopOver label="学科与练习" :width="320">
+          <template #trigger="{ attrs }">
+            <button class="desc-btn first" type="button" data-test="subject-edit" v-bind="attrs">
+              {{ course.domain || '未设学科' }} · {{ course.has_code !== false ? '有编程练习' : '没有编程练习' }}<Icon name="chevron-down" :size="12" />
+            </button>
+          </template>
+          <template #default="{ close }">
+            <form class="subject" data-test="subject" @submit.prevent="saveSubject(close)">
+              <label class="field"><span>学科</span><input v-model="subject.domain" class="input" maxlength="12" placeholder="导入讲义后自动填写" /></label>
               <label class="sw-row"><input v-model="subject.has_code" type="checkbox" class="switch" role="switch" />有编程练习</label>
-              <span class="sp" />
-              <Transition name="fade">
-                <span v-if="subjectDirty" class="sub-act">
-                  <button class="btn btn-ghost btn-sm" type="button" @click="resetSubject">还原</button>
-                  <button class="btn btn-primary btn-sm" type="submit" :disabled="subject.busy">保存</button>
-                </span>
-              </Transition>
+              <div class="sub-act">
+                <button class="btn btn-plain btn-sm" type="button" @click="resetSubject(); close()">取消</button>
+                <button class="btn btn-primary btn-sm" type="submit" :disabled="subject.busy || !subjectDirty">保存</button>
+              </div>
             </form>
-          </div>
-        </section>
+          </template>
+        </PopOver>
+        <span class="dot" aria-hidden="true">·</span>
+        <button class="desc-btn" type="button" data-test="course-scope-line" @click="setTab('scope')">
+          <span v-if="!scope" class="skel s-skel" />
+          <span v-else-if="scope.closed" class="pill muted">不开放</span>
+          <span v-else>{{ scopeLine }}</span>
+        </button>
+        <span v-if="course.archived" class="pill muted">已归档</span>
+      </div>
+    </header>
 
-        <section id="lectures" class="block"><CourseLectures /></section>
+    <ToolbarItems area="center">
+      <SegmentedControl :model-value="tab" label="课程" tabs :options="TABS" @update:model-value="setTab" />
+    </ToolbarItems>
 
-        <section id="scope" class="block" data-test="course-scope">
-          <div class="sec-head">
-            <h2>开放给</h2>
-            <span v-if="scope && !scope.closed" class="dim num">{{ scope.students }} 名学生</span>
-            <span class="sp" />
-            <RouterLink to="/teach/students/groups" class="small">管理班级<Icon name="chevron-right" :size="12" /></RouterLink>
-          </div>
+    <Transition name="tab" mode="out-in">
+      <div :key="tab" class="tabpanel" role="tabpanel" :aria-label="TABS.find((t) => t.value === tab)?.label">
+        <CourseLectures v-if="tab === 'lectures'" />
+
+        <section v-else-if="tab === 'scope'" class="scope" data-test="course-scope">
           <div class="surface panel">
             <div v-if="!scope" class="skel-rows"><span class="skel" /></div>
-            <button v-else-if="!editScope" class="scope-now" type="button" data-test="course-scope-edit" @click="editScope = true">
-              <span :class="{ closed: scope.closed }">{{ scope.closed ? '不开放' : scopeLabel(scope) }}</span>
-              <span class="sp" /><Icon name="pencil" :size="13" />
-            </button>
+            <div v-else-if="!editScope" class="scope-now">
+              <div>
+                <div class="k">现在开放给</div>
+                <div class="v">{{ scope.closed ? '不开放' : scopeLabel(scope) }}</div>
+                <div class="dim">{{ scope.closed ? '学生看不到这门课，学过的学生只能查看以前的对话' : `共 ${scope.students} 名学生能进入这门课` }}</div>
+              </div>
+              <button class="btn btn-tinted" type="button" data-test="course-scope-edit" @click="editScope = true">修改…</button>
+            </div>
             <ScopePicker v-else :course-id="cid" :scope="scope" cancel @saved="onScope" @cancel="editScope = false" />
           </div>
+          <p class="foot-link"><RouterLink to="/teach/students/groups" class="small">管理班级</RouterLink></p>
         </section>
 
-        <section id="tutor" class="block"><CourseConfigPanel /></section>
-        <section id="teachers" class="block"><CourseTeachers :course-id="cid" /></section>
+        <CourseConfigPanel v-else-if="tab === 'tutor'" />
+        <CourseTeachers v-else :course-id="cid" />
       </div>
-    </div>
+    </Transition>
   </div>
   <div v-else class="page"><p class="empty">没有这门课</p></div>
 </template>
 
 <style scoped>
-.cname { overflow-wrap: anywhere; }
-.rename { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
-.rename .input { min-width: 240px; font-size: var(--fs-title-3); }
-.layout { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 28px; align-items: start; }
-.anchors { position: sticky; top: 84px; display: grid; gap: 2px; }
-.anchors button {
-  height: 34px; padding: 0 12px; border: none; border-radius: var(--r-btn); background: transparent; color: var(--text-muted);
-  font: inherit; font-size: var(--fs-subhead); text-align: left; cursor: pointer; position: relative;
-  transition: background 0.2s var(--ease), color 0.2s var(--ease);
-}
-.anchors button::before { content: ''; position: absolute; left: 0; top: 9px; bottom: 9px; width: 2px; border-radius: 2px; background: var(--tint); transform: scaleY(0); transition: transform 0.35s var(--spring); }
-.anchors button:hover { color: var(--text); background: var(--fill); }
-.anchors button.on { color: var(--text); font-weight: 600; }
-.anchors button.on::before { transform: scaleY(1); }
-.blocks { display: grid; gap: 36px; min-width: 0; }
-.block { scroll-margin-top: 84px; display: grid; gap: 14px; }
-.sec-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
-.sec-head h2 { margin: 0; }
+.c-head { margin: 6px 0 24px; display: grid; gap: 4px; }
+.title-row { display: flex; align-items: center; gap: 6px; min-height: 48px; }
+.cname { overflow-wrap: anywhere; min-width: 0; }
+.pen { opacity: 0; transition: opacity var(--dur-fast), background var(--dur-fast), color var(--dur-fast); }
+.title-row:hover .pen, .pen:focus-visible { opacity: 1; }
+@media (hover: none) { .pen { opacity: 1; } }
 .sp { flex: 1; }
-.small { font-size: var(--fs-footnote); display: inline-flex; align-items: center; gap: 2px; }
-.ov { display: grid; gap: 4px; }
-.ov-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; min-height: 46px; }
-.ov-row + .ov-row { border-top: 1px solid var(--divider); }
-.k { width: 56px; color: var(--text-muted); font-size: var(--fs-subhead); flex-shrink: 0; }
-.v { font-weight: 600; }
-.sub { width: 200px; max-width: 100%; }
-.sw-row { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fs-callout); cursor: pointer; }
-.sub-act { display: inline-flex; gap: 8px; }
-.scope-now { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 4px; border: none; background: none; font: inherit; color: var(--text); text-align: left; cursor: pointer; border-radius: var(--r-btn); }
-.scope-now:hover { background: var(--fill); }
-.scope-now > :first-child { font-weight: 600; font-size: var(--fs-headline); }
-.scope-now .closed { color: var(--pressure); }
-.fade-enter-active, .fade-leave-active { transition: opacity 0.16s var(--ease); }
-.fade-enter-from, .fade-leave-to { opacity: 0; }
-@media (max-width: 860px) {
-  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
-  .anchors { position: sticky; top: 64px; z-index: 5; display: flex; gap: 4px; overflow-x: auto; padding: 6px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(12px); }
-  .anchors button { flex-shrink: 0; height: 30px; border-radius: var(--r-pill); }
-  .anchors button::before { display: none; }
-  .anchors button.on { background: var(--tint-soft); color: var(--accent-text); }
-}
-@media (prefers-reduced-motion: reduce) { .anchors button::before { transition: none; } }
+.more { background: var(--surface); box-shadow: var(--shadow-card); color: var(--text); }
+.rename { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; flex: 1; min-width: 0; }
+.name-input { max-width: 460px; font-size: var(--fs-title-3); font-weight: 700; font-family: var(--font-display); }
+.desc { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--text-muted); font-size: var(--fs-callout); }
+.desc-btn { display: inline-flex; align-items: center; gap: 4px; min-height: 30px; padding: 0 8px; border: none; border-radius: 8px; background: transparent; color: var(--text-muted); font: inherit; cursor: pointer; transition: background var(--dur-fast), color var(--dur-fast); }
+.desc-btn.first { margin-left: -8px; }
+.desc-btn:hover, .desc-btn[aria-expanded='true'] { background: var(--fill); color: var(--text); }
+.dot { color: var(--text-dim); }
+.s-skel { width: 140px; height: 14px; }
+.subject { display: grid; gap: 14px; padding: 10px 10px 6px; }
+.sw-row { display: inline-flex; align-items: center; gap: 10px; font-size: var(--fs-callout); cursor: pointer; }
+.sub-act { display: flex; justify-content: flex-end; gap: 8px; }
+.tabpanel { min-width: 0; }
+/* 窄窗口时标签条与“上传讲义…”留在页内（ToolbarItems），彼此留出间距 */
+.course :deep(.tb-items.inline) { margin-bottom: 14px; }
+.course :deep(.tb-items.inline .seg) { width: 100%; }
+.scope { display: grid; gap: 10px; max-width: 720px; }
+.scope-now { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.scope-now > div { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.scope-now .k { font-size: var(--fs-footnote); color: var(--text-muted); }
+.scope-now .v { font-family: var(--font-display); font-size: var(--fs-title-3); font-weight: 700; letter-spacing: -0.01em; }
+.foot-link { margin: 0 4px; font-size: var(--fs-footnote); }
+.tab-enter-active { transition: opacity 0.2s var(--ease), transform 0.35s var(--spring-soft); }
+.tab-leave-active { transition: opacity 0.1s var(--ease-in); }
+.tab-enter-from { opacity: 0; transform: translateY(6px); }
+.tab-leave-to { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .tab-enter-active, .tab-leave-active { transition: none; } .tab-enter-from { transform: none; } }
 </style>

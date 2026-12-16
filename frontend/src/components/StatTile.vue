@@ -14,7 +14,7 @@ const TONE: Record<string, [string, string]> = {
   series: ['var(--series-1)', 'var(--series-1)'], drift: ['var(--drift)', 'var(--drift-soft)'], fix: ['var(--fix)', 'var(--fix)'],
   evidence: ['var(--evidence)', 'var(--evidence)'], pressure: ['var(--pressure)', 'var(--pressure)'], question: ['var(--question)', 'var(--question-soft)'],
 }
-const color = computed(() => TONE[props.tone || ''] || ['var(--tint)', 'var(--tint)'])
+const color = computed(() => TONE[props.tone || ''] || ['var(--tint)', 'var(--text-2)'])
 // 走势小图：72×28 的折线与渐隐面积
 const W = 72, H = 28
 const path = computed(() => {

@@ -97,7 +97,10 @@ class AdminService:
                     used.setdefault(cfg.reviewer_model_id, []).append({'course_id': cfg.course_id, 'name': name, 'role': 'reviewer'})
                 else:
                     used[cfg.tutor_model_id].append({'course_id': cfg.course_id, 'name': name, 'role': 'reviewer'})
-            return [{**model_view(m, latest.get(m.id)), 'used_by': used.get(m.id, [])} for m in s.scalars(select(Model).order_by(Model.id))]
+            # 在用的（未归档、已保存导师设置的）课程总数：某模型被全部课程用作导师时，模型页写“全部课程”（U12-03）
+            total = len({u['course_id'] for us in used.values() for u in us})
+            return [{**model_view(m, latest.get(m.id)), 'used_by': used.get(m.id, []), 'courses_total': total}
+                    for m in s.scalars(select(Model).order_by(Model.id))]
 
     def create_model(self, p, body: dict):
         params = body.get('default_params') or {}

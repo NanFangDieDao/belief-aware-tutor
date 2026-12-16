@@ -77,9 +77,8 @@ function clear() { ins.student = null; ins.section = null; ins.rewritten = false
       <div>
         <h1>对话记录</h1>
       </div>
-      <ToolbarItems area="center">
-        <SegmentedControl v-model="ins.days" label="时间范围" :options="[{ value: 7, label: '7 天' }, { value: 30, label: '30 天' }, { value: 90, label: '90 天' }, { value: 0, label: '全部' }]" />
-      </ToolbarItems>
+      <!-- 时间范围是筛选，放在页首右侧（第 12 轮 U12-06） -->
+      <SegmentedControl v-model="ins.days" label="时间范围" :options="[{ value: 7, label: '7 天' }, { value: 30, label: '30 天' }, { value: 90, label: '90 天' }, { value: 0, label: '全部' }]" />
     </div>
 
     <div class="filters surface rise" role="group" aria-label="筛选">

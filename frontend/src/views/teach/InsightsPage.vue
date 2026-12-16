@@ -8,7 +8,6 @@ import GroupFilter from '@/components/teach/GroupFilter.vue'
 import Icon from '@/components/Icon.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
 import StatTile from '@/components/StatTile.vue'
-import ToolbarItems from '@/components/ToolbarItems.vue'
 import { api } from '@/api/client'
 import type { MuInsight, Overview, Page, UncoveredRow, WeakSection } from '@/api/types'
 import { stagger } from '@/composables/useMotion'
@@ -73,18 +72,19 @@ const where = (x: { lecture?: string; section?: string }) => (x.section ? `${x.l
         <h1>学情</h1>
         <p>{{ ov ? `${md(ov.from)} – ${md(ov.to)}` : '\u00a0' }}</p>
       </div>
-      <GroupFilter bare />
-      <ToolbarItems area="center">
+      <!-- 筛选放在页首右侧，工具栏中部只放本页的分区标签（第 12 轮 U12-06） -->
+      <div class="head-filters">
+        <GroupFilter bare />
         <SegmentedControl v-model="days" label="时间范围" :options="[{ value: 7, label: '7 天' }, { value: 30, label: '30 天' }, { value: 90, label: '90 天' }]" />
-      </ToolbarItems>
+      </div>
     </div>
 
     <CourseNotReady />
     <div class="grid grid-4">
-      <StatTile label="活跃学生" icon="person" :value="ov?.total.students" :spark="spark('students')" :hint="`${ov?.total.conversations ?? 0} 段对话 · ${ov?.total.turns ?? 0} 轮`" tone="series" :index="0" />
-      <StatTile label="对话" icon="bubble" :value="ov?.total.conversations" :spark="spark('conversations')" :hint="`改写 ${ov?.total.rewritten ?? 0} 轮`" tone="evidence" :index="1" />
-      <StatTile label="练习通过率" icon="check" :value="pct(ov?.total.pass_rate)" unit="%" :spark="passSpark" :hint="ov?.total.submissions ? `${ov.total.passed}/${ov.total.submissions} 次提交全部通过` : '还没有提交'" tone="fix" :index="2" />
-      <StatTile label="讲义未覆盖" icon="question" :value="ov?.total.uncovered" :spark="spark('uncovered')" tone="question" :index="3" />
+      <StatTile label="活跃学生" icon="person" :value="ov?.total.students" :spark="spark('students')" :hint="`${ov?.total.conversations ?? 0} 段对话 · ${ov?.total.turns ?? 0} 轮`" :index="0" />
+      <StatTile label="对话" icon="bubble" :value="ov?.total.conversations" :spark="spark('conversations')" :hint="`改写 ${ov?.total.rewritten ?? 0} 轮`" :index="1" />
+      <StatTile label="练习通过率" icon="check" :value="pct(ov?.total.pass_rate)" unit="%" :spark="passSpark" :hint="ov?.total.submissions ? `${ov.total.passed}/${ov.total.submissions} 次提交全部通过` : '还没有提交'" :index="2" />
+      <StatTile label="讲义未覆盖" icon="question" :value="ov?.total.uncovered" :spark="spark('uncovered')" :index="3" />
     </div>
 
     <div class="grid grid-2 mt">
@@ -98,7 +98,7 @@ const where = (x: { lecture?: string; section?: string }) => (x.section ? `${x.l
               <span class="mu-text">{{ m.text }}</span>
               <span class="num cnt" title="仍有这个误解的学生">{{ m.students }}<small v-if="m.students !== m.students_7d_ago" class="muted" title="与 7 天前相比"> {{ m.students > m.students_7d_ago ? '↑' : '↓' }}{{ Math.abs(m.students - m.students_7d_ago) }}</small></span>
             </button>
-            <DataBar :value="m.students" :max="muMax" :index="i" color="var(--pressure)" />
+            <DataBar :value="m.students" :max="muMax" :index="i" color="var(--series-1)" />
             <span v-if="where(m)" class="dim sec">{{ where(m) }}</span>
             <div v-if="open === m.mu_id" class="mu-more rise">
               <template v-if="m.phrasings.length">
@@ -160,6 +160,7 @@ const where = (x: { lecture?: string; section?: string }) => (x.section ? `${x.l
 </template>
 
 <style scoped>
+.head-filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .mt { margin-top: 16px; }
 .sel-sm { width: auto; max-width: 220px; height: 30px; font-size: var(--fs-footnote); }
 .list-skel { display: grid; gap: 14px; } .list-skel .skel { height: 38px; }
@@ -179,9 +180,9 @@ const where = (x: { lecture?: string; section?: string }) => (x.section ? `${x.l
 .w-title { color: var(--text); }
 .w-stats { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
 .tag { font-size: var(--fs-footnote); font-weight: 600; padding: 2px 8px; border-radius: var(--r-tag); color: var(--text-2); background: var(--fill); }
-.tag.pr { color: var(--pressure); background: color-mix(in srgb, var(--pressure) 12%, transparent); }
-.tag.bad { color: var(--drift-soft); background: color-mix(in srgb, var(--drift) 10%, transparent); }
-.tag.ok { color: var(--fix); background: color-mix(in srgb, var(--fix) 12%, transparent); }
+/* 第 12 轮 U12-06：标签只分“要留意”（淡墨）与普通（灰），不再用橙、红、绿三色 */
+.tag.pr, .tag.bad { color: var(--accent-text); background: var(--tint-soft); }
+.tag.ok { color: var(--text-2); background: var(--fill); }
 .small { font-size: var(--fs-footnote); white-space: nowrap; }
 .unc li { display: grid; gap: 2px; }
 .q { color: var(--text); font-size: var(--fs-callout); }

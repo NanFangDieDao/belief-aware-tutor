@@ -1,4 +1,6 @@
 <script setup lang="ts">
+// 设置 › 模型与体检（DOC-07 5.20 第 5.5 节；第 12 轮 U12-03）：每个模型一张卡片。卡片只写连接状态、用在哪些课程（一行计数，点开看列表）
+// 和体检建议（一枚胶囊 + “体检报告 →”）；建议的数字依据放在体检报告页。接口地址与密钥变量收在卡片的“···”里。
 import { ElDialog } from 'element-plus'
 import 'element-plus/es/components/dialog/style/css'
 import { onMounted, reactive, ref } from 'vue'
@@ -8,6 +10,8 @@ import SegmentedControl from '@/components/SegmentedControl.vue'
 import SemTag from '@/components/SemTag.vue'
 import ToolbarItems from '@/components/ToolbarItems.vue'
 import SettingsTabs from '@/components/teach/SettingsTabs.vue'
+import UsageCount from '@/components/teach/UsageCount.vue'
+import PopOver from '@/components/PopOver.vue'
 import { api, ApiError } from '@/api/client'
 import type { ModelRow } from '@/api/types'
 import { stagger } from '@/composables/useMotion'
@@ -61,7 +65,8 @@ async function create() {
     err.value = e instanceof ApiError ? (e.detail.fields ? `${e.message}（${(e.detail.fields as string[]).join('、')}）` : e.message) : '登记失败'
   }
 }
-const usedBy = (m: ModelRow, role: 'tutor' | 'reviewer') => (m.used_by || []).filter((u) => u.role === role)
+const usedBy = (m: ModelRow, role: 'tutor' | 'reviewer') => (m.used_by || []).filter((u) => u.role === role).map((u) => ({ id: u.course_id, name: u.name }))
+const usage = (m: ModelRow) => [{ label: '导师', items: usedBy(m, 'tutor') }, { label: '审稿', items: usedBy(m, 'reviewer') }]
 </script>
 
 <template>
@@ -77,44 +82,50 @@ const usedBy = (m: ModelRow, role: 'tutor' | 'reviewer') => (m.used_by || []).fi
       </ToolbarItems>
     </div>
 
-    <div class="cards">
-      <article v-for="(m, i) in models" :key="m.id" class="card surface rise" :class="{ off: m.disabled }" :style="stagger(i)">
+    <div class="cards" :class="{ one: models.length === 1 }">
+      <article v-for="(m, i) in models" :key="m.id" class="card surface rise" :class="{ off: m.disabled }" :style="stagger(i)" data-test="model-card">
         <header class="c-head">
-          <div>
+          <div class="c-id">
             <h3 class="num">{{ m.name }}</h3>
-            <div class="dim num">{{ m.model_name }} · {{ m.purpose === 'embedding' ? '向量模型' : '对话模型' }} · {{ m.source === 'local' ? '本地' : '云端' }} · 并发 {{ m.max_concurrency }}</div>
+            <div class="dim num">{{ m.purpose === 'embedding' ? '向量模型' : '对话模型' }} · {{ m.source === 'local' ? '本地' : '云端' }}<template v-if="m.disabled"> · 已停用</template></div>
           </div>
           <span class="status" :class="m.last_ping_ok === null ? 'unk' : m.last_ping_ok ? 'ok' : 'bad'" :title="m.last_ping_at ? '最近测试 ' + fmtTime(m.last_ping_at) : '未测试'">
             <i />{{ m.last_ping_ok === null ? '未测试' : m.last_ping_ok ? '连接正常' : '连接失败' }}
           </span>
         </header>
-        <dl>
-          <dt>地址</dt><dd class="num url">{{ m.base_url }}</dd>
-          <dt>密钥变量</dt><dd class="num">{{ m.api_key_env || '（无需密钥）' }}</dd>
-          <template v-if="m.purpose !== 'embedding'"><dt>使用中</dt>
-          <dd>
-            <template v-if="usedBy(m, 'tutor').length || usedBy(m, 'reviewer').length">
-              <span v-if="usedBy(m, 'tutor').length">导师：<template v-for="(u, k) in usedBy(m, 'tutor')" :key="u.course_id"><template v-if="k">、</template><RouterLink :to="`/teach/courses/${u.course_id}#tutor`">{{ u.name }}</RouterLink></template></span>
-              <span v-if="usedBy(m, 'tutor').length && usedBy(m, 'reviewer').length">；</span>
-              <span v-if="usedBy(m, 'reviewer').length">审稿：<template v-for="(u, k) in usedBy(m, 'reviewer')" :key="u.course_id"><template v-if="k">、</template><RouterLink :to="`/teach/courses/${u.course_id}#tutor`">{{ u.name }}</RouterLink></template></span>
-            </template>
-            <span v-else class="dim">没有课程在用</span>
-          </dd></template>
-          <template v-if="m.purpose !== 'embedding'"><dt>体检建议</dt>
+        <dl v-if="m.purpose !== 'embedding'">
+          <dt>使用中</dt>
+          <dd><UsageCount :parts="usage(m)" :total="m.courses_total" :to="(id) => `/teach/courses/${id}#tutor`" :label="`${m.name} 用在`" /></dd>
+          <dt>体检</dt>
           <dd>
             <template v-if="m.latest_checkup">
               <SemTag :kind="m.latest_checkup.recommendation || 'queued'" />
               <RouterLink :to="`/teach/settings/checkups/${m.latest_checkup.id}`" class="small">体检报告 →</RouterLink>
             </template>
-            <span v-else class="dim">尚未体检</span>
-          </dd></template>
+            <span v-else class="pill muted">尚未体检</span>
+          </dd>
         </dl>
-        <p v-if="m.latest_checkup?.reason" class="reason muted">{{ m.latest_checkup.reason }}</p>
-        <footer v-if="auth.isAdmin || m.purpose !== 'embedding'" class="row">
-          <button v-if="auth.isAdmin" class="btn btn-ghost btn-sm" type="button" :disabled="pinging === m.id" @click="ping(m)">{{ pinging === m.id ? '测试中…' : '测试连接' }}</button>
+        <footer class="row">
           <button v-if="m.purpose !== 'embedding'" class="btn btn-ghost btn-sm" type="button" :disabled="m.disabled" @click="checkup(m)">发起体检</button>
           <span class="spacer" />
-          <button v-if="auth.isAdmin" class="btn btn-plain btn-sm" :class="{ 'btn-danger': !m.disabled }" type="button" @click="toggle(m)">{{ m.disabled ? '启用' : '停用' }}</button>
+          <PopOver :label="`${m.name} 详情`" menu align="end" :width="300">
+            <template #trigger="{ attrs }">
+              <button class="icon-round" type="button" :aria-label="`${m.name} 详情`" data-test="model-more" v-bind="attrs"><Icon name="more" :size="18" /></button>
+            </template>
+            <template #default="{ close }">
+              <div class="info">
+                <div><span>接口</span><b class="num">{{ m.base_url }}</b></div>
+                <div><span>模型名</span><b class="num">{{ m.model_name }}</b></div>
+                <div><span>密钥变量</span><b class="num">{{ m.api_key_env || '无需密钥' }}</b></div>
+                <div><span>并发</span><b class="num">{{ m.max_concurrency }}</b></div>
+              </div>
+              <template v-if="auth.isAdmin">
+                <div class="pop-sep" role="separator" />
+                <button class="pop-mi" role="menuitem" type="button" :disabled="pinging === m.id" @click="close(); ping(m)"><Icon name="bolt" :size="15" />{{ pinging === m.id ? '测试中…' : '测试连接' }}</button>
+                <button class="pop-mi" :class="{ danger: !m.disabled }" role="menuitem" type="button" @click="close(); toggle(m)"><Icon :name="m.disabled ? 'restore' : 'stop'" :size="15" />{{ m.disabled ? '启用' : '停用…' }}</button>
+              </template>
+            </template>
+          </PopOver>
         </footer>
       </article>
       <div v-if="!loaded" class="skel-rows" aria-hidden="true"><span v-for="i in 3" :key="i" class="skel" style="height: 96px; border-radius: var(--r-panel)" /></div>
@@ -143,23 +154,27 @@ const usedBy = (m: ModelRow, role: 'tutor' | 'reviewer') => (m.used_by || []).fi
 </template>
 
 <style scoped>
-.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; }
-/* 并排的卡片等高时，多出的高度留在操作行上方，字段行从顶部对齐（R2-08） */
-.card { padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
-.card.off { opacity: 0.55; }
+/* 卡片铺满一行（auto-fit），不在右侧留空；只有一个模型时不拉到整行宽 */
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: 16px; max-width: 1180px; }
+.cards.one { max-width: 560px; }
+.card { padding: 18px 20px 14px; display: flex; flex-direction: column; gap: 14px; }
+.card.off { opacity: 0.6; }
 .c-head { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
-.c-head h3 { font-size: var(--fs-title-3); }
-.status { display: inline-flex; gap: 6px; align-items: center; font-size: var(--fs-footnote); font-weight: 600; white-space: nowrap; }
+.c-id { min-width: 0; }
+.c-head h3 { font-size: var(--fs-title-3); overflow-wrap: anywhere; }
+.status { display: inline-flex; gap: 6px; align-items: center; font-size: var(--fs-footnote); font-weight: 600; white-space: nowrap; color: var(--text-2); }
 .status i { width: 8px; height: 8px; border-radius: 50%; background: var(--text-dim); }
-.status.ok { color: var(--fix); } .status.ok i { background: var(--fix); }
+.status.ok i { background: var(--fix); }
 .status.bad { color: var(--drift-soft); } .status.bad i { background: var(--drift); }
 .status.unk { color: var(--text-muted); }
-dl { display: grid; grid-template-columns: 76px 1fr; gap: 6px 12px; margin: 0; font-size: var(--fs-subhead); }
+dl { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 8px 12px; margin: 0; font-size: var(--fs-subhead); align-items: center; }
 dt { color: var(--text-muted); } dd { margin: 0; display: flex; gap: 10px; align-items: center; min-width: 0; }
-.url { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
-.reason { font-size: var(--fs-footnote); margin: 0; line-height: 1.6; }
 .small { font-size: var(--fs-footnote); }
 footer { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--divider); }
+.info { display: grid; gap: 6px; padding: 8px 12px 6px; font-size: var(--fs-footnote); }
+.info div { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 8px; }
+.info span { color: var(--text-muted); }
+.info b { font-weight: 500; overflow-wrap: anywhere; }
 .form { display: grid; gap: 14px; }
 .err { color: var(--drift-soft); margin: 0; font-size: var(--fs-subhead); }
 .end { justify-content: flex-end; }

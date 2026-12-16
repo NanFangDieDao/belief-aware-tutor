@@ -1,5 +1,7 @@
 <script setup lang="ts">
-// 边栏（DOC-07 5.0 第 5.1 节）：面板左侧的一栏，与内容之间一道发丝线；顶部是墨滴标志、课程与身份，下面是导航。
+// 边栏（DOC-07 5.20 第 5.1 节）：面板左侧的一栏，与内容之间一道发丝线；顶部是墨滴标志、名称与身份，下面是导航。
+// 第 12 轮 U12-04：教师端顶部固定写总称“课程辅导”（与登录页、浏览器标题一致），不随下面的课程切换变；学生端写当前课程名。
+// 课程与设置两页不跟当前课程走，课程切换在这两页平滑收起，下面的导航跟着平滑上移（不跳）；切换课程就地重新取数，不整页刷新。
 // 选中项的底色是一块独立的浮起纸片，切换页面时以弹簧滑到新位置（苹果侧栏的选中方式）。
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -21,20 +23,26 @@ const active = computed(() => courses.value.filter((c) => !c.archived))
 const shelved = computed(() => courses.value.filter((c) => c.archived))
 // 课程与设置两页管的是全部课程，不跟当前课程走，不显示切换（U11-03）
 const global = computed(() => /^\/teach\/(courses|settings)(\/|$)/.test(route.path))
-// 切换课程后重新进入当前页面，让各页按新课程重新取数
+// 切换课程：外壳按课程号重新进入当前页面（App.vue 的 key），各页按新课程重新取数
 function switchCourse(e: Event) {
   auth.selectCourse(Number((e.target as HTMLSelectElement).value))
-  window.location.reload()
 }
+const title = computed(() => (auth.role === 'teacher' ? '课程辅导' : auth.course?.name || '课程辅导'))
+const showSwitch = computed(() => courses.value.length > 1)
 
 const panel = ref<HTMLElement>()
 const hl = ref<{ y: number; h: number } | null>(null)
 const ready = ref(false)
 function place() {
   const el = panel.value?.querySelector<HTMLElement>('.item.on')
-  hl.value = el ? { y: el.offsetTop, h: el.offsetHeight } : null
+  // 课程切换正在收起或展开时，按它收完后的高度算位置，高亮块直接滑到终点
+  const wrap = panel.value?.querySelector<HTMLElement>('.cs-wrap')
+  const dy = wrap ? wrap.offsetHeight - (wrap.classList.contains('shut') ? 0 : (wrap.firstElementChild as HTMLElement).scrollHeight) : 0
+  hl.value = el ? { y: el.offsetTop - dy, h: el.offsetHeight } : null
 }
 watch(() => route.path, () => nextTick(place))
+// 课程切换收起或展开时导航整体移动，高亮块跟着移
+watch(global, () => nextTick(place))
 let ro: ResizeObserver | undefined
 onMounted(() => {
   place()
@@ -51,19 +59,23 @@ onBeforeUnmount(() => ro?.disconnect())
       <RouterLink :to="home" class="who" @click="go">
         <LogoMark :size="30" label="" aria-hidden="true" class="mark" />
         <span class="ctx">
-          <span class="course">{{ auth.course?.name }}</span>
+          <span class="course">{{ title }}</span>
           <span class="role">{{ ROLE[auth.role || ''] }}</span>
         </span>
       </RouterLink>
-      <label v-if="courses.length > 1 && !global" class="course-switch">
+      <div v-if="showSwitch" class="cs-wrap" :class="{ shut: global }" :inert="global || undefined">
+        <div class="cs-inner">
+      <label class="course-switch">
         <span class="sr-only">切换课程</span>
-        <select class="select" :value="auth.course?.id" @change="switchCourse">
+        <select class="select" :value="auth.course?.id" :tabindex="global ? -1 : 0" @change="switchCourse">
           <option v-for="c in active" :key="c.id" :value="c.id">{{ c.name }}</option>
           <optgroup v-if="shelved.length" label="已归档">
             <option v-for="c in shelved" :key="c.id" :value="c.id">{{ c.name }} · 已归档</option>
           </optgroup>
         </select>
       </label>
+        </div>
+      </div>
       <div v-for="(g, gi) in groups" :key="gi" class="group">
         <div v-if="g.title" class="g-title">{{ g.title }}</div>
         <RouterLink v-for="n in g.items" :key="n.to" :to="n.to" class="item" :class="{ on: isActive(n, route.path) }"
@@ -89,6 +101,9 @@ onBeforeUnmount(() => ro?.disconnect())
 .course { font-family: var(--font-display); font-size: var(--fs-callout); font-weight: 800; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .role { font-size: var(--fs-caption); color: var(--text-muted); }
 /* 类名不能叫 .switch：全局的 .switch 是开关控件（44×26 的胶囊），会把这里压成一小块（UX-01） */
+.cs-wrap { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 0.4s var(--sheet), opacity 0.25s var(--ease); }
+.cs-inner { overflow: hidden; min-height: 0; }
+.cs-wrap.shut { grid-template-rows: 0fr; opacity: 0; }
 .course-switch { display: block; position: relative; padding: 0 0 14px; }
 .course-switch .select { width: 100%; min-height: 34px; font-size: var(--fs-subhead); }
 .group + .group { margin-top: 18px; }
@@ -104,6 +119,7 @@ onBeforeUnmount(() => ro?.disconnect())
 .item.on { color: var(--text); font-weight: 700; }
 .item.on .ico { color: var(--tint); }
 @media (pointer: coarse) { .item { min-height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .cs-wrap { transition: none; } }
 @media (max-width: 900px) {
   .sb { position: fixed; left: 0; top: 0; bottom: 0; height: auto; z-index: 60; background: var(--glass-strong); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); border-radius: 0 var(--r-panel) var(--r-panel) 0; box-shadow: var(--shadow-xl); }
 }

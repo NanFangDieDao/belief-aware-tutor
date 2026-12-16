@@ -1,8 +1,9 @@
 <script setup lang="ts">
-// 课程详情的“讲义”一块（DOC-07 3.0 第 5.4 节；第 11 轮 U11-03 由原“讲义与知识”页并入课程）：上传区 + 讲义列表。
-// 上传区可拖入文件，也可点“上传讲义…”（drag-and-drop.md：提供拖放之外的做法；拖到上方时才高亮）。
+// 课程详情的“讲义”标签（DOC-07 5.20 第 5.4 节；第 12 轮 U12-01）：讲义列表。主操作“上传讲义…”在工具栏末端；
+// 还没有讲义时才显示大块拖放区，有讲义后把文件拖进窗口任意位置，整页出现“松开即上传”的提示（drag-and-drop.md）。
 // 上传完成即进入该讲义的导入进度视图（DOC-04 6.2）。每行写开放范围，只显示，改在讲义页里（一样东西只有一个家）。
-import { computed, onMounted, ref } from 'vue'
+// 行右侧只有一个主数字（知识点），已生效写在下面一行小字；有待确认时标题旁一枚淡墨胶囊“N 条待确认”。
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import ImportProgress from '@/components/ImportProgress.vue'
 import Icon from '@/components/Icon.vue'
@@ -10,6 +11,7 @@ import LectureBadge from '@/components/LectureBadge.vue'
 import { api, ApiError, upload } from '@/api/client'
 import type { LectureOut, LectureSummary, UploadOut } from '@/api/types'
 import { useLectureImport } from '@/composables/useLectureImport'
+import ToolbarItems from '@/components/ToolbarItems.vue'
 import { stagger } from '@/composables/useMotion'
 import { useAuth } from '@/stores/auth'
 import { chooseAction, fmtTime, toastError, toastOk } from '@/ui'
@@ -90,6 +92,21 @@ function onDrop(e: DragEvent) {
   over.value = false
   send(e.dataTransfer?.files?.[0])
 }
+// 整页拖放：只认带文件的拖动；离开窗口或松开时收起
+let depth = 0
+const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types?.includes('Files')
+function winEnter(e: DragEvent) { if (!hasFiles(e) || !items.value?.length) return; e.preventDefault(); depth++; over.value = true }
+function winOver(e: DragEvent) { if (hasFiles(e) && over.value) e.preventDefault() }
+function winLeave(e: DragEvent) { if (!hasFiles(e)) return; depth = Math.max(0, depth - 1); if (!depth) over.value = false }
+function winDrop(e: DragEvent) { if (!over.value) return; e.preventDefault(); depth = 0; onDrop(e) }
+onMounted(() => {
+  window.addEventListener('dragenter', winEnter); window.addEventListener('dragover', winOver)
+  window.addEventListener('dragleave', winLeave); window.addEventListener('drop', winDrop)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('dragenter', winEnter); window.removeEventListener('dragover', winOver)
+  window.removeEventListener('dragleave', winLeave); window.removeEventListener('drop', winDrop)
+})
 function onPick(e: Event) {
   const input = e.target as HTMLInputElement
   send(input.files?.[0])
@@ -101,34 +118,31 @@ const summ = (l: LectureOut) => (l.current?.summary || null) as LectureSummary |
 const effective = (s: LectureSummary) => s.verified_exec + s.verified_source + (s.confirmed || 0)
 const inflight = (l: LectureOut) => { const v = l.latest || l.current; return v && ACTIVE.includes(v.status) ? v : null }
 const failedLatest = (l: LectureOut) => (l.latest && ['failed', 'cancelled'].includes(l.latest.status) ? l.latest : null)
+const pending = (s: LectureSummary) => s.pending + s.misconceptions_pending
 const sorted = computed(() => items.value || [])
+const scopeText = (l: LectureOut) => (l.scope.mode === 'course' ? '随课程' : scopeEmpty(l.scope) ? '不开放' : openTo(scopeLabel(l.scope)))
 </script>
 
 <template>
   <div class="lectures">
-    <div class="sec-head">
-      <h2>讲义</h2>
-      <span class="sp" />
-      <button v-if="items && !hasSample && pythonCourse" class="btn btn-ghost btn-sm" type="button" :disabled="enabling" @click="enableSample">{{ enabling ? '启用中…' : '启用示例讲义' }}</button>
-      <button class="btn btn-tinted btn-sm" type="button" :disabled="!!sending" data-test="lecture-upload" @click="choose"><Icon name="plus" :size="14" />上传讲义…</button>
-    </div>
+    <ToolbarItems area="trailing">
+      <button v-if="items && !hasSample && pythonCourse" class="btn btn-ghost" type="button" :disabled="enabling" @click="enableSample">{{ enabling ? '启用中…' : '启用示例讲义' }}</button>
+      <button class="btn btn-primary" type="button" :disabled="!!sending" data-test="lecture-upload" @click="choose"><Icon name="plus" :size="15" />上传讲义…</button>
+    </ToolbarItems>
     <input ref="picker" class="sr-only" type="file" :accept="ACCEPT" tabindex="-1" aria-hidden="true" @change="onPick">
 
-    <section class="drop rise" :class="{ over, busy: !!sending }" @dragenter.prevent="over = true" @dragover.prevent="over = true" @dragleave.self="over = false" @drop.prevent="onDrop">
-      <template v-if="sending">
-        <ImportProgress :done="Math.round(sending.p * 100)" :total="100" :step="`正在上传 ${sending.name}`" />
-      </template>
-      <template v-else>
-        <span class="drop-ico"><Icon name="download" :size="22" /></span>
-        <p class="drop-main">把讲义文件拖到这里，或 <button class="link" type="button" @click="choose">选择文件…</button></p>
-        <p class="dim">PDF、Word、PPT、Markdown，30 MB 以内</p>
-      </template>
+    <section v-if="sending" class="surface panel sending rise">
+      <ImportProgress :done="Math.round(sending.p * 100)" :total="100" :step="`正在上传 ${sending.name}`" />
     </section>
 
-    <section class="surface list-panel">
-      <div v-if="items === null" class="skel-rows panel"><span v-for="i in 3" :key="i" class="skel" /></div>
-      <p v-else-if="!sorted.length" class="empty">还没有讲义</p>
-      <ul v-else class="grouped rows">
+    <div v-if="items === null" class="surface list-panel"><div class="skel-rows panel"><span v-for="i in 3" :key="i" class="skel" /></div></div>
+    <section v-else-if="!sorted.length && !sending" class="drop rise" :class="{ over }" @dragenter.prevent="over = true" @dragover.prevent="over = true" @dragleave.self="over = false" @drop.prevent.stop="onDrop">
+      <span class="drop-ico"><Icon name="download" :size="22" /></span>
+      <p class="drop-main">把讲义文件拖到这里，或 <button class="link" type="button" @click="choose">选择文件…</button></p>
+      <p class="dim">PDF、Word、PPT、Markdown，30 MB 以内</p>
+    </section>
+    <section v-else-if="sorted.length" class="surface list-panel">
+      <ul class="grouped rows">
         <li v-for="(l, i) in sorted" :key="l.id" class="rise" :style="stagger(i)">
           <RouterLink class="lrow" :class="{ off: l.status === 'disabled' }" :to="at(l.id)">
             <LectureBadge :id="l.id" :type="(l.current || l.latest)?.file_type" />
@@ -136,69 +150,80 @@ const sorted = computed(() => items.value || [])
               <div class="title-line">
                 <span class="title">{{ l.title }}</span>
                 <span v-if="l.is_sample" class="tag">示例</span>
-                <span v-if="l.status === 'disabled'" class="tag muted-tag">已停用</span>
+                <span v-if="l.status === 'disabled'" class="pill muted">已停用</span>
+                <span v-if="summ(l) && pending(summ(l)!) > 0" class="pill num">{{ pending(summ(l)!) }} 条待确认</span>
               </div>
               <ImportProgress v-if="inflight(l)" compact :done="states[inflight(l)!.id]?.done || 0" :total="states[inflight(l)!.id]?.total || 0"
                               :step="states[inflight(l)!.id]?.step || '排队中'" :offline="states[inflight(l)!.id]?.offline"
                               :idle="states[inflight(l)!.id]?.status === 'queued'" />
               <p v-else class="dim meta">
-                <template v-if="l.current"><span class="open" :class="{ closed: scopeEmpty(l.scope) }" data-test="lecture-scope">{{ l.scope.mode === 'course' ? '随课程' : scopeEmpty(l.scope) ? scopeLabel(l.scope) : openTo(scopeLabel(l.scope)) }}</span> · 第 {{ l.current.version_no }} 版 · 导入于 {{ fmtTime(l.current.finished_at || l.current.created_at) }}</template>
+                <template v-if="l.current"><span class="open" data-test="lecture-scope">{{ scopeText(l) }}</span> · 第 {{ l.current.version_no }} 版 · 导入于 {{ fmtTime(l.current.finished_at || l.current.created_at) }}</template>
                 <template v-if="failedLatest(l)"><span class="err"> · 第 {{ failedLatest(l)!.version_no }} 版{{ failedLatest(l)!.status === 'cancelled' ? '已取消' : '导入失败' }}</span></template>
               </p>
             </div>
-            <div v-if="summ(l)" class="counts">
-              <span><b class="rounded">{{ summ(l)!.topics }}</b><small>知识点</small></span>
-              <span><b class="rounded">{{ effective(summ(l)!) }}</b><small>已生效</small></span>
-              <span :class="{ warn: summ(l)!.pending + summ(l)!.misconceptions_pending > 0 }"><b class="rounded">{{ summ(l)!.pending + summ(l)!.misconceptions_pending }}</b><small>待确认</small></span>
+            <div v-if="summ(l)" class="count">
+              <span class="big"><b class="rounded num">{{ summ(l)!.topics }}</b><small>知识点</small></span>
+              <span class="dim num">{{ effective(summ(l)!) }} 条已生效</span>
             </div>
-            <Icon class="chev" name="arrow" :size="16" />
           </RouterLink>
         </li>
       </ul>
     </section>
+
+    <Teleport to="body">
+      <Transition name="dropzone">
+        <div v-if="over && sorted.length" class="page-drop" aria-hidden="true">
+          <div class="page-drop-card">
+            <span class="drop-ico"><Icon name="download" :size="24" /></span>
+            <b>松开即上传</b>
+            <span class="dim">上传到《{{ auth.course?.name }}》</span>
+          </div>
+        </div>
+      </Transition>
+    </Teleport>
   </div>
 </template>
 
 <style scoped>
 .lectures { display: grid; gap: 14px; }
-.sec-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.sec-head h2 { margin: 0; }
-.sec-head .sp { flex: 1; }
+.sending { padding: 18px 22px; }
 .drop {
-  display: grid; justify-items: center; gap: 6px; padding: 22px 20px; text-align: center;
+  display: grid; justify-items: center; gap: 6px; padding: 56px 20px; text-align: center;
   border: 1.5px dashed var(--border-strong); border-radius: var(--r-panel); background: transparent;
   transition: border-color 0.2s var(--ease), background 0.2s var(--ease), transform 0.35s var(--spring);
 }
 .drop.over { border-color: var(--tint); border-style: solid; background: var(--tint-soft); transform: scale(1.012); }
-.drop.over .drop-ico { animation: bounce 0.45s var(--spring); }
-.drop.busy { justify-items: stretch; text-align: left; }
-.drop-ico { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: var(--tint); background: color-mix(in srgb, var(--tint) 12%, transparent); margin-bottom: 4px; }
+.drop-ico { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: var(--tint); background: var(--tint-soft); margin-bottom: 4px; }
 .drop-main { margin: 0; font-size: var(--fs-callout); }
 .link { border: none; background: none; padding: 0; font: inherit; color: var(--tint); cursor: pointer; font-weight: 600; }
 .link:hover { text-decoration: underline; }
-.drop .dim { margin: 0; max-width: 560px; }
+.drop .dim { margin: 0; }
 .list-panel { padding: 4px 8px; }
 .rows > li { padding: 0; }
-.lrow { display: flex; align-items: center; gap: 14px; padding: 14px 12px; border-radius: 16px; color: inherit; text-decoration: none; transition: background 0.15s, transform 0.4s var(--spring); }
-.lrow:hover { background: var(--fill); }
-.lrow:active { transform: scale(0.985); transition-duration: 0.1s; }
-.lrow .chev { transition: transform 0.4s var(--spring), color var(--dur-fast); }
-.lrow:hover .chev { transform: translateX(3px); color: var(--tint); }
-.lrow.off .main, .lrow.off .counts { opacity: 0.55; }
-.main { flex: 1; min-width: 0; display: grid; gap: 6px; }
+.lrow { display: flex; align-items: center; gap: 14px; padding: 14px 12px; border-radius: 14px; color: inherit; text-decoration: none !important; transition: background 0.15s, transform 0.4s var(--spring); }
+.lrow:hover { background: var(--surface-2); }
+.lrow:active { transform: scale(0.99); transition-duration: 0.1s; }
+.lrow.off .main, .lrow.off .count { opacity: 0.55; }
+.main { flex: 1; min-width: 0; display: grid; gap: 4px; }
 .title-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.title { font-weight: 600; font-size: var(--fs-headline); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tag { flex-shrink: 0; height: 20px; padding: 0 7px; display: inline-flex; align-items: center; border-radius: var(--r-tag); font-size: var(--fs-caption); font-weight: 600; color: var(--tint); background: color-mix(in srgb, var(--tint) 13%, transparent); }
-.muted-tag { color: var(--text-muted); background: var(--fill); }
-.meta { margin: 0; }
+.title { font-weight: 600; font-size: var(--fs-headline); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.tag { flex-shrink: 0; height: 20px; padding: 0 7px; display: inline-flex; align-items: center; border-radius: 6px; font-size: var(--fs-caption); font-weight: 600; color: var(--text-muted); box-shadow: inset 0 0 0 1px var(--border-strong); }
+.meta { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .open { color: var(--text-2); }
-.open.closed { color: var(--pressure); font-weight: 600; }
 .err { color: var(--drift-soft); }
-.counts { display: flex; gap: 18px; flex-shrink: 0; }
-.counts span { display: grid; justify-items: end; line-height: 1.15; }
-.counts b { font-size: var(--fs-title-2); font-weight: 300; letter-spacing: -0.03em; }
-.counts small { font-size: var(--fs-caption); color: var(--text-muted); }
-.counts .warn b { color: var(--pressure); }
-.chev { color: var(--text-dim); flex-shrink: 0; }
-@media (max-width: 720px) { .counts { display: none; } }
+.count { display: grid; justify-items: end; flex-shrink: 0; line-height: 1.2; min-width: 96px; }
+.big { display: inline-flex; align-items: baseline; gap: 4px; }
+.big b { font-size: var(--fs-title-2); color: var(--text); }
+.big small { font-size: var(--fs-caption); color: var(--text-muted); }
+.page-drop { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; background: color-mix(in srgb, var(--tint-soft) 70%, transparent); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); pointer-events: none; }
+.page-drop::before { content: ''; position: absolute; inset: 16px; border: 2px dashed var(--tint); border-radius: var(--r-window); }
+.page-drop-card { display: grid; justify-items: center; gap: 4px; padding: 28px 40px; border-radius: var(--r-panel); background: var(--surface); box-shadow: var(--shadow-float); }
+.page-drop-card b { font-size: var(--fs-title-3); font-family: var(--font-display); }
+.dropzone-enter-active { transition: opacity 0.18s var(--ease); }
+.dropzone-enter-active .page-drop-card { transition: transform 0.45s var(--spring); }
+.dropzone-leave-active { transition: opacity 0.12s var(--ease-in); }
+.dropzone-enter-from, .dropzone-leave-to { opacity: 0; }
+.dropzone-enter-from .page-drop-card { transform: scale(0.92); }
+@media (max-width: 560px) { .count { min-width: 0; } .count .dim { display: none; } }
+@media (prefers-reduced-motion: reduce) { .dropzone-enter-active .page-drop-card { transition: none; } }
 </style>
