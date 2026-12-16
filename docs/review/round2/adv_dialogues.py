@@ -183,6 +183,23 @@ def write_md(path, meta, results):
         f.write('\n'.join(lines))
 
 
+def tidy(base, teacher, code, cids, batches):
+    """跑完收拾（第 12 轮）：归档本次建的测试课程、停用测试账号、删掉随批次新建的同名班级。"""
+    try:
+        c = httpx.Client(base_url=base.rstrip('/') + '/api/v1', headers={'X-Requested-With': 'fetch'}, timeout=60)
+        c.post('/auth/login', json={'login_name': teacher, 'invite_code': code}).raise_for_status()
+        for cid in cids:
+            c.patch(f'/courses/{cid}', json={'archived': True}).raise_for_status()
+        for b in batches:
+            c.post(f'/invite-batches/{b}/revoke').raise_for_status()
+        for g in c.get('/groups').json()['groups']:
+            if g['name'] in batches:
+                c.delete(f"/groups/{g['id']}")
+        print('测试课程已归档，测试账号已停用（课程页“显示已归档的课程”里可以看到）', flush=True)
+    except Exception as e:  # noqa: BLE001  收尾失败不影响结果文件
+        print(f'  收尾没完成（可在课程页手动归档）：{e}', flush=True)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--base', default='http://127.0.0.1:8000')
@@ -213,6 +230,7 @@ def main():
         for r in results:
             f.write(json.dumps(r, ensure_ascii=False) + '\n')
     write_md(stem + '.md', meta, results)
+    tidy(args.base, args.teacher, args.code, [meta['course_id']], [meta['batch']])
     print(f'完成：{stem}.md（交给审查线程），{stem}.jsonl', flush=True)
 
 
