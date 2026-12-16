@@ -85,8 +85,9 @@ const usage = (m: ModelRow) => [{ label: '导师', items: usedBy(m, 'tutor') }, 
     </div>
 
     <div class="cards" :class="{ one: models.length === 1 }">
-      <article v-for="(m, i) in models" :key="m.id" class="card surface rise" :class="[{ off: m.disabled }, m.purpose === 'embedding' ? 'sem-ink' : 'sem-teal']" :style="stagger(i)" data-test="model-card">
+      <article v-for="(m, i) in models" :key="m.id" class="card surface rise" :class="[{ off: m.disabled }, 'sem-ink']" :style="stagger(i)" data-test="model-card">
         <header class="c-head">
+          <span class="sem-ic m-ic" aria-hidden="true"><Icon name="cpu" :size="16" /></span>
           <div class="c-id">
             <h3 class="num">{{ m.name }}</h3>
             <div class="dim num">{{ m.purpose === 'embedding' ? '向量模型' : '对话模型' }} · {{ m.source === 'local' ? '本地' : '云端' }}<template v-if="m.disabled"> · 已停用</template></div>
@@ -163,6 +164,8 @@ const usage = (m: ModelRow) => [{ label: '导师', items: usedBy(m, 'tutor') }, 
 /* 卡片头：语义色底（对话模型青、向量模型墨蓝，第 13 轮 U13-05） */
 .c-head { margin: 0 -20px; padding: 16px 20px 14px; background: linear-gradient(120deg, var(--c-tint) 0%, var(--c-soft) 100%); }
 .c-head h3 { color: var(--c-text); }
+.m-ic { width: 36px; height: 36px; border-radius: 11px; }
+.c-id { flex: 1; min-width: 0; }
 .card.off { opacity: 0.6; }
 .c-head { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
 .c-id { min-width: 0; }

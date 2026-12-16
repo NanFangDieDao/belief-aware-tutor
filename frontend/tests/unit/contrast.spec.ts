@@ -71,6 +71,12 @@ describe('语义色', () => {
     for (const g of ['surface', 'bg', `${c}-soft`, `${c}-tint`]) expect(ratio(t(`${c}-text`), t(g))).toBeGreaterThanOrEqual(4.5)
     expect(ratio(t(c), t('surface'))).toBeGreaterThanOrEqual(3)
   })
+  it('朱色文字在朱色淡底与染色底上 ≥ 4.5:1（改写过的标记）', () => {
+    for (const g of ['seal-soft', 'seal-tint']) expect(ratio(t('drift-soft'), t(g))).toBeGreaterThanOrEqual(4.5)
+  })
+  it('中性统计块（数值为 0）的文字 ≥ 4.5:1', () => {
+    for (const g of ['surface', 'surface-2']) expect(ratio(t('text-2'), t(g))).toBeGreaterThanOrEqual(4.5)
+  })
   it('浅墨页头上的正文、说明与墨蓝文字 ≥ 4.5:1', () => {
     for (const fg of ['text', 'text-muted', 'ink-text']) expect(ratio(t(fg), t('band-light'))).toBeGreaterThanOrEqual(4.5)
   })

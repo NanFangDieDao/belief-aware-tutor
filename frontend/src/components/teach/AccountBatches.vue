@@ -5,7 +5,7 @@
 // 全部停用的批次收在最后的“已停用（N）”里，淡显；刚生成的批次排在最上面、淡墨底渐隐，并自动展开邀请码。
 // 邀请码只在生成时返回一次、系统只存哈希：本页生成的批次可以再次下载邀请码；还有没下载的批次时，离开前先提醒（alerts.md：不可恢复的损失先警告）。
 // 以前的批次“导出名单”只有账号、状态与最近登录。
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import Icon from '@/components/Icon.vue'
 import { api } from '@/api/client'
@@ -13,7 +13,7 @@ import type { BatchRow, GroupsOut, InviteBatch, InviteCreated } from '@/api/type
 import { confirmAction, fmtDay, fmtTime, toastError, toastOk } from '@/ui'
 
 const props = defineProps<{ role: 'student' | 'teacher' }>()
-const emit = defineEmits<{ changed: [] }>()
+const emit = defineEmits<{ changed: []; counts: [{ batches: number; active: number }] }>()
 const ROLE = { student: '学生', teacher: '教师' } as const
 const isStu = computed(() => props.role === 'student')
 
@@ -37,7 +37,6 @@ async function create() {
     const m = reactive<Made>({ data, downloaded: false })
     made.set(data.batch, m)
     download(m)
-    toastOk(`已生成 ${data.items.length} 个账号`)
     form.batch = ''
     form.groupName = ''
     fresh.value = data.batch
@@ -73,6 +72,8 @@ async function loadBatches() {
 }
 onMounted(() => { loadBatches(); loadGroups() })
 const live = computed(() => (batches.value || []).filter((b) => b.active > 0 || made.has(b.batch)))
+// 页头计数（R13-26c）：有效批次数与有效账号数
+watch(live, (l) => { if (batches.value) emit('counts', { batches: l.length, active: l.reduce((n, b) => n + b.active, 0) }) }, { immediate: true })
 const dead = computed(() => (batches.value || []).filter((b) => b.active === 0 && !made.has(b.batch)))
 const showDead = ref(false)
 const open = ref('')
@@ -130,7 +131,7 @@ const expiry = (b: BatchRow) => {
 
     <section class="surface panel bt rise" style="--i: 1" data-test="batches">
       <div class="panel-head sem-head sem-ink">
-        <h2 class="sem-h"><span class="sem-ic"><Icon name="people" :size="13" /></span>账号批次<span v-if="batches" class="cnt num">{{ live.length }} 批</span></h2>
+        <h2 class="sem-h"><span class="sem-ic"><Icon name="people" :size="13" /></span>账号批次<span v-if="batches && !isStu" class="cnt num">{{ live.length }} 批</span></h2>
         <span v-if="pending().length" class="warn-note" role="status">有 {{ pending().length }} 批邀请码还没下载</span>
       </div>
       <div v-if="!batches" class="skel-rows"><span v-for="i in 3" :key="i" class="skel" /></div>
@@ -215,20 +216,22 @@ const expiry = (b: BatchRow) => {
 .g-title .sem-ic { background: var(--ink); }
 .gen .field { min-width: 0; }
 .gen .input, .gen .select { background-color: var(--surface); height: 44px; }
-.f-count { width: 84px; }
-.f-batch { flex: 1.3 1 150px; }
-.f-group { flex: 1 1 130px; }
-.f-gname { flex: 1 1 120px; }
-.f-exp { width: 156px; }
-.f-go { min-width: 110px; }
+.f-count { width: 88px; }
+.f-batch { flex: 1.3 1 150px; max-width: 300px; }
+.f-group { flex: 1 1 130px; max-width: 260px; }
+.f-gname { flex: 1 1 120px; max-width: 240px; }
+.f-exp { width: 168px; }
+/* R13-26b：生成按钮与输入框同高、底边对齐；没填好时仍是墨色，只是变淡，不变成一块灰 */
+.f-go { min-width: 120px; height: 44px; margin-left: auto; }
+.f-go:disabled { background: var(--ink); color: var(--on-tint); opacity: 0.4; box-shadow: none; }
 .cnt { margin-left: 4px; font-size: var(--fs-footnote); font-weight: 600; opacity: 0.8; }
 .warn-note { font-size: var(--fs-footnote); font-weight: 600; color: var(--ochre-text); background: var(--ochre-soft); padding: 3px 10px; border-radius: var(--r-pill); }
 .empty-in { margin: 8px 0 4px; color: var(--text-muted); }
 /* 批次表 */
 .bt { container-type: inline-size; }
 .tbl { display: grid; margin: 0 calc(-1 * var(--pad)) calc(-1 * var(--pad) + 4px); }
-.tbl { --cols: minmax(160px, 1.4fr) minmax(150px, 1fr) 64px 84px minmax(110px, 0.8fr) 268px; }
-.tbl.stu { --cols: minmax(160px, 1.3fr) minmax(100px, 0.9fr) minmax(150px, 1fr) 64px 84px minmax(110px, 0.8fr) 268px; }
+.tbl { --cols: minmax(160px, 1.4fr) minmax(160px, 1.2fr) 80px 104px 150px 268px; }
+.tbl.stu { --cols: minmax(160px, 1.3fr) minmax(110px, 1fr) minmax(160px, 1.2fr) 80px 104px 150px 268px; }
 .thead, .trow { display: grid; grid-template-columns: var(--cols); gap: 14px; align-items: center; padding: 0 var(--pad); }
 .thead { min-height: 34px; font-size: var(--fs-footnote); font-weight: 600; color: var(--text-muted); }
 .trow { min-height: 56px; border-top: 1px solid var(--divider); font-size: var(--fs-subhead); }

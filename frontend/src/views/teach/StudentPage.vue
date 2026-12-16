@@ -37,19 +37,23 @@ const sameDay = computed(() => {
   const ts = shown.value.flatMap((m) => m.points.map((p) => Date.parse(p.at)))
   return ts.length > 0 && Math.max(...ts) - Math.min(...ts) < 2 * 86400e3
 })
+const OCHRE = (typeof document !== 'undefined' && getComputedStyle(document.documentElement).getPropertyValue('--ochre').trim()) || '#b06a1c'
+const DASH = ['solid', 'dashed', 'dotted'] as const
+const SYMS = ['circle', 'rect', 'triangle', 'diamond']
 const option = computed(() => {
   const c = chartColors()
-  const cols = c.series
   return {
     ...motion.drawLine(),
     grid: { left: 32, right: 12, top: 34, bottom: 26 },
-    legend: { type: 'scroll', top: 0, left: 0, right: 0, itemWidth: 10, itemHeight: 10, icon: 'circle', pageIconSize: 10, formatter: (n: string) => (n.length > 14 ? n.slice(0, 14) + '…' : n) },
+    legend: { type: 'scroll', top: 0, left: 0, right: 0, itemWidth: 24, itemHeight: 8, pageIconSize: 10, formatter: (n: string) => (n.length > 14 ? n.slice(0, 14) + '…' : n) },
     tooltip: { trigger: 'item', formatter: (p: { seriesName: string; data: [string, number] }) => `${p.seriesName}<br/>${fmtTime(p.data[0])}：${p.data[1].toFixed(2)}` },
     xAxis: { type: 'time', axisLabel: { formatter: sameDay.value ? '{HH}:{mm}' : '{MM}-{dd}', hideOverlap: true }, splitLine: { show: false } },
     yAxis: { type: 'value', min: 0, max: 1, interval: 0.5, axisLine: { show: false } },
+    // R13-22：误解统一用赭色，不按序号换色；仍有误解的实线、已消除的淡一些，各条靠线型区分，悬停时其余变淡
     series: shown.value.map((m, i) => ({
-      name: m.text, type: 'line', step: 'end', symbol: 'circle', symbolSize: 5, data: m.points.map((p) => [p.at, p.level]),
-      lineStyle: { width: 2, color: cols[i % cols.length] }, itemStyle: { color: cols[i % cols.length] },
+      name: m.text, type: 'line', step: 'end', symbol: SYMS[i % SYMS.length], symbolSize: 6, data: m.points.map((p) => [p.at, p.level]),
+      lineStyle: { width: 2, color: OCHRE, type: DASH[i % DASH.length], opacity: m.active ? 1 : 0.45 }, itemStyle: { color: OCHRE, opacity: m.active ? 1 : 0.45 },
+      emphasis: { focus: 'series', lineStyle: { width: 3, opacity: 1 } },
       markLine: i === 0 ? { silent: true, symbol: 'none', data: [{ yAxis: 0.5 }], lineStyle: { color: c.dim, type: 'dashed' },
                             label: { formatter: '仍有误解', position: 'insideStartTop', color: c.muted, fontSize: 11 } } : undefined,
     })),
@@ -66,7 +70,7 @@ const chartLabel = computed(() => '误解变化：' + shown.value.map((m) => `${
       <StatTile band tone="ink" label="学过" unit="节" icon="book" :value="sum?.learned" :hint="sum ? `共 ${sum.sections} 节` : ''" :index="0" />
       <StatTile band tone="teal" label="对话" unit="段" icon="bubble" :value="d.conversations.length" :hint="`${turns} 轮`" :index="1" />
       <StatTile band tone="pine" label="练习通过" icon="check" :value="passed" :hint="`共 ${d.exercises.length} 道`" :index="2" />
-      <StatTile band tone="ochre" label="仍有误解" icon="question" :value="held" :hint="cleared ? `已消除 ${cleared} 个` : ''" :index="3" />
+      <StatTile band :tone="held === 0 ? 'neutral' : 'ochre'" label="仍有误解" icon="question" :value="held" :hint="cleared ? `已消除 ${cleared} 个` : ''" :index="3" />
     </PageBand>
 
     <div class="layout">

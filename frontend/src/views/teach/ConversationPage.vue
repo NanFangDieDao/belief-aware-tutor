@@ -1,7 +1,10 @@
 <script setup lang="ts">
 // 对话详情（DOC-07 3.0 第 5.4 节，FR-DSH-05、FR-AUD-01）：逐轮对话与学生看到的一致；每轮导师回复下方可展开“处理过程”；
 // “分析原因”在右侧检查器中打开（浮在内容之上的玻璃面板，右上角关闭，Esc 也可关闭）。
+// 第 13 轮 R13-21：宽屏两栏——左边对话，右边是选中那一轮的核对与改写（朱）、查阅的讲义（青）、练习结果（松绿）等；
+// 每轮前的轮次号按这一轮的情况上色（改写过朱、练习松绿、讲义没讲到青、其余墨蓝），点轮次号或“详细过程”在右栏打开。窄屏仍在轮下展开。
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import PageBand from '@/components/PageBand.vue'
 import { useRoute } from 'vue-router'
 import AuditPanel from '@/components/AuditPanel.vue'
 import Icon from '@/components/Icon.vue'
@@ -20,6 +23,12 @@ const r = ref<ConvRecord | null>(null)
 const open = ref<Set<number>>(new Set())
 const inspector = ref<{ id: number; text: string } | null>(null)
 const closeBtn = ref<HTMLButtonElement>()
+const sel = ref<number | null>(null)
+const mq = typeof window !== 'undefined' ? window.matchMedia('(min-width: 1180px)') : null
+const wide = ref(!!mq?.matches)
+const onMq = () => { wide.value = !!mq?.matches }
+mq?.addEventListener('change', onMq)
+onBeforeUnmount(() => mq?.removeEventListener('change', onMq))
 
 async function load() {
   r.value = await api.get<ConvRecord>(`/conversations/${route.params.cid}/record`)
@@ -31,7 +40,7 @@ onMounted(async () => {
     const m = /^#t(\d+)$/.exec(route.hash)
     if (m) {
       const t = r.value?.turns.find((x) => x.seq === Number(m[1]))
-      if (t) open.value = new Set([t.turn_id])
+      if (t) { open.value = new Set([t.turn_id]); sel.value = t.turn_id }
       await nextTick()
       document.querySelector(route.hash)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     }
@@ -41,6 +50,12 @@ onMounted(async () => {
 onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 function onKey(e: KeyboardEvent) { if (e.key === 'Escape' && inspector.value) closeInspector() }
 
+function select(t: RecordTurn) { sel.value = t.turn_id }
+function detail(t: RecordTurn) { if (wide.value) select(t); else toggle(t) }
+function step(d: number) {
+  const ts = r.value?.turns || []; const i = ts.findIndex((x) => x.turn_id === cur.value?.turn_id)
+  const n = ts[i + d]; if (n) { sel.value = n.turn_id; document.getElementById(`t${n.seq}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }) }
+}
 function toggle(t: RecordTurn) {
   const s = new Set(open.value)
   if (s.has(t.turn_id)) s.delete(t.turn_id)
@@ -60,25 +75,30 @@ const KIND: Record<string, string> = { code: '编程', choice: '选择', fill: '
 const isCode = (e: { kind?: string | null }) => !e.kind || e.kind === 'code'
 const c = computed(() => r.value?.conversation)
 const rewritten = computed(() => r.value?.turns.filter((t) => t.n_rewrites > 0).length || 0)
+// 默认选中：第一轮改写过的，没有就是最后一轮
+const cur = computed(() => {
+  const ts = r.value?.turns || []
+  return ts.find((t) => t.turn_id === sel.value) || ts.find((t) => t.n_rewrites > 0) || ts[ts.length - 1] || null
+})
+const tone = (t: RecordTurn) => (t.n_rewrites > 0 || t.status !== 'done' ? 'sem-seal' : t.kind === 'submission' || t.exercise ? 'sem-pine' : t.uncovered ? 'sem-teal' : 'sem-ink')
+const TONE_WORD: Record<string, string> = { 'sem-seal': '改写过', 'sem-pine': '练习', 'sem-teal': '讲义没讲到', 'sem-ink': '' }
 </script>
 
 <template>
-  <div v-if="r && c" class="page conv" :class="{ inspecting: !!inspector }">
-    <div class="page-head">
-      <div>
-        <span class="eyebrow">对话记录</span>
-        <h1>{{ c.title }}</h1>
-        <p>
-          <RouterLink :to="`/teach/students/${c.student.id}`" class="num">{{ c.student.login_name }}</RouterLink>
-          · {{ r.turns.length }} 轮<template v-if="rewritten">，改写 {{ rewritten }} 轮</template>
-          · 导师 <span class="num">{{ c.tutor_model }}</span> · {{ LEVEL[c.guard_level] || c.guard_level }} · {{ fmtTime(c.started_at) }}<template v-if="c.archived"> · 学生已归档</template>
-        </p>
-      </div>
-    </div>
+  <div v-if="r && c" class="page conv" :class="{ inspecting: !!inspector, wide }">
+    <PageBand light>
+      <template #title><h1>{{ c.title }}</h1></template>
+      <template #sub>
+        <RouterLink :to="`/teach/students/${c.student.id}`" class="num who">{{ c.student.login_name }}</RouterLink>
+        · {{ r.turns.length }} 轮<template v-if="rewritten"> · <span class="sem-pill sem-seal">改写 {{ rewritten }} 轮</span></template>
+        · 导师 <span class="num">{{ c.tutor_model }}</span> · {{ LEVEL[c.guard_level] || c.guard_level }} · {{ fmtTime(c.started_at) }}<template v-if="c.archived"> · 学生已归档</template>
+      </template>
+    </PageBand>
 
+    <div class="cv">
     <ol class="turns">
-      <li v-for="t in r.turns" :id="`t${t.seq}`" :key="t.turn_id" class="turn">
-        <span class="seq num" aria-hidden="true">{{ t.seq }}</span>
+      <li v-for="t in r.turns" :id="`t${t.seq}`" :key="t.turn_id" class="turn" :class="[tone(t), { on: wide && cur?.turn_id === t.turn_id }]">
+        <button class="seq num" type="button" :aria-label="`第 ${t.seq} 轮${TONE_WORD[tone(t)] ? '，' + TONE_WORD[tone(t)] : ''}`" :aria-pressed="wide && cur?.turn_id === t.turn_id" data-test="turn-seq" @click="detail(t)">{{ t.seq }}</button>
         <p v-if="t.kb_switch" class="kv-switch">这一轮起使用新版讲义（课程知识 v{{ t.kb_switch }}）</p>
         <div v-if="t.kind === 'submission'" class="msg me">
           <div class="sub-chip"><Icon :name="isCode(t.submission ?? {}) ? 'code' : 'pencil'" :size="14" /><span>提交了练习<template v-if="t.submission?.not_run">：代码没能运行</template><template v-else-if="t.submission">：{{ resultWord(t.submission.kind, t.submission.passed, t.submission.total).word }}<template v-if="resultWord(t.submission.kind, t.submission.passed, t.submission.total).frac"> <b class="num">{{ t.submission.passed }}/{{ t.submission.total }}</b></template></template></span></div>
@@ -123,15 +143,44 @@ const rewritten = computed(() => r.value?.turns.filter((t) => t.n_rewrites > 0).
             <span v-if="t.exercise_note" class="mark ex" :title="t.exercise_note">{{ t.exercise ? '换了题型才出成' : '这次没出成题' }}</span>
             <span v-if="t.feedback" class="mark" :class="t.feedback > 0 ? 'ok' : 'bad'">学生评价：{{ t.feedback > 0 ? '有帮助' : '没帮助' }}</span>
             <span v-for="a in t.audits" :key="a.id" class="mark au">已分析原因</span>
-            <button class="disc" type="button" :aria-expanded="open.has(t.turn_id)" @click="toggle(t)">
-              <Icon name="chevron-right" :size="13" class="chev" :class="{ on: open.has(t.turn_id) }" />详细过程
+            <button class="disc" type="button" :aria-expanded="wide ? cur?.turn_id === t.turn_id : open.has(t.turn_id)" @click="detail(t)">
+              <Icon name="chevron-right" :size="13" class="chev" :class="{ on: wide ? cur?.turn_id === t.turn_id : open.has(t.turn_id) }" />详细过程
             </button>
           </div>
-          <ProcessPanel v-if="open.has(t.turn_id)" :turn-id="t.turn_id" class="rise" @audit="showAudit" />
+          <ProcessPanel v-if="!wide && open.has(t.turn_id)" :turn-id="t.turn_id" class="rise" @audit="showAudit" />
         </div>
         <div v-else class="msg tutor"><div class="bubble failed">这一轮没有完成：{{ t.failure || t.error_code || t.status }}</div></div>
       </li>
     </ol>
+
+    <aside v-if="wide && cur" class="side" data-test="turn-side" aria-label="这一轮的处理过程">
+      <div class="s-head" :class="tone(cur)">
+        <span class="s-seq num">{{ cur.seq }}</span>
+        <div class="s-title"><b>第 {{ cur.seq }} 轮</b><span class="dim num">{{ fmtTime(cur.created_at) }}</span></div>
+        <span class="s-nav">
+          <button class="icon-round" type="button" aria-label="上一轮" :disabled="cur.seq === r.turns[0].seq" @click="step(-1)"><Icon name="chevron-down" :size="14" class="up" /></button>
+          <button class="icon-round" type="button" aria-label="下一轮" :disabled="cur.seq === r.turns[r.turns.length - 1].seq" @click="step(1)"><Icon name="chevron-down" :size="14" /></button>
+        </span>
+      </div>
+      <p v-if="cur.status !== 'done'" class="s-fail">这一轮没有完成：{{ cur.failure || cur.error_code || cur.status }}</p>
+      <ProcessPanel side :key="cur.turn_id" :turn-id="cur.turn_id" @audit="showAudit">
+        <section v-if="cur.exercise || cur.submission" class="g-ex sem-pine" data-test="side-exercise">
+          <h4><Icon :name="isCode(cur.exercise ?? cur.submission ?? {}) ? 'code' : 'pencil'" :size="14" />练习结果</h4>
+          <template v-if="cur.exercise">
+            <p class="ex-t"><b>{{ cur.exercise.title }}</b><span class="dim"> · {{ KIND[cur.exercise.kind || 'code'] }} · {{ cur.exercise.difficulty }}</span></p>
+            <div v-if="cur.exercise.best" class="ex-meter"><i class="bar" aria-hidden="true"><i :style="{ width: `${(100 * cur.exercise.best.passed) / Math.max(1, cur.exercise.best.total)}%` }" /></i>
+              <span class="num">最好 {{ cur.exercise.best.passed }}/{{ cur.exercise.best.total }} · 提交 {{ cur.exercise.best.submissions }} 次</span></div>
+            <p v-else class="dim">还没有提交</p>
+          </template>
+          <template v-else-if="cur.submission">
+            <p v-if="cur.submission.not_run" class="dim">代码没能运行</p>
+            <div v-else class="ex-meter"><i class="bar" aria-hidden="true"><i :style="{ width: `${(100 * (cur.submission.passed || 0)) / Math.max(1, cur.submission.total || 1)}%` }" /></i>
+              <span class="num">{{ resultWord(cur.submission.kind, cur.submission.passed, cur.submission.total).word }}<template v-if="resultWord(cur.submission.kind, cur.submission.passed, cur.submission.total).frac"> {{ cur.submission.passed }}/{{ cur.submission.total }}</template></span></div>
+          </template>
+        </section>
+      </ProcessPanel>
+    </aside>
+    </div>
 
     <CitePopover />
     <Transition name="insp">
@@ -145,12 +194,42 @@ const rewritten = computed(() => r.value?.turns.filter((t) => t.n_rewrites > 0).
 </template>
 
 <style scoped>
-.conv { max-width: 920px; transition: margin 0.4s var(--ease-out); }
+.conv { transition: margin 0.4s var(--ease-out); }
+.conv:not(.wide) .turns { max-width: 920px; }
+.who { color: var(--text); font-weight: 600; }
+.cv { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-items: start; }
+.wide .cv { grid-template-columns: minmax(0, 1.25fr) minmax(360px, 1fr); }
+.wide .turns { padding-left: 44px; }
+.turn.on .tutor .bubble { box-shadow: 0 0 0 2px color-mix(in srgb, var(--c) 45%, transparent), var(--shadow-card); }
+/* 右栏：选中那一轮，跟着滚动 */
+.side { position: sticky; top: 84px; max-height: calc(100vh - 100px); overflow-y: auto; display: grid; gap: 12px; padding: 2px 4px 12px; margin: -2px -4px 0; min-width: 0; }
+.s-head { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--r-card); background: var(--c-tint, var(--c-soft)); color: var(--c-text); }
+.s-head.sem-seal { background: var(--seal-soft); }
+.s-seq { width: 34px; height: 34px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center; background: var(--c); color: #f5f7fc; font-weight: 700; box-shadow: 0 6px 14px -8px var(--c); }
+.s-title { flex: 1; display: grid; line-height: 1.3; }
+.s-title b { font-size: var(--fs-headline); }
+.s-title .dim { color: var(--c-text); opacity: 0.8; font-size: var(--fs-footnote); }
+.s-nav { display: flex; gap: 6px; }
+.s-nav .up { transform: rotate(180deg); }
+.s-nav button:disabled { opacity: 0.35; cursor: default; }
+.s-fail { margin: 0; padding: 10px 14px; border-radius: var(--r-card); color: var(--drift-soft); background: var(--seal-soft); }
+.g-ex { flex-shrink: 0; padding: 0 14px 12px; border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-card), var(--shadow-sm); overflow: hidden; font-size: var(--fs-subhead); }
+.g-ex h4 { display: flex; align-items: center; gap: 6px; margin: 0 -14px 10px; padding: 9px 14px; background: var(--c-tint); color: var(--c-text); font-size: var(--fs-subhead); font-weight: 600; }
+.g-ex p { margin: 0 0 6px; }
+.ex-meter { display: flex; align-items: center; gap: 10px; color: var(--pine-text); font-weight: 600; }
+.ex-meter .bar { display: block; flex: 1; max-width: 200px; height: 8px; border-radius: 4px; background: var(--pine-soft); overflow: hidden; }
+.ex-meter .bar > i { display: block; height: 100%; border-radius: inherit; background: var(--pine); }
 .turns { list-style: none; margin: 0; padding: 0; display: grid; gap: 22px; }
 .turn { position: relative; display: grid; gap: 10px; scroll-margin-top: 72px; }
 .kv-switch { margin: 0; display: flex; align-items: center; gap: 12px; font-size: var(--fs-caption); color: var(--text-muted); }
 .kv-switch::before, .kv-switch::after { content: ''; flex: 1; border-top: 1px solid var(--border); }
-.seq { position: absolute; left: -34px; top: 8px; width: 24px; text-align: right; font-size: var(--fs-footnote); color: var(--text-dim); }
+.seq { position: absolute; left: -44px; top: 6px; width: 30px; height: 30px; border-radius: 50%; border: none; padding: 0; display: grid; place-items: center; font: inherit; font-size: var(--fs-footnote); font-weight: 700; color: var(--c-text); background: var(--c-tint, var(--c-soft)); cursor: pointer; transition: transform 0.35s var(--spring), background 0.15s var(--ease); }
+.turn.sem-seal .seq { background: var(--seal-soft); }
+.seq:hover { transform: scale(1.08); }
+.seq:active { transform: scale(0.9); }
+.turn .seq[aria-pressed='true'], .turn.sem-seal .seq[aria-pressed='true'] { background: var(--c); color: #f5f7fc; box-shadow: 0 6px 14px -8px var(--c); }
+.conv:not(.wide) .seq { left: -40px; width: 26px; height: 26px; }
+.conv:not(.wide) .turns { padding-left: 40px; }
 .msg { display: flex; flex-direction: column; gap: 6px; }
 .msg.me { align-items: flex-end; }
 .msg.tutor { align-items: flex-start; }
@@ -200,8 +279,8 @@ const rewritten = computed(() => r.value?.turns.filter((t) => t.n_rewrites > 0).
 .insp-leave-active { transition: transform 0.22s var(--ease-in), opacity 0.18s var(--ease); }
 .insp-enter-from { transform: translateX(40px) scale(0.98); opacity: 0; }
 .insp-leave-to { transform: translateX(24px); opacity: 0; }
-@media (min-width: 1400px) { .conv.inspecting { margin-right: 500px; } }
-@media (max-width: 1000px) { .seq { display: none; } }
+@media (min-width: 1400px) { .conv.inspecting:not(.wide) { margin-right: 500px; } }
+@media (max-width: 1000px) { .seq { display: none; } .conv:not(.wide) .turns { padding-left: 0; } }
 @media (max-width: 720px) { .bubble, .ex, .refs, .code-d { max-width: 94%; } }
 @media (prefers-reduced-motion: reduce) { .insp-enter-from, .insp-leave-to { transform: none; } }
 .sus { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; justify-content: flex-end; color: var(--seal); font-size: var(--fs-caption); font-weight: 600; }
