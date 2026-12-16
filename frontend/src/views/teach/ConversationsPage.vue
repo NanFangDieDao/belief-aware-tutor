@@ -1,12 +1,12 @@
 <script setup lang="ts">
 // 对话记录（DOC-07 3.0 第 5.4 节，FR-DSH-05）：学生、标题、轮数、最近活动、“改写过”标记。
-// 工具栏中部为时间范围；页面上方为筛选（学生、章节、只看改写过）。从学情页与学生页带着筛选条件跳转过来。
+// 页首右侧为时间范围；页首下方一行紧凑筛选（班级、学生、讲义、章节为不带标签的下拉，“只看改写过的”为切换胶囊），
+// 窄屏收进“筛选”按钮（第 12 轮 W12-08）。整行可点开对话。从学情页与学生页带着筛选条件跳转过来。
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Icon from '@/components/Icon.vue'
 import GroupFilter from '@/components/teach/GroupFilter.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
-import ToolbarItems from '@/components/ToolbarItems.vue'
 import { api } from '@/api/client'
 import type { ConvRow, Page, StudentRow, WeakSection } from '@/api/types'
 import { stagger } from '@/composables/useMotion'
@@ -68,6 +68,12 @@ const lectures = computed(() => [...new Map(sections.value.map((s) => [s.lecture
 const sectionGroups = computed(() => byLecture.value.filter(([, secs]) => !ins.lecture || secs[0].lecture_id === ins.lecture))
 watch(() => ins.lecture, (l) => { if (l && ins.section && !sections.value.some((s) => s.section_id === ins.section && s.lecture_id === l)) ins.section = null })
 const filtered = computed(() => !!(ins.student || ins.section || ins.rewritten || ins.group || ins.lecture))
+const nActive = computed(() => [ins.student, ins.section, ins.rewritten, ins.group, ins.lecture].filter(Boolean).length)
+const showFilters = ref(false)
+function openRow(e: MouseEvent, id: number) {
+  if ((e.target as HTMLElement).closest('a, button')) return
+  router.push(`/teach/conversations/${id}`)
+}
 function clear() { ins.student = null; ins.section = null; ins.rewritten = false; ins.group = null; ins.lecture = null }
 </script>
 
@@ -81,47 +87,46 @@ function clear() { ins.student = null; ins.section = null; ins.rewritten = false
       <SegmentedControl v-model="ins.days" label="时间范围" :options="[{ value: 7, label: '7 天' }, { value: 30, label: '30 天' }, { value: 90, label: '90 天' }, { value: 0, label: '全部' }]" />
     </div>
 
-    <div class="filters surface rise" role="group" aria-label="筛选">
-      <GroupFilter />
-      <label class="f"><span class="label">学生</span>
-        <select v-model.number="ins.student" class="select">
+    <div class="fbar rise" role="group" aria-label="筛选">
+      <button class="fchip f-toggle" :class="{ on: nActive }" type="button" :aria-expanded="showFilters" @click="showFilters = !showFilters">
+        <Icon name="sliders" :size="14" />筛选<span v-if="nActive" class="num"> · {{ nActive }}</span>
+      </button>
+      <div class="fitems" :class="{ open: showFilters }">
+        <GroupFilter chip />
+        <select v-model.number="ins.student" class="fchip-sel" :class="{ on: ins.student }" aria-label="学生">
           <option :value="null">全部学生</option>
           <option v-for="s in students" :key="s.id" :value="s.id">{{ s.login_name }}</option>
         </select>
-      </label>
-      <label v-if="lectures.length > 1" class="f"><span class="label">讲义</span>
-        <select v-model.number="ins.lecture" class="select" data-test="lecture-filter">
+        <select v-if="lectures.length > 1" v-model.number="ins.lecture" class="fchip-sel" :class="{ on: ins.lecture }" aria-label="讲义" data-test="lecture-filter">
           <option :value="null">全部讲义</option>
           <option v-for="[id, name] in lectures" :key="id" :value="id">{{ name }}</option>
         </select>
-      </label>
-      <label class="f grow"><span class="label">章节</span>
-        <select v-model.number="ins.section" class="select">
+        <select v-model.number="ins.section" class="fchip-sel" :class="{ on: ins.section }" aria-label="章节">
           <option :value="null">全部章节</option>
           <optgroup v-for="[lec, secs] in sectionGroups" :key="lec" :label="lec">
             <option v-for="s in secs" :key="s.section_id" :value="s.section_id">{{ s.n }}. {{ s.title }}</option>
           </optgroup>
         </select>
-      </label>
-      <label class="sw-row"><input v-model="ins.rewritten" type="checkbox" role="switch" class="switch" />只看改写过的</label>
-      <button v-if="filtered" class="btn btn-plain btn-sm" type="button" @click="clear">清除筛选</button>
+        <button class="fchip" :class="{ on: ins.rewritten }" type="button" :aria-pressed="ins.rewritten" data-test="rewritten-filter" @click="ins.rewritten = !ins.rewritten">只看改写过的</button>
+        <button v-if="filtered" class="btn btn-plain btn-sm clear" type="button" @click="clear">清除筛选</button>
+      </div>
     </div>
 
     <section class="surface panel table-wrap rise" style="--i: 1">
       <table class="data">
         <thead><tr><th>对话</th><th>学生</th><th class="r">轮数</th><th>标记</th><th>最近活动</th><th /></tr></thead>
         <tbody>
-          <tr v-for="(c, i) in data?.items || []" :key="c.id" class="rise" :style="stagger(i % 10)">
-            <td><RouterLink :to="`/teach/conversations/${c.id}`" class="title">{{ c.title }}</RouterLink></td>
-            <td><RouterLink :to="`/teach/students/${c.student.id}`" class="num">{{ c.student.login_name }}</RouterLink></td>
-            <td class="num r">{{ c.turns }}</td>
-            <td><div class="marks">
+          <tr v-for="(c, i) in data?.items || []" :key="c.id" class="rise row-link" :style="stagger(i % 10)" @click="openRow($event, c.id)">
+            <td class="c-title"><RouterLink :to="`/teach/conversations/${c.id}`" class="title">{{ c.title }}</RouterLink></td>
+            <td class="c-who"><RouterLink :to="`/teach/students/${c.student.id}`" class="num who">{{ c.student.login_name }}</RouterLink></td>
+            <td class="num r c-turns">{{ c.turns }}<span class="u"> 轮</span></td>
+            <td class="c-marks"><div class="marks">
               <span v-if="c.rewritten" class="mark rw" :title="`改写 ${c.rewritten} 轮`">改写过 {{ c.rewritten }}</span>
               <span v-if="c.exercises" class="mark ex">练习 {{ c.exercises }}</span>
               <span v-if="c.uncovered" class="mark unc" title="有讲义未覆盖的提问">未覆盖 {{ c.uncovered }}</span>
               <span v-if="c.archived" class="mark arch" title="学生已归档">已归档</span>
             </div></td>
-            <td class="num muted">{{ fmtTime(c.last_active_at) }}</td>
+            <td class="num muted c-time">{{ fmtTime(c.last_active_at) }}</td>
             <td class="go"><RouterLink :to="`/teach/conversations/${c.id}`" :aria-label="`打开 ${c.title}`"><Icon name="chevron-right" :size="14" /></RouterLink></td>
           </tr>
         </tbody>
@@ -138,16 +143,38 @@ function clear() { ins.student = null; ins.section = null; ins.rewritten = false
 </template>
 
 <style scoped>
-.filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; padding: 12px 16px; margin-bottom: 16px; border-radius: var(--r-panel); }
-.f { display: grid; gap: 4px; min-width: 160px; }
-.f.grow { flex: 1; min-width: 220px; max-width: 420px; }
-.sw-row { display: inline-flex; align-items: center; gap: 8px; min-height: var(--ctl-h); font-size: var(--fs-callout); cursor: pointer; }
+.fbar { margin: -4px 0 16px; }
+.fitems { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.f-toggle { display: none; }
+.clear { margin-left: 2px; }
+.row-link { cursor: pointer; }
+.who { color: var(--text); }
+.who:hover { color: var(--tint); }
+.u { display: none; }
+/* 窄屏：每条对话排成两行（标题；学生 · 轮数 · 标记 · 时间），不再挤成窄列 */
+@media (max-width: 560px) {
+  table.data thead { display: none; }
+  table.data tr.row-link { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; column-gap: 10px; row-gap: 6px; padding: 12px 4px; border-bottom: 1px solid var(--divider); }
+  table.data tr.row-link td { padding: 0; border: none; }
+  .c-title { grid-column: 1 / -1; }
+  .c-turns { text-align: left; color: var(--text-muted); }
+  .u { display: inline; }
+  .c-time { grid-column: 4; }
+  .go { display: none; }
+}
+/* 窄屏：筛选收进一个按钮，点开再换行展开 */
+@media (max-width: 720px) {
+  .f-toggle { display: inline-flex; }
+  .fitems { display: none; margin-top: 10px; }
+  .fitems.open { display: flex; }
+}
 .r { text-align: right; }
 .title { color: var(--text); font-weight: 600; }
 .title:hover { color: var(--tint); }
 .marks { display: flex; flex-wrap: wrap; gap: 6px; }
 .mark { font-size: var(--fs-footnote); font-weight: 600; padding: 1px 8px; border-radius: var(--r-tag); white-space: nowrap; color: var(--c); background: color-mix(in srgb, var(--c) 12%, transparent); }
-.mark.rw { --c: var(--drift-soft); } .mark.ex { --c: var(--fix); } .mark.unc { --c: var(--question-soft); } .mark.arch { --c: var(--text-muted); }
+.mark.rw { --c: var(--drift-soft); } .mark.ex, .mark.unc, .mark.arch { --c: var(--text-2); }
+.mark.ex, .mark.unc, .mark.arch { background: var(--fill); }
 .pager { justify-content: center; margin-top: 12px; }
 .go a { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: var(--text-muted); }
 .go a:hover { background: var(--fill); color: var(--text); }

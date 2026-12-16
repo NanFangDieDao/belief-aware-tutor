@@ -200,3 +200,18 @@ kbd { font-family: var(--font-mono); font-size: var(--fs-caption); padding: 1px 
 .icon-round:hover, .icon-round[aria-expanded='true'] { background: var(--fill); color: var(--text); }
 .icon-round:active { transform: scale(0.88); transition-duration: 0.08s; }
 @media (pointer: coarse) { .icon-round { width: 44px; height: 44px; } }
+
+/* 紧凑筛选（第 12 轮 W12-08）：不带标签的胶囊下拉与切换胶囊，排成页首下方一行；选了值的变成淡墨 */
+.fchip, .fchip-sel {
+  display: inline-flex; align-items: center; gap: 6px; height: 32px; max-width: 240px; padding: 0 14px; border: none; border-radius: var(--r-pill);
+  background-color: var(--fill); color: var(--text-2); font: inherit; font-size: var(--fs-subhead); font-weight: 600; white-space: nowrap; cursor: pointer;
+  transition: background-color var(--dur-fast), color var(--dur-fast), transform 0.45s var(--spring);
+}
+.fchip-sel { appearance: none; padding-right: 30px; overflow: hidden; text-overflow: ellipsis;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235b6478' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center; background-size: 14px; }
+@media (hover: hover) { .fchip:hover, .fchip-sel:hover { background-color: var(--fill-strong); color: var(--text); } }
+.fchip:active { transform: scale(0.96); transition-duration: 0.1s; }
+.fchip.on, .fchip-sel.on { background-color: var(--tint-soft); color: var(--accent-text); }
+.fchip:focus-visible, .fchip-sel:focus-visible { outline: none; box-shadow: var(--ring); }
+@media (pointer: coarse) { .fchip, .fchip-sel { height: 40px; } }
