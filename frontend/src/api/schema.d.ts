@@ -1618,6 +1618,13 @@ export interface components {
             created_at: string;
             /** Group */
             group?: string | null;
+            /** Expires At */
+            expires_at?: string | null;
+            /**
+             * Logged In
+             * @default 0
+             */
+            logged_in: number;
         };
         /** Best */
         Best: {

@@ -23,3 +23,15 @@ def test_invite_batches_listed(kb):  # noqa: F811
     assert client.post(f'{API}/courses/{cid}/invites/b-一班/revoke').status_code == 200
     rows = {r['batch']: r for r in client.get(f'{API}/courses/{cid}/invite-batches').json()}
     assert rows['b-一班']['active'] == 0
+
+
+def test_invite_batches_expiry_and_logins(kb):  # noqa: F811
+    """TC-219（U13-04）：账号批次带有效期（批内最晚，不限期为空）和登录过的账号数。"""
+    client, cid, _ = kb
+    r = client.post(f'{API}/invite-batches', json={'role': 'student', 'count': 2, 'batch': 'b-限期', 'group': '限期班',
+                                                    'expires_at': '2027-01-31T15:59:59Z'})
+    assert r.status_code == 200
+    _students(client, cid, 'b-不限', '不限班', n=1)
+    rows = {x['batch']: x for x in client.get(f'{API}/invite-batches').json()}
+    assert rows['b-限期']['expires_at'] == '2027-01-31T15:59:59Z' and rows['b-限期']['logged_in'] == 0
+    assert rows['b-不限']['expires_at'] is None
