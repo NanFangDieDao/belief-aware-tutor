@@ -58,7 +58,7 @@ const sum = computed(() => {
       <StatTile tone="ink" icon="people" label="来过的学生" unit="人" :value="sum.came" :hint="`名单共 ${sum.total} 人`" :index="0" />
       <StatTile tone="teal" icon="bubble" label="对话" unit="次" :value="sum.convs" :hint="`${sum.turns} 轮`" :index="1" />
       <StatTile tone="pine" icon="check" label="练习通过率" unit="%" :value="sum.rate" :hint="sum.subs ? `${sum.subs} 次提交` : '还没有提交'" :index="2" />
-      <StatTile tone="ochre" icon="question" label="仍有误解" unit="人" :value="sum.mu" :hint="sum.mu ? `共 ${sum.muN} 条` : '没有'" :index="3" />
+      <StatTile :tone="sum.mu === 0 ? 'neutral' : 'ochre'" icon="question" label="仍有误解" unit="人" :value="sum.mu" :hint="sum.mu ? `共 ${sum.muN} 条` : '没有'" :index="3" />
     </div>
     <section class="surface panel table-wrap rise">
       <table class="data">

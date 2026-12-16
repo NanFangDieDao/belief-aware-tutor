@@ -213,8 +213,8 @@ function onGlobalKey(e: KeyboardEvent) {
   else if (e.key === 'Escape' && cv.panelOpen && !e.defaultPrevented) cv.openPanel(false)
 }
 const suggestionIcon = (s: Suggestion) => (s.label.startsWith('再练') ? 'code' : s.label.startsWith('接着') ? 'arrow' : 'book')
-// 第 13 轮 U13-05：开场建议按语义上色（再练一下 = 松绿练习，接着学 = 墨蓝学习，从这里开始 = 青色新内容）
-const suggestionTone = (s: Suggestion) => (s.label.startsWith('再练') ? 'sem-pine' : s.label.startsWith('接着') ? 'sem-ink' : 'sem-teal')
+// 第 13 轮 U13-05：开场建议按语义上色（再练一下 = 松绿练习；接着学、从这里开始都是学习内容 = 墨蓝，R13-23 起不用青）
+const suggestionTone = (s: Suggestion) => (s.label.startsWith('再练') ? 'sem-pine' : 'sem-ink')
 const splitLabel = (s: Suggestion) => { const i = s.label.indexOf('：'); return i < 0 ? ['', s.label] : [s.label.slice(0, i), s.label.slice(i + 1)] }
 const showRef = (c: Cite, e: Event) => openCite(c, e.currentTarget as HTMLElement, true)
 

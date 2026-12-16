@@ -2,15 +2,17 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { ApiError } from '@/api/client'
 
 /** 出错提示不自动消失，由用户关闭（accessibility.md › Cognitive：少用限时消失的界面元素）。 */
+// 提示条落在工具栏下方，不盖住工具栏里的分段标签和按钮（第 13 轮 R13-26a）
+const TOAST_TOP = 72
 export function toastError(e: unknown) {
   if (e instanceof ApiError && e.code === 'E_AUTH_REQUIRED') return   // 由登录失效的统一处理转到登录页（U6-01）
-  ElMessage({ type: 'error', message: e instanceof ApiError ? e.message : '没有完成，请再试一次', grouping: true, duration: 0, showClose: true })
+  ElMessage({ type: 'error', message: e instanceof ApiError ? e.message : '没有完成，请再试一次', grouping: true, offset: TOAST_TOP, duration: 0, showClose: true })
 }
 export function toastInfo(message: string) {
-  ElMessage({ type: 'info', message, grouping: true, duration: 6000, showClose: true })
+  ElMessage({ type: 'info', message, grouping: true, offset: TOAST_TOP, duration: 6000, showClose: true })
 }
 export function toastOk(message: string) {
-  ElMessage({ type: 'success', message, grouping: true })
+  ElMessage({ type: 'success', message, grouping: true, offset: TOAST_TOP })
 }
 /** 确认框的按钮写出动作本身（alerts.md › Buttons：避免“确定”，用描述结果的动词）。 */
 export function confirmAction(message: string, title = '请确认', ok = '确定', cancel = '取消', danger = false) {

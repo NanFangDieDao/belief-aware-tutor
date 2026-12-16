@@ -56,7 +56,7 @@ const drop = (g: GroupRow, id: number) => run(api.patch<GroupsOut>(`/groups/${g.
 <template>
   <section class="surface panel groups rise" data-test="groups">
     <div class="panel-head sem-head sem-ink">
-      <h2 class="sem-h"><span class="sem-ic"><Icon name="people" :size="13" /></span>班级<span v-if="data" class="cnt num">{{ data.groups.length }} 个</span></h2>
+      <h2 class="sem-h"><span class="sem-ic"><Icon name="people" :size="13" /></span>班级</h2>
       <button class="btn btn-tinted btn-sm" type="button" :disabled="busy" data-test="group-new" @click="create"><Icon name="plus" :size="14" />新建班级</button>
     </div>
     <div v-if="!data" class="skel-rows"><span v-for="i in 2" :key="i" class="skel" /></div>

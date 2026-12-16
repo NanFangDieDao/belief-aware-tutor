@@ -288,7 +288,9 @@ const scopeText = (l: LectureOut) => (l.scope.mode === 'course' ? '随课程' : 
 .ratio { display: block; width: 100%; max-width: 200px; height: 10px; border-radius: 5px; background: var(--ochre); overflow: hidden; }
 .ratio > i { display: block; height: 100%; border-radius: 5px; background: var(--pine); transition: width 0.6s var(--ease-out); }
 /* 右栏：环形图（松绿已生效、赭待确认）+ 要处理的讲义 */
-.side { display: grid; gap: 16px; position: sticky; top: 84px; }
+/* R13-20：右栏和清单的轨道都按 minmax(0, 1fr)，长讲义名只省略、不把右栏撑出主区（1290 边栏展开时曾横向滚动） */
+.side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; position: sticky; top: 84px; min-width: 0; }
+.side > * { min-width: 0; }
 .todo.plain { margin: 0; padding: 0; border: none; }
 .todo-row.sem-teal:hover, .todo-row.sem-seal:hover, .todo-row.sem-ink:hover { background: var(--c-soft); }
 .todo-row[class*='sem-'] .chip-solid { background: var(--c-text); }
@@ -305,7 +307,8 @@ const scopeText = (l: LectureOut) => (l.scope.mode === 'course' ? '随课程' : 
 .legend li { display: flex; align-items: center; gap: 8px; }
 .legend i { width: 10px; height: 10px; border-radius: 3px; background: var(--c); }
 .legend .num { font-weight: 700; color: var(--c-text); }
-.todo { list-style: none; margin: 16px 0 0; padding: 12px 0 0; border-top: 1px solid var(--divider); display: grid; gap: 2px; }
+.todo { list-style: none; margin: 16px 0 0; padding: 12px 0 0; border-top: 1px solid var(--divider); display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.todo > li { min-width: 0; }
 .todo-row { display: flex; align-items: center; gap: 10px; padding: 8px 8px; margin: 0 -8px; border-radius: 10px; color: var(--text); text-decoration: none !important; font-size: var(--fs-subhead); }
 .todo-row:hover { background: var(--ochre-soft); }
 .todo-row .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

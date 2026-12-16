@@ -221,7 +221,7 @@ kbd { font-family: var(--font-mono); font-size: var(--fs-caption); padding: 1px 
 .sem-teal { --c: var(--teal); --c-text: var(--teal-text); --c-soft: var(--teal-soft); --c-on: var(--teal-on); --c-tint: var(--teal-tint); }
 .sem-pine { --c: var(--pine); --c-text: var(--pine-text); --c-soft: var(--pine-soft); --c-on: var(--pine-on); --c-tint: var(--pine-tint); }
 .sem-ochre { --c: var(--ochre); --c-text: var(--ochre-text); --c-soft: var(--ochre-soft); --c-on: var(--ochre-on); --c-tint: var(--ochre-tint); }
-.sem-seal { --c: var(--seal); --c-text: var(--drift-soft); --c-soft: var(--seal-soft); --c-on: var(--seal-on); }
+.sem-seal { --c: var(--seal); --c-text: var(--drift-soft); --c-soft: var(--seal-soft); --c-on: var(--seal-on); --c-tint: var(--seal-tint); }
 /* 分组标题：前面一枚语义色的实色小圆标 */
 .sem-h { display: flex; align-items: center; gap: 9px; }
 .sem-ic { width: 24px; height: 24px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center; background: var(--c, var(--ink)); color: #f5f7fc; box-shadow: 0 4px 10px -5px var(--c, var(--ink)); }

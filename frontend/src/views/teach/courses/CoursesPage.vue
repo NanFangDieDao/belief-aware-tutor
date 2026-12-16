@@ -87,7 +87,7 @@ async function create() {
     <div v-if="cards && live.length" class="kpis" data-test="course-counts">
       <StatTile tone="ink" icon="people" label="开放中" unit="门" :value="totals.open" :hint="totals.closed ? `${totals.closed} 门不开放` : '都已开放'" :index="0" />
       <StatTile tone="teal" icon="bubble" label="近 7 天有提问" unit="门" :value="totals.asked" :hint="totals.today ? `今天 ${totals.today} 门课有人来` : '今天还没有人来'" :index="1" />
-      <StatTile tone="ochre" icon="question" label="待确认" unit="条" :value="totals.pending" :hint="totals.pending ? `${totals.pendingCourses} 门课` : '都已确认'" :index="2" />
+      <StatTile :tone="totals.pending === 0 ? 'neutral' : 'ochre'" icon="question" label="待确认" unit="条" :value="totals.pending" :hint="totals.pending ? `${totals.pendingCourses} 门课` : '都已确认'" :index="2" />
     </div>
     <ToolbarItems area="trailing">
       <button class="btn btn-primary" type="button" :aria-expanded="nc.open" data-test="course-new" @click="nc.open = !nc.open"><Icon name="plus" :size="16" />新建课程</button>

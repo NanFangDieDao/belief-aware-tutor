@@ -13,10 +13,12 @@ const props = defineProps<{
 }>()
 const shown = useCountUp(toRef(props, 'value'), 800)
 const text = computed(() => (props.value === null || props.value === undefined ? '—' : Math.round(shown.value).toLocaleString('zh-CN')))
-const TONES = ['ink', 'teal', 'pine', 'ochre', 'seal']
+const TONES = ['ink', 'teal', 'pine', 'ochre', 'seal', 'neutral']
 const tone = computed(() => (TONES.includes(props.tone || '') ? props.tone! : 'ink'))
 const vars = computed(() => {
   const t = tone.value
+  // neutral：数值为 0、没有要处理的事时用（如“待确认 0”，R13-25）
+  if (t === 'neutral') return { '--c': 'var(--text-dim)', '--c-text': 'var(--text-2)', '--c-soft': 'var(--surface)', '--c-on': 'var(--on-band-2)', '--c-tint': 'var(--surface-2)' }
   return t === 'seal'
     ? { '--c': 'var(--seal)', '--c-text': 'var(--drift-soft)', '--c-soft': 'var(--seal-soft)', '--c-on': 'var(--seal-on)' }
     : { '--c': `var(--${t})`, '--c-text': `var(--${t}-text)`, '--c-soft': `var(--${t}-soft)`, '--c-on': `var(--${t}-on)`, '--c-tint': `var(--${t}-tint)` }

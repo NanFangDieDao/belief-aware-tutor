@@ -135,7 +135,7 @@ async function save() {
     </form>
 
     <aside class="side">
-      <section class="surface panel verdict rise" :class="state.running || !state.latest ? 'sem-ochre' : 'sem-teal'" style="--i: 1" aria-live="polite" data-test="config-verdict">
+      <section class="surface panel verdict rise" :class="state.running || !state.latest ? 'sem-ochre' : 'sem-ink'" style="--i: 1" aria-live="polite" data-test="config-verdict">
         <div class="panel-head sem-head">
           <h2 class="sem-h"><span class="sem-ic"><Icon name="shield" :size="13" /></span>体检结论</h2>
           <span class="dim num v-model" :title="tutorName">{{ tutorName }}</span>

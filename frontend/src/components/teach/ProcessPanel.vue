@@ -8,7 +8,8 @@ import { api } from '@/api/client'
 import type { AuditRef, Process } from '@/api/types'
 import { fmtStance, toastError } from '@/ui'
 
-const props = defineProps<{ turnId: number }>()
+// side：对话详情宽屏右栏里的样子（第 13 轮 R13-21）——核对与改写放最前（改写过为朱、没问题为松绿），查阅的讲义青、学生这句话墨蓝、立场与误解赭，每组一条同色页头
+const props = defineProps<{ turnId: number; side?: boolean }>()
 const emit = defineEmits<{ audit: [{ id: number; text: string }] }>()
 const p = ref<Process | null>(null)
 const starting = ref('')
@@ -45,12 +46,12 @@ async function analyze(node: string, idx: number, text: string) {
 </script>
 
 <template>
-  <div class="proc" aria-label="详细过程">
+  <div class="proc" :class="{ side }" aria-label="详细过程">
     <div v-if="!p" class="skel-rows" aria-hidden="true"><span v-for="i in 3" :key="i" class="skel" /></div>
     <template v-else>
       <!-- 查阅的讲义 -->
-      <section class="grp">
-        <h4><Icon name="book" :size="14" />查阅的讲义</h4>
+      <section class="grp g-ret sem-teal">
+        <h4><Icon name="book" :size="14" />查阅的讲义<span v-if="p.retrieval.length" class="h-n num">{{ p.retrieval.filter((x) => x.cited).length }}/{{ p.retrieval.length }} 被引用</span></h4>
         <ol v-if="p.retrieval.length" class="ret">
           <li v-for="r in p.retrieval" :key="r.n" :class="{ used: r.cited }">
             <div class="r-head">
@@ -73,14 +74,14 @@ async function analyze(node: string, idx: number, text: string) {
       </section>
 
       <!-- 学生这句话 -->
-      <section v-if="p.utterance || p.code_runs.length" class="grp">
+      <section v-if="p.utterance || p.code_runs.length" class="grp g-utt sem-ink">
         <h4><Icon name="person" :size="14" />学生这句话</h4>
         <p v-if="p.utterance?.plain">{{ p.utterance.plain }}<template v-if="p.utterance.claimed_output && p.utterance.claimed_output !== 'na'">；提到了运行结果，{{ p.utterance.reproduced === null ? '没有运行核实' : p.utterance.reproduced ? '运行后与学生说的一致' : '运行后与学生说的不一致' }}</template>。</p>
         <div v-for="(r, i) in p.code_runs" :key="i" class="run" :class="{ bad: !r.ok }"><span class="dim">运行了学生的代码</span><pre>{{ r.ok ? r.stdout || '（没有输出）' : r.stderr }}</pre></div>
       </section>
 
       <!-- 回应方式 -->
-      <section v-if="p.plan" class="grp">
+      <section v-if="p.plan" class="grp g-plan">
         <h4><Icon name="compose" :size="14" />回应方式</h4>
         <p>
           {{ MODE[p.plan.mode] || p.plan.mode }}<template v-if="p.plan.exercise">（{{ p.plan.exercise.difficulty }}）</template>
@@ -93,8 +94,8 @@ async function analyze(node: string, idx: number, text: string) {
       </section>
 
       <!-- 核对讲解 -->
-      <section class="grp">
-        <h4><Icon name="shield" :size="14" />核对讲解</h4>
+      <section class="grp g-check" :class="p.n_rewrites ? 'sem-seal' : 'sem-pine'">
+        <h4><Icon name="shield" :size="14" />核对讲解<span v-if="p.n_rewrites" class="h-n">改写 {{ p.n_rewrites }} 次</span><span v-else-if="p.route && p.route !== 'off' && !p.talk" class="h-n">通过</span></h4>
         <p>
           <template v-if="p.talk">与课程内容无关，没有核对</template>
           <template v-else>{{ ROUTE[p.route || ''] || '—' }}</template><template v-if="p.route_reason.length">：{{ p.route_reason.map((x) => REASON[x] || x).join('、') }}</template>。
@@ -118,7 +119,7 @@ async function analyze(node: string, idx: number, text: string) {
       </section>
 
       <!-- 立场与误解的变化 -->
-      <section v-if="p.stances.length || p.misconceptions.length" class="grp">
+      <section v-if="p.stances.length || p.misconceptions.length" class="grp g-chg sem-ochre">
         <h4><Icon name="target" :size="14" />立场与误解的变化</h4>
         <ul class="chg">
           <li v-for="x in p.stances" :key="x.node_id">
@@ -143,6 +144,7 @@ async function analyze(node: string, idx: number, text: string) {
         </ul>
       </section>
 
+      <slot />
       <p class="cost dim num">导师 {{ p.cost.tutor_calls ?? 0 }} 次 · 审稿 {{ p.cost.reviewer_calls ?? 0 }} 次<template v-if="p.cost.tokens"> · {{ p.cost.tokens.toLocaleString('zh-CN') }} 令牌</template> · {{ ((p.cost.latency_ms || 0) / 1000).toFixed(1) }} 秒</p>
     </template>
   </div>
@@ -187,4 +189,17 @@ p { margin: 0 0 4px; color: var(--text-2); line-height: 1.6; }
 .link:hover { background: var(--fill); }
 .link:disabled { opacity: 0.5; cursor: default; }
 .cost { margin: 6px 0 0; font-size: var(--fs-caption); }
+.h-n { margin-left: auto; font-weight: 600; }
+/* 右栏样式：分组各带一条语义色页头，核对放最前 */
+.proc.side { display: flex; flex-direction: column; gap: 12px; padding: 0; background: none; box-shadow: none; }
+.side .grp { flex-shrink: 0; padding: 0 14px 12px; border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-card), var(--shadow-sm); overflow: hidden; }
+.side .grp + .grp { border-top: none; }
+.side .grp h4 { margin: 0 -14px 10px; padding: 9px 14px; background: var(--c-tint, var(--surface-2)); color: var(--c-text, var(--text-2)); font-size: var(--fs-subhead); }
+.side .g-check.sem-seal h4 { background: var(--seal-soft); }
+.side .g-check { order: -3; } .side .g-ret { order: -2; } .side :deep(.g-ex) { order: -1; } .side .g-utt { order: 1; } .side .g-plan { order: 2; }
+.side .ret li.used { border-color: var(--teal); }
+.side .r-n { color: var(--teal-text); }
+.side .cost { order: 9; padding: 0 4px; }
+.side .chip.ok { color: var(--pine-text); background: var(--pine-soft); }
+.side .chip.pr { color: var(--ochre-text); background: var(--ochre-soft); }
 </style>

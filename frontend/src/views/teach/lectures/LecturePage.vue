@@ -353,8 +353,8 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
     <div v-if="summary" class="grid grid-4 tiles">
       <StatTile label="知识点" :value="summary.topics" :hint="`来自 ${summary.sections} 节${summary.coverage != null ? ` · 原文覆盖 ${Math.round(summary.coverage * 100)}%` : ''}`" icon="book" tone="ink" :index="0" />
       <StatTile label="已生效条目" :value="effective" :hint="effHint" icon="check" tone="pine" :index="1" />
-      <StatTile label="待确认" :value="pendingCount" icon="question" tone="ochre" :index="2" />
-      <StatTile label="讲义片段" :value="summary.chunks" icon="bubble" tone="teal" :index="3" />
+      <StatTile label="待确认" :value="pendingCount" :icon="pendingCount ? 'question' : 'check'" :tone="pendingCount ? 'ochre' : 'neutral'" :hint="pendingCount ? '' : '都已处理'" :index="2" />
+      <StatTile label="讲义片段" :value="summary.chunks" icon="page" tone="ink" :index="3" />
     </div>
 
     <section v-if="summary?.injections?.length" class="surface panel inj rise" data-test="injections">
@@ -393,6 +393,7 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
                 <span v-else-if="!r.base.topic" class="pill">没有可核对的内容</span>
                 <template v-else>
                   <span v-if="r.base.pending" class="sem-pill sem-ochre" data-test="section-pending"><i class="pdot" aria-hidden="true" />{{ r.base.pending }} 条待确认</span>
+                  <span class="sbar" aria-hidden="true"><i :style="{ width: `${(100 * r.base.effective) / Math.max(1, r.base.effective + r.base.pending)}%` }" /></span>
                   <span class="eff" data-test="section-done">{{ r.base.effective }} 条生效</span>
                 </template>
               </template>
@@ -504,11 +505,13 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
 .disc { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 200px; padding: 4px 0; border: none; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .caret { color: var(--text-dim); transition: transform 0.35s var(--spring); flex-shrink: 0; }
 .caret.on { transform: rotate(90deg); }
-.n { width: 24px; height: 24px; flex-shrink: 0; display: grid; place-items: center; border-radius: 50%; background: var(--ink-tint); color: var(--ink-text); font-size: var(--fs-footnote); font-weight: 700; }
+.n { width: 24px; height: 24px; flex-shrink: 0; display: grid; place-items: center; border-radius: 50%; background: var(--ink); color: var(--ink-on); font-size: var(--fs-footnote); font-weight: 700; }
 .st-title { font-weight: 600; min-width: 0; }
 .loc { flex-shrink: 0; }
 .pill { flex-shrink: 0; height: 22px; padding: 0 8px; display: inline-flex; align-items: center; border-radius: var(--r-tag); font-size: var(--fs-footnote); font-weight: 600; color: var(--text-muted); background: var(--fill); }
 .eff { flex-shrink: 0; white-space: nowrap; color: var(--pine-text); font-size: var(--fs-footnote); font-weight: 600; }
+.sbar { width: 96px; height: 8px; flex-shrink: 0; border-radius: 4px; background: var(--ochre); overflow: hidden; }
+.sbar > i { display: block; height: 100%; border-radius: inherit; background: var(--pine); }
 .pdot { width: 7px; height: 7px; border-radius: 50%; background: var(--ochre); }
 .lp-band :deep(.b-title) { align-items: center; }
 .lp-band .eyebrow { color: var(--text-muted); }
@@ -545,5 +548,5 @@ li.skipped .n { visibility: hidden; }
 .bar-leave-active { transition: opacity 0.15s var(--ease), transform 0.15s var(--ease-in); }
 .bar-enter-from, .bar-leave-to { opacity: 0; transform: translateY(12px); }
 @media (prefers-reduced-motion: reduce) { .bar-enter-active, .bar-leave-active, .menu-enter-active, .menu-leave-active { transition: opacity 0.15s linear; } .bar-enter-from, .bar-leave-to, .menu-enter-from, .menu-leave-to { transform: none; } }
-@media (max-width: 720px) { .loc { display: none; } .why, .src, .tp-in { margin-left: 0; } }
+@media (max-width: 720px) { .loc, .sbar { display: none; } .why, .src, .tp-in { margin-left: 0; } }
 </style>

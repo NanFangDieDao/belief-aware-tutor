@@ -28,19 +28,19 @@ const STATE: Record<ProgressSection['state'], { label: string; cls: string }> = 
   new: { label: '未开始', cls: 'new' }, learned: { label: '已学', cls: 'learned' },
   practiced: { label: '已练', cls: 'practiced' }, review: { label: '建议巩固', cls: 'review' },
 }
-// 墨带上的关键数字（第 13 轮 U13-05）：章节（墨蓝）· 已学 / 已练（松绿，掌握）· 建议巩固（赭，待处理）
+// 墨带上的关键数字（第 13 轮 U13-05）：章节、已学（墨蓝，学习；R13-24 与教师端统一）· 已练（松绿，练习）· 建议巩固（赭，待处理）
 const tiles = computed(() => {
   const s = data.value?.summary
   return [
-    { k: '章节', v: s?.sections, tone: 'ink', icon: 'book', hint: data.value ? `${data.value.lectures.length} 份讲义` : '' }, { k: '已学', v: s?.learned, tone: 'pine', icon: 'check' },
-    { k: '已练', v: s?.practiced, tone: 'pine', icon: 'pencil' }, { k: '建议巩固', v: s?.review, tone: 'ochre', icon: 'question' },
+    { k: '章节', v: s?.sections, tone: 'ink', icon: 'book', hint: data.value ? `${data.value.lectures.length} 份讲义` : '' }, { k: '已学', v: s?.learned, tone: 'ink', icon: 'check' },
+    { k: '已练', v: s?.practiced, tone: 'pine', icon: 'pencil' }, { k: '建议巩固', v: s?.review, tone: s?.review === 0 ? 'neutral' : 'ochre', icon: 'question' },
   ]
 })
 const touched = (secs: ProgressSection[]) => secs.filter((x) => x.state !== 'new').length
-// 每份讲义的标题行按掌握程度上色：有建议巩固的节是赭，学过的是松绿，还没开始是墨蓝（学习内容；第 13 轮复看由中性灰改，避免整屏未开始的讲义一片灰）
+// 每份讲义的标题行按情况上色：有建议巩固的节是赭，练过的是松绿，其余（学过、还没开始）是墨蓝（学习内容）
 // 整页只有一个主按钮：全局下一节该学的（按讲义顺序第一节还没开始的）
 const nextUp = computed(() => (data.value?.lectures || []).flatMap((l) => l.sections).find((x) => x.state === 'new')?.section_id)
-const lecTone = (secs: ProgressSection[]) => (secs.some((x) => x.state === 'review') ? 'sem-ochre' : touched(secs) ? 'sem-pine' : 'sem-ink')
+const lecTone = (secs: ProgressSection[]) => (secs.some((x) => x.state === 'review') ? 'sem-ochre' : secs.some((x) => x.state === 'practiced') ? 'sem-pine' : 'sem-ink')
 const overall = computed(() => {
   const all = (data.value?.lectures || []).flatMap((l) => l.sections)
   return { done: touched(all), total: all.length }
@@ -108,7 +108,7 @@ async function practice(sec: ProgressSection) {
             <button class="btn btn-sm" :class="sec.section_id === nextUp ? 'btn-primary' : 'btn-plain'" type="button" :disabled="going !== null" @click="study(sec)">
               <span v-if="going === sec.section_id && goingKind === 'study'" class="spinner" aria-hidden="true" />{{ sec.state === 'new' ? '从这里开始' : '再学一遍' }}
             </button>
-            <button class="btn btn-sm" :class="sec.state === 'review' ? 'btn-practice' : 'btn-ghost'" type="button" :disabled="going !== null" @click="practice(sec)">
+            <button class="btn btn-sm btn-practice" type="button" :disabled="going !== null" @click="practice(sec)">
               <span v-if="going === sec.section_id && goingKind === 'practice'" class="spinner" aria-hidden="true" />练一练
             </button>
           </div>
@@ -129,24 +129,26 @@ async function practice(sec: ProgressSection) {
 .ov-t { display: grid; gap: 2px; font-size: var(--fs-subhead); color: var(--on-band-2); }
 .ov-t b { color: var(--on-band); font-size: var(--fs-callout); }
 .lecs { display: grid; gap: 16px; }
-/* 建议巩固的节：练一练用松绿描边、松绿字（练习与掌握） */
+/* 练一练一律松绿描边、松绿字（练习；R13-29 同一列只用一种样式） */
 .btn-practice { background: var(--surface); color: var(--pine-text); box-shadow: inset 0 0 0 1.5px var(--pine); }
 .btn-practice:not(:disabled):hover { background: var(--pine-soft); }
 .lec-prog { display: inline-flex; align-items: center; gap: 10px; font-size: var(--fs-footnote); color: var(--c-text); font-weight: 600; }
 .lec-prog .bar { display: block; width: 160px; height: 8px; border-radius: 4px; background: rgba(17, 26, 46, 0.08); overflow: hidden; }
-.lec-prog .bar > i { display: block; height: 100%; border-radius: 4px; background: var(--pine); transition: width 0.8s var(--ease-out); }
+.lec-prog .bar > i { display: block; height: 100%; border-radius: 4px; background: var(--c); transition: width 0.8s var(--ease-out); }
 .sec { display: flex; align-items: center; gap: 12px; min-height: 44px; }
 .n { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: var(--surface-2); color: var(--text-muted); font-family: var(--font-display); font-size: var(--fs-footnote); font-weight: 600; flex-shrink: 0; }
-/* 节号圆标跟着状态上色：学过 / 练过是松绿淡底，建议巩固是赭淡底，未开始保持灰 */
-.n.learned, .n.practiced { background: var(--pine-soft); color: var(--pine-text); }
+/* 节号圆标跟着状态上色：学过墨蓝淡底、练过松绿淡底、建议巩固赭淡底，未开始保持灰 */
+.n.learned { background: var(--ink-soft); color: var(--ink-text); }
+.n.practiced { background: var(--pine-soft); color: var(--pine-text); }
 .n.review { background: var(--ochre-soft); color: var(--ochre-text); }
 .sec-main { flex: 1; min-width: 0; }
 .sec-t { font-size: var(--fs-callout); }
 .acts { display: flex; gap: 6px; flex-shrink: 0; }
 .state { font-size: var(--fs-footnote); font-weight: 600; padding: 2px 9px; border-radius: var(--r-pill); white-space: nowrap; color: var(--c-text); background: var(--c-soft); }
 .state.new { --c-text: var(--question-soft); --c-soft: var(--fill); }
-/* 状态一律是淡底胶囊（不像按钮）：已学 / 已练松绿，建议巩固赭，未开始灰 */
-.state.learned, .state.practiced { --c-text: var(--pine-text); --c-soft: var(--pine-soft); }
+/* 状态一律是淡底胶囊（不像按钮）：已学墨蓝、已练松绿（与教师端学生详情相同），建议巩固赭，未开始灰 */
+.state.learned { --c-text: var(--ink-text); --c-soft: var(--ink-soft); }
+.state.practiced { --c-text: var(--pine-text); --c-soft: var(--pine-soft); }
 .state.review { --c-text: var(--ochre-text); --c-soft: var(--ochre-soft); }
 /* 手机宽度：入口按钮与状态标签移到章节名下面一行，章节名不被挤窄 */
 @media (max-width: 600px) {

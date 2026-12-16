@@ -72,6 +72,15 @@ const leftText = (r: Row) => {
 }
 const leftPct = (r: Row) => Math.min(100, (100 * left(r)) / (24 * 3600e3))
 const ready = computed(() => rows.value?.filter((r) => r.status === 'done').length ?? 0)
+const FILES = [
+  { f: 'conversations.jsonl', t: '对话', d: '每段对话一行：学生编号、开始时间、所用模型' },
+  { f: 'turns.jsonl', t: '轮次', d: '学生说的话、导师的回复和每一步的检查记录' },
+  { f: 'retrievals.jsonl', t: '讲义片段', d: '每一轮查阅了哪些讲义段落' },
+  { f: 'events.jsonl', t: '核对记录', d: '初稿哪里有问题、怎么改的' },
+  { f: 'exercises.jsonl', t: '练习', d: '题目、隐藏测试、参考解答和每次提交' },
+  { f: 'llm_calls.jsonl', t: '模型调用', d: '用途、模型、用时和令牌数，不含提示词与回复' },
+  { f: 'kb_versions.jsonl', t: '知识点', d: '对话所用讲义知识的快照' },
+]
 </script>
 
 <template>
@@ -97,30 +106,29 @@ const ready = computed(() => rows.value?.filter((r) => r.status === 'done').leng
           <label class="field"><span>截止日期</span><input v-model="until" class="input num" type="date" /></label>
         </div>
         <button class="btn btn-primary go" type="button" :disabled="busy" data-test="export-start" @click="start">{{ busy ? '正在发起…' : '生成导出文件' }}</button>
-        <details class="what">
+        <details v-if="rows?.length" class="what">
           <summary>导出包里有什么<Icon name="chevron-down" :size="14" class="chev" /></summary>
           <ul class="files">
-            <li><code>conversations.jsonl</code>对话</li>
-            <li><code>turns.jsonl</code>轮次</li>
-            <li><code>retrievals.jsonl</code>讲义片段</li>
-            <li><code>events.jsonl</code>核对记录</li>
-            <li><code>exercises.jsonl</code>练习</li>
-            <li><code>llm_calls.jsonl</code>模型调用</li>
-            <li><code>kb_versions.jsonl</code>知识点</li>
+            <li v-for="f in FILES" :key="f.f"><code>{{ f.f }}</code>{{ f.t }}</li>
           </ul>
           <p class="dim small">学生账号换成随机编号，同一次导出内一致。</p>
         </details>
       </section>
 
       <section class="surface panel recent rise" style="--i: 1" data-test="export-recent">
-        <div class="panel-head sem-head sem-teal">
-          <h2 class="sem-h"><span class="sem-ic"><Icon name="download" :size="13" /></span>最近导出</h2>
+        <div class="panel-head sem-head sem-ink">
+          <h2 class="sem-h"><span class="sem-ic"><Icon :name="rows && !rows.length ? 'archive' : 'download'" :size="13" /></span>{{ rows && !rows.length ? '导出包里有什么' : '最近导出' }}</h2>
           <span v-if="rows?.length" class="dim num">{{ ready }} 个可下载</span>
         </div>
         <div v-if="!rows" class="skel-rows"><span v-for="i in 3" :key="i" class="skel" /></div>
-        <div v-else-if="!rows.length" class="empty">
-          <span class="e-ic"><Icon name="export" :size="22" /></span>
-          <p>还没有导出过</p>
+        <!-- R13-27：还没导出过时，这一栏直接说明导出包里有什么 -->
+        <div v-else-if="!rows.length" class="pack" data-test="export-pack">
+          <p class="p-lead">还没有导出过。导出包是一个 zip，里面有这些文件：</p>
+          <ul class="p-files">
+            <li v-for="f in FILES" :key="f.f"><span class="p-ic" aria-hidden="true"><Icon name="page" :size="15" /></span>
+              <span class="p-txt"><code class="num">{{ f.f }}</code><b>{{ f.t }}</b><span class="dim small">{{ f.d }}</span></span></li>
+          </ul>
+          <p class="dim small">学生账号换成随机编号，同一次导出内一致。</p>
         </div>
         <div v-else class="tbl" role="table" aria-label="最近导出">
           <div class="thead" role="row">
@@ -163,6 +171,14 @@ const ready = computed(() => rows.value?.filter((r) => r.status === 'done').leng
 .dates .input { min-width: 0; width: 100%; padding-inline: 12px; }
 .go { justify-self: stretch; }
 .what { border-top: 1px solid var(--divider); padding-top: 12px; }
+.pack { display: grid; gap: 12px; }
+.p-lead { margin: 0; color: var(--text-2); }
+.p-files { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.p-files li { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: var(--r-card); background: var(--surface-2); }
+.p-ic { width: 30px; height: 30px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center; background: var(--ink-soft); color: var(--ink-text); }
+.p-txt { display: grid; gap: 2px; min-width: 0; }
+.p-txt code { font-family: var(--font-mono); font-size: var(--fs-caption); color: var(--ink-text); overflow-wrap: anywhere; }
+.p-txt b { font-size: var(--fs-subhead); }
 .what summary { display: flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; font-size: var(--fs-subhead); font-weight: 600; color: var(--text-muted); }
 .what summary::-webkit-details-marker { display: none; }
 .what summary:hover { color: var(--text); }
@@ -174,9 +190,6 @@ const ready = computed(() => rows.value?.filter((r) => r.status === 'done').leng
 code { color: var(--text); font-weight: 600; margin-right: 10px; }
 .small { font-size: var(--fs-footnote); margin: 0; }
 .recent { container-type: inline-size; min-height: 220px; }
-.empty { display: grid; justify-items: center; gap: 8px; padding: 36px 0 24px; color: var(--text-muted); }
-.empty p { margin: 0; }
-.e-ic { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: var(--teal-soft); color: var(--teal-text); }
 .tbl { display: grid; margin: 4px calc(-1 * var(--pad)) calc(-1 * var(--pad) + 6px); }
 .thead, .trow { display: grid; grid-template-columns: minmax(200px, 2fr) minmax(110px, 1fr) 76px minmax(120px, 1fr) 92px; gap: 14px; align-items: center; padding: 0 var(--pad); }
 .thead { min-height: 34px; font-size: var(--fs-footnote); font-weight: 600; color: var(--text-muted); }
