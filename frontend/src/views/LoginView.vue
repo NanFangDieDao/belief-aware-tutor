@@ -10,7 +10,6 @@ import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, r
 import { useRoute, useRouter } from 'vue-router'
 import CodeCells from '@/components/CodeCells.vue'
 import LogoMark from '@/components/LogoMark.vue'
-import PopOver from '@/components/PopOver.vue'
 import LandingSlice from '@/components/landing/LandingSlice.vue'
 import { ApiError } from '@/api/client'
 import { HOME, useAuth } from '@/stores/auth'
@@ -30,6 +29,8 @@ const first = ref<HTMLInputElement>()
 const cells = ref<InstanceType<typeof CodeCells>>()
 const go = ref<HTMLButtonElement>()
 const shaking = ref(false)
+const leaving = ref(false)
+const tipOpen = ref(false)
 const scrolled = ref(false)
 const demoReady = ref(false)
 const mm = (q: string) => typeof matchMedia === 'function' && matchMedia(q).matches
@@ -64,8 +65,11 @@ async function submit() {
     const formatted = `${code.value.slice(0, 4)}-${code.value.slice(4)}`
     const me = await auth.login(login.value.trim(), formatted)
     const next = route.query.next as string | undefined
-    await inkOut()
-    router.replace(next && next.startsWith('/') ? next : HOME[me.user.role])
+    const ink = inkOut()
+    // 墨色铺到大半时就开始换页（新页面在墨下面挂好），铺满且换好后再淡出
+    await new Promise((r) => setTimeout(r, reduce ? 0 : 180))
+    await Promise.all([router.replace(next && next.startsWith('/') ? next : HOME[me.user.role]), ink.done])
+    ink.fade()
   } catch (e) {
     busy.value = false
     err.value = e instanceof ApiError ? e.message : '登录失败，请重试'
@@ -79,23 +83,29 @@ async function submit() {
   }
 }
 
-// 登录成功：墨色从“进入”按钮化开铺满全屏，进入系统后再淡出（遮罩挂在 body 上，换页时不随登录页一起消失）
-async function inkOut() {
-  if (reduce || typeof document.body.animate !== 'function') return
+// 登录成功：墨色从“进入”按钮化开（软边的墨团放大，不是硬边圆盘），卡片同时下沉淡出；铺满即换页，换页后墨色淡出。
+// 遮罩挂在 body 上、不接指针，新页面一挂上就能操作；墨色铺到大半时就开始换页。回车到新页面可操作约 0.5 秒（L13-04）。
+const VEIL_MS = 340
+function inkOut(): { done: Promise<void>; fade: () => void } {
+  const none = { done: Promise.resolve(), fade: () => {} }
+  if (reduce || typeof document.body.animate !== 'function') return none
   const r = go.value?.getBoundingClientRect()
   const x = r ? r.left + r.width / 2 : innerWidth / 2, y = r ? r.top + r.height / 2 : innerHeight / 2
-  const far = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))
+  // 墨团直径：盖住最远的角，再留出软边
+  const far = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)) * 2.5
   const veil = document.createElement('div')
   veil.setAttribute('aria-hidden', 'true')
-  veil.style.cssText = 'position:fixed;inset:0;z-index:9999;pointer-events:none;background:radial-gradient(120% 120% at ' + x + 'px ' + y + 'px,#2a4aa8 0%,#1a3184 40%,#14256a 100%)'
+  veil.style.cssText = `position:fixed;z-index:9999;pointer-events:none;left:${x - far / 2}px;top:${y - far / 2}px;width:${far}px;height:${far}px;border-radius:50%;` +
+    'background:radial-gradient(closest-side,#1a3184 0%,#16296f 58%,rgba(20,37,106,.92) 70%,rgba(20,37,106,0) 82%);will-change:transform,opacity;transform:scale(.02)'
   document.body.appendChild(veil)
-  await veil.animate([{ clipPath: `circle(0px at ${x}px ${y}px)` }, { clipPath: `circle(${far}px at ${x}px ${y}px)` }],
-    { duration: 560, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'forwards' }).finished.catch(() => {})
-  // 换页后再淡出
-  setTimeout(() => {
-    veil.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 460, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', fill: 'forwards' }).finished
+  leaving.value = true
+  const done = veil.animate([{ transform: 'scale(.02)' }, { transform: 'scale(1)' }], { duration: VEIL_MS, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'forwards' })
+    .finished.then(() => {}).catch(() => {})
+  const fade = () => {
+    veil.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', fill: 'forwards' }).finished
       .catch(() => {}).finally(() => veil.remove())
-  }, 260)
+  }
+  return { done, fade }
 }
 
 // 舞台：几层墨迹随指针视差移动（rAF 节流、插值跟随）；卡片跟着指针倾斜，高光跟着指针走，离开时弹回
@@ -172,11 +182,11 @@ onBeforeUnmount(() => io?.disconnect())
 <template>
   <div class="landing">
     <section class="hero" @pointermove="onMove" @pointerleave="onLeave">
-      <!-- 深墨舞台：底色渐变 + 三层墨迹（不同速度的视差）+ 指针处的微光 -->
+      <!-- 深墨舞台：底色渐变 + 墨迹纹理 + 四团在水里化开的墨（不同速度的视差）+ 指针处的微光 -->
       <div ref="stage" class="stage">
         <div class="layer l1" aria-hidden="true" />
         <div class="layer l2" aria-hidden="true" />
-        <div class="layer l3" aria-hidden="true"><i /><i /><i /></div>
+        <div class="layer l3" aria-hidden="true"><i /><i /><i /><i /></div>
         <div class="glow" :class="{ on: inStage }" aria-hidden="true" />
       </div>
 
@@ -185,12 +195,20 @@ onBeforeUnmount(() => io?.disconnect())
         <p class="sub rise" style="--i: 2">老师放进讲义，学生随时提问、随手练习。每个回答都标着讲义里的出处。</p>
       </div>
 
-      <div class="card-wrap">
+      <!-- 舞台上的问候：与左边标题同一条顶线 -->
+      <div class="greet rise" style="--i: 1">
+        <h2 id="login-title">欢迎回来</h2>
+        <p>用老师发的账号和邀请码登录</p>
+      </div>
+
+      <div class="card-wrap" :class="{ leaving }">
         <div ref="tilt" class="tilt" :class="{ tracking }">
-          <form class="card rise" style="--i: 2" :class="{ shake: shaking }" aria-labelledby="login-title" @submit.prevent="submit" @animationend.self="shaking = false">
+          <!-- 摇动放在外层：入场动画只播一次，摇完不会重播（L13-01） -->
+          <div class="shaker" :class="{ shake: shaking }" @animationend.self="shaking = false">
+          <form class="card rise" style="--i: 2" aria-label="登录" @submit.prevent="submit">
             <div class="hl-follow" aria-hidden="true" />
             <fieldset :disabled="busy">
-              <h2 id="login-title">登录</h2>
+              <h2 class="m-title" aria-hidden="true">登录</h2>
               <label class="field">
                 <span>账号</span>
                 <span class="in-wrap" :class="{ bad: errField }">
@@ -199,14 +217,15 @@ onBeforeUnmount(() => io?.disconnect())
                 </span>
                 <Transition name="msg"><span v-if="caps" class="caps" data-test="caps-hint">大写锁定已开启</span></Transition>
               </label>
-              <div class="field">
-                <span class="lab-row"><span id="code-label">邀请码</span>
-                  <PopOver label="没有邀请码" :width="260" align="end">
-                    <template #trigger="{ attrs }"><button class="no-code" type="button" data-test="no-code" v-bind="attrs">没有邀请码？</button></template>
-                    <template #default><p class="no-code-tip">账号和邀请码由任课老师发放，请向老师索取。</p></template>
-                  </PopOver>
-                </span>
-                <CodeCells ref="cells" v-model="code" :invalid="!!errField" placeholder="XXXX-XXXX" aria-labelledby="code-label" @enter="codeEnter" />
+              <!-- “没有邀请码？”视觉上在标签行右侧，DOM 里排在格子后面，Tab 先到邀请码（L13-08） -->
+              <div class="field code-field">
+                <span id="code-label" class="code-lab">邀请码</span>
+                <div class="code-cells"><CodeCells ref="cells" v-model="code" :invalid="!!errField" placeholder="XXXX-XXXX" aria-labelledby="code-label" @enter="codeEnter" /></div>
+                <button class="no-code" type="button" data-test="no-code" :aria-expanded="tipOpen" aria-controls="no-code-tip" @click="tipOpen = !tipOpen" @keydown.esc="tipOpen = false">没有邀请码？</button>
+                <!-- 说明在标签行和格子之间展开（带指向链接的尖角），不盖住任何输入（L13-05） -->
+                <div id="no-code-tip" class="tip-wrap" :class="{ open: tipOpen }" role="note" :aria-hidden="!tipOpen" data-test="no-code-tip">
+                  <div class="tip-in"><div class="tip-pad"><p class="no-code-tip">账号和邀请码由任课老师发放，请向老师索取。</p></div></div>
+                </div>
               </div>
               <Transition name="msg"><p v-if="err" class="err" role="alert" data-test="login-error">{{ err }}</p></Transition>
               <button ref="go" class="go" :class="{ ready, busy }" :disabled="!ready" type="submit" data-test="login-go">
@@ -216,6 +235,7 @@ onBeforeUnmount(() => io?.disconnect())
               </button>
             </fieldset>
           </form>
+          </div>
         </div>
       </div>
 
@@ -266,54 +286,80 @@ onBeforeUnmount(() => io?.disconnect())
 /* finesse · register=brand(landing+login) · design-language=apple · palette=porcelain+ink+seal · C=split-hero(copy+demo | ink-stage+card)+alternating-slices · D=css+rAF-pointer-parallax+io-reveal · E=ink&water */
 .landing { position: relative; min-height: 100vh; background: var(--bg); overflow-x: clip; isolation: isolate; }
 
-/* ———— 首屏：左边标题、一句话、演示窗；右边约 40% 的深墨舞台，登录卡片浮在上面 ———— */
-.hero { --stage-w: clamp(420px, 40vw, 720px); --lpad: max(var(--gutter), calc((100vw - 1200px) / 2 + var(--gutter)));
-  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) var(--stage-w); grid-template-rows: auto 1fr;
-  grid-template-areas: 'copy stage' 'demo stage'; min-height: 100svh; }
-.copy { grid-area: copy; padding: 128px clamp(32px, 5vw, 80px) 0 var(--lpad); }
-.demo { grid-area: demo; min-width: 0; padding: 32px clamp(32px, 5vw, 80px) 72px var(--lpad); }
-.title { margin: 0; font-size: clamp(2.4rem, 4.2vw, 3.75rem); font-weight: 800; line-height: 1.08; letter-spacing: -0.035em; overflow-wrap: anywhere; }
+/* ———— 首屏（第 13 轮 L13-02/03）：两行两栏共用构图线——左边标题与右边问候同一条顶线，演示窗与登录卡片同一条顶线；
+   整组在视口里垂直居中，首屏高度等于视口高度。右边约 40% 是贯通顶底的深墨舞台 ———— */
+.hero { --stage-w: clamp(420px, 40vw, 760px); --card-w: clamp(400px, calc(22vw + 112px), 460px);
+  --lpad: max(var(--gutter), calc((100vw - 1200px) / 2 + var(--gutter))); --rpad: clamp(32px, 5vw, 80px);
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) var(--stage-w); grid-template-rows: auto auto;
+  grid-template-areas: 'copy greet' 'demo card'; align-content: center; row-gap: clamp(20px, 3.2vh, 32px);
+  min-height: 100svh; padding: 76px 0 clamp(24px, 4vh, 48px); }
+.copy { grid-area: copy; align-self: start; padding: 0 var(--rpad) 0 var(--lpad); }
+.demo { grid-area: demo; align-self: start; min-width: 0; padding: 0 var(--rpad) 0 var(--lpad); }
+.title { margin: 0; font-size: clamp(2.3rem, min(4.2vw, 6.4vh), 3.75rem); font-weight: 800; line-height: 1.08; letter-spacing: -0.035em; overflow-wrap: anywhere; }
 .title .hl { color: var(--tint); }
-.sub { margin: 16px 0 0; max-width: 23em; text-wrap: pretty; font-size: clamp(1.0625rem, 1.4vw, 1.25rem); line-height: 1.65; color: var(--text-2); }
+.sub { margin: 14px 0 0; max-width: 23em; text-wrap: pretty; font-size: clamp(1.0625rem, 1.4vw, 1.25rem); line-height: 1.6; color: var(--text-2); }
 
-/* 舞台：深墨渐变 + 三层墨迹，按 --sx/--sy（指针位置 −1…1）各自位移，越近的层移得越多；平时缓慢流动 */
-.stage { grid-area: stage; position: relative; overflow: hidden; isolation: isolate; background: radial-gradient(90% 70% at 70% 10%, #2a4aa8 0%, transparent 60%), linear-gradient(160deg, #1a3184 0%, #14256a 55%, #0f1d55 100%); }
-.layer { position: absolute; inset: -12%; pointer-events: none; will-change: transform; }
-.l1 { background: var(--ink-tex) center / 100% 100% no-repeat; opacity: 0.26; transform: translate3d(calc(var(--sx, 0) * -14px), calc(var(--sy, 0) * -10px), 0); }
-.l1::after { content: ''; position: absolute; inset: 0; background: inherit; transform: scale(-1, 1); opacity: 0.6; animation: flow 46s var(--ease) infinite alternate; }
-.l2 { background: var(--ink-tex) center / 160% 160% no-repeat; opacity: 0.16; mix-blend-mode: screen; transform: translate3d(calc(var(--sx, 0) * -30px), calc(var(--sy, 0) * -22px), 0) rotate(180deg); }
-.l2::after { content: ''; position: absolute; inset: 0; background: inherit; animation: flow 64s var(--ease) infinite alternate-reverse; opacity: 0.7; }
-/* 三团化开的墨：最近的一层 */
+/* 舞台：深墨渐变 + 墨迹纹理（按原比例铺满，不拉伸成竖丝）+ 四团化开的墨，按 --sx/--sy（指针位置 −1…1）各自位移 */
+.stage { position: absolute; top: 0; right: 0; bottom: 0; width: var(--stage-w); overflow: hidden; isolation: isolate;
+  background: radial-gradient(80% 55% at 78% 8%, #2b4cae 0%, transparent 62%), radial-gradient(70% 50% at 10% 96%, #0b1748 0%, transparent 70%),
+    linear-gradient(165deg, #1c3488 0%, #15276e 48%, #0f1d55 100%); }
+.layer { position: absolute; inset: -10%; pointer-events: none; will-change: transform; }
+.l1 { background: var(--ink-tex) center / cover no-repeat; opacity: 0.2; transform: translate3d(calc(var(--sx, 0) * -14px), calc(var(--sy, 0) * -10px), 0); }
+.l1::after { content: ''; position: absolute; inset: 0; background: inherit; transform: scale(-1, 1); opacity: 0.55; animation: flow 46s var(--ease) infinite alternate; }
+.l2 { background: var(--ink-tex) center / cover no-repeat; opacity: 0.12; mix-blend-mode: screen; transform: translate3d(calc(var(--sx, 0) * -30px), calc(var(--sy, 0) * -22px), 0) rotate(180deg) scale(1.4); }
+/* 四团在水里化开的墨：边缘不规则、慢慢变形扩散；最近的一层视差最大 */
 .l3 { transform: translate3d(calc(var(--sx, 0) * -48px), calc(var(--sy, 0) * -36px), 0); }
-.l3 i { position: absolute; border-radius: 50%; filter: blur(40px); background: radial-gradient(circle, rgba(71, 102, 200, 0.55), transparent 70%); animation: bloom 22s var(--ease) infinite alternate; }
-.l3 i:nth-child(1) { width: 46%; height: 34%; left: 8%; top: 12%; }
-.l3 i:nth-child(2) { width: 38%; height: 30%; right: 4%; top: 52%; animation-duration: 28s; animation-delay: -9s; background: radial-gradient(circle, rgba(42, 74, 168, 0.6), transparent 70%); }
-.l3 i:nth-child(3) { width: 30%; height: 24%; left: 26%; bottom: 4%; animation-duration: 34s; animation-delay: -16s; background: radial-gradient(circle, rgba(10, 22, 70, 0.8), transparent 70%); }
+.l3 i { position: absolute; filter: blur(26px); animation: bloom 24s var(--ease) infinite alternate; }
+.l3 i:nth-child(1) { width: 62%; aspect-ratio: 1.15; left: -6%; top: 4%; border-radius: 46% 54% 61% 39% / 42% 47% 53% 58%;
+  background: radial-gradient(closest-side, rgba(86, 116, 214, 0.62), rgba(52, 82, 184, 0.34) 55%, transparent 100%); }
+.l3 i:nth-child(2) { width: 54%; aspect-ratio: 1; right: -10%; top: 30%; border-radius: 58% 42% 37% 63% / 51% 61% 39% 49%; animation-duration: 30s; animation-delay: -11s;
+  background: radial-gradient(closest-side, rgba(10, 20, 66, 0.85), rgba(12, 24, 74, 0.45) 60%, transparent 100%); }
+.l3 i:nth-child(3) { width: 48%; aspect-ratio: 1.3; left: 18%; bottom: -8%; border-radius: 39% 61% 48% 52% / 57% 38% 62% 43%; animation-duration: 36s; animation-delay: -19s;
+  background: radial-gradient(closest-side, rgba(64, 96, 200, 0.5), rgba(38, 64, 160, 0.28) 60%, transparent 100%); }
+.l3 i:nth-child(4) { width: 26%; aspect-ratio: 1; right: 12%; top: 6%; border-radius: 52% 48% 44% 56% / 46% 55% 45% 54%; animation-duration: 20s; animation-delay: -5s;
+  background: radial-gradient(closest-side, rgba(150, 172, 240, 0.4), transparent 100%); }
 /* 指针处的一团微光 */
 .glow { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.5s var(--ease);
-  background: radial-gradient(360px circle at var(--px, 50%) var(--py, 40%), rgba(183, 198, 245, 0.16), transparent 70%); }
+  background: radial-gradient(380px circle at var(--px, 50%) var(--py, 40%), rgba(183, 198, 245, 0.16), transparent 70%); }
 .glow.on { opacity: 1; }
 @keyframes flow { from { transform: translate3d(-3%, -2%, 0) scale(1.02); } to { transform: translate3d(3%, 4%, 0) scale(1.08); } }
-@keyframes bloom { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(6%, -8%, 0) scale(1.18); } }
+@keyframes bloom { from { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); } to { transform: translate3d(5%, -6%, 0) rotate(14deg) scale(1.16); } }
 
-/* 卡片：浮在舞台中间（吸住，滚动时留在视野里），随指针倾斜 ≤4°，带跟随高光 */
-.card-wrap { grid-area: stage; z-index: 2; align-self: start; justify-self: center; width: min(392px, calc(100% - 64px)); position: sticky; top: max(88px, calc(50svh - 176px)); margin: 96px 0 72px; perspective: 1100px; }
+/* 问候：舞台上的大字，左边与卡片对齐 */
+.greet { grid-area: greet; z-index: 2; align-self: start; justify-self: center; width: var(--card-w); color: var(--on-band); }
+.greet h2 { margin: 0; font-family: var(--font-display); font-size: clamp(2.25rem, min(3.4vw, 5.6vh), 3.25rem); font-weight: 800; line-height: 1.1; letter-spacing: -0.03em; color: var(--on-band); }
+.greet p { margin: 12px 0 0; font-size: var(--fs-callout); color: var(--on-band-2); }
+
+/* 卡片：舞台里与演示窗同一条顶线，随指针倾斜 ≤4°，带跟随高光；成功时下沉淡出 */
+.card-wrap { grid-area: card; z-index: 2; align-self: start; justify-self: center; width: var(--card-w); perspective: 1100px;
+  transition: transform 0.38s var(--ease-in), opacity 0.3s var(--ease-in); }
+.card-wrap.leaving { transform: translateY(10px) scale(0.97); opacity: 0; }
+.shaker { transform-style: preserve-3d; }
 .tilt { transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transform-style: preserve-3d; transition: transform 0.75s var(--spring); will-change: transform; }
 .tilt.tracking { transition: transform 0.18s var(--ease-out); }
-.card { position: relative; overflow: hidden; display: block; padding: 30px 28px 26px; border-radius: var(--r-panel); background: var(--surface);
+.card { position: relative; overflow: hidden; display: block; padding: 34px 34px 30px; border-radius: 26px; background: var(--surface);
   box-shadow: 0 0 0 1px rgba(245, 247, 252, 0.08), 0 2px 6px rgba(8, 14, 40, 0.2), 0 40px 80px -30px rgba(5, 10, 32, 0.75); }
 .hl-follow { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.4s var(--ease);
   background: radial-gradient(420px circle at var(--hx, 50%) var(--hy, 30%), rgba(31, 58, 147, 0.07), transparent 60%); }
 .tilt.tracking .hl-follow { opacity: 1; }
 fieldset { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: 16px; }
-fieldset:disabled .field, fieldset:disabled .lab-row { opacity: 0.6; transition: opacity 0.2s var(--ease); }
-.card h2 { font-size: var(--fs-title-2); margin-bottom: 2px; }
+fieldset:disabled .field { opacity: 0.6; transition: opacity 0.2s var(--ease); }
+.m-title { display: none; font-size: var(--fs-title-2); margin-bottom: 2px; }
 .field { display: grid; gap: 7px; }
-.field > span:first-child, .lab-row { font-size: var(--fs-subhead); font-weight: 600; color: var(--text-2); }
-.lab-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.field > span:first-child { font-size: var(--fs-subhead); font-weight: 600; color: var(--text-2); }
+.code-field { grid-template-columns: 1fr auto; grid-template-areas: 'lab link' 'tip tip' 'cells cells'; align-items: baseline; row-gap: 0; }
+.code-lab { grid-area: lab; margin-bottom: 7px; }
+.code-cells { grid-area: cells; }
+.no-code { grid-area: link; justify-self: end; }
+/* “没有邀请码？”的说明：高度从 0 展开，尖角指向链接 */
+.tip-wrap { grid-area: tip; display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 0.42s var(--spring-soft), opacity 0.2s var(--ease); }
+.tip-wrap.open { grid-template-rows: 1fr; opacity: 1; }
+.tip-in { overflow: hidden; min-height: 0; }
+.tip-wrap .no-code-tip { position: relative; margin: 0 0 10px; padding: 9px 12px; border-radius: 12px; background: var(--ink-soft); color: var(--ink-text); font-size: var(--fs-footnote); line-height: 1.55; }
+.tip-wrap .no-code-tip::before { content: ''; position: absolute; top: -5px; right: 34px; width: 10px; height: 10px; background: var(--ink-soft); transform: rotate(45deg); border-radius: 2px; }
+.tip-pad { padding-top: 9px; }
 .no-code { border: none; background: none; padding: 2px 0; font: inherit; font-size: var(--fs-footnote); font-weight: 600; color: var(--tint); cursor: pointer; }
 .no-code:hover { text-decoration: underline; }
-.no-code-tip { margin: 0; padding: 4px 6px; font-size: var(--fs-subhead); line-height: 1.6; color: var(--text-2); }
 /* 账号框：聚焦时墨色光圈从中间向两边化开 */
 .in-wrap { position: relative; display: block; }
 .in-wrap .input { height: 48px; font-size: var(--fs-body); }
@@ -332,7 +378,7 @@ fieldset:disabled .field, fieldset:disabled .lab-row { opacity: 0.6; transition:
 
 /* 进入：没填好是灰的；填好后墨色从左到右灌满；按下缩一点；提交时三滴墨依次落下 */
 .go { position: relative; overflow: hidden; isolation: isolate; width: 100%; min-height: 50px; margin-top: 4px; border: none; border-radius: 14px; font: inherit; font-size: var(--fs-body); font-weight: 700;
-  display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--text-muted); background: var(--fill-strong); cursor: not-allowed;
+  display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--ink-text); background: var(--ink-soft); cursor: not-allowed;
   transition: color 0.35s var(--ease) 0.1s, transform 0.4s var(--spring), box-shadow 0.4s var(--ease); }
 .go .fill { position: absolute; inset: 0; z-index: -1; background: linear-gradient(100deg, #14256a, #1f3a93 60%, #2a4aa8); transform: scaleX(0); transform-origin: left; transition: transform 0.6s var(--ease-out); }
 .go.ready { color: var(--on-cta); cursor: pointer; box-shadow: var(--shadow-ink); }
@@ -366,17 +412,20 @@ fieldset:disabled .field, fieldset:disabled .lab-row { opacity: 0.6; transition:
 .reveal.in > * { opacity: 1; transform: none; }
 .foot { max-width: 1200px; margin: 0 auto; padding: 28px var(--gutter) 40px; border-top: 1px solid var(--divider); font-size: var(--fs-footnote); color: var(--text-muted); }
 
-@media (max-width: 1080px) { .hero { --stage-w: 420px; } .card { padding: 26px 22px 22px; } }
+@media (max-width: 1080px) { .hero { --stage-w: 420px; --card-w: 372px; } .card { padding: 28px 26px 24px; } }
 /* 900 及以下：一栏。深墨舞台是首屏上半，标题浅色压在上面，卡片压住舞台下沿，演示窗在下面 */
 @media (max-width: 900px) {
-  .hero { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; grid-template-areas: 'copy' 'card' 'demo'; min-height: 0; }
-  .stage { grid-area: 1 / 1 / 2 / 2; margin-bottom: -150px; }
+  .hero { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; grid-template-areas: 'copy' 'card' 'demo'; min-height: 0; padding: 0; row-gap: 0; align-content: start; }
+  /* 舞台是首屏上半：下沿落在卡片标题行里（卡片是实色的，两侧只露出标题行高度的一截），不横穿输入框（L13-06） */
+  .stage { position: relative; top: auto; right: auto; bottom: auto; width: auto; grid-area: 1 / 1 / 2 / 2; margin-bottom: -38px; }
+  .greet { display: none; }
   .copy { position: relative; z-index: 1; padding: 96px var(--gutter) 40px; color: var(--on-band); }
   .title { font-size: clamp(2rem, 8.4vw, 2.6rem); color: var(--on-band); }
   .title .hl { color: var(--ink-on); }
   .sub { margin-top: 12px; font-size: var(--fs-callout); color: var(--on-band-2); }
-  .card-wrap { grid-area: card; position: relative; top: auto; margin: 0; width: auto; padding: 0 var(--gutter); justify-self: stretch; }
-  .card { padding: 22px 20px 20px; }
+  .card-wrap { grid-area: card; position: relative; margin: 0; width: auto; padding: 0 var(--gutter); justify-self: stretch; }
+  .card { padding: 22px 20px 20px; border-radius: var(--r-panel); }
+  .m-title { display: block; line-height: 30px; }
   .demo { padding: 28px var(--gutter) 40px; }
   .top:not(.scrolled) .brand { color: var(--on-band); }
   .feature { grid-template-columns: minmax(0, 1fr); gap: 28px; }
@@ -384,9 +433,10 @@ fieldset:disabled .field, fieldset:disabled .lab-row { opacity: 0.6; transition:
   .demo-hold { height: 560px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .l1::after, .l2::after, .l3 i { animation: none; }
+  .l1::after, .l3 i { animation: none; }
   .layer { transform: none !important; }
   .tilt { transform: none !important; transition: none; }
+  .card-wrap, .tip-wrap { transition: none; }
   .go .fill, .in-wrap::after { transition: none; }
   .drops i { animation: none; opacity: 1; }
   .reveal > * { transition: none; opacity: 1; transform: none; }

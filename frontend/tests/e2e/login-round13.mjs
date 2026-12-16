@@ -71,6 +71,16 @@ await capsKey(false); await pause(600)
 const capsOff = await p.locator('[data-test=caps-hint]').isVisible().catch(() => false)
 ok('账号框大写锁定开着时提示，关掉后消失', capsOn && !capsOff, `on=${capsOn} off=${capsOff}`)
 
+// L13-08：Tab 顺序 账号 → 邀请码 → 没有邀请码？
+await p.locator('[data-test=login-name]').focus()
+await p.keyboard.press('Tab'); const t1 = await p.evaluate(() => document.activeElement?.getAttribute('data-test'))
+await p.keyboard.press('Tab'); const t2 = await p.evaluate(() => document.activeElement?.getAttribute('data-test'))
+ok('Tab 顺序：账号 → 邀请码 → 没有邀请码？', t1 === 'invite-code' && t2 === 'no-code', `${t1} → ${t2}`)
+await p.locator('[data-test=login-name]').focus()
+// L13-07：没填好时“进入”是淡墨底、墨色字，不是一整块灰
+const goOff = await p.locator('[data-test=login-go]').evaluate((el) => ({ bg: getComputedStyle(el).backgroundColor, fg: getComputedStyle(el).color }))
+ok('未填好的“进入”是淡墨底墨色字', goOff.bg === 'rgb(232, 236, 248)' && goOff.fg !== 'rgb(77, 88, 110)', JSON.stringify(goOff))
+
 // 5 先输错：S002 + 错码（只错一次，不触发锁定）
 await p.keyboard.type(`S9${String(Date.now() % 100).padStart(2, '0')}`, { delay: 90 })
 const goGray = await p.locator('[data-test=login-go]').evaluate((el) => el.classList.contains('ready'))
@@ -104,7 +114,10 @@ const sealCells = await p.locator('.cells').evaluate((el) => el.classList.contai
 ok('提交中表单锁定、按钮墨滴等待', lockedDuring && drops > 0, `locked=${lockedDuring} drops=${drops}`)
 ok('输错：提示滑入，两项描朱', errVis && sealName && sealCells, `${errText?.trim()} name=${sealName} cells=${sealCells}`)
 await p.screenshot({ path: `${out}/1440-error.png` })
-await pause(600)
+// L13-01：摇完以后卡片不能再闪没（入场动画只播一次）
+let minOp = 1
+for (let i = 0; i < 24; i++) { minOp = Math.min(minOp, await p.locator('form.card').evaluate((el) => +getComputedStyle(el).opacity)); await pause(50) }
+ok('输错摇动后卡片不消失（不重播入场动画）', minOp > 0.99, `最低不透明度 ${minOp}`)
 const fAfter = await p.evaluate(() => document.activeElement?.getAttribute('data-test'))
 await p.keyboard.press('Backspace'); await pause(500)
 ok('出错后焦点回到邀请码', fAfter === 'invite-code', fAfter)
@@ -123,11 +136,20 @@ await codeBox.focus(); await p.keyboard.press('Control+V'); await pause(500)
 const pasted2 = (await p.locator('.cell b').allTextContents()).join('')
 ok('粘贴整串（带短横 / 不带短横）自动拆进 8 格', pasted1 === want && pasted2 === want, `${pasted1} / ${pasted2}`)
 
-// 7 “没有邀请码？”弹层
-await p.locator('[data-test=no-code]').click(); await pause(400)
-const popText = await p.locator('.pop, [role=dialog], [role=tooltip]').filter({ hasText: '向老师索取' }).count()
-ok('“没有邀请码？”弹层', popText > 0)
-await p.keyboard.press('Escape'); await pause(300)
+// 7 “没有邀请码？”：说明在标签行和格子之间展开，不盖住任何输入（L13-05）；Esc 收起
+const before = await p.locator('.cells').boundingBox()
+await p.locator('[data-test=no-code]').click(); await pause(600)
+const tip = await p.locator('[data-test=no-code-tip]').boundingBox()
+const tipText = await p.locator('[data-test=no-code-tip]').innerText()
+const cellsBox = await p.locator('.cells').boundingBox(), nameBox = await p.locator('[data-test=login-name]').boundingBox()
+const hit = (a, b) => !(a.y + a.height <= b.y + 2 || a.y >= b.y + b.height - 2 || a.x + a.width <= b.x + 2 || a.x >= b.x + b.width - 2)
+const expanded = await p.locator('[data-test=no-code]').getAttribute('aria-expanded')
+await p.screenshot({ path: `${out}/1440-nocode.png` })
+ok('“没有邀请码？”：说明展开、不盖住账号框和邀请码格子', /向老师索取/.test(tipText) && tip.height > 20 && !hit(tip, cellsBox) && !hit(tip, nameBox) && expanded === 'true' && cellsBox.y > before.y,
+  `tip ${Math.round(tip.y)}–${Math.round(tip.y + tip.height)} cells ${Math.round(cellsBox.y)} name ${Math.round(nameBox.y + nameBox.height)}`)
+await p.locator('[data-test=no-code]').focus(); await p.keyboard.press('Escape'); await pause(900)
+const escState = { exp: await p.locator('[data-test=no-code]').getAttribute('aria-expanded'), h: (await p.locator('[data-test=no-code-tip]').boundingBox())?.height, focus: await p.evaluate(() => document.activeElement?.getAttribute('data-test')) }
+ok('Esc 收起说明', escState.exp === 'false' && escState.h < 4, JSON.stringify(escState))
 
 // 8 左侧演示窗：悬停暂停、讲义胶囊弹出原文
 await p.locator('.demo, [role=group]').first().scrollIntoViewIfNeeded()
@@ -149,10 +171,19 @@ ok('演示窗悬停暂停、点讲义胶囊看原文、移开继续', paused && 
 await p.locator('[data-test=login-name]').fill(STU.login_name)
 await codeBox.fill(STU.invite_code.replace('-', '')); await pause(700)
 await p.locator('[data-test=login-go]').hover(); await pause(300)
+await p.unroute('**/api/v1/auth/login')
+const t0 = Date.now()
 await p.locator('[data-test=login-go]').click()
-let veilSeen = false
-for (let i = 0; i < 20; i++) { await pause(50); if (await p.evaluate(() => [...document.body.children].some((e) => e.style?.position === 'fixed' && e.style.zIndex === '9999'))) { veilSeen = true; break } }
+let veilSeen = false, soft = false, sink = false
+for (let i = 0; i < 20; i++) {
+  await pause(30)
+  const v = await p.evaluate(() => { const e = [...document.body.children].find((x) => x.style?.position === 'fixed' && x.style.zIndex === '9999'); return e ? e.style.background : null })
+  if (v) { veilSeen = true; soft = /rgba\(20, 37, 106, 0\)/.test(v); sink = await p.locator('.card-wrap.leaving').count().catch(() => 0) > 0; break }
+}
 await p.waitForURL(/\/learn/, { timeout: 8000 }).catch(() => {})
+await p.locator('#main').waitFor({ timeout: 5000 }).catch(() => {})
+const tReady = Date.now() - t0
+ok('成功转场：墨团软边、卡片下沉淡出，点下到新页面可操作 ≤ 900ms', veilSeen && soft && sink && tReady <= 900, `soft=${soft} sink=${sink} ${tReady}ms`)
 await pause(1400)
 const veilLeft = await p.evaluate(() => [...document.body.children].some((e) => e.style?.zIndex === '9999'))
 ok('成功：墨色从按钮化开铺满，进入系统后淡出', veilSeen && /\/learn/.test(p.url()) && !veilLeft, `veil=${veilSeen} url=${p.url()} left=${veilLeft}`)
@@ -160,6 +191,27 @@ await pause(800)
 const vpath = await p.video().path()
 await ctx.close()
 renameSync(vpath, `${out}/login-interactions.webm`)
+
+// 11 构图（L13-02/03/06）：左标题与右问候同顶线、演示窗与卡片同顶线、首屏 = 视口高、卡片宽度；390 舞台下沿落在卡片标题行
+for (const [w, h, minCard] of [[1290, 800, 400], [1440, 900, 420], [1920, 1080, 440]]) {
+  const c = await b.newContext({ viewport: { width: w, height: h }, locale: 'zh-CN' })
+  const q = await c.newPage(); await q.goto(BASE + '/login'); await q.waitForTimeout(1500)
+  const box = async (sel) => q.locator(sel).first().boundingBox()
+  const [ti, gr, de, ca, he] = [await box('.title'), await box('.greet h2'), await box('.demo'), await box('.card-wrap'), await box('.hero')]
+  ok(`${w}×${h} 构图线：标题与问候同顶、演示窗与卡片同顶、首屏等于视口、卡片 ≥${minCard}`,
+    Math.abs(ti.y - gr.y) <= 6 && Math.abs(de.y - ca.y) <= 6 && Math.abs(he.height - h) <= 2 && de.y + de.height <= h - 20 && ca.width >= minCard,
+    `title ${Math.round(ti.y)} greet ${Math.round(gr.y)} demo ${Math.round(de.y)}–${Math.round(de.y + de.height)} card ${Math.round(ca.y)} w${Math.round(ca.width)} hero ${Math.round(he.height)}`)
+  await q.screenshot({ path: `${out}/${w}-login.png` })
+  await c.close()
+}
+{
+  const c = await b.newContext({ viewport: { width: 390, height: 844 }, locale: 'zh-CN', isMobile: true, hasTouch: true, deviceScaleFactor: 2 })
+  const q = await c.newPage(); await q.goto(BASE + '/login'); await q.waitForTimeout(1500)
+  const st = await q.locator('.stage').boundingBox(), ti = await q.locator('.m-title').boundingBox(), inp = await q.locator('[data-test=login-name]').boundingBox()
+  ok('390：舞台下沿落在卡片标题行，不横穿输入框', st.y + st.height >= ti.y && st.y + st.height <= ti.y + ti.height + 4 && st.y + st.height < inp.y, `stage ${Math.round(st.y + st.height)} title ${Math.round(ti.y)}–${Math.round(ti.y + ti.height)} input ${Math.round(inp.y)}`)
+  await q.screenshot({ path: `${out}/390-login.png` })
+  await c.close()
+}
 
 // 10 减少动态
 const rctx = await b.newContext({ viewport: { width: 1440, height: 900 }, locale: 'zh-CN', reducedMotion: 'reduce' })

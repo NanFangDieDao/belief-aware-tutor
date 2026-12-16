@@ -51,7 +51,7 @@ defineExpose({ focus: () => { el.value?.focus(); toEnd() } })
 <style scoped>
 .cells { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) 14px repeat(4, minmax(0, 1fr)); gap: 6px; align-items: center; cursor: text; }
 .cell {
-  position: relative; display: grid; place-items: center; height: 48px; border-radius: 11px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--input-border);
+  position: relative; display: grid; place-items: center; height: 50px; border-radius: 11px; background: var(--surface); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 26%, var(--input-border));
   font-family: var(--font-mono); font-size: 1.25rem; font-weight: 600; color: var(--text); transition: box-shadow 0.25s var(--ease-out), background 0.25s var(--ease-out), transform 0.4s var(--spring);
 }
 .cell.filled { background: var(--surface-raised); box-shadow: inset 0 0 0 1px var(--border-strong); }
