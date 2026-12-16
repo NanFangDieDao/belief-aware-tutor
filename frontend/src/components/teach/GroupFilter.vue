@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 按班级筛选（第 8 轮 N8-05）：学情、学生、对话记录共用，选中的班级记在筛选条件里。课程还没有班级时不显示。
+// 按班级筛选（第 8 轮 N8-05）：学情、学生、对话记录共用，选中的班级记在筛选条件里。只列这门课开放了的班级和本课学生所在的班级（W11-08），没有时不显示。
 import { onMounted, ref } from 'vue'
 import { api } from '@/api/client'
 import type { GroupsOut } from '@/api/types'
@@ -11,7 +11,7 @@ const auth = useAuth()
 const ins = useInsights()
 const groups = ref<GroupsOut['groups']>([])
 onMounted(async () => {
-  groups.value = (await api.get<GroupsOut>(`/courses/${auth.course?.id}/groups`).catch(() => null))?.groups || []
+  groups.value = (await api.get<GroupsOut>('/groups', { course: auth.course?.id }).catch(() => null))?.groups || []
   if (ins.group && !groups.value.some((g) => g.id === ins.group)) ins.group = null
 })
 </script>

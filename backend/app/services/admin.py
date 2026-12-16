@@ -87,7 +87,17 @@ class AdminService:
     def list_models(self):
         with self.db.tx() as s:
             latest = self._latest_checkups(s)
-            return [model_view(m, latest.get(m.id)) for m in s.scalars(select(Model).order_by(Model.id))]
+            used: dict[int, list[dict]] = {}                 # 哪些课程正在用（U11-03）：各课程当前设置的导师与审稿模型
+            cur = select(CourseConfig.course_id, func.max(CourseConfig.version).label('v')).group_by(CourseConfig.course_id).subquery()
+            for cfg, name in s.execute(select(CourseConfig, Course.name).join(cur, (cur.c.course_id == CourseConfig.course_id)
+                                                                                  & (cur.c.v == CourseConfig.version))
+                                       .join(Course, Course.id == CourseConfig.course_id).where(Course.archived == 0).order_by(Course.id)):
+                used.setdefault(cfg.tutor_model_id, []).append({'course_id': cfg.course_id, 'name': name, 'role': 'tutor'})
+                if cfg.reviewer_model_id != cfg.tutor_model_id:
+                    used.setdefault(cfg.reviewer_model_id, []).append({'course_id': cfg.course_id, 'name': name, 'role': 'reviewer'})
+                else:
+                    used[cfg.tutor_model_id].append({'course_id': cfg.course_id, 'name': name, 'role': 'reviewer'})
+            return [{**model_view(m, latest.get(m.id)), 'used_by': used.get(m.id, [])} for m in s.scalars(select(Model).order_by(Model.id))]
 
     def create_model(self, p, body: dict):
         params = body.get('default_params') or {}

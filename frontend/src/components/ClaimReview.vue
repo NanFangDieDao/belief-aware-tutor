@@ -5,12 +5,15 @@
 // 第 8 轮 R8-05：每条可展开依据原文；收起时每组只列前三条；每组可整组不用；处理意见打开时页面收起下面的待确认列表。
 // 第 10 轮 U10-01：处理完不留“还要你看”，没能确认的“先停用”，生效后可整组恢复；处理与生效都按条显示进度，
 // 生效在后台分批进行，离开页面再回来进度还在；中途出错可以继续生效。
-import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+// 第 11 轮：讲义可能写错的、这次没处理成的单列（ReviewHeld），不跟着“接受”生效；轮询遇到服务重启静默重连（usePoll）。
+import { computed, reactive, ref, watch } from 'vue'
 import { api } from '@/api/client'
 import type { ReviewItem, ReviewOut } from '@/api/types'
 import Icon from '@/components/Icon.vue'
 import ImportProgress from '@/components/ImportProgress.vue'
+import ReviewHeld from '@/components/ReviewHeld.vue'
 import SourceQuote from '@/components/SourceQuote.vue'
+import { usePoll } from '@/composables/usePoll'
 import { confirmAction, toastError, toastOk } from '@/ui'
 
 const props = defineProps<{ versionId: number; pending: number }>()
@@ -23,7 +26,6 @@ const busy = ref(false)
 const showDone = ref(false)
 const editing = ref<number | null>(null)
 const draft = ref('')
-let timer: number | undefined
 const RUNNING = ['queued', 'running', 'paused']
 
 const GROUPS: { key: GroupKey; title: string }[] = [
@@ -34,7 +36,11 @@ const groupOf = (x: ReviewItem): GroupKey => (x.outcome === 'disabled' && x.fall
 const running = computed(() => !!r.value?.task && RUNNING.includes(r.value.task.status))
 const applying = computed(() => !!r.value?.accept && RUNNING.includes(r.value.accept.status))
 const halted = computed(() => r.value?.accept?.status === 'failed')
-const proposed = computed(() => (r.value?.items || []).filter((x) => x.status === 'proposed'))
+const proposed = computed(() => (r.value?.items || []).filter((x) => x.status === 'proposed' && !x.hold))
+const held = computed(() => (r.value?.items || []).filter((x) => x.status === 'proposed' && x.hold))
+const suspects = computed(() => held.value.filter((x) => x.hold === 'suspect'))
+const retries = computed(() => held.value.filter((x) => x.hold === 'retry'))
+const showHeld = computed(() => !running.value && !applying.value && !halted.value && held.value.length > 0)
 const accepted = computed(() => (r.value?.items || []).filter((x) => x.status === 'accepted'))
 const restorable = computed(() => accepted.value.filter((x) => x.fallback && !x.restored))
 const open = computed(() => !applying.value && !halted.value && proposed.value.some((x) => x.outcome !== 'needs_you'))
@@ -50,20 +56,19 @@ function toggleGroup(g: { items: ReviewItem[] }) {
 }
 watch(open, (v) => emit('open', v), { immediate: true })
 
-async function load() {
-  const was = running.value || applying.value
-  try {
-    r.value = await api.get<ReviewOut>(`/lecture-versions/${props.versionId}/review`)
-  } catch (e) { toastError(e) }
-  clearTimeout(timer)
-  if (running.value || applying.value) timer = window.setTimeout(load, 1200)
-  else if (was) {
+let was = false
+const poll = usePoll(async () => {
+  r.value = await api.get<ReviewOut>(`/lecture-versions/${props.versionId}/review`)
+  const now = running.value || applying.value
+  if (!now && was) {
     if (r.value?.accept?.status === 'done' && accepted.value.length) toastOk(`${accepted.value.length} 条已生效`)
     emit('changed')
   }
-}
-watch(() => props.versionId, load, { immediate: true })
-onBeforeUnmount(() => clearTimeout(timer))
+  was = now
+  return now
+})
+const load = () => poll.start()
+watch(() => props.versionId, () => { was = false; load() }, { immediate: true })
 
 async function start() {
   busy.value = true
@@ -97,6 +102,22 @@ async function restore() {
     emit('changed')
   } catch (e) { toastError(e) } finally { busy.value = false }
 }
+async function retry() {
+  busy.value = true
+  try {
+    r.value = await api.post<ReviewOut>(`/lecture-versions/${props.versionId}/review/retry`)
+    await load()
+  } catch (e) { toastError(e) } finally { busy.value = false }
+}
+const CHOICE = { lecture: '按讲义确认', suggested: '已按建议改', disable: '已停用' }
+async function decide(x: ReviewItem, choice: 'lecture' | 'suggested' | 'disable') {
+  busy.value = true
+  try {
+    r.value = await api.post<ReviewOut>(`/claim-proposals/${x.id}/decide`, { choice })
+    toastOk(CHOICE[choice])
+    emit('changed')
+  } catch (e) { toastError(e) } finally { busy.value = false }
+}
 async function revert(x: ReviewItem) {
   try {
     r.value = await api.post<ReviewOut>(`/claim-proposals/${x.id}/revert`)
@@ -121,18 +142,20 @@ async function saveEdit(x: ReviewItem) {
   } catch (e) { toastError(e) } finally { busy.value = false }
 }
 const note = (x: ReviewItem) => (x.outcome === 'needs_you' || x.fallback ? x.why || x.reason : x.reason || x.why)
-const doneTag = (x: ReviewItem) => (x.fallback ? (x.restored ? '已恢复' : '先停用') : GROUPS.find((g) => g.key === x.outcome)?.title)
+const doneTag = (x: ReviewItem) => (x.choice ? { lecture: '按讲义', suggested: '按建议改', disable: '已停用' }[x.choice]
+  : x.fallback ? (x.restored ? '已恢复' : '先停用') : GROUPS.find((g) => g.key === x.outcome)?.title)
 </script>
 
 <template>
   <section class="cr" data-test="claim-review">
     <div v-if="running && r?.task" class="cr-run">
-      <ImportProgress class="grow" :done="r.task.done" :total="r.task.total" :step="r.task.done ? '已处理' : '准备中'" compact />
+      <ImportProgress class="grow" :done="r.task.done" :total="r.task.total" :step="r.task.retry ? '再处理一次' : r.task.done ? '已处理' : '准备中'"
+                      :offline="poll.offline.value" :idle="r.task.status === 'queued'" compact data-test="review-progress" />
       <button class="btn btn-sm btn-ghost" type="button" @click="stop"><Icon name="stop" :size="14" />停止</button>
     </div>
 
     <div v-else-if="applying && r?.accept" class="cr-run" data-test="review-applying">
-      <ImportProgress class="grow" :done="r.accept.done" :total="r.accept.total" step="正在生效" compact />
+      <ImportProgress class="grow" :done="r.accept.done" :total="r.accept.total" step="正在生效" :offline="poll.offline.value" compact />
     </div>
 
     <div v-else-if="halted && r?.accept" class="cr-run" data-test="review-halted">
@@ -172,6 +195,7 @@ const doneTag = (x: ReviewItem) => (x.fallback ? (x.restored ? '已恢复' : '�
           {{ expanded[g.key] ? '收起' : `其余 ${g.items.length - SAMPLE} 条` }}
         </button>
       </div>
+      <ReviewHeld v-if="held.length" :suspects="suspects" :retries="retries" :busy="busy" @decide="decide" @retry="retry" />
       <div class="cr-bar glass">
         <span class="num">{{ chosen }} 条将生效</span>
         <span class="sp" />
@@ -191,6 +215,8 @@ const doneTag = (x: ReviewItem) => (x.fallback ? (x.restored ? '已恢复' : '�
         先停用的 {{ restorable.length }} 条全部恢复
       </button>
     </div>
+
+    <ReviewHeld v-if="showHeld && !open" :suspects="suspects" :retries="retries" :busy="busy" @decide="decide" @retry="retry" />
 
     <ul v-if="showDone && !open && !running && !applying" class="cr-done">
       <li v-for="x in accepted" :key="x.id" :class="{ editing: editing === x.id }">

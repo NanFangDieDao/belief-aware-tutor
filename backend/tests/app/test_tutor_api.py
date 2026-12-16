@@ -69,8 +69,13 @@ def add_models(c, base, level='full'):
 def student_client(client, n=1):
     c = client.container
     out = []
+    from sqlalchemy import select
+
+    from app.db.models import CourseScope, User
     with c.db.tx() as s:
         creds = [c.auth.create_user(s, 'student', 1) for _ in range(n)]
+        for uid in s.scalars(select(User.id).where(User.login_name.in_([x for x, _ in creds]))):   # 课程开放给他（U11-03）
+            s.add(CourseScope(course_id=1, target='user', target_id=uid))
     for login, code in creds:
         sc = TestClient(client.app, headers={'X-Requested-With': 'fetch'})
         assert sc.post(f'{API}/auth/login', json={'login_name': login, 'invite_code': code}).status_code == 200
@@ -152,16 +157,17 @@ def test_full_turn_flow(ready):
     # 只发布真正做了的动作，按发生顺序（C-020）：先运行代码，再用到讲义、写回复、核对
     assert stages[:4] == ['run_code', 'retrieving', 'drafting', 'checking'] and events[-1]['event'] == 'final', stages
     assert next(e['data'] for e in events if e['data'].get('stage') == 'retrieving').get('sections'), events
-    assert [e['id'] for e in events] == list(range(1, len(events) + 1))
+    ids = [e['id'] for e in events]
+    assert ids == list(range(c.bus.base + 1, c.bus.base + len(events) + 1))      # 序号从 base + 1 起（U11-01）
     final = events[-1]['data']
     assert final['text'] and final['seq'] == 1 and final['kind'] == 'message' and set(final['correction']) == {'present', 'old_quote', 'prior'} and final['correction']['prior'] is False
     # 引用：编号在本轮片段内的保留并给出出处，超出范围的【9】删除（DOC-04 3.7）
     assert '【1】' in final['text'] and '【9】' not in final['text']
     assert final['citations'][0]['n'] == 1 and final['citations'][0]['lecture'] and final['citations'][0]['chunk_id']
     no_teacher_fields(events)
-    again = read_stream(s1, acc['turn_id'], after=2)
+    again = read_stream(s1, acc['turn_id'], after=ids[1])
     assert [e['id'] for e in again] == [e['id'] for e in events[2:]]
-    again = read_stream(s1, acc['turn_id'], after=3, via_query=True)
+    again = read_stream(s1, acc['turn_id'], after=ids[2], via_query=True)
     assert [e['id'] for e in again] == [e['id'] for e in events[3:]]
     with c.db.tx() as s:
         t = s.get(Turn, acc['turn_id'])
@@ -349,7 +355,7 @@ def test_busy_and_validation(ready):
     with client.container.db.tx() as s:
         assert s.scalars(select(Turn).where(Turn.session_id == cid)).all() == []
     assert s1.post(f'{API}/conversations', json={'course_id': 1, 'scope': ['DF']}).status_code == 403   # 只有评估账号可指定范围
-    assert s1.post(f'{API}/conversations', json={'course_id': 99}).status_code == 403
+    assert s1.post(f'{API}/conversations', json={'course_id': 99}).status_code == 404
 
 
 def test_rename_and_archive(ready):

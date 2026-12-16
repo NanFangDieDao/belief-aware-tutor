@@ -89,6 +89,7 @@ export interface Process {
 }
 export interface StudentRow extends StudentRef {
   last_active_at: string | null; conversations: number; turns: number; submissions: number; passed: number; pass_rate: number | null; misconceptions: number
+  in_scope?: boolean; disabled?: boolean      // U11-03：已不在课程开放范围内（学过的仍列出）、已停用
 }
 export interface TeacherProgressSection extends ProgressSection { misconceptions: { mu_id: string; text: string; level: number }[] }
 export interface StudentDetail {
@@ -114,6 +115,7 @@ export interface ModelRow {
   max_concurrency: number; default_params: Record<string, unknown>; strip_think: boolean; source: 'cloud' | 'local'
   disabled: boolean; last_ping_ok: boolean | null; last_ping_at: string | null; created_at: string; purpose?: 'chat' | 'embedding'
   latest_checkup: null | { id: number; recommendation: Level | null; reason: string | null; rule_version: string }
+  used_by?: { course_id: number; name: string; role: 'tutor' | 'reviewer' }[]    // 哪些课程正在用（U11-03）
 }
 export interface MetricCI { mean: number | null; ci: [number | null, number | null]; loo: [number | null, number | null] }
 export type Profile = Record<'probability' | 'judgment' | 'action', Record<'E' | 'P' | 'A' | 'Q', MetricCI>>
@@ -152,6 +154,10 @@ export type LectureScope = S['LectureScopeOut']
 export type GroupsOut = S['GroupsOut']
 export type GroupRow = S['GroupRow']
 export type ScopeOut = S['ScopeOut']
+// 课程作为独立的一层（第 11 轮 U11-03）
+export type CourseCard = S['CourseCard']
+export type CourseScopeOut = S['CourseScopeOut']
+export type TeacherAccount = S['TeacherAccount']
 export interface LectureSummary {
   sections: number; skipped?: number; sections_failed: number; chunks: number; topics: number; claims: number; verified_exec: number; verified_source: number
   confirmed?: number; pending: number; misconceptions: number; misconceptions_pending: number; dropped_constraints: number; dropped_excerpts: number
@@ -167,9 +173,12 @@ export interface ReviewItem {
   action: string; outcome: ReviewOutcome; text?: string | null; probe?: string | null; reason?: string | null; why?: string | null
   status: 'proposed' | 'accepted' | 'reverted'; to_status?: string | null; stale?: boolean; source?: { n: number; text: string }[]
   fallback?: boolean; restored?: boolean; current_id?: number | null   // 先停用（U10-01）；生效后接着修改用的编号
+  hold?: 'retry' | 'suspect' | null          // 这次没处理成 / 讲义这里可能写错了（R11-02、R11-03）
+  fail?: { step: string; kind: 'call' | 'format' | 'missing' | 'error'; tries: number } | null
+  choice?: 'lecture' | 'suggested' | 'disable' | null
 }
 export interface ReviewOut {
   version_id: number; pending: number; counts: Record<ReviewOutcome, number>; items: ReviewItem[]
-  task: { id: number; status: string; done: number; total: number } | null; accepted: boolean
+  task: { id: number; status: string; done: number; total: number; retry?: boolean } | null; accepted: boolean
   accept?: { id: number; status: string; done: number; total: number } | null   // 接受后分批生效的进度（条）
 }

@@ -5,6 +5,7 @@ from app.api.deps import client_ip, container, current_user, optional_user, requ
 from app.core.errors import AppError
 from app.schemas.common import (
     BatchRow,
+    CourseCard,
     CourseCreated,
     CourseIn,
     CourseOut,
@@ -16,6 +17,8 @@ from app.schemas.common import (
     LoginIn,
     MeOut,
     RevokeOut,
+    TeacherAccount,
+    TeacherAdd,
     TeacherRow,
 )
 from app.services.auth import Principal
@@ -57,9 +60,10 @@ def health(request: Request, c=Depends(container)):
 
 
 # ---------------------------------------------------------------- 课程、协作教师与邀请码（DOC-05 3.5，FR-AUTH-04、FR-ADM-05）
-@router.get('/courses', response_model=list[CourseOut])
-def my_courses(p: Principal = Depends(require_role('T')), c=Depends(container)):
-    return c.auth.courses(p)
+@router.get('/courses', response_model=list[CourseCard])
+def my_courses(archived: bool = False, p: Principal = Depends(require_role('T')), c=Depends(container)):
+    """课程页的卡片（U11-03）：我任教的课程；archived=1 时连同已归档的。"""
+    return c.auth.teacher_courses(p, archived)
 
 
 @router.post('/courses', response_model=CourseCreated, status_code=201)
@@ -95,6 +99,44 @@ def teachers(cid: int, p: Principal = Depends(require_course_teacher), c=Depends
     return c.auth.teachers(p, cid)
 
 
+@router.post('/courses/{cid}/teachers', response_model=list[TeacherRow])
+def add_teacher(cid: int, body: TeacherAdd, p: Principal = Depends(require_course_teacher), c=Depends(container)):
+    return c.auth.add_teacher(p, cid, body.user_id)
+
+
+@router.delete('/courses/{cid}/teachers/{uid}', response_model=list[TeacherRow])
+def remove_teacher(cid: int, uid: int, p: Principal = Depends(require_course_teacher), c=Depends(container)):
+    return c.auth.remove_teacher(p, cid, uid)
+
+
+@router.get('/teachers', response_model=list[TeacherAccount])
+def all_teachers(p: Principal = Depends(require_role('T')), c=Depends(container)):
+    return c.auth.all_teachers(p)
+
+
+# 账号批次（U11-03）：不再按课程；学生选班级，教师在课程详情里加为协作教师
+@router.post('/invite-batches', response_model=InviteCreated)
+def create_batch(body: InviteIn, p: Principal = Depends(require_role('T')), c=Depends(container)):
+    items = c.auth.create_invites(p, None, body.role, body.count, body.batch, body.expires_at, body.group_id, body.group)
+    return InviteCreated(batch=body.batch, items=items)
+
+
+@router.get('/invite-batches', response_model=list[BatchRow])
+def all_batches(p: Principal = Depends(require_role('T')), c=Depends(container)):
+    return c.auth.batches(p)
+
+
+@router.get('/invite-batches/{batch}', response_model=InviteBatch)
+def get_batch(batch: str, p: Principal = Depends(require_role('T')), c=Depends(container)):
+    return InviteBatch(batch=batch, items=c.auth.list_batch(p, None, batch))
+
+
+@router.post('/invite-batches/{batch}/revoke', response_model=RevokeOut)
+def revoke_batch(batch: str, p: Principal = Depends(require_role('T')), c=Depends(container)):
+    return RevokeOut(batch=batch, revoked=c.auth.revoke_batch(p, None, batch))
+
+
+# 以下四个是第 11 轮之前按课程的旧接口，保留一版兼容
 @router.post('/courses/{cid}/invites', response_model=InviteCreated)
 def create_invites(cid: int, body: InviteIn, p: Principal = Depends(require_course_teacher), c=Depends(container)):
     items = c.auth.create_invites(p, cid, body.role, body.count, body.batch, body.expires_at, body.group_id, body.group)

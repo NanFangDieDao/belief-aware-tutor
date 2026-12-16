@@ -96,7 +96,7 @@ def test_course_archive(kb):  # noqa: F811
     conv = new_conv(a, course_id=cid)['id']
     r = client.patch(f'{API}/courses/{cid}', json={'archived': True})
     assert r.status_code == 200 and r.json()['archived'] is True
-    assert next(x for x in client.get(f'{API}/courses').json() if x['id'] == cid)['archived'] is True
+    assert next(x for x in client.get(f'{API}/courses', params={'archived': 1}).json() if x['id'] == cid)['archived'] is True
     assert a.get(f'{API}/me').json()['courses'] == []
     assert a.post(f'{API}/conversations', json={'course_id': cid}).status_code == 404
     assert a.get(f'{API}/conversations').json()['items'] == []                      # 归档课程的对话不列（U9-09）

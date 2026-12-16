@@ -4,7 +4,8 @@
 - 登录成功生成 32 字节随机令牌，数据库只存其 SHA-256 与过期时间；Cookie 只存令牌。有效期 12 小时，剩余不足一半时续期。
 - 失败计数按账号保存在内存中，连续 5 次失败锁定 10 分钟。
 - 账号为系统生成的匿名编号（S017、T02；1.x 的 A01 迁移后保留原名、角色改为教师），不收集真实姓名与学号（FR-AUTH-03）。
-- 只有教师与学生两种角色；课程归属存于 course_member，一门课程可有多位权限相同的教师。
+- 只有教师与学生两种角色；教师的课程归属存于 course_member，一门课程可有多位权限相同的教师。
+- 学生能进哪门课由课程开放范围现算（第 11 轮 U11-03，`scope.student_courses`）；账号生成时只选班级，不挂课程。
 """
 import dataclasses
 import hashlib
@@ -22,7 +23,8 @@ from sqlalchemy import func, select, update
 from algorithms.agent import domain as D
 from app.core.clock import after, parse, utcnow
 from app.core.errors import AppError
-from app.db.models import AdminLog, AuthSession, Course, CourseConfig, CourseGroup, CourseGroupMember, CourseMember, Invite, User
+from app.db.models import AdminLog, AuthSession, Course, CourseConfig, CourseMember, Invite, StudentGroup, StudentGroupMember, User
+from app.services import scope as SC
 
 ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 PREFIX = {'student': ('S', 3), 'teacher': ('T', 2)}
@@ -53,6 +55,7 @@ class Principal:
     course_ids: list[int]
     token_hash: str = ''
     is_admin: bool = False      # 系统管理教师：最早建立的教师账号（init 建的那个），唯一能改模型登记的人（ADV-03）
+    open_ids: list[int] = dataclasses.field(default_factory=list)   # 学生：其中现在开放的课程；其余为已结束（只读，U11-03）
 
     @property
     def short_role(self):
@@ -182,9 +185,12 @@ class AuthService:
             return token, self._principal(s, user, token_hash(token))
 
     def _principal(self, s, user, th=''):
+        if user.role == 'student':                       # 学生按课程开放范围现算，改了范围立即生效（U11-03）
+            cids, opened = SC.student_courses(s, user.id)
+            return Principal(user.id, user.login_name, user.display_name, user.role, cids, th, False, opened)
         cids = s.scalars(select(CourseMember.course_id).where(CourseMember.user_id == user.id).order_by(CourseMember.course_id)).all()
         return Principal(user.id, user.login_name, user.display_name, user.role, list(cids), th,
-                         user.role == 'teacher' and user.id == admin_teacher_id(s))
+                         user.role == 'teacher' and user.id == admin_teacher_id(s), list(cids))
 
     def resolve(self, token: str | None) -> Principal:
         """由 Cookie 中的令牌得到当前用户；无效或过期抛 E_AUTH_REQUIRED。剩余有效期不足一半时滑动续期。"""
@@ -214,7 +220,8 @@ class AuthService:
                 q = q.where(Course.archived == 0)
             rows = s.scalars(q.order_by(Course.id)).all()
             done = set(s.scalars(select(CourseConfig.course_id).where(CourseConfig.course_id.in_([c.id for c in rows]))).all())
-            return [{'id': c.id, 'name': c.name, 'configured': c.id in done, **course_domain(c)} for c in rows]
+            ended = set(principal.course_ids) - set(principal.open_ids) if principal.role == 'student' else set()
+            return [{'id': c.id, 'name': c.name, 'configured': c.id in done, 'ended': c.id in ended, **course_domain(c)} for c in rows]
 
     def rename_course(self, teacher: Principal, cid: int, name: str | None = None, domain: str | None = None,
                       has_code: bool | None = None, archived: bool | None = None) -> dict:
@@ -269,99 +276,123 @@ class AuthService:
         s.flush()
         s.add(Invite(user_id=u.id, course_id=course_id, batch=batch, expires_at=expires_at,
                      created_by=created_by or u.id, created_at=now))
-        if course_id is not None:
-            s.add(CourseMember(course_id=course_id, user_id=u.id, role=role, created_at=now))
+        if course_id is not None and (role == 'teacher' or batch.startswith(SC.EVAL_BATCH)):
+            s.add(CourseMember(course_id=course_id, user_id=u.id, role=role, created_at=now))  # 学生按课程开放范围进课（U11-03）
         return login, code
 
-    def create_invites(self, teacher: Principal, course_id: int, role: str, count: int, batch: str,
+    def create_invites(self, teacher: Principal, course_id: int | None, role: str, count: int, batch: str,
                        expires_at: str | None = None, group_id: int | None = None, group: str | None = None) -> list[dict]:
-        """教师为所在课程生成学生或教师邀请码（FR-AUTH-04）；教师邀请码使用后即为该课程的协作教师。"""
-        self.require_teacher(teacher, course_id)
+        """教师生成学生或教师账号（FR-AUTH-04）。第 11 轮 U11-03 起账号不挂课程：学生进所选班级（或按名字新建），
+        由课程开放范围决定能学哪些课；教师账号在课程详情里加为协作教师。
+
+        course_id 只给老接口用（`POST /courses/{cid}/invites`）：学生的班级还没开放这门课时加上，教师直接成为这门课的教师。"""
+        if teacher.role != 'teacher':
+            raise AppError('E_FORBIDDEN')
+        if course_id is not None:
+            self.require_teacher(teacher, course_id)
         if role not in PREFIX or not 1 <= count <= 200 or not BATCH_RE.match(batch or ''):
             raise AppError('E_VALIDATION', detail={'fields': ['role', 'count', 'batch']})
         if expires_at is not None and expires_at <= utcnow():                    # ADV-08：一出生就过期的邀请码没有意义
             raise AppError('E_VALIDATION', '有效期不能早于现在。', {'fields': ['expires_at']})
         with self.db.tx() as s:
-            if s.get(Course, course_id) is None:
+            if course_id is not None and s.get(Course, course_id) is None:
                 raise AppError('E_NOT_FOUND')
             if s.scalar(select(func.count()).select_from(Invite).where(Invite.batch == batch)):
                 raise AppError('E_VALIDATION', '批次名已存在。', {'fields': ['batch']})
-            gid = self._invite_group(s, course_id, group_id, group or batch) if role == 'student' else None
-            out = [self.create_user(s, role, course_id, batch, teacher.id, expires_at) for _ in range(count)]
+            gid = self._invite_group(s, group_id, group or batch) if role == 'student' else None
+            out = [self.create_user(s, role, course_id if role == 'teacher' else None, batch, teacher.id, expires_at)
+                   for _ in range(count)]
             if gid is not None:                                   # 新学生进入所选班级（N8-05）
                 ids = s.scalars(select(User.id).where(User.login_name.in_([login for login, _c in out]))).all()
-                s.add_all(CourseGroupMember(group_id=gid, user_id=u) for u in ids)
+                s.add_all(StudentGroupMember(group_id=gid, user_id=u) for u in ids)
+                if course_id is not None:
+                    SC.ScopeService.open_group(s, course_id, gid)
             s.add(AdminLog(user_id=teacher.id, action='invite.create', target=batch,
-                           detail_json=json.dumps({'role': role, 'course_id': course_id, 'count': count}), created_at=utcnow()))
+                           detail_json=json.dumps({'role': role, 'course_id': course_id, 'group_id': gid, 'count': count}),
+                           created_at=utcnow()))
         return [{'login_name': login, 'invite_code': code} for login, code in out]
 
     @staticmethod
-    def _invite_group(s, course_id, group_id, name) -> int:
+    def _invite_group(s, group_id, name) -> int:
         if group_id is not None:
-            g = s.get(CourseGroup, group_id)
-            if g is None or g.course_id != course_id:
+            if s.get(StudentGroup, group_id) is None:
                 raise AppError('E_VALIDATION', detail={'fields': ['group_id']})
-            return g.id
-        g = s.scalar(select(CourseGroup).where(CourseGroup.course_id == course_id, CourseGroup.name == name.strip()))
+            return group_id
+        name = name.strip()[:SC.NAME_MAX]
+        g = s.scalar(select(StudentGroup).where(StudentGroup.name == name))
         if g is None:
-            g = CourseGroup(course_id=course_id, name=name.strip()[:40], created_at=utcnow())
+            g = StudentGroup(name=name, created_at=utcnow())
             s.add(g)
             s.flush()
         return g.id
 
-    def _batch_rows(self, s, course_id, batch):
+    @staticmethod
+    def _batch_rows(s, batch):
         return s.execute(select(User, Invite).join(Invite, Invite.user_id == User.id)
-                         .where(Invite.batch == batch, Invite.course_id == course_id).order_by(User.login_name)).all()
+                         .where(Invite.batch == batch).order_by(User.login_name)).all()
 
-    def batches(self, teacher: Principal, course_id: int) -> list[dict]:
-        """本课程的邀请批次（U9-07）：批次名、角色、账号数、仍有效的数目、生成时间，新的在前。评估批次不列。"""
-        self.require_teacher(teacher, course_id)
+    def batches(self, teacher: Principal, course_id: int | None = None) -> list[dict]:
+        """账号批次（U9-07；U11-03 起不按课程）：批次名、角色、账号数、仍有效的数目、生成时间、学生所在班级，新的在前。测评批次不列。"""
+        if course_id is not None:
+            self.require_teacher(teacher, course_id)
+        elif teacher.role != 'teacher':
+            raise AppError('E_FORBIDDEN')
         with self.db.tx() as s:
-            members = set(s.scalars(select(CourseMember.user_id).where(CourseMember.course_id == course_id)))
+            gname = dict(s.execute(select(StudentGroupMember.user_id, StudentGroup.name)
+                                   .join(StudentGroup, StudentGroup.id == StudentGroupMember.group_id)).all())
             out: dict[str, dict] = {}
             for u, inv in s.execute(select(User, Invite).join(Invite, Invite.user_id == User.id)
-                                    .where(Invite.course_id == course_id, ~Invite.batch.startswith('eval:'))):
-                b = out.setdefault(inv.batch, {'batch': inv.batch, 'role': u.role, 'count': 0, 'active': 0, 'created_at': inv.created_at, 'last': 0})
+                                    .where(~Invite.batch.startswith(SC.EVAL_BATCH))):
+                b = out.setdefault(inv.batch, {'batch': inv.batch, 'role': u.role, 'count': 0, 'active': 0, 'created_at': inv.created_at,
+                                               'group': None, 'last': 0})
                 b['count'] += 1
-                b['active'] += int(not u.disabled and u.id in members)
+                b['active'] += int(not u.disabled)
+                b['group'] = b['group'] or gname.get(u.id)
                 b['created_at'], b['last'] = max(b['created_at'], inv.created_at), max(b['last'], inv.id)
             return [{k: v for k, v in b.items() if k != 'last'} for b in sorted(out.values(), key=lambda x: x['last'], reverse=True)]
 
-    def list_batch(self, teacher: Principal, course_id: int, batch: str) -> list[dict]:
-        self.require_teacher(teacher, course_id)
+    def list_batch(self, teacher: Principal, course_id: int | None, batch: str) -> list[dict]:
+        if course_id is not None:
+            self.require_teacher(teacher, course_id)
+        elif teacher.role != 'teacher':
+            raise AppError('E_FORBIDDEN')
+        if batch.startswith(SC.EVAL_BATCH):
+            raise AppError('E_NOT_FOUND')
         with self.db.tx() as s:
-            members = set(s.scalars(select(CourseMember.user_id).where(CourseMember.course_id == course_id)))
-            return [{'login_name': u.login_name, 'role': u.role, 'course_id': inv.course_id,
-                     'disabled': bool(u.disabled) or u.id not in members,
+            return [{'login_name': u.login_name, 'role': u.role, 'course_id': inv.course_id, 'disabled': bool(u.disabled),
                      'expires_at': inv.expires_at, 'last_login_at': u.last_login_at}
-                    for u, inv in self._batch_rows(s, course_id, batch)]
+                    for u, inv in self._batch_rows(s, batch)]
 
-    def protected_teachers(self, s, course_id) -> set[int]:
-        """不能被同课程教师停用的人：系统管理教师与该课程的首位教师（ADV-08）。"""
-        first = s.scalar(select(CourseMember.user_id).where(CourseMember.course_id == course_id, CourseMember.role == 'teacher')
-                         .order_by(CourseMember.created_at, CourseMember.user_id).limit(1))
-        return {x for x in (admin_teacher_id(s), first) if x is not None}
+    def protected_teachers(self, s, course_id=None) -> set[int]:
+        """不能被停用或移出的教师：系统管理教师与课程的首位教师（ADV-08）。course_id 为空时为全部课程的首位教师。"""
+        q = select(CourseMember.course_id, CourseMember.user_id, CourseMember.created_at).where(CourseMember.role == 'teacher')
+        if course_id is not None:
+            q = q.where(CourseMember.course_id == course_id)
+        first: dict[int, tuple] = {}
+        for cid, uid, at in s.execute(q):
+            if cid not in first or (at, uid) < first[cid]:
+                first[cid] = (at, uid)
+        return {x for x in [admin_teacher_id(s), *(v[1] for v in first.values())] if x is not None}
 
-    def revoke_batch(self, teacher: Principal, course_id: int, batch: str) -> int:
-        """作废一批邀请码。停用只作用于本课程（ADV-08）：还在别的课程任教的教师只移出本课程，账号照常可用；
-        只属于本课程的账号（学生，或只教这门课的教师）停用并注销登录。系统管理教师、本课程首位教师与本人不受影响。"""
-        self.require_teacher(teacher, course_id)
+    def revoke_batch(self, teacher: Principal, course_id: int | None, batch: str) -> int:
+        """作废一批账号：停用并注销登录。系统管理教师、各课程的首位教师与本人不受影响（ADV-08）。"""
+        if course_id is not None:
+            self.require_teacher(teacher, course_id)
+        elif teacher.role != 'teacher':
+            raise AppError('E_FORBIDDEN')
+        if batch.startswith(SC.EVAL_BATCH):
+            raise AppError('E_NOT_FOUND')
         with self.db.tx() as s:
-            rows = self._batch_rows(s, course_id, batch)
+            rows = self._batch_rows(s, batch)
             if not rows:
                 raise AppError('E_NOT_FOUND')
-            keep = self.protected_teachers(s, course_id) | {teacher.id}
+            keep = self.protected_teachers(s) | {teacher.id}
             ids = [u.id for u, _ in rows if u.id not in keep]
-            other = set(s.scalars(select(CourseMember.user_id).where(CourseMember.user_id.in_(ids), CourseMember.course_id != course_id)))
-            leave = [i for i in ids if i in other and s.get(User, i).role == 'teacher']
-            off = [i for i in ids if i not in leave]
-            if leave:
-                s.execute(CourseMember.__table__.delete().where(CourseMember.course_id == course_id, CourseMember.user_id.in_(leave)))
-            s.execute(update(User).where(User.id.in_(off)).values(disabled=1))
-            s.execute(update(AuthSession).where(AuthSession.user_id.in_(off)).values(revoked=1))
+            s.execute(update(User).where(User.id.in_(ids)).values(disabled=1))
+            s.execute(update(AuthSession).where(AuthSession.user_id.in_(ids)).values(revoked=1))
             s.add(AdminLog(user_id=teacher.id, action='invite.revoke', target=batch,
-                           detail_json=json.dumps({'course_id': course_id, 'n': len(ids), 'removed_from_course': len(leave),
-                                                   'kept': len(rows) - len(ids)}), created_at=utcnow()))
+                           detail_json=json.dumps({'course_id': course_id, 'n': len(ids), 'kept': len(rows) - len(ids)}),
+                           created_at=utcnow()))
             return len(ids)
 
     # ---------------------------------------------------------------- 课程与成员（FR-ADM-05、FR-AUTH-04）
@@ -400,6 +431,71 @@ class AuthService:
                              .order_by(CourseMember.created_at, User.id)).all()
             return [{'id': u.id, 'login_name': u.login_name, 'display_name': u.display_name, 'joined_at': at,
                      'disabled': bool(u.disabled), 'last_login_at': u.last_login_at} for u, at in rows]
+
+
+    def all_teachers(self, p: Principal) -> list[dict]:
+        """全部教师账号（设置 › 教师账号；课程详情添加协作教师时选）：所教课程、是否停用、最近登录。"""
+        if p.role != 'teacher':
+            raise AppError('E_FORBIDDEN')
+        with self.db.tx() as s:
+            admin = admin_teacher_id(s)
+            courses: dict[int, list[dict]] = {}
+            for uid, cid, name in s.execute(select(CourseMember.user_id, Course.id, Course.name).join(Course, Course.id == CourseMember.course_id)
+                                            .where(CourseMember.role == 'teacher').order_by(Course.id)):
+                courses.setdefault(uid, []).append({'id': cid, 'name': name})
+            batch = dict(s.execute(select(Invite.user_id, Invite.batch)).all())
+            return [{'id': u.id, 'login_name': u.login_name, 'display_name': u.display_name, 'disabled': bool(u.disabled),
+                     'last_login_at': u.last_login_at, 'admin': u.id == admin, 'batch': batch.get(u.id), 'courses': courses.get(u.id, [])}
+                    for u in s.scalars(select(User).where(User.role == 'teacher').order_by(User.login_name))]
+
+    def add_teacher(self, p: Principal, course_id: int, uid: int) -> list[dict]:
+        """把已有的教师账号加为这门课的协作教师（U11-03）。"""
+        self.require_teacher(p, course_id)
+        with self.db.tx() as s:
+            u = s.get(User, uid)
+            if u is None or u.role != 'teacher' or u.disabled:
+                raise AppError('E_VALIDATION', detail={'fields': ['user_id']})
+            if s.get(CourseMember, (course_id, uid)) is None:
+                s.add(CourseMember(course_id=course_id, user_id=uid, role='teacher', created_at=utcnow()))
+                s.add(AdminLog(user_id=p.id, action='course.teacher.add', target=f'course:{course_id}',
+                               detail_json=json.dumps({'user_id': uid}), created_at=utcnow()))
+        return self.teachers(p, course_id)
+
+    def remove_teacher(self, p: Principal, course_id: int, uid: int) -> list[dict]:
+        """移出协作教师：首位教师与系统管理教师不能移出，一门课至少留一位教师（ADV-08）。"""
+        self.require_teacher(p, course_id)
+        with self.db.tx() as s:
+            m = s.get(CourseMember, (course_id, uid))
+            if m is None or m.role != 'teacher':
+                raise AppError('E_NOT_FOUND')
+            if uid in self.protected_teachers(s, course_id):
+                raise AppError('E_FORBIDDEN', '首位教师和系统管理教师不能移出。')
+            n = s.scalar(select(func.count()).select_from(CourseMember).where(CourseMember.course_id == course_id, CourseMember.role == 'teacher'))
+            if n <= 1:
+                raise AppError('E_FORBIDDEN', '一门课至少要有一位教师。')
+            s.delete(m)
+            s.add(AdminLog(user_id=p.id, action='course.teacher.remove', target=f'course:{course_id}',
+                           detail_json=json.dumps({'user_id': uid}), created_at=utcnow()))
+        return self.teachers(p, course_id)
+
+    def teacher_courses(self, p: Principal, archived: bool = False) -> list[dict]:
+        """课程页的卡片（U11-03）：我任教的课程，名称、学科、讲义数、开放给（摘要）、学生数、状态。归档的只在 archived 时列。"""
+        from app.db.models import Lecture
+        if p.role != 'teacher':
+            raise AppError('E_FORBIDDEN')
+        with self.db.tx() as s:
+            rows = s.scalars(select(Course).where(Course.id.in_(p.course_ids)).order_by(Course.id)).all()
+            done = set(s.scalars(select(CourseConfig.course_id).where(CourseConfig.course_id.in_([c.id for c in rows]))).all())
+            nlec = dict(s.execute(select(Lecture.course_id, func.count()).where(Lecture.status == 'active')
+                                  .group_by(Lecture.course_id)).all())
+            out = []
+            for c in rows:
+                if c.archived and not archived:
+                    continue
+                sc = SC.course_scope_of(s, c.id)
+                out.append({'id': c.id, 'name': c.name, 'configured': c.id in done, **course_domain(c), 'lectures': nlec.get(c.id, 0),
+                            'scope': SC.scope_label(sc), 'closed': sc['closed'], 'students': sc['students']})
+            return out
 
 
 def course_domain(c: Course) -> dict:

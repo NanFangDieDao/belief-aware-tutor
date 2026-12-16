@@ -220,7 +220,8 @@ def test_settle_leaves_nothing_for_teacher():
     r = RV.settle(chat_of({'verdict': 'unsupported'}), {}, concept, {'action': 'keep', 'src': []},
                   {'outcome': 'needs_you'}, num, '大学物理')
     assert r == {'outcome': 'disabled', 'fallback': True, 'why': '讲义里没找到依据'}
-    r = RV.settle(chat_of(), {}, {'code': 'M-1', 'text': '运动需要力来维持', 'mu': True}, {'action': 'confirm', 'src': []},
+    r = RV.settle(chat_of({'verdict': 'not_found'}), {}, {'code': 'M-1', 'text': '运动需要力来维持', 'mu': True},
+                  {'action': 'confirm', 'src': []},
                   {'outcome': 'needs_you'}, num, '大学物理')
     assert r == {'outcome': 'disabled', 'fallback': True, 'why': '讲义里没找到能纠正它的原文'}
     assert RV.settle(chat_of(), {}, concept, {}, {'outcome': 'confirmed'}, num) == {'outcome': 'confirmed'}

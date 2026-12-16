@@ -157,6 +157,7 @@ def test_review_rewrite_with_notes_is_restated_or_kept():
     assert '不写段落编号，不提讲义、原文或这条说法' in calls[0][1][1]['content']
 
 
+CORRECTS = {'items': {'x': {'verdict': 'corrects', 'src': [3], 'quote': '……'}}}
 FAITHFUL = {'items': {'x': {'verdict': 'faithful'}}}
 
 
@@ -222,12 +223,12 @@ def test_no_path_makes_notes_live():
     assert out['text'] == '默认参数在定义函数时求值一次' and out['status'] == 'confirmed'
     # 误解确认：重写后的文字随结果给出，接受时替换；重写不成先停用
     mu = {'code': 'M-T1-1', 'text': '段落【3】中说默认参数每次调用都重新创建', 'mu': True, 'src': ['3']}
-    chat, _calls = _chat({'items': {'x': '默认参数每次调用都重新创建'}}, FAITHFUL)
+    chat, _calls = _chat({'items': {'x': '默认参数每次调用都重新创建'}}, CORRECTS)
     res = RV.verify_proposal(chat, {}, _run, mu, {'action': 'confirm', 'src': ['3']}, '【3】……', '', {}, '讲义', 'Python')
     assert res['why'] == RV.META_WHY
     out = RV.settle(chat, {}, mu, {'action': 'confirm', 'src': ['3']}, res, '【3】……', 'Python')
     assert out == {'outcome': 'confirmed', 'status': 'confirmed', 'settled': 'text', 'text': '默认参数每次调用都重新创建',
-                   'why': '去掉了说法里的核对说明'}
+                   'why': '去掉了说法里的核对说明', 'src': ['3']}
     # 最后一道
     assert RV.final_check(claim, {'outcome': 'confirmed', 'status': 'confirmed'})['outcome'] == 'disabled'
     assert RV.final_check(claim, {'outcome': 'rewritten', 'text': '干净的说法'})['outcome'] == 'rewritten'

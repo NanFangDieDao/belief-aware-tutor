@@ -1,17 +1,16 @@
 <script setup lang="ts">
-// 班级（第 8 轮 N8-05，DOC-07 6.1）：建班、改名、加减学生、删除。讲义可以按班级开放；学情和对话记录可以按班级看。
-// 生成学生邀请码时选的班级会自动收进新学生。删除班级不影响学生账号，只是按这个班开放的讲义对他们不再开放。
+// 班级（第 8 轮 N8-05，DOC-07 6.1；第 11 轮 U11-03 起不属于某门课，全部教师可见）：建班、改名、加减学生、删除。
+// 课程与讲义可以按班级开放；学情和对话记录可以按班级看。每个班级写着开放给它的课程。
+// 生成学生账号时选的班级会自动收进新学生。删除班级不影响学生账号，只是按这个班开放的课程与讲义对他们不再开放。
 import { computed, reactive, ref } from 'vue'
 import { ElMessageBox } from 'element-plus'
 import Icon from '@/components/Icon.vue'
 import { api } from '@/api/client'
 import type { GroupRow, GroupsOut } from '@/api/types'
-import { useAuth } from '@/stores/auth'
 import { confirmAction, toastError, toastOk } from '@/ui'
 
 const props = defineProps<{ data: GroupsOut | null }>()
 const emit = defineEmits<{ update: [GroupsOut] }>()
-const auth = useAuth()
 const open = reactive<Record<number, boolean>>({})
 const find = reactive<Record<number, string>>({})
 const busy = ref(false)
@@ -32,14 +31,14 @@ async function ask(title: string, value = '') {
 }
 async function create() {
   const n = await ask('新建班级')
-  if (n) await run(api.post<GroupsOut>(`/courses/${auth.course?.id}/groups`, { name: n }), '已新建')
+  if (n) await run(api.post<GroupsOut>('/groups', { name: n }), '已新建')
 }
 async function rename(g: GroupRow) {
   const n = await ask('班级改名', g.name)
   if (n && n !== g.name) await run(api.patch<GroupsOut>(`/groups/${g.id}`, { name: n }), '已改名')
 }
 async function remove(g: GroupRow) {
-  if (!(await confirmAction('学生账号不受影响；只按这个班开放的讲义，他们会看不到。', `删除“${g.name}”？`, '删除班级', '取消', true))) return
+  if (!(await confirmAction(g.courses?.length ? `学生账号不受影响；《${g.courses.map((c) => c.name).join('》《')}》对这个班不再开放。` : '学生账号不受影响。', `删除“${g.name}”？`, '删除班级', '取消', true))) return
   await run(api.del<GroupsOut>(`/groups/${g.id}`), '已删除')
 }
 const addable = (g: GroupRow) => {
@@ -68,6 +67,7 @@ const drop = (g: GroupRow, id: number) => run(api.patch<GroupsOut>(`/groups/${g.
           <button class="disc" type="button" :aria-expanded="!!open[g.id]" @click="open[g.id] = !open[g.id]">
             <Icon name="chevron" :size="13" class="caret" :class="{ on: open[g.id] }" />
             <span class="g-name">{{ g.name }}</span><span class="dim num">{{ g.members.length }} 人</span>
+            <span class="g-courses" :class="{ none: !g.courses?.length }">{{ g.courses?.length ? `开放了 ${g.courses.map((c) => c.name).join('、')}` : '还没有开放课程' }}</span>
           </button>
           <button class="icon-btn" type="button" :aria-label="`${g.name}：改名`" :disabled="busy" @click="rename(g)"><Icon name="pencil" :size="14" /></button>
           <button class="icon-btn danger" type="button" :aria-label="`删除 ${g.name}`" :disabled="busy" @click="remove(g)"><Icon name="xmark" :size="14" /></button>
@@ -93,6 +93,8 @@ const drop = (g: GroupRow, id: number) => run(api.patch<GroupsOut>(`/groups/${g.
 .caret { color: var(--text-dim); transition: transform 0.35s var(--spring); }
 .caret.on { transform: rotate(90deg); }
 .g-name { font-weight: 600; }
+.g-courses { margin-left: 6px; color: var(--text-2); font-size: var(--fs-footnote); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.g-courses.none { color: var(--text-dim); }
 .icon-btn { width: 30px; height: 30px; display: grid; place-items: center; border: none; border-radius: 8px; background: transparent; color: var(--text-dim); cursor: pointer; }
 .icon-btn:hover { background: var(--fill); color: var(--text); }
 .icon-btn.danger:hover { color: var(--drift-soft); }

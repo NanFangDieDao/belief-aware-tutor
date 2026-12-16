@@ -18,9 +18,7 @@ from app.core.errors import AppError
 from app.db.models import (
     Chunk,
     Course,
-    CourseGroup,
-    CourseGroupMember,
-    CourseMember,
+    CourseScope,
     Event,
     Exercise,
     Invite,
@@ -32,6 +30,7 @@ from app.db.models import (
     ProgressTopic,
     Section,
     Session,
+    StudentGroupMember,
         StudentMu,
     StudentMuCurrent,
     Submission,
@@ -156,21 +155,30 @@ class InsightsService:
         return sess.title or (self.kb.title(sess.unit_id) if sess.unit_id and self.kb.has_unit(sess.unit_id) else '新对话')
 
     @staticmethod
-    def _real_students(cid):
-        """课程中的真实学生（评估脚本账号除外）。"""
-        return select(CourseMember.user_id).where(
-            CourseMember.course_id == cid, CourseMember.role == 'student',
-            ~CourseMember.user_id.in_(select(Invite.user_id).where(Invite.batch.startswith(EVAL_BATCH), Invite.user_id.is_not(None))))
+    def _open_to(cid):
+        """课程现在开放给的学生账号编号（U11-03）。"""
+        sc = select(CourseScope.target_id).where(CourseScope.course_id == cid)
+        return or_(User.id.in_(select(StudentGroupMember.user_id).where(StudentGroupMember.group_id.in_(sc.where(CourseScope.target == 'group')))),
+                   User.id.in_(sc.where(CourseScope.target == 'user')),
+                   select(CourseScope.id).where(CourseScope.course_id == cid, CourseScope.target == 'all').exists())
 
-    def _who(self, cid, group=None):
-        """统计对象：课程中的真实学生；给了班级时只取这个班（第 8 轮 N8-05 按班级筛选）。"""
-        q = self._real_students(cid)
+    def _real_students(self, cid, disabled=False):
+        """课程的学生名单（U11-03）：开放给他、或在本课学过的学生账号（评估脚本账号除外）；默认不含已停用的。"""
+        studied = select(Session.user_id).where(Session.course_id == cid, Session.origin == 'live', Session.n_turns > 0, Session.archived != 2)
+        q = select(User.id).where(User.role == 'student', or_(self._open_to(cid), User.id.in_(studied)),
+                                  ~User.id.in_(select(Invite.user_id).where(Invite.batch.startswith(EVAL_BATCH), Invite.user_id.is_not(None))))
+        return q if disabled else q.where(User.disabled == 0)
+
+    def _who(self, cid, group=None, disabled=False):
+        """统计对象：课程的学生名单；给了班级时只取这个班（第 8 轮 N8-05 按班级筛选）。"""
+        q = self._real_students(cid, disabled)
         if group:
-            q = q.where(CourseMember.user_id.in_(select(CourseGroupMember.user_id).where(CourseGroupMember.group_id == group)))
+            q = q.where(User.id.in_(select(StudentGroupMember.user_id).where(StudentGroupMember.group_id == group)))
         return q
 
     def _check_group(self, s, cid, group):
-        if group and s.scalar(select(CourseGroup.course_id).where(CourseGroup.id == group)) != cid:
+        from app.db.models import StudentGroup
+        if group and s.get(StudentGroup, group) is None:
             raise AppError('E_VALIDATION', detail={'fields': ['group']})
 
     def _mu_index(self, s, cid) -> dict:
@@ -515,7 +523,7 @@ class InsightsService:
                 'prompt_version': t.prompt_version}
 
     # ---------------------------------------------------------------- 学生（FR-DSH-06）
-    def students(self, p, cid, frm=None, to=None, group=None):
+    def students(self, p, cid, frm=None, to=None, group=None, disabled=False):
         self._member(p, cid)
         a, b = self._bounds(frm, to)
         tc = [Session.course_id == cid, Session.origin == 'live', Turn.status == 'done']
@@ -525,7 +533,8 @@ class InsightsService:
             sc += [Submission.created_at >= a, Submission.created_at < b]
         with self.db.tx() as s:
             self._check_group(s, cid, group)
-            users = s.scalars(select(User).where(User.id.in_(self._who(cid, group))).order_by(User.login_name)).all()
+            users = s.scalars(select(User).where(User.id.in_(self._who(cid, group, disabled))).order_by(User.login_name)).all()
+            inside = set(s.scalars(select(User.id).where(User.id.in_([u.id for u in users]), self._open_to(cid))))
             act = {uid: (nc, nt) for uid, nc, nt in s.execute(
                 select(Session.user_id, func.count(func.distinct(Session.id)), func.count()).select_from(Turn)
                 .join(Session, Session.id == Turn.session_id).where(*tc).group_by(Session.user_id))}
@@ -543,7 +552,8 @@ class InsightsService:
             nc, nt = act.get(u.id, (0, 0))
             n, ok = subs.get(u.id, (0, 0))
             out.append({**self._student(u), 'last_active_at': last.get(u.id), 'conversations': nc, 'turns': nt,
-                        'submissions': n, 'passed': ok, 'pass_rate': _rate(ok, n), 'misconceptions': mis.get(u.id, 0)})
+                        'submissions': n, 'passed': ok, 'pass_rate': _rate(ok, n), 'misconceptions': mis.get(u.id, 0),
+                        'in_scope': u.id in inside, 'disabled': bool(u.disabled)})
         out.sort(key=lambda x: x['last_active_at'] or '', reverse=True)          # 最近活动在前，没有对话的排在最后
         return out
 
@@ -551,7 +561,8 @@ class InsightsService:
         self._member(p, cid)
         with self.db.tx() as s:
             u = s.get(User, uid)
-            if u is None or u.role != 'student' or s.get(CourseMember, (cid, uid)) is None:
+            if u is None or u.role != 'student' or s.scalar(select(func.count()).select_from(User).where(
+                    User.id == uid, User.id.in_(self._real_students(cid, disabled=True)))) == 0:
                 raise AppError('E_NOT_FOUND')
             idx = self._mu_index(s, cid)
             progress = self.tutor.progress_of(s, uid, cid, mu_texts={k: v['text'] for k, v in idx.items()})

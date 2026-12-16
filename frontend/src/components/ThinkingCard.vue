@@ -7,7 +7,7 @@ import { computed } from 'vue'
 import Icon from './Icon.vue'
 import type { Stage } from '@/stores/conversation'
 
-const props = defineProps<{ stages: Stage[]; sections?: string[]; attempt?: number; title?: string; slow?: boolean }>()
+const props = defineProps<{ stages: Stage[]; sections?: string[]; attempt?: number; title?: string; slow?: boolean; offline?: boolean }>()
 const LABEL: Record<Exclude<Stage, 'queued'>, string> = {
   retrieving: '查阅讲义', run_code: '运行你的代码', exercise: '出练习', drafting: '写回复', checking: '核对讲解', rewriting: '修改回复',
 }
@@ -35,7 +35,8 @@ const current = computed(() => steps.value.length ? steps.value[steps.value.leng
           <span v-else class="sr-only">（进行中）</span>
         </li>
       </TransitionGroup>
-      <p v-if="slow" class="slow">有点慢，再等一下</p>
+      <p v-if="offline" class="slow off" role="status">连接断了，正在重连</p>
+      <p v-else-if="slow" class="slow">有点慢，再等一下</p>
     </div>
   </div>
 </template>
@@ -63,5 +64,6 @@ const current = computed(() => steps.value.length ? steps.value[steps.value.leng
 .steps li.done .mark { background: var(--tint); border-color: var(--tint); color: var(--on-tint); animation: pop 0.35s var(--spring); }
 /* 等待过久时的说明（U4-04） */
 .slow { margin: 12px 0 0; font-size: var(--fs-footnote); color: var(--text-muted); animation: rise 0.4s var(--ease-out); }
+.slow.off { color: var(--pressure); }
 @media (prefers-reduced-motion: reduce) { .edge { animation: none; background: var(--tint); opacity: 0.2; } .step-enter-active { transition: none; } }
 </style>

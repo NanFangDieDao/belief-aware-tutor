@@ -32,6 +32,8 @@ const auth = useAuth()
 // 没有可学的课程（都归档了，U9-09）或课程还没开放：安静的空状态，不取数
 const noCourse = computed(() => !auth.course)
 const notReady = computed(() => noCourse.value || auth.course?.configured === false)
+// 学过、后来不再开放的课程（U11-03）：旧对话照常能看，不能再发消息、要练习
+const ended = computed(() => !!auth.course?.ended)
 // 课程里没有代码（N8-01）：不显示代码面板、运行与“附上代码”
 const hasCode = computed(() => !!auth.course && auth.course.has_code !== false)
 const text = ref('')
@@ -44,6 +46,9 @@ const box = ref<HTMLElement>()
 const input = ref<HTMLTextAreaElement>()
 const cid = computed(() => (route.params.cid ? Number(route.params.cid) : null))
 const turns = computed(() => cv.view?.turns || [])
+// 失败的一轮（U11-02a）：学生的话和失败原因都留在对话里；重发成功后，前面那条同样的失败轮次不再显示，刷新前后一致
+const shownTurns = computed(() => turns.value.filter((t, i) => !(t.status === 'failed' && t.kind === 'message'
+  && turns.value.slice(i + 1).some((n) => n.kind === 'message' && n.student_text === t.student_text && (n.code || null) === (t.code || null)))))
 const empty = computed(() => !!cv.view && !turns.value.length && !cv.pending)
 const busy = computed(() => cv.busy || sending.value)
 // 等待超过 20 秒时提示模型响应较慢（U4-04）
@@ -98,6 +103,7 @@ async function load() {
   loading.value = true
   try {
     if (notReady.value) { cv.view = null; return }
+    if (!cid.value && ended.value) { cv.view = null; return }
     if (!cid.value) {
       const id = await cv.ensureNew()
       router.replace(`/learn/c/${id}`)
@@ -137,7 +143,7 @@ onBeforeUnmount(() => {
 })
 watch(() => route.params.cid, (n, o) => { if (n !== o) { flushDraft(); load() } })
 watch(() => cv.title, (t) => { pinnedTitle.value = cv.view ? t : '' }, { immediate: true })
-watch(() => [turns.value.length, cv.pending?.stages.length, cv.error], () => scrollDown())
+watch(() => [turns.value.length, cv.pending?.stages.length, turns.value[turns.value.length - 1]?.status], () => scrollDown())
 // 编辑器内容按对话存为本机草稿（U4-05），输入停顿 0.4 秒后保存；离开页面时立即保存
 let draftTimer: number | undefined
 watch(() => [cv.code, cv.exercise?.id], () => {
@@ -145,8 +151,6 @@ watch(() => [cv.code, cv.exercise?.id], () => {
   draftTimer = window.setTimeout(() => cv.saveDraft(), 400)
 })
 const flushDraft = () => { window.clearTimeout(draftTimer); cv.saveDraft() }
-// 出错时原消息回到输入框（DOC-04 6.4 第 6 条）
-watch(() => cv.error, (e) => { if (e?.text && !text.value) text.value = e.text })
 // “附上代码”：编辑器展开且有内容、并且代码在上次附带发送之后改过时默认打开；附带发送一次后自动关闭（U4-06）。
 // 用户拨过开关后，直到下次发送都以用户为准
 const lastSentCode = ref<string | null>(null)
@@ -171,12 +175,11 @@ async function send(t = text.value, withCode = attach.value) {
   } catch (e) { handleSendError(e) } finally { sending.value = false }
 }
 const pick = (s: Suggestion) => send(s.text, false)
-function retry() {
-  if (!cv.error) return
-  const t = text.value || cv.error.text
-  const withCode = !!cv.error.code_attached
-  cv.error = null
-  send(t, withCode)
+// 重发（U11-02a）：发原话，当时附带的代码一起带上（不取编辑器里现在的代码）
+async function resend(t: TurnView) {
+  if (busy.value || cooldown.value > 0) return
+  sending.value = true
+  try { await cv.send(t.student_text, t.code || null) } catch (e) { handleSendError(e) } finally { sending.value = false }
 }
 // 练题入口（N8-00）：导师认为讲完适合练一道时，最新一条回复下面给出“练一道：节名”，点了就在这段对话里就这一节出题
 const lastId = computed(() => turns.value[turns.value.length - 1]?.turn_id)
@@ -264,9 +267,13 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
             <span class="hello-mark drop-in" aria-hidden="true"><LogoMark :size="56" label="" /></span>
             <h1 class="hello-t">{{ noCourse ? '现在没有正在开的课程' : '课程还没开放' }}</h1>
           </div>
+          <div v-else-if="ended && !cid" class="hello">
+            <span class="hello-mark drop-in" aria-hidden="true"><LogoMark :size="56" label="" /></span>
+            <h1 class="hello-t">这门课已经结束</h1>
+          </div>
 
           <!-- 新对话：欢迎与开场建议（generative-ai.md › Inputs、Transparency） -->
-          <div v-if="empty" class="hello">
+          <div v-if="empty && !ended" class="hello">
             <span class="hello-mark drop-in" aria-hidden="true"><LogoMark :size="56" label="" /></span>
             <h1 class="hello-t">今天想学点什么？</h1>
             <div v-if="cv.suggestions.length" class="sugg" role="list" aria-label="开场建议">
@@ -279,7 +286,7 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
             </div>
           </div>
 
-          <template v-for="t in turns" :key="t.turn_id">
+          <template v-for="t in shownTurns" :key="t.turn_id">
             <!-- 学生 -->
             <div v-if="t.kind === 'submission'" class="msg me">
               <div class="sub-chip">
@@ -316,9 +323,9 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
               <PracticeCard v-if="t.exercise && t.exercise.kind && t.exercise.kind !== 'code'" :ex="t.exercise" />
               <ExerciseCard v-else-if="t.exercise" :ex="t.exercise" :active="cv.exercise?.id === t.exercise.id && cv.panelOpen" @start="cv.startExercise(t.exercise)" />
               <p v-if="t.exercise_failed && !t.exercise" class="ex-fail" data-test="exercise-failed">
-                <span>这次没出成题</span><template v-if="t.turn_id === lastId && !busy"> · <button type="button" :disabled="offering" @click="retryExercise(t)">再试一次</button></template>
+                <span>这次没出成题</span><template v-if="t.turn_id === lastId && !busy && !ended"> · <button type="button" :disabled="offering" @click="retryExercise(t)">再试一次</button></template>
               </p>
-              <button v-if="t.offer && t.turn_id === lastId && !busy" class="offer" type="button" :disabled="offering" @click="takeOffer(t)">
+              <button v-if="t.offer && t.turn_id === lastId && !busy && !ended" class="offer" type="button" :disabled="offering" @click="takeOffer(t)">
                 <Icon name="pencil" :size="14" /><span>练一道：{{ t.offer.title }}</span>
               </button>
               <div class="fb" role="group" aria-label="这条回复有帮助吗">
@@ -326,7 +333,14 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
                 <button type="button" :class="{ on: t.feedback === -1 }" aria-label="没帮助" :aria-pressed="t.feedback === -1" @click="rate(t, -1)"><Icon name="thumb" :size="15" flip /></button>
               </div>
             </div>
-            <div v-else-if="t.status === 'failed'" class="msg tutor"><div class="who"><span class="ink-mark" aria-hidden="true" /><b>导师</b></div><div class="bubble failed">这一轮没有完成</div></div>
+            <div v-else-if="t.status === 'failed'" class="msg tutor" data-test="turn-failed">
+              <div class="who"><span class="ink-mark" aria-hidden="true" /><b>导师</b></div>
+              <div class="bubble failed" :role="t.turn_id === lastId ? 'alert' : undefined">
+                <p>{{ t.error || '这一轮没有完成' }}</p>
+                <button v-if="t.turn_id === lastId && t.retryable && t.kind === 'message' && !busy" class="btn btn-ghost btn-sm" type="button"
+                        data-test="resend" @click="resend(t)">重发</button>
+              </div>
+            </div>
           </template>
 
           <template v-if="cv.pending">
@@ -336,20 +350,15 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
             </div>
             <div class="msg tutor thinking">
               <ThinkingCard :stages="cv.pending.stages" :sections="cv.pending.sections" :attempt="cv.pending.attempt" :slow="slow"
+                            :offline="cv.pending.offline"
                             :title="cv.pending.kind === 'submission' ? '正在看你的提交' : undefined" />
             </div>
           </template>
-          <div v-if="cv.error" class="msg tutor rise">
-            <div class="who"><span class="ink-mark" aria-hidden="true" /><b>导师</b></div>
-            <div class="bubble failed" role="alert">
-              <p>{{ cv.error.message || '这一轮没有完成' }}</p>
-              <button v-if="cv.error.retryable && cv.error.kind === 'message'" class="btn btn-ghost btn-sm" type="button" @click="retry">重发</button>
-            </div>
-          </div>
         </div>
       </div>
 
-      <form class="composer" @submit.prevent="send()">
+      <p v-if="ended && cid" class="composer ended" role="status">这门课已经结束</p>
+      <form v-else-if="!ended" class="composer" @submit.prevent="send()">
         <div class="field-wrap">
           <textarea ref="input" v-model="text" :disabled="busy || notReady" rows="1" maxlength="4000" placeholder="问问题，或者让我出一道练习"
                     aria-label="消息" @keydown="onKey" />
@@ -475,6 +484,7 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
 
 /* 输入区：一张浮起的纸片，聚焦时墨色光圈；发送是圆形墨滴按钮 */
 .composer { max-width: 780px; width: 100%; margin: 0 auto; display: grid; gap: 6px; padding: 6px 8px 0; }
+.composer.ended { justify-items: center; margin-bottom: 14px; padding: 14px 8px; border-top: 1px solid var(--border); color: var(--text-3); font-size: var(--fs-subhead); }
 .field-wrap { position: relative; display: flex; align-items: flex-end; border-radius: 22px; background: var(--surface); box-shadow: 0 18px 40px -24px rgba(17, 26, 46, 0.35), inset 0 0 0 1px var(--border); transition: box-shadow var(--dur) var(--ease); }
 .field-wrap:focus-within { box-shadow: 0 18px 40px -24px rgba(17, 26, 46, 0.35), inset 0 0 0 1.5px var(--tint), var(--ring); }
 .field-wrap textarea { flex: 1; resize: none; border: none; background: transparent; color: var(--text); font: inherit; font-size: var(--fs-body); line-height: 1.5; padding: 15px 8px 15px 20px; min-height: 54px; max-height: 200px; field-sizing: content; }

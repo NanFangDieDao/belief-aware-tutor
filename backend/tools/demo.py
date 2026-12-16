@@ -78,7 +78,7 @@ def init_db(data):
     from app.core.clock import utcnow
     from app.core.settings import Settings
     from app.db.database import Database
-    from app.db.models import Course
+    from app.db.models import Course, CourseScope
     from app.services.auth import AuthService
     settings = Settings.from_env()
     db = Database(settings.db_path)
@@ -92,6 +92,7 @@ def init_db(data):
         for role, n in (('teacher', 2), ('student', 3)):
             creds[role] = [dict(zip(('login_name', 'invite_code'), auth.create_user(s, role, c.id, batch='demo'), strict=True))
                            for _ in range(n)]
+        s.add(CourseScope(course_id=c.id, target='all', target_id=None))     # 学生按课程开放范围进课（U11-03）
     db.dispose()
     return creds
 
@@ -185,11 +186,13 @@ def main():
     ap.add_argument('--mock-port', type=int, default=18080)
     ap.add_argument('--exit', action='store_true', help='灌完数据即退出')
     ap.add_argument('--serve', action='store_true', help='用已有数据启动，不再灌数据')
+    ap.add_argument('--mock-delay', default='0,0', help='模拟模型每次调用的耗时范围（秒），如 0.3,0.8；看进度变化时用')
     args = ap.parse_args()
     data = args.data or tempfile.mkdtemp(prefix='bat-demo-')
     os.makedirs(data, exist_ok=True)
     mock_port = args.mock_port
-    procs = [subprocess.Popen([sys.executable, os.path.join(BACKEND, 'tools', 'mock_api.py'), '--port', str(mock_port)],
+    procs = [subprocess.Popen([sys.executable, os.path.join(BACKEND, 'tools', 'mock_api.py'), '--port', str(mock_port),
+                               '--delay', args.mock_delay],
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)]
     try:
         wait_port(mock_port)

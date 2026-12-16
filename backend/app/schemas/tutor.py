@@ -98,6 +98,8 @@ class TurnView(Strict):
     submission: SubmissionView | None
     offer: Offer | None = None
     exercise_failed: ExerciseRetry | None = None
+    error: str | None = None            # 失败轮次给学生看的一句话；retryable 表示能重发（U11-02a）
+    retryable: bool = False
     created_at: str
     finished_at: str | None
 
@@ -134,6 +136,7 @@ class ConversationRow(Strict):
     course_id: int
     title: str | None
     n_turns: int
+    empty: bool = False                 # 一条消息都没发过（U11-02b）
     started_at: str
     last_active_at: str
 

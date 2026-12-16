@@ -60,6 +60,7 @@ async function practice(sec: ProgressSection) {
     <div class="page-head">
       <div>
         <h1>学习进度</h1>
+        <p v-if="auth.course?.ended" class="sub">这门课已经结束</p>
       </div>
     </div>
 
@@ -91,7 +92,7 @@ async function practice(sec: ProgressSection) {
             <div class="sec-t">{{ sec.title }}</div>
             <div v-if="sec.last_seen_at" class="dim">最近 {{ fmtTime(sec.last_seen_at) }}<template v-if="sec.submissions"> · 提交 {{ sec.submissions }} 次{{ sec.passed ? '，已通过' : '' }}</template></div>
           </div>
-          <div class="acts">
+          <div v-if="!auth.course?.ended" class="acts">
             <button class="btn btn-plain btn-sm" type="button" :disabled="going !== null" @click="study(sec)">
               <span v-if="going === sec.section_id && goingKind === 'study'" class="spinner" aria-hidden="true" />{{ sec.state === 'new' ? '从这里开始' : '再学一遍' }}
             </button>

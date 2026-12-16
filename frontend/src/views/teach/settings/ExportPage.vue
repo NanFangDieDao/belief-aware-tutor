@@ -2,7 +2,7 @@
 import { onBeforeUnmount, ref } from 'vue'
 import Icon from '@/components/Icon.vue'
 import SettingsTabs from '@/components/teach/SettingsTabs.vue'
-import { api } from '@/api/client'
+import { api, ApiError } from '@/api/client'
 import { useAuth } from '@/stores/auth'
 import { toastError } from '@/ui'
 
@@ -24,13 +24,20 @@ async function start() {
     poll(r.export_id)
   } catch (e) { toastError(e) }
 }
-async function poll(eid: string) {
+async function poll(eid: string, delay = 800) {
   try {
     const res = await fetch(`/api/v1/exports/${eid}`, { credentials: 'same-origin' })
     if (res.status === 200) { state.value = 'done'; return }
-    if (res.status >= 400) { state.value = 'idle'; toastError(new Error('导出失败')); return }
-  } catch { /* 网络抖动时继续轮询 */ }
-  timer = setTimeout(() => poll(eid), 800)
+    // 服务给出的错误（导出失败、服务中途重启后“请重新导出”，U11-02f）照实提示；代理在重启时回的 502 等不带错误体，继续等
+    const body = res.status >= 400 ? await res.json().catch(() => null) : null
+    if (body?.error) {
+      state.value = 'idle'
+      toastError(new ApiError(res.status, body.error))
+      return
+    }
+    delay = res.status >= 400 ? Math.min(10000, delay * 2) : 800
+  } catch { delay = Math.min(10000, delay * 2) }      // 网络断开、服务重启中：静默退避后继续
+  timer = setTimeout(() => poll(eid, delay), delay)
 }
 </script>
 

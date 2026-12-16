@@ -3,7 +3,7 @@ import asyncio
 import concurrent.futures as cf
 import logging
 
-from sqlalchemy import update
+from sqlalchemy import select, update
 
 import algorithms
 from algorithms.integrity import require_frozen
@@ -87,13 +87,24 @@ class Container:
             return c.id
 
     def recover(self):
-        """启动时清空会话锁，把未完成的轮次标为失败（DOC-06 5.3）。"""
+        """启动时清空会话锁，把未完成的轮次标为失败（DOC-06 5.3）；生成中删除、没来得及收尾的对话（archived=2）接着删完（U11-02c）。"""
         with self.db.tx() as s:
             s.execute(update(Session).where(Session.busy_turn_id.is_not(None)).values(busy_turn_id=None))
             n = s.execute(update(Turn).where(Turn.status.in_(('queued', 'running')))
                           .values(status='failed', error_code='E_INTERRUPTED', finished_at=utcnow())).rowcount
         if n:
             log.warning('启动时有 %d 个未完成的轮次标为中断', n)
+        with self.db.tx() as s:
+            left = s.scalars(select(Session).where(Session.archived == 2)).all()
+            courses = set()
+            for sess in left:
+                courses.add(sess.course_id)
+                self.tutor.purger.purge(s, sess)              # 删完剩下的轮次与对话行；学习进度、当前误解按剩下的对话重算
+        for cid in courses:
+            for f in self.tutor.on_delete:
+                f(cid)
+        if left:
+            log.warning('启动时接着删完 %d 段生成中被删除的对话', len(left))
 
     async def startup(self):
         loop = asyncio.get_running_loop()

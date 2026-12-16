@@ -31,8 +31,36 @@ def main():
     ap.add_argument('--out', default=os.path.expanduser('~/r10-practice.md'))
     a = ap.parse_args()
     t = Api(a.base); t.req('POST', '/auth/login', json={'login_name': a.teacher, 'invite_code': a.code})
-    inv = t.req('POST', f'/courses/{a.course}/invites', json={'role': 'student', 'count': 1,
-                                                               'batch': f'review10-practice-{dt.datetime.now():%m%d%H%M}'})['items'][0]
+    # 学习范围：讲义开放给全体时新学生直接能看到；只开放给班级时，把测试学生放进那个班级（不改讲义的开放范围）
+    lecs = [x for x in t.req('GET', f'/courses/{a.course}/lectures') if not x.get('is_sample')]
+    scopes = {x['id']: t.req('GET', f"/lectures/{x['id']}/scope") for x in lecs}
+    for x in lecs:
+        sc = scopes[x['id']]
+        who = '全体学生' if sc['all'] else '、'.join([g['name'] for g in sc['groups']] + [u['login_name'] for u in sc['users']]) or '不开放'
+        print(f"讲义 {x['id']}《{x.get('title')}》开放给：{who}")
+    gid = None
+    if not any(sc['all'] for sc in scopes.values()):
+        cnt = {}
+        for sc in scopes.values():
+            for g in sc['groups']:
+                cnt[g['id']] = cnt.get(g['id'], 0) + 1
+        if not cnt:
+            print('没有讲义开放给全体或班级：先在讲义页把要抽查的讲义开放给全体学生（或某个班级），再运行'); return
+        gid = max(cnt, key=cnt.get)
+    batch = f'review10-practice-{dt.datetime.now():%m%d%H%M%S}'
+    body = {'role': 'student', 'count': 1, 'batch': batch, **({'group_id': gid} if gid else {})}
+    inv = t.req('POST', f'/courses/{a.course}/invites', json=body)['items'][0]
+    try:
+        run(a, t, inv)
+    finally:
+        t.req('POST', f'/courses/{a.course}/invites/{batch}/revoke')   # 测试账号用完即停用
+        for g in t.req('GET', f'/courses/{a.course}/groups')['groups']:   # 删掉随批次新建的同名班级
+            if g['name'] == batch:
+                t.req('DELETE', f"/groups/{g['id']}")
+        print('测试账号已停用：', batch)
+
+
+def run(a, t, inv):
     s = Api(a.base); s.req('POST', '/auth/login', json={'login_name': inv['login_name'], 'invite_code': inv['invite_code']})
     prog = s.req('GET', '/progress', params={'course': a.course})
     secs = [(l.get('title') or l.get('lecture'), x) for l in prog['lectures'] for x in l['sections']]

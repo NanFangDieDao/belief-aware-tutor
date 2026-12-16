@@ -82,25 +82,35 @@ class Course(Base):
     name_auto: Mapped[int] = nn(Integer, default=0, server_default='0')
 
 
-class CourseGroup(Base):
-    """班级（迁移 0008，N8-05）：一门课里的学生分组，可改名；一个学生可在多个班级。"""
-    __tablename__ = 'course_group'
-    __table_args__ = (UniqueConstraint('course_id', 'name'),)
+class StudentGroup(Base):
+    """班级（迁移 0012，第 11 轮 U11-03；0008 起原为 course_group）：学生分组，不再属于某门课程，全部教师可见；一个学生可在多个班级。"""
+    __tablename__ = 'student_group'
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    course_id: Mapped[int] = fk('course.id', nullable=False)
-    name: Mapped[str] = nn()
+    name: Mapped[str] = nn(unique=True)
     created_at: Mapped[str] = nn()
 
 
-class CourseGroupMember(Base):
-    __tablename__ = 'course_group_member'
+class StudentGroupMember(Base):
+    __tablename__ = 'student_group_member'
     __table_args__ = (PrimaryKeyConstraint('group_id', 'user_id'), Index(None, 'user_id'))
-    group_id: Mapped[int] = mapped_column(Integer, ForeignKey('course_group.id'))
+    group_id: Mapped[int] = mapped_column(Integer, ForeignKey('student_group.id'))
     user_id: Mapped[int] = mapped_column(Integer, ForeignKey('user.id'))
 
 
+class CourseScope(Base):
+    """课程开放给谁（迁移 0012，U11-03）：all 全部学生账号 / group 某个班级 / user 某个学生；没有记录就是不开放。"""
+    __tablename__ = 'course_scope'
+    __table_args__ = (enum_check('target', ('all', 'group', 'user')), UniqueConstraint('course_id', 'target', 'target_id'),
+                      Index(None, 'course_id'))
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    course_id: Mapped[int] = fk('course.id', nullable=False)
+    target: Mapped[str] = nn()
+    target_id: Mapped[int | None] = mapped_column(Integer)
+
+
 class LectureScope(Base):
-    """讲义开放给谁（迁移 0008，N8-05）：all 全体学生 / group 某个班级 / user 某个学生；没有记录的讲义不对学生开放。"""
+    """讲义开放给谁（迁移 0008，N8-05）：all 全体学生 / group 某个班级 / user 某个学生。
+    只在讲义的 scope_mode 为 custom 时起作用，没有记录就是不开放；all 指课程开放的全部学生（迁移 0012）。"""
     __tablename__ = 'lecture_scope'
     __table_args__ = (enum_check('target', ('all', 'group', 'user')), UniqueConstraint('lecture_id', 'target', 'target_id'),
                       Index(None, 'lecture_id'))
@@ -496,7 +506,7 @@ EFFECTIVE_MU = ('active', 'confirmed')
 
 class Lecture(Base):
     __tablename__ = 'lecture'
-    __table_args__ = (enum_check('status', LECTURE_STATUS), Index(None, 'course_id', 'status'))
+    __table_args__ = (enum_check('status', LECTURE_STATUS), enum_check('scope_mode', ('course', 'custom')), Index(None, 'course_id', 'status'))
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     course_id: Mapped[int] = fk('course.id', nullable=False)
     title: Mapped[str] = nn()
@@ -505,6 +515,8 @@ class Lecture(Base):
     current_version_id: Mapped[int | None] = mapped_column(Integer, ForeignKey('lecture_version.id', use_alter=True))
     created_by: Mapped[int] = fk('user.id', nullable=False)
     created_at: Mapped[str] = nn()
+    # 开放范围的方式（迁移 0012，U11-03）：course 随课程（新导入的默认），custom 按 lecture_scope
+    scope_mode: Mapped[str] = nn(default='course', server_default='course')
 
 
 class LectureVersion(Base):

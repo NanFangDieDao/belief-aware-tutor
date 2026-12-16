@@ -1,5 +1,6 @@
-// SSE 客户端（DOC-04 6.2）：封装原生 EventSource；断线后按 1、2、4…秒退避重连（最多 30 秒），
-// 重连时浏览器带 Last-Event-ID，服务端只补发其后的事件；前端再按事件序号去重。
+// SSE 客户端（DOC-04 6.2）：封装原生 EventSource；断线后按 1、2、4…秒退避重连（最多 10 秒，服务重启后尽快接上，U11-01），
+// 重连时浏览器带 Last-Event-ID，服务端只补发其后的事件；前端再按事件序号去重。服务端的序号重启后仍然递增。
+// onDown / onUp：连接断开、重新接上（含收到事件）时回调，页面据此显示“连接断了，正在重连”（U11-02e）。
 import { onBeforeUnmount, ref } from 'vue'
 
 export interface StreamEvent<T = unknown> { id: number; type: string; data: T }
@@ -8,12 +9,14 @@ export interface StreamOptions {
   terminal?: string[]
   onEvent: (e: StreamEvent) => void
   onGiveUp?: () => void
+  onDown?: () => void
+  onUp?: () => void
   EventSourceImpl?: typeof EventSource
   maxAttempts?: number
 }
 
 export function backoff(attempt: number) {
-  return Math.min(30000, 1000 * 2 ** attempt)
+  return Math.min(10000, 1000 * 2 ** attempt)
 }
 
 export function openStream(url: string, opts: StreamOptions) {
@@ -24,6 +27,8 @@ export function openStream(url: string, opts: StreamOptions) {
   let es: EventSource | null = null
   let timer: ReturnType<typeof setTimeout> | null = null
   let closed = false
+  let down = false
+  const up = () => { if (down) { down = false; opts.onUp?.() } }
 
   const connect = () => {
     if (closed) return
@@ -31,6 +36,7 @@ export function openStream(url: string, opts: StreamOptions) {
     // 因此在 URL 上附 last_event_id，由服务端同等处理
     const u = lastId ? `${url}${url.includes('?') ? '&' : '?'}last_event_id=${lastId}` : url
     es = new ES(u, { withCredentials: true })
+    es.onopen = up
     for (const t of opts.types) {
       es.addEventListener(t, (raw: Event) => {
         const m = raw as MessageEvent
@@ -40,6 +46,7 @@ export function openStream(url: string, opts: StreamOptions) {
         if (id && id <= lastId) return
         if (id) lastId = id
         attempt = 0
+        up()
         let data: unknown = null
         try { data = JSON.parse(m.data) } catch { data = m.data }
         opts.onEvent({ id, type: t, data })
@@ -49,6 +56,7 @@ export function openStream(url: string, opts: StreamOptions) {
     es.onerror = () => {
       if (closed) return
       es?.close()
+      if (!down) { down = true; opts.onDown?.() }
       if (opts.maxAttempts !== undefined && attempt >= opts.maxAttempts) {
         opts.onGiveUp?.()
         return

@@ -1,24 +1,25 @@
 <script setup lang="ts">
-// 讲义与知识（DOC-07 3.0 第 5.4 节）：上传区 + 讲义列表。上传区可拖入文件，也可用工具栏末端的“上传讲义…”
-// （drag-and-drop.md：提供拖放之外的做法；拖到上方时才高亮）。上传完成即进入该讲义的导入进度视图（DOC-04 6.2）。
+// 课程详情的“讲义”一块（DOC-07 3.0 第 5.4 节；第 11 轮 U11-03 由原“讲义与知识”页并入课程）：上传区 + 讲义列表。
+// 上传区可拖入文件，也可点“上传讲义…”（drag-and-drop.md：提供拖放之外的做法；拖到上方时才高亮）。
+// 上传完成即进入该讲义的导入进度视图（DOC-04 6.2）。每行写开放范围，只显示，改在讲义页里（一样东西只有一个家）。
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import ImportProgress from '@/components/ImportProgress.vue'
 import Icon from '@/components/Icon.vue'
 import LectureBadge from '@/components/LectureBadge.vue'
-import ToolbarItems from '@/components/ToolbarItems.vue'
 import { api, ApiError, upload } from '@/api/client'
 import type { LectureOut, LectureSummary, UploadOut } from '@/api/types'
 import { useLectureImport } from '@/composables/useLectureImport'
 import { stagger } from '@/composables/useMotion'
 import { useAuth } from '@/stores/auth'
 import { chooseAction, fmtTime, toastError, toastOk } from '@/ui'
-import { scopeEmpty, scopeLabel } from '@/utils/scope'
+import { openTo, scopeEmpty, scopeLabel } from '@/utils/scope'
 
 const ACCEPT = '.pdf,.docx,.pptx,.md,.markdown,.txt'
 const MAX = 30 * 1024 * 1024
 const auth = useAuth()
 const router = useRouter()
+const at = (lid: number) => `/teach/courses/${auth.course?.id}/lectures/${lid}`
 const items = ref<LectureOut[] | null>(null)
 const over = ref(false)
 const sending = ref<{ name: string; p: number } | null>(null)
@@ -63,7 +64,7 @@ async function send(file: File | undefined, force = false) {
   let dup: ApiError | null = null
   try {
     const r = await upload<UploadOut>(`/courses/${auth.course?.id}/lectures`, form, (p) => { if (sending.value) sending.value.p = p })
-    router.push(`/teach/lectures/${r.lecture_id}`)
+    router.push(at(r.lecture_id))
   } catch (e) {
     if (e instanceof ApiError && e.code === 'E_LECTURE_DUPLICATE') dup = e
     else toastError(e)
@@ -82,7 +83,7 @@ async function onDuplicate(file: File, e: ApiError) {
   sending.value = { name: file.name, p: 0 }
   try {
     await upload<UploadOut>(`/lectures/${lid}/versions`, form, (p) => { if (sending.value) sending.value.p = p })
-    router.push(`/teach/lectures/${lid}`)
+    router.push(at(lid))
   } catch (err) { toastError(err) } finally { sending.value = null }
 }
 function onDrop(e: DragEvent) {
@@ -104,14 +105,12 @@ const sorted = computed(() => items.value || [])
 </script>
 
 <template>
-  <div class="page">
-    <div class="page-head">
-      <div>
-        <h1>讲义与知识</h1>
-      </div>
-      <ToolbarItems area="trailing">
-        <button class="btn btn-primary" type="button" :disabled="!!sending" @click="choose"><Icon name="plus" :size="16" />上传讲义…</button>
-      </ToolbarItems>
+  <div class="lectures">
+    <div class="sec-head">
+      <h2>讲义</h2>
+      <span class="sp" />
+      <button v-if="items && !hasSample && pythonCourse" class="btn btn-ghost btn-sm" type="button" :disabled="enabling" @click="enableSample">{{ enabling ? '启用中…' : '启用示例讲义' }}</button>
+      <button class="btn btn-tinted btn-sm" type="button" :disabled="!!sending" data-test="lecture-upload" @click="choose"><Icon name="plus" :size="14" />上传讲义…</button>
     </div>
     <input ref="picker" class="sr-only" type="file" :accept="ACCEPT" tabindex="-1" aria-hidden="true" @change="onPick">
 
@@ -131,7 +130,7 @@ const sorted = computed(() => items.value || [])
       <p v-else-if="!sorted.length" class="empty">还没有讲义</p>
       <ul v-else class="grouped rows">
         <li v-for="(l, i) in sorted" :key="l.id" class="rise" :style="stagger(i)">
-          <RouterLink class="lrow" :class="{ off: l.status === 'disabled' }" :to="`/teach/lectures/${l.id}`">
+          <RouterLink class="lrow" :class="{ off: l.status === 'disabled' }" :to="at(l.id)">
             <LectureBadge :id="l.id" :type="(l.current || l.latest)?.file_type" />
             <div class="main">
               <div class="title-line">
@@ -140,9 +139,10 @@ const sorted = computed(() => items.value || [])
                 <span v-if="l.status === 'disabled'" class="tag muted-tag">已停用</span>
               </div>
               <ImportProgress v-if="inflight(l)" compact :done="states[inflight(l)!.id]?.done || 0" :total="states[inflight(l)!.id]?.total || 0"
-                              :step="states[inflight(l)!.id]?.step || '排队中'" />
+                              :step="states[inflight(l)!.id]?.step || '排队中'" :offline="states[inflight(l)!.id]?.offline"
+                              :idle="states[inflight(l)!.id]?.status === 'queued'" />
               <p v-else class="dim meta">
-                <template v-if="l.current"><span class="open" :class="{ closed: scopeEmpty(l.scope) }" data-test="lecture-scope">{{ scopeEmpty(l.scope) ? scopeLabel(l.scope) : `开放给${scopeLabel(l.scope)}` }}</span> · 第 {{ l.current.version_no }} 版 · 导入于 {{ fmtTime(l.current.finished_at || l.current.created_at) }}</template>
+                <template v-if="l.current"><span class="open" :class="{ closed: scopeEmpty(l.scope) }" data-test="lecture-scope">{{ l.scope.mode === 'course' ? '随课程' : scopeEmpty(l.scope) ? scopeLabel(l.scope) : openTo(scopeLabel(l.scope)) }}</span> · 第 {{ l.current.version_no }} 版 · 导入于 {{ fmtTime(l.current.finished_at || l.current.created_at) }}</template>
                 <template v-if="failedLatest(l)"><span class="err"> · 第 {{ failedLatest(l)!.version_no }} 版{{ failedLatest(l)!.status === 'cancelled' ? '已取消' : '导入失败' }}</span></template>
               </p>
             </div>
@@ -156,15 +156,16 @@ const sorted = computed(() => items.value || [])
         </li>
       </ul>
     </section>
-    <p v-if="items && !hasSample && pythonCourse" class="sample-line dim">
-      <button class="link" type="button" :disabled="enabling" @click="enableSample">{{ enabling ? '启用中…' : '使用示例讲义' }}</button>
-    </p>
   </div>
 </template>
 
 <style scoped>
+.lectures { display: grid; gap: 14px; }
+.sec-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sec-head h2 { margin: 0; }
+.sec-head .sp { flex: 1; }
 .drop {
-  display: grid; justify-items: center; gap: 6px; padding: 26px 20px; margin-bottom: 20px; text-align: center;
+  display: grid; justify-items: center; gap: 6px; padding: 22px 20px; text-align: center;
   border: 1.5px dashed var(--border-strong); border-radius: var(--r-panel); background: transparent;
   transition: border-color 0.2s var(--ease), background 0.2s var(--ease), transform 0.35s var(--spring);
 }
@@ -192,7 +193,6 @@ const sorted = computed(() => items.value || [])
 .meta { margin: 0; }
 .open { color: var(--text-2); }
 .open.closed { color: var(--pressure); font-weight: 600; }
-.sample-line { margin: 14px 4px 0; font-size: var(--fs-footnote); }
 .err { color: var(--drift-soft); }
 .counts { display: flex; gap: 18px; flex-shrink: 0; }
 .counts span { display: grid; justify-items: end; line-height: 1.15; }

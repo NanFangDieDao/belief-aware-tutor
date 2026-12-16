@@ -211,6 +211,7 @@ def test_history_course_and_outside_scope(kb, monkeypatch):  # noqa: F811
     lid2 = _import(client, cid, PHYSICS, '自由落体.md')         # 第二份讲义：不改课程领域，也先不开放
     assert client.get(f'{API}/me').json()['courses'][0]['domain'] == '中国近代史'
     assert client.put(f'{API}/lectures/{lid2}/scope', json={'all': True}).status_code == 200
+    assert client.put(f'{API}/lectures/{lid}/scope', json={'mode': 'custom'}).json()['closed'] is True   # 近代史讲义暂不开放
     sc = _student(client, cid, 'h')
     conv = new_conv(sc, course_id=cid)['id']
     t1, _ = turn(sc, conv, '《申报》记载：“鸦片战争是英国为了保护茶叶贸易而发动的”，你说的不对。')

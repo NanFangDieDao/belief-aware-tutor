@@ -17,12 +17,13 @@ import StatTile from '@/components/StatTile.vue'
 import ToolbarItems from '@/components/ToolbarItems.vue'
 import TopicPanel from '@/components/TopicPanel.vue'
 import { api, upload } from '@/api/client'
-import type { LectureDetail, LectureScope, LectureSummary, SectionOut, SectionRow, TopicOut, TopicRow, UploadOut } from '@/api/types'
+import type { CourseScopeOut, LectureDetail, LectureScope, LectureSummary, SectionOut, SectionRow, TopicOut, TopicRow, UploadOut } from '@/api/types'
 import { useLectureImport } from '@/composables/useLectureImport'
+import { transient } from '@/composables/usePoll'
 import { stagger } from '@/composables/useMotion'
 import { useAuth } from '@/stores/auth'
 import { confirmAction, fmtTime, toastError, toastOk } from '@/ui'
-import { scopeEmpty, scopeFresh, scopeLabel } from '@/utils/scope'
+import { openTo, scopeEmpty, scopeFresh, scopeLabel } from '@/utils/scope'
 
 const route = useRoute()
 const router = useRouter()
@@ -46,17 +47,24 @@ const effective = computed(() => (summary.value ? summary.value.verified_exec + 
 const pendingCount = computed(() => (summary.value ? summary.value.pending + summary.value.misconceptions_pending : null))
 const builtTopics = computed(() => (d.value?.sections || []).filter((s) => s.topic))
 
-async function load() {
+async function load(quiet = false) {
   try {
     d.value = await api.get<LectureDetail>(`/lectures/${lid}`)
     if (importing.value && !states[importing.value.id]) follow(importing.value.id, async (type) => {
       await load()
       if (type === 'done') toastOk('导入完成')
-    })
+    }, refreshSoon)
     if (tab.value === 'pending') loadPending()
-  } catch (e) { toastError(e) }
+  } catch (e) { if (!(quiet && transient(e))) toastError(e) }     // 定时刷新遇到服务重启不弹错（U11-02d）
 }
-onMounted(load)
+onMounted(() => load())
+// 导入中每整理完一节，章节行的状态与“知识点 N”跟着更新（W11-01）；连续几节完成时合并成一次刷新
+let refreshTimer: ReturnType<typeof setTimeout> | undefined
+function refreshSoon() {
+  if (refreshTimer) return
+  refreshTimer = setTimeout(() => { refreshTimer = undefined; load(true) }, 800)
+}
+onBeforeUnmount(() => clearTimeout(refreshTimer))
 
 // 一键处理的意见打开时收起下面的待确认列表（R8-05），可以再展开
 const reviewOpen = ref(false)
@@ -65,10 +73,11 @@ const showList = ref(false)
 // 开放范围（N8-05）：新讲义默认不开放，导入完成后在页首直接选；已开放的显示一句“开放给…”，点开可改
 const scopeOpen = ref(false)
 const askScope = computed(() => !!d.value?.current && !importing.value && (scopeOpen.value || scopeFresh(d.value.scope)))
-function onScope(s: LectureScope) {
+function onScope(r: LectureScope | CourseScopeOut) {
+  const s = r as LectureScope                          // 讲义的开放范围（ScopePicker 传了 lecture-id）
   if (d.value) d.value.scope = s
   scopeOpen.value = false
-  toastOk(scopeEmpty(s) ? '已设为不开放' : `已开放给${scopeLabel(s)}`)
+  toastOk(s.mode === 'course' ? '已改为随课程' : scopeEmpty(s) ? '已设为不开放' : openTo(scopeLabel(s), '已开放给'))
 }
 
 async function loadPending() {
@@ -152,7 +161,7 @@ async function removeLecture() {
   try {
     await api.del(`/lectures/${lid}`)
     toastOk('已删除')
-    router.push('/teach/lectures')
+    router.push(`/teach/courses/${auth.course?.id}#lectures`)
   } catch (e) { toastError(e) }
 }
 async function onPick(e: Event) {
@@ -188,7 +197,7 @@ const importStep = computed(() => {
 let queuePoll = 0
 function pollQueue() {                                     // 排队时隔几秒刷新一次位置
   window.clearTimeout(queuePoll)
-  if (queued.value) queuePoll = window.setTimeout(async () => { await load(); pollQueue() }, 8000)
+  if (queued.value) queuePoll = window.setTimeout(async () => { await load(true); pollQueue() }, 8000)
 }
 watch(queued, (q) => { if (q) pollQueue() }, { immediate: true })
 
@@ -305,7 +314,7 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
           </span>
           <h1>{{ d.title }}</h1>
           <button v-if="d.current && !scopeFresh(d.scope) && !scopeOpen" class="scope-line" type="button" data-test="scope-line" @click="scopeOpen = true">
-            <Icon name="people" :size="14" />{{ scopeEmpty(d.scope) ? '不开放' : `开放给${scopeLabel(d.scope)}` }}<Icon name="pencil" :size="12" class="ed" />
+            <Icon name="people" :size="14" />{{ d.scope.mode === 'course' ? `开放给：${scopeLabel(d.scope)}` : scopeEmpty(d.scope) ? '不开放' : openTo(scopeLabel(d.scope)) }}<Icon name="pencil" :size="12" class="ed" />
           </button>
         </div>
       </div>
@@ -322,7 +331,7 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
     <Transition name="drop-in">
       <section v-if="askScope" class="surface panel scope-panel" :class="{ fresh: scopeFresh(d.scope) }" data-test="scope-panel">
         <h2>{{ scopeFresh(d.scope) ? '开放给哪些学生？' : '开放给' }}</h2>
-        <ScopePicker :lecture-id="d.id" :scope="d.scope" :cancel="!scopeFresh(d.scope)" @saved="onScope" @cancel="scopeOpen = false" />
+        <ScopePicker :lecture-id="d.id" :course-id="auth.course?.id" :scope="d.scope" :cancel="!scopeFresh(d.scope)" @saved="onScope" @cancel="scopeOpen = false" />
       </section>
     </Transition>
     <section v-if="sending !== null || importing" class="surface panel prog rise">
@@ -330,7 +339,8 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
         <button v-if="importing?.task" class="btn btn-plain btn-sm" type="button" @click="cancelImport">取消导入</button></div>
       <ImportProgress v-if="sending !== null" :done="Math.round(sending * 100)" :total="100" step="正在上传文件" />
       <ImportProgress v-else :done="states[importing!.id]?.done || importing!.task?.done || 0"
-                      :total="states[importing!.id]?.total || (importing!.status === 'building' ? importing!.task?.total : 0) || 0" :step="importStep" />
+                      :total="states[importing!.id]?.total || (importing!.status === 'building' ? importing!.task?.total : 0) || 0" :step="importStep"
+                      :offline="states[importing!.id]?.offline" :idle="states[importing!.id]?.status === 'queued'" data-test="import-progress" />
       <p class="dim note">可以先离开这个页面</p>
     </section>
     <section v-else-if="d.latest && ['failed', 'cancelled'].includes(d.latest.status)" class="surface panel fail rise">

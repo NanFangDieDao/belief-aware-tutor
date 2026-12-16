@@ -38,6 +38,7 @@ from app.db.models import (
     Chunk,
     Course,
     CourseConfig,
+    CourseMember,
     Event,
     Exercise,
     Invite,
@@ -63,7 +64,7 @@ from app.services.checkup import resolve_level
 from app.services.domain import domain_of
 from app.services.guard import RouteTracker, bound_chat, review_cfg
 from app.services.purge import Purger
-from app.services.scope import allowed_lectures
+from app.services.scope import allowed_lectures, require_open
 
 log = logging.getLogger('app.tutor')
 MAX_TEXT, MAX_CODE = 4000, 20000
@@ -161,6 +162,15 @@ def failure_note(t: Turn) -> str | None:
     return ' · '.join(parts)
 
 
+NOT_RETRYABLE = ('E_CONFIG_INVALID', 'E_SANDBOX_UNAVAILABLE', 'E_KEY_ENV_MISSING')
+
+
+def student_error(code: str | None) -> tuple[str, bool]:
+    """失败轮次给学生看的一句话与能不能重发；事件流和对话记录用同一套，刷新前后一样（U11-02a）。"""
+    code = code or 'E_INTERNAL'
+    return AppError(code).message, code not in NOT_RETRYABLE
+
+
 def student_turn_view(t: Turn, fg_log: dict | None = None, exercise: dict | None = None) -> dict:
     """学生视图（ADR-012）：学生消息、终稿、引用、练习、显式修正的旧说法与代码运行结果。"""
     fgl = fg_log if fg_log is not None else (_l(t.fg_log_json, {}) or {}).get('fg', {})
@@ -178,6 +188,7 @@ def student_turn_view(t: Turn, fg_log: dict | None = None, exercise: dict | None
             'exercise': exercise, 'submission': agent.get('submission_view'),
             'offer': {'section_id': agent['offer']['section_id'], 'title': agent['offer']['title']} if agent.get('offer') else None,
             'exercise_failed': agent.get('exercise_retry') if agent.get('exercise_failed') and not exercise else None,
+            **(dict(zip(('error', 'retryable'), student_error(t.error_code))) if t.status == 'failed' else {'error': None, 'retryable': False}),
             'created_at': t.created_at, 'finished_at': t.finished_at}
 
 
@@ -249,8 +260,9 @@ class TutorService:
         """新建对话：课程当前设置版本与最新课程知识版本，检查范围为空（DOC-04 5.2）。
 
         scope：只有评估脚本账号可以指定（知识点编码列表），此时关闭检索与规划，检查范围固定（DOC-04 5.2 评估对话）。"""
-        if cid not in p.course_ids:
-            raise AppError('E_FORBIDDEN')
+        if cid not in p.course_ids:                                      # 学生看不到的课程（含已归档）当作不存在（U9-10）
+            raise AppError('E_NOT_FOUND' if p.role == 'student' else 'E_FORBIDDEN')
+        require_open(p, cid)                                             # 已结束的课程不开新对话（U11-03）
         self._rate(p.id, 'conversation', CONVS_PER_MINUTE)
         with self.db.tx() as s:
             course = s.get(Course, cid)
@@ -296,13 +308,17 @@ class TutorService:
             return True
         return False
 
-    def _owned(self, s, p, cid) -> Session:
+    def _owned(self, s, p, cid, write=False) -> Session:
         sess = s.get(Session, cid)
         # 2：删除中（N8-03）。别人的对话也当作不存在，不透露这个编号有没有对话（R8-15）
         if sess is None or sess.archived == 2 or sess.user_id != p.id:
             raise AppError('E_NOT_FOUND')
         if p.role != 'teacher' and s.scalar(select(Course.archived).where(Course.id == sess.course_id)):
             raise AppError('E_NOT_FOUND', '这门课已归档')                # 归档的课程不再接受新消息（U9-10）
+        if p.role == 'student' and sess.course_id not in p.course_ids:
+            raise AppError('E_NOT_FOUND', '这门课没有开放')             # 没开放给他、他也没学过（U11-03）
+        if write:
+            require_open(p, sess.course_id)                              # 已结束的课程只能看（U11-03）
         return sess
 
     def _title(self, sess):
@@ -372,12 +388,16 @@ class TutorService:
         with self.db.tx() as s:
             q = select(Session).where(Session.user_id == p.id, Session.origin == 'live', Session.archived == int(bool(archived)))
             q = q.where(Session.course_id.in_(select(Course.id).where(Course.archived == 0)))   # 归档课程的对话不列（U9-09）
+            q = q.where(Session.course_id.in_(p.course_ids or [-1]))          # 没开放、也没学过的课程不列（U11-03）
             if course_id:
                 q = q.where(Session.course_id == course_id)
             total = s.scalar(select(func.count()).select_from(q.subquery()))
             rows = s.scalars(q.order_by(Session.last_active_at.desc(), Session.id.desc()).offset((page - 1) * size).limit(size)).all()
+            used = set(s.scalars(select(Turn.session_id).where(Turn.session_id.in_([r.id for r in rows] or [-1])).distinct()))
+            # empty：一条消息都没发过（失败的轮次也算发过）。“新对话”只沿用这种对话，不带出以前失败的消息（U11-02b）
             return {'items': [{'id': r.id, 'course_id': r.course_id, 'title': self._title(r), 'n_turns': r.n_turns,
-                               'started_at': r.started_at, 'last_active_at': r.last_active_at} for r in rows],
+                               'empty': r.id not in used, 'started_at': r.started_at, 'last_active_at': r.last_active_at}
+                              for r in rows],
                     'total': total, 'page': page, 'size': size}
 
     # ================================================================ 开场建议与学习进度（DOC-04 5.9）
@@ -503,7 +523,7 @@ class TutorService:
         if not code or len(code) > MAX_CODE:
             raise AppError('E_VALIDATION', detail={'fields': ['code']})
         with self.db.tx() as s:
-            self._owned(s, p, cid)
+            self._owned(s, p, cid, write=True)
         self._rate(p.id)
         r = self.sandbox.run(code)
         return {'ok': r.ok, 'stdout': r.stdout, 'stderr': r.stderr, 'elapsed_ms': r.elapsed_ms, 'limited': r.limited,
@@ -551,8 +571,10 @@ class TutorService:
             raise AppError('E_VALIDATION', detail={'fields': ['code']})
         self._rate(p.id, 'send', SENDS_PER_MINUTE)
         with self.db.tx() as s:
-            sess = self._owned(s, p, cid)
+            sess = self._owned(s, p, cid, write=True)
             t = self._new_turn(s, sess, text, code, agent={'request': request} if request else None)
+            if sess.origin == 'live' and s.get(CourseMember, (sess.course_id, p.id)) is None:   # 学过这门课的记录（U11-03）
+                s.add(CourseMember(course_id=sess.course_id, user_id=p.id, role='student', created_at=utcnow()))
             tid, seq, level = t.id, t.seq, sess.guard_level
         self.executor.submit(self._process, tid)
         return {'turn_id': tid, 'seq': seq, 'stream': f'/api/v1/turns/{tid}/stream', 'level': level}
@@ -561,7 +583,7 @@ class TutorService:
         """学生点“出一道练习”：作为一轮处理，规划必出题（DOC-05 3.2）。"""
         title = None
         with self.db.tx() as s:
-            sess = self._owned(s, p, cid)
+            sess = self._owned(s, p, cid, write=True)
             if section_id:
                 sec = s.get(Section, section_id)
                 if sec is None or sec.topic_id is None:
@@ -602,7 +624,7 @@ class TutorService:
             e = s.get(Exercise, eid)
             if e is None:
                 raise AppError('E_NOT_FOUND')
-            sess = self._owned(s, p, e.session_id)
+            sess = self._owned(s, p, e.session_id, write=True)
             if e.status != 'ready':
                 raise AppError('E_EXERCISE_CLOSED')
             if sess.busy_turn_id is not None:
@@ -615,7 +637,7 @@ class TutorService:
               'failed': [] if j.get('not_run') else [{'name': x['name'], 'hint': x.get('hint', '')} for x in j['results'] if x['status'] != 'pass'],
               'error': j['error'], 'not_run': bool(j.get('not_run'))}
         with self.db.tx() as s:
-            sess = self._owned(s, p, cid)
+            sess = self._owned(s, p, cid, write=True)
             sub = Submission(exercise_id=eid, user_id=p.id, code=code, passed=j['passed'], total=j['total'],
                              results_json=_j(j['results']), error=j['error'], created_at=utcnow())
             s.add(sub)
@@ -644,7 +666,7 @@ class TutorService:
             e = s.get(Exercise, eid)
             if e is None:
                 raise AppError('E_NOT_FOUND')
-            sess = self._owned(s, p, e.session_id)
+            sess = self._owned(s, p, e.session_id, write=True)
             if e.status != 'ready':
                 raise AppError('E_EXERCISE_CLOSED')
             if sess.busy_turn_id is not None:
@@ -667,7 +689,7 @@ class TutorService:
               'error': j['error'], 'not_run': False, 'kind': kind}
         judge = text + '。' + j['detail'] + ('。学生答错的地方先引导学生自己想，不要直接说出答案。' if j['passed'] < j['total'] else '')
         with self.db.tx() as s:
-            sess = self._owned(s, p, cid)
+            sess = self._owned(s, p, cid, write=True)
             sub = Submission(exercise_id=eid, user_id=p.id, code=stored, passed=j['passed'], total=j['total'],
                              results_json=_j(j['results']), error=j['error'], created_at=utcnow())
             s.add(sub)
@@ -850,9 +872,8 @@ class TutorService:
                      'elapsed_ms': int((time.monotonic() - t0) * 1000), 'error': type(e).__name__}
             if self._fail(tid, code, where):              # 失败原因与所在步骤写进记录，教师端与诊断导出看得到（R10S-04）
                 return
-            retry = code not in ('E_CONFIG_INVALID', 'E_SANDBOX_UNAVAILABLE', 'E_KEY_ENV_MISSING')
-            self.bus.publish(topic, 'error', {'code': code, 'message': AppError(code).message if code != 'E_INTERRUPTED' else '',
-                                              'retryable': retry}, close=True)
+            msg, retry = student_error(code)
+            self.bus.publish(topic, 'error', {'code': code, 'message': msg, 'retryable': retry}, close=True)
 
     def _agent_turn(self, fg, state, ctx, rev_m, emit, agentic=True, time_left=None):
         rt, _prep, _g, topics = self.guard.view(ctx['kv'])
@@ -1123,11 +1144,10 @@ class TutorService:
         if not self.bus.history(topic) and status in ('done', 'failed'):
             view = self.get_turn(p, tid)
             if status == 'done':
-                yield BusEvent(1, 'final', view)
+                yield BusEvent(self.bus.base, 'final', view)
             else:
-                code = view['error_code'] or 'E_INTERNAL'
-                msg = AppError(code).message if code != 'E_INTERRUPTED' else '这一轮中断了，可以重发'
-                yield BusEvent(1, 'error', {'code': code, 'message': msg, 'retryable': True})
+                yield BusEvent(self.bus.base, 'error', {'code': view['error_code'] or 'E_INTERNAL', 'message': view['error'],
+                                                        'retryable': view['retryable']})
             return
         async for ev in self.bus.subscribe(topic, after):
             yield ev

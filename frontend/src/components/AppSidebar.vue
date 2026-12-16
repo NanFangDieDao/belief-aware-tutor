@@ -19,6 +19,8 @@ const courses = computed(() => auth.me?.courses ?? [])
 // 归档的课程收在列表末尾的“已归档”里（U9-06）
 const active = computed(() => courses.value.filter((c) => !c.archived))
 const shelved = computed(() => courses.value.filter((c) => c.archived))
+// 课程与设置两页管的是全部课程，不跟当前课程走，不显示切换（U11-03）
+const global = computed(() => /^\/teach\/(courses|settings)(\/|$)/.test(route.path))
 // 切换课程后重新进入当前页面，让各页按新课程重新取数
 function switchCourse(e: Event) {
   auth.selectCourse(Number((e.target as HTMLSelectElement).value))
@@ -53,12 +55,12 @@ onBeforeUnmount(() => ro?.disconnect())
           <span class="role">{{ ROLE[auth.role || ''] }}</span>
         </span>
       </RouterLink>
-      <label v-if="courses.length > 1" class="course-switch">
+      <label v-if="courses.length > 1 && !global" class="course-switch">
         <span class="sr-only">切换课程</span>
         <select class="select" :value="auth.course?.id" @change="switchCourse">
           <option v-for="c in active" :key="c.id" :value="c.id">{{ c.name }}</option>
           <optgroup v-if="shelved.length" label="已归档">
-            <option v-for="c in shelved" :key="c.id" :value="c.id">{{ c.name }}</option>
+            <option v-for="c in shelved" :key="c.id" :value="c.id">{{ c.name }} · 已归档</option>
           </optgroup>
         </select>
       </label>

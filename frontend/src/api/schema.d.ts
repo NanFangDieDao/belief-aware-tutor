@@ -75,7 +75,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** My Courses */
+        /**
+         * My Courses
+         * @description 课程页的卡片（U11-03）：我任教的课程；archived=1 时连同已归档的。
+         */
         get: operations["my_courses_api_v1_courses_get"];
         put?: never;
         /** Create Course */
@@ -113,7 +116,94 @@ export interface paths {
         /** Teachers */
         get: operations["teachers_api_v1_courses__cid__teachers_get"];
         put?: never;
+        /** Add Teacher */
+        post: operations["add_teacher_api_v1_courses__cid__teachers_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{cid}/teachers/{uid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
         post?: never;
+        /** Remove Teacher */
+        delete: operations["remove_teacher_api_v1_courses__cid__teachers__uid__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/teachers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** All Teachers */
+        get: operations["all_teachers_api_v1_teachers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invite-batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** All Batches */
+        get: operations["all_batches_api_v1_invite_batches_get"];
+        put?: never;
+        /** Create Batch */
+        post: operations["create_batch_api_v1_invite_batches_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invite-batches/{batch}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Batch */
+        get: operations["get_batch_api_v1_invite_batches__batch__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invite-batches/{batch}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revoke Batch */
+        post: operations["revoke_batch_api_v1_invite_batches__batch__revoke_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -576,7 +666,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Students */
+        /**
+         * Students
+         * @description 课程的学生名单（U11-03）：开放给他、或在本课学过的；in_scope 为假表示已不在开放范围内。disabled=1 时含已停用的。
+         */
         get: operations["students_api_v1_courses__cid__students_get"];
         put?: never;
         post?: never;
@@ -1154,6 +1247,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lecture-versions/{vid}/review/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry Review
+         * @description “这次没处理成”的条目再处理一次（R11-02）。
+         */
+        post: operations["retry_review_api_v1_lecture_versions__vid__review_retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/claim-proposals/{pid}/decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide Proposal
+         * @description “讲义这里可能写错了”的一条：按讲义、按建议改或停用（R11-03）。
+         */
+        post: operations["decide_proposal_api_v1_claim_proposals__pid__decide_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/claim-proposals/{pid}/revert": {
         parameters: {
             query?: never;
@@ -1347,7 +1480,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/courses/{cid}/groups": {
+    "/api/v1/groups": {
         parameters: {
             query?: never;
             header?: never;
@@ -1355,10 +1488,28 @@ export interface paths {
             cookie?: never;
         };
         /** Groups */
-        get: operations["groups_api_v1_courses__cid__groups_get"];
+        get: operations["groups_api_v1_groups_get"];
         put?: never;
         /** Create Group */
-        post: operations["create_group_api_v1_courses__cid__groups_post"];
+        post: operations["create_group_api_v1_groups_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{cid}/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Course Groups */
+        get: operations["course_groups_api_v1_courses__cid__groups_get"];
+        put?: never;
+        /** Create Course Group */
+        post: operations["create_course_group_api_v1_courses__cid__groups_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1383,6 +1534,27 @@ export interface paths {
         patch: operations["patch_group_api_v1_groups__gid__patch"];
         trace?: never;
     };
+    "/api/v1/courses/{cid}/scope": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Course Scope */
+        get: operations["get_course_scope_api_v1_courses__cid__scope_get"];
+        /**
+         * Set Course Scope
+         * @description 课程开放给谁：全部学生账号（all 为真），或某几个班级与个别学生；都不选就是不开放。改了立即生效。
+         */
+        put: operations["set_course_scope_api_v1_courses__cid__scope_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lectures/{lid}/scope": {
         parameters: {
             query?: never;
@@ -1394,7 +1566,7 @@ export interface paths {
         get: operations["get_scope_api_v1_lectures__lid__scope_get"];
         /**
          * Set Scope
-         * @description 讲义开放给谁：全体（all 为真），或某几个班级与个别学生；都不选表示不开放。改了立即生效。
+         * @description 讲义开放给谁：随课程（mode=course），或自定（全体、某几个班级与个别学生，都不选表示不开放）。改了立即生效。
          */
         put: operations["set_scope_api_v1_lectures__lid__scope_put"];
         post?: never;
@@ -1427,6 +1599,8 @@ export interface components {
             active: number;
             /** Created At */
             created_at: string;
+            /** Group */
+            group?: string | null;
         };
         /** Best */
         Best: {
@@ -1624,6 +1798,11 @@ export interface components {
             title: string | null;
             /** N Turns */
             n_turns: number;
+            /**
+             * Empty
+             * @default false
+             */
+            empty: boolean;
             /** Started At */
             started_at: string;
             /** Last Active At */
@@ -1662,6 +1841,68 @@ export interface components {
              */
             prior: boolean;
         };
+        /**
+         * CourseCard
+         * @description 课程页的卡片（U11-03）。
+         */
+        CourseCard: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /**
+             * Configured
+             * @default true
+             */
+            configured: boolean;
+            /** Domain */
+            domain?: string | null;
+            /**
+             * Has Code
+             * @default true
+             */
+            has_code: boolean;
+            /**
+             * Domain Auto
+             * @default false
+             */
+            domain_auto: boolean;
+            /**
+             * Archived
+             * @default false
+             */
+            archived: boolean;
+            /**
+             * Name Auto
+             * @default false
+             */
+            name_auto: boolean;
+            /**
+             * Ended
+             * @default false
+             */
+            ended: boolean;
+            /**
+             * Lectures
+             * @default 0
+             */
+            lectures: number;
+            /**
+             * Scope
+             * @default 不开放
+             */
+            scope: string;
+            /**
+             * Closed
+             * @default true
+             */
+            closed: boolean;
+            /**
+             * Students
+             * @default 0
+             */
+            students: number;
+        };
         /** CourseCreated */
         CourseCreated: {
             /** Id */
@@ -1696,6 +1937,13 @@ export interface components {
             /** Copy Config From */
             copy_config_from?: number | null;
         };
+        /** CourseName */
+        CourseName: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
         /** CourseOut */
         CourseOut: {
             /** Id */
@@ -1729,6 +1977,18 @@ export interface components {
              * @default false
              */
             name_auto: boolean;
+            /**
+             * Ended
+             * @default false
+             */
+            ended: boolean;
+        };
+        /** CourseRef */
+        CourseRef: {
+            /** Label */
+            label: string;
+            /** Closed */
+            closed: boolean;
         };
         /**
          * CourseRename
@@ -1748,6 +2008,26 @@ export interface components {
             auto_name: boolean;
             /** Archived */
             archived?: boolean | null;
+        };
+        /** CourseScopeOut */
+        CourseScopeOut: {
+            /** All */
+            all: boolean;
+            /** Groups */
+            groups: components["schemas"]["GroupRef"][];
+            /** Users */
+            users: components["schemas"]["StudentRef"][];
+            /** Closed */
+            closed: boolean;
+            /** Students */
+            students: number;
+        };
+        /** CourseScopeRef */
+        CourseScopeRef: {
+            /** Label */
+            label: string;
+            /** Closed */
+            closed: boolean;
         };
         /** ExcerptOut */
         ExcerptOut: {
@@ -1871,6 +2151,11 @@ export interface components {
             name: string;
             /** Members */
             members: number[];
+            /**
+             * Courses
+             * @default []
+             */
+            courses: components["schemas"]["GroupRef"][];
         };
         /** GroupsOut */
         GroupsOut: {
@@ -2015,6 +2300,7 @@ export interface components {
             created_at: string;
             /**
              * @default {
+             *       "mode": "course",
              *       "all": false,
              *       "groups": [],
              *       "users": [],
@@ -2043,6 +2329,7 @@ export interface components {
             created_at: string;
             /**
              * @default {
+             *       "mode": "course",
              *       "all": false,
              *       "groups": [],
              *       "users": [],
@@ -2062,9 +2349,15 @@ export interface components {
         };
         /**
          * LectureScopeOut
-         * @description 讲义开放给谁（N8-05）：三项都空表示还没开放给学生。
+         * @description 讲义开放给谁（N8-05）：mode 为 course 时随课程（U11-03），为 custom 时按 all / groups / users，都空就是不开放。
          */
         LectureScopeOut: {
+            /**
+             * Mode
+             * @default course
+             * @enum {string}
+             */
+            mode: "course" | "custom";
             /**
              * All
              * @default false
@@ -2085,6 +2378,7 @@ export interface components {
              * @default false
              */
             closed: boolean;
+            course?: components["schemas"]["CourseScopeRef"] | null;
         };
         /** LoginIn */
         LoginIn: {
@@ -2278,6 +2572,11 @@ export interface components {
             /** Exclude */
             exclude?: number[];
         };
+        /** ReviewDecide */
+        ReviewDecide: {
+            /** Choice */
+            choice: string;
+        };
         /** ReviewItem */
         ReviewItem: {
             /** Id */
@@ -2337,6 +2636,14 @@ export interface components {
              * @default []
              */
             source: components["schemas"]["SourcePara"][];
+            /** Hold */
+            hold?: string | null;
+            /** Fail */
+            fail?: {
+                [key: string]: unknown;
+            } | null;
+            /** Choice */
+            choice?: string | null;
         };
         /** ReviewOut */
         ReviewOut: {
@@ -2405,6 +2712,12 @@ export interface components {
         /** ScopeIn */
         ScopeIn: {
             /**
+             * Mode
+             * @default custom
+             * @enum {string}
+             */
+            mode: "course" | "custom";
+            /**
              * All
              * @default false
              */
@@ -2416,6 +2729,12 @@ export interface components {
         };
         /** ScopeOut */
         ScopeOut: {
+            /**
+             * Mode
+             * @default custom
+             * @enum {string}
+             */
+            mode: "course" | "custom";
             /** All */
             all: boolean;
             /** Groups */
@@ -2427,6 +2746,7 @@ export interface components {
              * @default false
              */
             closed: boolean;
+            course?: components["schemas"]["CourseRef"] | null;
         };
         /** ScopeRef */
         ScopeRef: {
@@ -2633,6 +2953,11 @@ export interface components {
             done: number;
             /** Total */
             total: number;
+            /**
+             * Retry
+             * @default false
+             */
+            retry: boolean;
         };
         /** TaskOut */
         TaskOut: {
@@ -2654,6 +2979,33 @@ export interface components {
             started_at: string | null;
             /** Finished At */
             finished_at: string | null;
+        };
+        /**
+         * TeacherAccount
+         * @description 设置 › 教师账号（U11-03）。
+         */
+        TeacherAccount: {
+            /** Id */
+            id: number;
+            /** Login Name */
+            login_name: string;
+            /** Display Name */
+            display_name: string;
+            /** Disabled */
+            disabled: boolean;
+            /** Last Login At */
+            last_login_at: string | null;
+            /** Admin */
+            admin: boolean;
+            /** Batch */
+            batch: string | null;
+            /** Courses */
+            courses: components["schemas"]["CourseName"][];
+        };
+        /** TeacherAdd */
+        TeacherAdd: {
+            /** User Id */
+            user_id: number;
         };
         /** TeacherRow */
         TeacherRow: {
@@ -2790,6 +3142,13 @@ export interface components {
             submission: components["schemas"]["SubmissionView"] | null;
             offer?: components["schemas"]["Offer"] | null;
             exercise_failed?: components["schemas"]["ExerciseRetry"] | null;
+            /** Error */
+            error?: string | null;
+            /**
+             * Retryable
+             * @default false
+             */
+            retryable: boolean;
             /** Created At */
             created_at: string;
             /** Finished At */
@@ -2974,7 +3333,9 @@ export interface operations {
     };
     my_courses_api_v1_courses_get: {
         parameters: {
-            query?: never;
+            query?: {
+                archived?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -2987,7 +3348,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CourseOut"][];
+                    "application/json": components["schemas"]["CourseCard"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -3078,6 +3448,208 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TeacherRow"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_teacher_api_v1_courses__cid__teachers_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeacherAdd"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeacherRow"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_teacher_api_v1_courses__cid__teachers__uid__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cid: number;
+                uid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeacherRow"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    all_teachers_api_v1_teachers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeacherAccount"][];
+                };
+            };
+        };
+    };
+    all_batches_api_v1_invite_batches_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchRow"][];
+                };
+            };
+        };
+    };
+    create_batch_api_v1_invite_batches_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InviteIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteCreated"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_batch_api_v1_invite_batches__batch__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteBatch"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_batch_api_v1_invite_batches__batch__revoke_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevokeOut"];
                 };
             };
             /** @description Validation Error */
@@ -4091,6 +4663,7 @@ export interface operations {
                 from?: string | null;
                 to?: string | null;
                 group?: number | null;
+                disabled?: boolean;
             };
             header?: never;
             path: {
@@ -5335,6 +5908,72 @@ export interface operations {
             };
         };
     };
+    retry_review_api_v1_lecture_versions__vid__review_retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decide_proposal_api_v1_claim_proposals__pid__decide_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewDecide"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     revert_proposal_api_v1_claim_proposals__pid__revert_post: {
         parameters: {
             query?: never;
@@ -5694,7 +6333,60 @@ export interface operations {
             };
         };
     };
-    groups_api_v1_courses__cid__groups_get: {
+    groups_api_v1_groups_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupsOut"];
+                };
+            };
+        };
+    };
+    create_group_api_v1_groups_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroupIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    course_groups_api_v1_courses__cid__groups_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -5725,7 +6417,7 @@ export interface operations {
             };
         };
     };
-    create_group_api_v1_courses__cid__groups_post: {
+    create_course_group_api_v1_courses__cid__groups_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -5813,6 +6505,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GroupsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_course_scope_api_v1_courses__cid__scope_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourseScopeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_course_scope_api_v1_courses__cid__scope_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScopeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourseScopeOut"];
                 };
             };
             /** @description Validation Error */
