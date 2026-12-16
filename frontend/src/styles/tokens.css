@@ -177,8 +177,8 @@
   --band-glass: rgba(245, 247, 252, 0.08);
   --band-edge: rgba(245, 247, 252, 0.14);
   --band-shadow: 0 22px 44px -28px rgba(20, 37, 106, 0.7);
-  /* 墨迹纹理：分形噪声只留下浓处，像一滴墨在水里化开 */
-  --ink-tex: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='720' height='360'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.0055 .011' numOctaves='4' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1.6 -0.78'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E");
+  /* 墨迹纹理：分形噪声只留下浓处，像一滴墨在水里化开；整幅铺满不平铺，没有拼接缝 */
+  --ink-tex: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1600' height='640' viewBox='0 0 1600 640' preserveAspectRatio='none'%3E%3Cfilter id='f' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.0032 .0068' numOctaves='4' seed='11'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1.6 -0.78'/%3E%3C/filter%3E%3Crect width='1600' height='640' filter='url(%23f)'/%3E%3C/svg%3E");
 }
 
 /* 提高对比度：说明文字、主色与语义文字色 ≥ 7:1，描边加深，半透明全部改为实色 */
@@ -219,18 +219,3 @@
   :root { --ctl-h: 2.75rem; }
 }
 
-/* 方案 B（第 13 轮色彩方向比较用，审查选定后删掉）：同一套语义，色值更亮一档；不用深色墨带，统计块是实色色块 */
-:root[data-scheme='b'] {
-  --ink: #2747b0;
-  --ink-text: #1f3a93;
-  --ink-soft: #e6ebfa;
-  --teal: #0e7d8c;
-  --teal-text: #0b6471;
-  --teal-soft: #ddf1f3;
-  --pine: #2f7d57;
-  --pine-text: #1f6340;
-  --pine-soft: #e0f0e6;
-  --ochre: #c27a1f;
-  --ochre-text: #8f5410;
-  --ochre-soft: #f9ebd6;
-}

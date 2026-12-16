@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // 统计块（DOC-07 5.0 第 5.2 节；第 13 轮 C-021 语义色）：KPI 卡片。tone 是指标的语义色
 // （ink 学生与活跃 · teal 对话与提问 · pine 练习与掌握 · ochre 待处理 · seal 更正），同一指标在所有页面同色。
-// 平时是该色约 10% 的淡底、实色图标与数字；放在墨带里（band）时是半透明的玻璃块、白色数字、浅色名称与走势。
+// 平时是该色约 10% 的淡底、实色图标与数字；放在墨带里（band）时是染了该色的玻璃块（不看字也分得出），
+// 图标底是该色的浅色实色，白色数字，名称与走势线用该色的浅色版本；带里的块更矮，墨带整体不超过 300px。
 // 给了 spark 时右下角画一条走势小图，进入时描线。
 import { computed, toRef } from 'vue'
 import Icon from './Icon.vue'
@@ -12,8 +13,6 @@ const props = defineProps<{
 }>()
 const shown = useCountUp(toRef(props, 'value'), 800)
 const text = computed(() => (props.value === null || props.value === undefined ? '—' : Math.round(shown.value).toLocaleString('zh-CN')))
-// 方案 B（色彩方向比较期间）：墨带里的统计块是实色色块
-const solid = props.band && document.documentElement.dataset.scheme === 'b'
 const TONES = ['ink', 'teal', 'pine', 'ochre', 'seal']
 const tone = computed(() => (TONES.includes(props.tone || '') ? props.tone! : 'ink'))
 const vars = computed(() => {
@@ -36,7 +35,7 @@ const gid = `sp-${Math.random().toString(36).slice(2, 8)}`
 </script>
 
 <template>
-  <section class="tile stagger" :class="[band ? 'in-band' : 'surface', `t-${tone}`, { solid }]" :style="[stagger(index || 0), vars]" :data-tone="tone" :aria-label="`${label}：${value ?? '无数据'}`">
+  <section class="tile stagger" :class="[band ? 'in-band' : 'surface', `t-${tone}`]" :style="[stagger(index || 0), vars]" :data-tone="tone" :aria-label="`${label}：${value ?? '无数据'}`">
     <div class="lbl"><span v-if="icon" class="chip"><Icon :name="icon" :size="13" /></span>{{ label }}</div>
     <div class="body">
       <div>
@@ -74,18 +73,17 @@ const gid = `sp-${Math.random().toString(36).slice(2, 8)}`
 .delta.up { color: var(--ochre-text); }
 .delta.down { color: var(--pine-text); }
 .spark { flex-shrink: 0; color: var(--c); overflow: visible; margin-bottom: 4px; }
-/* 墨带里：玻璃块、白字，名称与走势用该语义色的浅色版本 */
-.tile.in-band { border-radius: var(--r-card); background: var(--band-glass); box-shadow: inset 0 0 0 1px var(--band-edge); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
-@media (hover: hover) { .tile.in-band:hover { background: rgba(245, 247, 252, 0.12); transform: translateY(-2px); } }
-.in-band .lbl { color: var(--c-on); }
-.in-band .chip { background: color-mix(in srgb, var(--c-on) 22%, transparent); color: var(--c-on); box-shadow: none; }
-.in-band .val, .in-band .unit { color: var(--on-band); }
+/* 墨带里：染色玻璃块（该语义色浅色版本约 14%），实色浅色图标底，白字；比平时矮 */
+.tile.in-band { border-radius: var(--r-card); padding: 13px 16px 12px; gap: 4px;
+  background: color-mix(in srgb, var(--c-on) 14%, rgba(245, 247, 252, 0.03)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-on) 32%, transparent); }
+@media (hover: hover) { .tile.in-band:hover { background: color-mix(in srgb, var(--c-on) 20%, rgba(245, 247, 252, 0.05)); transform: translateY(-2px); } }
+.in-band .lbl { color: var(--c-on); font-size: var(--fs-footnote); }
+.in-band .chip { width: 22px; height: 22px; background: var(--c-on); color: var(--band-deep); box-shadow: none; }
+.in-band .val { font-size: 2.125rem; color: var(--on-band); }
+.in-band .unit { color: var(--on-band); }
+.in-band .foot { margin-top: 4px; min-height: 16px; }
 .in-band .hint, .in-band .delta { color: var(--on-band-2); }
-.in-band .spark { color: var(--c-on); }
-/* 方案 B：墨带不是深色，带里的统计块是实色色块、白字 */
-.tile.solid { background: var(--c-text); box-shadow: 0 14px 30px -18px var(--c); backdrop-filter: none; }
-.solid .lbl, .solid .spark { color: rgba(245, 247, 252, 0.86); }
-.solid .chip { background: rgba(245, 247, 252, 0.18); color: var(--on-band); }
+.in-band .spark { color: var(--c-on); width: 64px; height: 24px; margin-bottom: 2px; }
 .line { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw-line 1s var(--ease-out) forwards; animation-delay: calc(var(--i, 0) * 60ms + 220ms); }
 .area { opacity: 0; animation: fade 0.6s var(--ease) forwards; animation-delay: calc(var(--i, 0) * 60ms + 650ms); }
 .dot { fill: currentColor; opacity: 0; animation: pop 0.45s var(--spring) forwards; animation-delay: calc(var(--i, 0) * 60ms + 950ms); transform-box: fill-box; transform-origin: center; }

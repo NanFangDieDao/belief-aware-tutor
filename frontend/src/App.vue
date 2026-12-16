@@ -6,7 +6,7 @@ import { useRoute, useRouter, type RouteLocationNormalized } from 'vue-router'
 import AppSidebar from '@/components/AppSidebar.vue'
 import ChatSidebar from '@/components/ChatSidebar.vue'
 import AppToolbar from '@/components/AppToolbar.vue'
-import { compact, inlineTitle, isSidebarShortcut, showInlineTitle, sidebarOpen, toggleSidebar } from '@/composables/useShell'
+import { compact, inkBar, inlineTitle, isSidebarShortcut, showInlineTitle, sidebarOpen, toggleSidebar } from '@/composables/useShell'
 import { NAV } from '@/nav'
 import { useAuth } from '@/stores/auth'
 
@@ -29,6 +29,9 @@ function syncTitle() {
   const h = document.querySelector<HTMLElement>('#main h1')
   inlineTitle.value = h?.textContent?.trim() || ''
   showInlineTitle.value = !!h && h.getBoundingClientRect().bottom < 60
+  // 墨带的下沿越过工具栏下沿：工具栏换成细墨条
+  const band = document.querySelector<HTMLElement>('#main .band.dark')
+  inkBar.value = !!band && band.getBoundingClientRect().bottom < 84
 }
 // 全局快捷键：显示或隐藏边栏
 function onGlobalKey(e: KeyboardEvent) {
@@ -36,7 +39,7 @@ function onGlobalKey(e: KeyboardEvent) {
 }
 onMounted(() => { window.addEventListener('scroll', syncTitle, { passive: true }); window.addEventListener('keydown', onGlobalKey) })
 onBeforeUnmount(() => { window.removeEventListener('scroll', syncTitle); window.removeEventListener('keydown', onGlobalKey) })
-watch(() => route.fullPath, () => { showInlineTitle.value = false; setTimeout(syncTitle, 400) })
+watch(() => route.fullPath, () => { showInlineTitle.value = false; inkBar.value = false; setTimeout(syncTitle, 400) })
 function onKey(e: KeyboardEvent) { if (e.key === 'Escape' && compact.value && sidebarOpen.value) toggleSidebar(false) }
 </script>
 

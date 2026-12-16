@@ -44,7 +44,7 @@ code, pre, .mono { font-family: var(--font-mono); font-size: var(--fs-code); }
 
 /* 卡片：近白纸片、18px 圆角、发丝描边 + 极轻的墨色阴影 */
 .surface { background: var(--surface); border-radius: var(--r-card); box-shadow: var(--shadow-card); }
-.panel { padding: 22px; }
+.panel { --pad: 22px; padding: var(--pad); }
 .panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
 .panel-head h2, .surface h2 { font-size: var(--fs-card-title); font-weight: 700; letter-spacing: -0.01em; }
 .inset { background: var(--surface-2); border-radius: var(--r-input); }
@@ -178,7 +178,7 @@ kbd { font-family: var(--font-mono); font-size: var(--fs-caption); padding: 1px 
 .seal-tag { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 6px; background: var(--seal); color: var(--surface-raised); font-size: var(--fs-caption); font-weight: 700; letter-spacing: 0.12em; }
 
 /* 数据密集页面：教师端用更紧的卡片内边距与栅格间距 */
-.dense .panel { padding: 18px; }
+.dense .panel { --pad: 18px; padding: var(--pad); }
 .dense .grid { gap: 14px; }
 
 /* 状态胶囊（第 12 轮 U12-01/02）：淡墨底墨字 = 有事 / 开放中；灰底说明色 = 不开放、已结束。橙色只留给“施压”。 */
@@ -226,5 +226,10 @@ kbd { font-family: var(--font-mono); font-size: var(--fs-caption); padding: 1px 
 .sem-h { display: flex; align-items: center; gap: 9px; }
 .sem-ic { width: 24px; height: 24px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center; background: var(--c, var(--ink)); color: #f5f7fc; box-shadow: 0 4px 10px -5px var(--c, var(--ink)); }
 .sem-ic .ico { stroke-width: 2.3; }
+/* 分组表头：面板顶上一条该语义色的淡底，左边实色小圆标（第 13 轮 U13-02） */
+.panel > .panel-head.sem-head { margin: calc(-1 * var(--pad, 22px)) calc(-1 * var(--pad, 22px)) 14px; padding: 13px var(--pad, 22px); border-radius: var(--r-card) var(--r-card) 0 0; background: var(--c-soft); align-items: center; }
+.panel > .panel-head.sem-head h2 { color: var(--c-text); }
+.panel-head.sem-head .dim { color: var(--c-text); opacity: 0.85; }
 /* 语义胶囊：淡底同色字 */
+.sem-pill.solid { background: var(--c-text); color: #fbfcfd; }
 .sem-pill { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-footnote); font-weight: 600; padding: 2px 9px; border-radius: var(--r-pill); white-space: nowrap; color: var(--c-text); background: var(--c-soft); }

@@ -5,10 +5,11 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Icon from '@/components/Icon.vue'
+import PageBand from '@/components/PageBand.vue'
 import GroupFilter from '@/components/teach/GroupFilter.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
 import { api } from '@/api/client'
-import type { ConvRow, Page, StudentRow, WeakSection } from '@/api/types'
+import type { ConvRow, Overview, Page, StudentRow, WeakSection } from '@/api/types'
 import { stagger } from '@/composables/useMotion'
 import { useAuth } from '@/stores/auth'
 import { useInsights } from '@/stores/insights'
@@ -31,6 +32,15 @@ ins.section = num(route.query.section) ?? ins.section
 if (route.query.rewritten !== undefined) ins.rewritten = route.query.rewritten === '1' || route.query.rewritten === 'true'
 if (route.query.section || route.query.student) ins.days = 0
 
+// 浅墨页头右侧的计数（第 13 轮）：对话（青）· 改写（朱，更正）· 讲义未覆盖（青），跟着时间范围与班级
+const counts = ref<Overview['total'] | null>(null)
+async function loadCounts() {
+  try {
+    const r = ins.range as { from?: string; to?: string }
+    const to = r.to || new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10)
+    counts.value = (await api.get<Overview>(`/courses/${cid.value}/insights/overview`, { from: r.from || '2000-01-01', to, group: ins.group })).total
+  } catch { counts.value = null }
+}
 async function load() {
   try {
     data.value = await api.get<Page<ConvRow>>(`/courses/${cid.value}/conversations`, {
@@ -42,6 +52,7 @@ async function load() {
 }
 onMounted(async () => {
   load()
+  loadCounts()
   ;[students.value, sections.value] = await Promise.all([
     api.get<StudentRow[]>(`/courses/${cid.value}/students`).catch(() => []),
     api.get<WeakSection[]>(`/courses/${cid.value}/insights/weak-sections`).catch(() => []),
@@ -52,6 +63,7 @@ watch(() => [ins.days, ins.student, ins.section, ins.rewritten, ins.group, ins.l
   router.replace({ query: { ...(ins.student ? { student: ins.student } : {}), ...(ins.section ? { section: ins.section } : {}), ...(ins.rewritten ? { rewritten: '1' } : {}) } })
   load()
 })
+watch(() => [ins.days, ins.group], loadCounts)
 watch(page, load)
 const pages = computed(() => Math.max(1, Math.ceil((data.value?.total || 0) / SIZE)))
 // 章节下拉按讲义分组、按讲义内顺序
@@ -79,13 +91,18 @@ function clear() { ins.student = null; ins.section = null; ins.rewritten = false
 
 <template>
   <div class="page">
-    <div class="page-head">
-      <div>
-        <h1>对话记录</h1>
-      </div>
+    <PageBand light>
+      <template #title><h1>对话记录</h1></template>
       <!-- 时间范围是筛选，放在页首右侧（第 12 轮 U12-06） -->
-      <SegmentedControl v-model="ins.days" label="时间范围" :options="[{ value: 7, label: '7 天' }, { value: 30, label: '30 天' }, { value: 90, label: '90 天' }, { value: 0, label: '全部' }]" />
-    </div>
+      <template #actions>
+        <span v-if="counts" class="counts" data-test="conv-counts">
+          <span class="sem-pill solid sem-teal num">对话 {{ counts.conversations }}</span>
+          <span class="sem-pill solid sem-seal num">改写 {{ counts.rewritten }}</span>
+          <span class="sem-pill solid sem-teal num">未覆盖 {{ counts.uncovered }}</span>
+        </span>
+        <SegmentedControl v-model="ins.days" label="时间范围" :options="[{ value: 7, label: '7 天' }, { value: 30, label: '30 天' }, { value: 90, label: '90 天' }, { value: 0, label: '全部' }]" />
+      </template>
+    </PageBand>
 
     <div class="fbar rise" role="group" aria-label="筛选">
       <button class="fchip f-toggle" :class="{ on: nActive }" type="button" :aria-expanded="showFilters" @click="showFilters = !showFilters">
@@ -143,6 +160,7 @@ function clear() { ins.student = null; ins.section = null; ins.rewritten = false
 </template>
 
 <style scoped>
+.counts { display: inline-flex; gap: 6px; flex-wrap: wrap; }
 .fbar { margin: -4px 0 16px; }
 .fitems { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .f-toggle { display: none; }

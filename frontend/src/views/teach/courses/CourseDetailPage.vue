@@ -148,19 +148,6 @@ watch(cid, () => { rename.open = false; editScope.value = false; resetSubject();
             <button class="btn btn-tinted btn-sm" type="submit" :disabled="rename.busy || !rename.name.trim()">完成</button>
             <button class="btn btn-plain btn-sm" type="button" @click="rename.open = false">取消</button>
           </form>
-          <span class="sp" />
-          <PopOver label="课程操作" menu align="end">
-            <template #trigger="{ attrs }">
-              <button class="icon-round more" type="button" aria-label="更多" data-test="course-more" v-bind="attrs"><Icon name="more" :size="20" /></button>
-            </template>
-            <template #default="{ close }">
-              <button class="pop-mi" role="menuitem" type="button" :disabled="rename.busy" data-test="course-auto-name" @click="close(); autoRename()"><Icon name="sparkle" :size="15" />按讲义起名</button>
-              <button class="pop-mi" role="menuitem" type="button" @click="close(); startRename()"><Icon name="pencil" :size="15" />改名</button>
-              <div class="pop-sep" role="separator" />
-              <button v-if="!course.archived" class="pop-mi" role="menuitem" type="button" data-test="course-archive" @click="close(); setArchived(true)"><Icon name="archive" :size="15" />归档…</button>
-              <button v-else class="pop-mi" role="menuitem" type="button" data-test="course-restore" @click="close(); setArchived(false)"><Icon name="restore" :size="15" />恢复</button>
-            </template>
-          </PopOver>
         </div>
       </template>
       <template #sub>
@@ -190,6 +177,20 @@ watch(cid, () => { rename.open = false; editScope.value = false; resetSubject();
           </button>
           <span v-if="course.archived" class="pill muted">已归档</span>
         </div>
+      </template>
+      <template #actions>
+        <PopOver label="课程操作" menu align="end">
+          <template #trigger="{ attrs }">
+            <button class="icon-round more" type="button" aria-label="更多" data-test="course-more" v-bind="attrs"><Icon name="more" :size="20" /></button>
+          </template>
+          <template #default="{ close }">
+            <button class="pop-mi" role="menuitem" type="button" :disabled="rename.busy" data-test="course-auto-name" @click="close(); autoRename()"><Icon name="sparkle" :size="15" />按讲义起名</button>
+            <button class="pop-mi" role="menuitem" type="button" @click="close(); startRename()"><Icon name="pencil" :size="15" />改名</button>
+            <div class="pop-sep" role="separator" />
+            <button v-if="!course.archived" class="pop-mi" role="menuitem" type="button" data-test="course-archive" @click="close(); setArchived(true)"><Icon name="archive" :size="15" />归档…</button>
+            <button v-else class="pop-mi" role="menuitem" type="button" data-test="course-restore" @click="close(); setArchived(false)"><Icon name="restore" :size="15" />恢复</button>
+          </template>
+        </PopOver>
       </template>
       <StatTile band tone="ink" label="学生" icon="person" :value="scope ? (scope.closed ? 0 : scope.students) : null" :hint="scope?.closed ? '不开放' : '能进入这门课'" :index="0" />
       <StatTile band tone="teal" label="近 7 天对话" icon="bubble" :value="week?.total.conversations" :spark="weekSpark('conversations')" :hint="week ? `${week.total.students} 人参与 · ${week.total.turns} 轮` : ''" :index="1" />
@@ -230,7 +231,6 @@ watch(cid, () => { rename.open = false; editScope.value = false; resetSubject();
 </template>
 
 <style scoped>
-.c-band :deep(.b-title) { flex: 1; }
 .title-row { display: flex; align-items: center; gap: 6px; min-height: 44px; }
 .cname { overflow-wrap: anywhere; min-width: 0; }
 .pen { opacity: 0; transition: opacity var(--dur-fast), background var(--dur-fast), color var(--dur-fast); }
