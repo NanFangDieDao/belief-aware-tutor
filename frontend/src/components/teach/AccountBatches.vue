@@ -270,12 +270,17 @@ const expiry = (b: BatchRow) => {
 .dead-toggle .chev { transition: transform 0.35s var(--spring); }
 .dead-toggle[aria-expanded='true'] .chev { transform: rotate(180deg); }
 .trow.dead { opacity: 0.55; }
+@container (max-width: 1180px) {
+  .tbl { --cols: minmax(150px, 1.4fr) minmax(150px, 1.2fr) 80px 150px 268px; }
+  .tbl.stu { --cols: minmax(150px, 1.3fr) minmax(100px, 1fr) minmax(150px, 1.2fr) 80px 150px 268px; }
+  .c-time { display: none; }
+}
 @container (max-width: 960px) {
   .tbl { --cols: minmax(140px, 1.4fr) minmax(130px, 1fr) minmax(100px, 0.8fr) 250px; }
   .tbl.stu { --cols: minmax(140px, 1.3fr) minmax(90px, 0.9fr) minmax(130px, 1fr) minmax(100px, 0.8fr) 250px; }
   .c-log, .c-time { display: none; }
 }
-@container (max-width: 680px) {
+@container (max-width: 840px) {
   .thead { display: none; }
   .tbl, .tbl.stu { --cols: minmax(0, 1fr) auto; }
   .trow { grid-template-areas: 'name op' 'act act'; padding-block: 8px; gap: 6px 10px; }

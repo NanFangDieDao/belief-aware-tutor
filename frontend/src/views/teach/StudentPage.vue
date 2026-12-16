@@ -143,7 +143,7 @@ const chartLabel = computed(() => '误解变化：' + shown.value.map((m) => `${
 
 <style scoped>
 .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
-.col { display: grid; gap: 16px; }
+.col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
 .lec + .lec { margin-top: 14px; }
 .sec { padding: 10px 0; }
 .sec-row { display: flex; align-items: center; gap: 10px; }
@@ -168,5 +168,5 @@ const chartLabel = computed(() => '误解变化：' + shown.value.map((m) => `${
 .ex-t { color: var(--text); font-weight: 600; }
 .ex-t:hover { color: var(--tint); }
 .conv { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-@media (max-width: 1000px) { .layout { grid-template-columns: 1fr; } }
+@media (max-width: 1000px) { .layout { grid-template-columns: minmax(0, 1fr); } }
 </style>

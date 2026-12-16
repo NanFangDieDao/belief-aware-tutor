@@ -130,8 +130,6 @@ async function practice(sec: ProgressSection) {
 .ov-t b { color: var(--on-band); font-size: var(--fs-callout); }
 .lecs { display: grid; gap: 16px; }
 /* 练一练一律松绿描边、松绿字（练习；R13-29 同一列只用一种样式） */
-.btn-practice { background: var(--surface); color: var(--pine-text); box-shadow: inset 0 0 0 1.5px var(--pine); }
-.btn-practice:not(:disabled):hover { background: var(--pine-soft); }
 .lec-prog { display: inline-flex; align-items: center; gap: 10px; font-size: var(--fs-footnote); color: var(--c-text); font-weight: 600; }
 .lec-prog .bar { display: block; width: 160px; height: 8px; border-radius: 4px; background: rgba(17, 26, 46, 0.08); overflow: hidden; }
 .lec-prog .bar > i { display: block; height: 100%; border-radius: 4px; background: var(--c); transition: width 0.8s var(--ease-out); }
