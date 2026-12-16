@@ -38,8 +38,8 @@ const tiles = computed(() => {
 })
 const touched = (secs: ProgressSection[]) => secs.filter((x) => x.state !== 'new').length
 // 每份讲义的标题行按掌握程度上色：有建议巩固的节是赭，学过的是松绿，还没开始是中性灰
-// 每份讲义里下一节该学的（第一节还没开始的）：“从这里开始”用主按钮
-const nextUp = (secs: ProgressSection[]) => secs.find((x) => x.state === 'new')?.section_id
+// 整页只有一个主按钮：全局下一节该学的（按讲义顺序第一节还没开始的）
+const nextUp = computed(() => (data.value?.lectures || []).flatMap((l) => l.sections).find((x) => x.state === 'new')?.section_id)
 const lecTone = (secs: ProgressSection[]) => (secs.some((x) => x.state === 'review') ? 'sem-ochre' : touched(secs) ? 'sem-pine' : 'sem-new')
 const overall = computed(() => {
   const all = (data.value?.lectures || []).flatMap((l) => l.sections)
@@ -105,7 +105,7 @@ async function practice(sec: ProgressSection) {
             <div v-if="sec.last_seen_at" class="dim">最近 {{ fmtTime(sec.last_seen_at) }}<template v-if="sec.submissions"> · 提交 {{ sec.submissions }} 次{{ sec.passed ? '，已通过' : '' }}</template></div>
           </div>
           <div v-if="!auth.course?.ended" class="acts">
-            <button class="btn btn-sm" :class="sec.section_id === nextUp(lec.sections) ? 'btn-primary' : 'btn-plain'" type="button" :disabled="going !== null" @click="study(sec)">
+            <button class="btn btn-sm" :class="sec.section_id === nextUp ? 'btn-primary' : 'btn-plain'" type="button" :disabled="going !== null" @click="study(sec)">
               <span v-if="going === sec.section_id && goingKind === 'study'" class="spinner" aria-hidden="true" />{{ sec.state === 'new' ? '从这里开始' : '再学一遍' }}
             </button>
             <button class="btn btn-sm" :class="sec.state === 'review' ? 'btn-practice' : 'btn-ghost'" type="button" :disabled="going !== null" @click="practice(sec)">
@@ -128,10 +128,10 @@ async function practice(sec: ProgressSection) {
 .overall :deep(.center .muted) { display: none; }
 .ov-t { display: grid; gap: 2px; font-size: var(--fs-subhead); color: var(--on-band-2); }
 .ov-t b { color: var(--on-band); font-size: var(--fs-callout); }
-.lecs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 540px), 1fr)); gap: 16px; align-items: start; }
-/* 建议巩固的节：练一练用松绿实色（练习与掌握） */
-.btn-practice { background: var(--pine); color: #f5f7fc; }
-.btn-practice:not(:disabled):hover { background: var(--pine-text); }
+.lecs { display: grid; gap: 16px; }
+/* 建议巩固的节：练一练用松绿描边、松绿字（练习与掌握） */
+.btn-practice { background: var(--surface); color: var(--pine-text); box-shadow: inset 0 0 0 1.5px var(--pine); }
+.btn-practice:not(:disabled):hover { background: var(--pine-soft); }
 .sem-new { --c: var(--text-dim); --c-text: var(--text); --c-soft: var(--surface-2); }
 .lec-prog { display: inline-flex; align-items: center; gap: 10px; font-size: var(--fs-footnote); color: var(--c-text); font-weight: 600; }
 .lec-prog .bar { display: block; width: 160px; height: 8px; border-radius: 4px; background: rgba(17, 26, 46, 0.08); overflow: hidden; }
@@ -146,9 +146,9 @@ async function practice(sec: ProgressSection) {
 .acts { display: flex; gap: 6px; flex-shrink: 0; }
 .state { font-size: var(--fs-footnote); font-weight: 600; padding: 2px 9px; border-radius: var(--r-pill); white-space: nowrap; color: var(--c-text); background: var(--c-soft); }
 .state.new { --c-text: var(--question-soft); --c-soft: var(--fill); }
-/* 已学 / 已练是松绿实色、建议巩固是赭实色，白字；未开始保持灰 */
-.state.learned, .state.practiced { color: #f5f7fc; background: var(--pine); }
-.state.review { color: #f5f7fc; background: var(--ochre-text); }
+/* 状态一律是淡底胶囊（不像按钮）：已学 / 已练松绿，建议巩固赭，未开始灰 */
+.state.learned, .state.practiced { --c-text: var(--pine-text); --c-soft: var(--pine-soft); }
+.state.review { --c-text: var(--ochre-text); --c-soft: var(--ochre-soft); }
 /* 手机宽度：入口按钮与状态标签移到章节名下面一行，章节名不被挤窄 */
 @media (max-width: 600px) {
   .sec { flex-wrap: wrap; padding: 6px 0; row-gap: 6px; }

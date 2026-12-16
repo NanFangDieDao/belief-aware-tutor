@@ -96,9 +96,9 @@ function clear() { ins.student = null; ins.section = null; ins.rewritten = false
       <!-- 时间范围是筛选，放在页首右侧（第 12 轮 U12-06） -->
       <template #actions>
         <span v-if="counts" class="counts" data-test="conv-counts">
-          <span class="sem-pill solid sem-teal num">对话 {{ counts.conversations }}</span>
-          <span class="sem-pill solid sem-seal num">改写 {{ counts.rewritten }}</span>
-          <span class="sem-pill solid sem-teal num">未覆盖 {{ counts.uncovered }}</span>
+          <span class="sem-pill sem-teal num"><Icon name="bubble" :size="13" />对话 {{ counts.conversations }}</span>
+          <span class="sem-pill sem-seal num"><Icon name="pencil" :size="13" />改写 {{ counts.rewritten }}</span>
+          <span class="sem-pill sem-teal num"><Icon name="question" :size="13" />未覆盖 {{ counts.uncovered }}</span>
         </span>
         <SegmentedControl v-model="ins.days" label="时间范围" :options="[{ value: 7, label: '7 天' }, { value: 30, label: '30 天' }, { value: 90, label: '90 天' }, { value: 0, label: '全部' }]" />
       </template>

@@ -119,14 +119,16 @@ async function loadKpi() {
 }
 const sums = computed(() => {
   if (!lecs.value) return null
-  let eff = 0, pend = 0
+  let eff = 0, pend = 0, pendLectures = 0
   for (const l of lecs.value) {
     const s = (l.current?.summary || null) as LectureSummary | null
     if (!s || l.status === 'disabled') continue
     eff += s.verified_exec + s.verified_source + (s.confirmed || 0)
-    pend += s.pending + s.misconceptions_pending
+    const p = s.pending + s.misconceptions_pending
+    pend += p
+    if (p) pendLectures++
   }
-  return { eff, pend, n: lecs.value.filter((l) => l.status !== 'disabled').length }
+  return { eff, pend, pendLectures, n: lecs.value.filter((l) => l.status !== 'disabled').length }
 })
 const weekSpark = (k: 'students' | 'conversations') => week.value?.trend.map((d) => d[k])
 
@@ -192,10 +194,10 @@ watch(cid, () => { rename.open = false; editScope.value = false; resetSubject();
           </template>
         </PopOver>
       </template>
-      <StatTile band tone="ink" label="学生" icon="person" :value="scope ? (scope.closed ? 0 : scope.students) : null" :hint="scope?.closed ? '不开放' : '能进入这门课'" :index="0" />
+      <StatTile band tone="ink" label="学生" icon="person" :value="scope ? (scope.closed ? 0 : scope.students) : null" :hint="scope ? (scope.closed ? '不开放' : '开放中') : ''" :index="0" />
       <StatTile band tone="teal" label="近 7 天对话" icon="bubble" :value="week?.total.conversations" :spark="weekSpark('conversations')" :hint="week ? `${week.total.students} 人参与 · ${week.total.turns} 轮` : ''" :index="1" />
       <StatTile band tone="pine" label="已生效条目" icon="check" :value="sums?.eff" :hint="sums ? `${sums.n} 份讲义` : ''" :index="2" />
-      <StatTile band tone="ochre" label="待确认" icon="question" :value="sums?.pend" :hint="sums?.pend ? '在讲义里逐条确认' : '都已处理'" :index="3" />
+      <StatTile band tone="ochre" label="待确认" icon="question" :value="sums?.pend" :hint="sums ? `${sums.pendLectures} 份讲义` : ''" :index="3" />
     </PageBand>
 
     <ToolbarItems area="center">
