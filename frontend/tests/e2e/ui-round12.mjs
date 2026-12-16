@@ -27,7 +27,11 @@ for (const w of [1440, 1280, 1024, 390]) {
   check(!!card && card.y + 80 < (w < 600 ? 844 : 900), `${w}: 登录卡片不在首屏`)
   check(await p.locator('header.top .brand').textContent().then((x) => x?.trim()) === '课程辅导', `${w}: 顶栏名称不对`)
   check(await p.locator('.feature').count() === 3, `${w}: 介绍不是三段`)
-  check(/© \d{4} 课程辅导/.test((await p.locator('footer.foot').textContent()) || ''), `${w}: 页脚不对`)
+  check(/^© \d{4} 课程辅导$/.test(((await p.locator('footer.foot').textContent()) || '').trim()), `${w}: 页脚不对（只留版权一行）`)
+  // W12-02：演示窗在首屏，至少露出 300px
+  const dm = await p.locator('.demo').boundingBox()
+  const vh = w < 600 ? 844 : 900
+  if (w >= 1000) check(!!dm && vh - dm.y >= 300, `${w}: 演示窗没有进首屏（顶边 ${dm && Math.round(dm.y)}）`)
   await p.screenshot({ path: `${outDir}/L-${w}.png` })
   await ctx.close()
 }
@@ -119,6 +123,27 @@ for (const w of [1280, 1024, 390]) {
     check(!over, `${w} ${name}: 出现横向滚动`)
     await p.screenshot({ path: `${outDir}/W${w}-${name}.png`, fullPage: true })
   }
+}
+
+// W12-01：各档宽度下，工具栏（或窄屏时页面里）的每个分段标签都没有被别的按钮盖住
+for (const w of [1440, 1280, 1100, 1024, 900, 760, 390]) {
+  const p = await login(demo.credentials.teacher[0], w)
+  for (const [name, path] of [['course', `/teach/courses/${cid}`], ['models', '/teach/settings/models'], ['insights', '/teach/insights']]) {
+    await p.goto(demo.base + path)
+    await p.waitForTimeout(900)
+    const bad = await p.evaluate(() => [...document.querySelectorAll('[role=tab]')].filter((el) => {
+      const r = el.getBoundingClientRect()
+      if (!r.width) return false
+      const x = r.left + r.width / 2, y = r.top + r.height / 2
+      if (x < 0 || x > innerWidth) return true
+      const hit = document.elementFromPoint(x, y)
+      return !hit || !(el === hit || el.contains(hit))
+    }).map((el) => el.textContent?.trim()))
+    check(!bad.length, `${w} ${name}: 标签被盖住或在屏幕外：${bad.join('、')}`)
+    if (w === 1024 || w === 760) await p.screenshot({ path: `${outDir}/TB${w}-${name}.png` })
+  }
+  // 末端按钮也不能盖住页面里的东西：工具栏三栏互不重叠
+  await p.close()
 }
 
 await browser.close()

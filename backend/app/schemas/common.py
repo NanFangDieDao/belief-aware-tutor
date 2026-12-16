@@ -124,6 +124,7 @@ class TeacherRow(BaseModel):
 class CourseName(BaseModel):
     id: int
     name: str
+    archived: bool = False           # 已归档（W12-04：任教课程数不算它，弹出列表放最后）
 
 
 class TeacherAccount(BaseModel):

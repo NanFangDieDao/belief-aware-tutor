@@ -114,7 +114,7 @@ async function create() {
 </template>
 
 <style scoped>
-.page-head { align-items: center; }
+.page-head { align-items: center; max-width: 880px; }
 .search { position: relative; display: inline-flex; align-items: center; width: min(280px, 100%); margin-left: auto; }
 .search .ico { position: absolute; left: 12px; color: var(--text-muted); pointer-events: none; }
 .search .input { padding-left: 34px; min-height: 36px; border-radius: var(--r-pill); }

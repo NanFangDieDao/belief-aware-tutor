@@ -28,10 +28,42 @@ const back = computed(() => {
   // 默认上级页面里的 :参数 用当前地址的参数补上（如讲义回到所属课程）
   return { ...meta, to: meta.to.replace(/:(\w+)/g, (_, k: string) => String(route.params[k] ?? '')), history: false }
 })
+// 放不下时（中部控件与两侧按钮会重叠），中部控件换到第二行，占满整行居中（W12-01）。
+// 三栏是 1fr auto 1fr：两侧各分到 (宽 − 中部 − 间距) / 2，前端或末端的内容比这宽就算放不下。
+const tb = ref<HTMLElement>()
+const tight = ref(false)
+function measure() {
+  const el = tb.value
+  if (!el) return
+  const center = el.querySelector<HTMLElement>('#tb-center')?.firstElementChild as HTMLElement | null
+  if (!center || !center.childElementCount) { tight.value = false; return }
+  const cs = getComputedStyle(el)
+  const inner = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
+  const gap = parseFloat(cs.columnGap) || 12
+  const w = (x: Element | null | undefined) => (x ? (x as HTMLElement).getBoundingClientRect().width : 0)
+  const lead = w(el.querySelector('.lead .cap'))
+  const items = el.querySelector<HTMLElement>('#tb-trailing')
+  const trail = [...(items?.children || [])].reduce((a, c) => a + w(c), 0) + (items?.childElementCount ? 10 : 0) + w(el.querySelector('.trail > .acct'))
+  const side = (inner - w(center) - 2 * gap) / 2
+  tight.value = Math.max(lead, trail) + 8 > side
+}
+let ro: ResizeObserver | undefined
+let mo: MutationObserver | undefined
+let raf = 0
+const schedule = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(measure) }
 const scrolled = ref(false)
 const onScroll = () => { scrolled.value = window.scrollY > 2 }
-onMounted(() => { window.addEventListener('scroll', onScroll, { passive: true }); onScroll() })
-onBeforeUnmount(() => window.removeEventListener('scroll', onScroll))
+onMounted(() => {
+  window.addEventListener('scroll', onScroll, { passive: true }); onScroll()
+  if (!tb.value) return
+  ro = new ResizeObserver(schedule)
+  ro.observe(tb.value)
+  // 页面送进来的控件变了（换页、按钮出现或消失），重新量；控件自身尺寸变化也要量
+  mo = new MutationObserver(() => { tb.value?.querySelectorAll('#tb-center > *, #tb-trailing > *').forEach((c) => ro?.observe(c)); schedule() })
+  mo.observe(tb.value, { childList: true, subtree: true })
+  schedule()
+})
+onBeforeUnmount(() => { window.removeEventListener('scroll', onScroll); ro?.disconnect(); mo?.disconnect(); cancelAnimationFrame(raf) })
 function goBack() {
   if (back.value?.history) router.back()
   else if (back.value) router.push(back.value.to)
@@ -39,7 +71,7 @@ function goBack() {
 </script>
 
 <template>
-  <header class="tb" :class="{ scrolled }">
+  <header ref="tb" class="tb" :class="{ scrolled, tight }">
     <div class="lead">
       <div v-if="withSidebar || back" class="cap glass group">
         <button v-if="withSidebar" class="icon-btn" type="button" :aria-label="sidebarOpen ? '隐藏边栏' : '显示边栏'"
@@ -72,6 +104,11 @@ function goBack() {
 }
 @media (prefers-reduced-transparency: reduce) { .tb::before { background: var(--bg); } }
 .tb.scrolled::before { opacity: 1; }
+/* 放不下：前端与末端在第一行，中部控件在第二行居中 */
+.tb.tight { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'lead trail' 'center center'; row-gap: 10px; }
+.tb.tight .lead { grid-area: lead; }
+.tb.tight .trail { grid-area: trail; }
+.tb.tight .center { grid-area: center; }
 .lead { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .center { display: flex; justify-content: center; min-width: 0; }
 .trail { display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-width: 0; }
