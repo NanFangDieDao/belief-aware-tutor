@@ -130,7 +130,7 @@ def course_scope_of(s, cid: int) -> dict:
 
 
 def scope_label(sc: dict) -> str:
-    """开放范围的一句话摘要：全体学生 / 2 个班级 / 2 个班级和 3 名学生 / 不开放。"""
+    """开放范围的一句话摘要：全体学生 / 2 个班级 / 2 个班级、3 名学生 / 不开放（U12-07：列举一律用顿号，人数另写“共 N 人”）。"""
     if sc['all']:
         return '全体学生'
     parts = []
@@ -138,8 +138,7 @@ def scope_label(sc: dict) -> str:
         parts.append(sc['groups'][0]['name'] if len(sc['groups']) == 1 else f"{len(sc['groups'])} 个班级")
     if sc['users']:
         parts.append(f"{len(sc['users'])} 名学生")
-    # 数字前空一格：“3 个班级和 3 名学生”
-    return ''.join(x if not i else ('和 ' if x[:1].isascii() else '和') + x for i, x in enumerate(parts)) or '不开放'
+    return '、'.join(parts) or '不开放'
 
 
 def scope_of(s, lid: int) -> dict:

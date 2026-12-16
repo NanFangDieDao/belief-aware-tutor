@@ -251,3 +251,18 @@ def test_group_filter_lists_only_this_courses_groups(kb):  # noqa: F811
     names = {g['name'] for g in client.get(f'{API}/groups', params={'course': cid}).json()['groups']}
     assert names == {'丙班'}
     assert '别的课的班' in {g['name'] for g in client.get(f'{API}/groups').json()['groups']}
+
+
+def test_models_all_courses_and_teacher_archived(kb):  # noqa: F811
+    """TC-215：模型“全部课程”按全部未归档课程判定（W12-03）；教师账号的任教课程标出已归档的，放在最后（W12-04）。"""
+    t, cid, _ = kb
+    rows = t.get(f'{API}/models').json()
+    tutor = next(m for m in rows if any(u['role'] == 'tutor' for u in m['used_by']))
+    assert tutor['courses_total'] == 1 and len([u for u in tutor['used_by'] if u['role'] == 'tutor']) == 1
+    new = t.post(f'{API}/courses', json={'name': '没设导师的课'}).json()['id']         # 没保存导师设置的课程也算在总数里
+    tutor = next(m for m in t.get(f'{API}/models').json() if m['id'] == tutor['id'])
+    assert tutor['courses_total'] == 2 and [u['course_id'] for u in tutor['used_by'] if u['role'] == 'tutor'] == [cid]
+    assert t.patch(f'{API}/courses/{cid}', json={'archived': True}).status_code == 200
+    me = next(x for x in t.get(f'{API}/teachers').json() if cid in [c['id'] for c in x['courses']])
+    assert [(c['id'], c['archived']) for c in me['courses']] == [(new, False), (cid, True)]
+    assert next(m for m in t.get(f'{API}/models').json() if m['id'] == tutor['id'])['courses_total'] == 1

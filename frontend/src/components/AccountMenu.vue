@@ -31,6 +31,8 @@ async function logout() {
   close()
   await auth.logout(() => router.push('/login'))
 }
+// 版本号（构建时的 git 短哈希，或部署时的 BAT_VERSION）放在账号菜单最下面（W12-07）
+const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : ''
 </script>
 
 <template>
@@ -48,6 +50,7 @@ async function logout() {
         </div>
         <div class="sep" role="separator" />
         <button class="mi" role="menuitem" type="button" @click="logout"><Icon name="logout" :size="16" />退出登录</button>
+        <div v-if="VERSION" class="ver num" role="presentation">版本 {{ VERSION }}</div>
       </div>
     </Transition>
   </div>
@@ -64,6 +67,7 @@ async function logout() {
 .menu { position: absolute; right: 0; top: calc(100% + 8px); min-width: 240px; padding: 5px; border-radius: 16px; z-index: 80; transform-origin: top right; }
 .head { padding: 10px 12px; font-size: var(--fs-subhead); line-height: 1.45; }
 .strong { font-weight: 800; font-size: var(--fs-callout); font-family: var(--font-display); }
+.ver { padding: 6px 12px 4px; font-size: var(--fs-caption); color: var(--text-muted); }
 .sep { height: 1px; background: var(--divider); margin: 2px 8px 4px; }
 .mi { width: 100%; display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 12px; border: none; border-radius: 10px; background: transparent; color: var(--text); font: inherit; font-size: var(--fs-subhead); cursor: pointer; text-align: left; transition: background var(--dur-fast), color var(--dur-fast); }
 .mi:hover, .mi:focus-visible { background: var(--tint); color: var(--on-tint); outline: none; }

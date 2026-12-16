@@ -57,7 +57,8 @@ function onKey(e: KeyboardEvent) { if (e.key === 'Escape' && compact.value && si
       <main id="main" tabindex="-1" :class="{ dense: !student }">
         <RouterView v-slot="{ Component, route: r }">
           <Transition :name="pageTransition" mode="out-in">
-            <component :is="Component" :key="r.path" />
+            <!-- 换课程时就地重新进入当前页（U12-04，不再整页刷新）：key 带上课程号，页面按新课程重新取数 -->
+            <component :is="Component" :key="`${r.path}@${auth.course?.id ?? ''}`" />
           </Transition>
         </RouterView>
       </main>

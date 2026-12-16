@@ -54,7 +54,7 @@ while (Date.now() - t0 < 180000) {
     // W11-01：导入中章节行与“知识点 N”跟着整理更新
     const tabTxt = (await page.getByRole('tab', { name: /知识点/ }).textContent().catch(() => '')) || ''
     const nTopic = Number((tabTxt.match(/\d+/) || ['0'])[0])
-    const nDone = await page.locator('[data-test=section-row] .pill.ok').count()
+    const nDone = await page.locator('[data-test=section-row] [data-test=section-done]').count() // 第 12 轮起生效数不再用绿色标签
     if (m && Number(m[1]) < Number(m[2])) live.push({ nTopic, nDone })
     if (seen.length === 6) await page.screenshot({ path: `${outDir}/P1-progress.png` })
   }

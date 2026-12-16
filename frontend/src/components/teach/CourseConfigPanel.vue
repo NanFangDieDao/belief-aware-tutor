@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// 课程详情的“导师设置”一块（DOC-07 3.0 第 5.4 节，变更 C-017；第 11 轮 U11-03 由设置页移入课程）：
-// 导师、审稿、向量模型与检查强度；每次保存生成新版本。
+// 课程详情的“导师设置”标签（DOC-07 5.20 第 5.4 节，变更 C-017；第 11 轮 U11-03 由设置页移入课程；第 12 轮 U12-01 改为一栏）：
+// 导师、审稿、向量模型与检查强度；每次保存生成新版本。表单在上，版本历史在下面折叠。
 // 检查强度默认“自动（按体检建议）”：按导师模型最近一次体检的建议取完整或按需核对；导师模型还没有体检时，保存后自动发起一次（FR-CHK-09）。
 // “关闭”只在“高级”折叠区中出现，并注明仅用于对照实验。
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
@@ -84,13 +84,11 @@ async function save() {
 
 <template>
   <div class="cfg">
-    <div class="sec-head"><h2>导师设置</h2><span v-if="cur" class="dim num">当前 v{{ cur.version }}</span></div>
     <div v-if="hist.length === 0 && !loadingCfg" class="notice rise" role="alert">
       <Icon name="alert" :size="18" />
       <div><b>保存设置后学生才能使用</b></div>
     </div>
-    <div class="grid grid-2">
-      <form class="surface panel form rise" @submit.prevent="save">
+    <form class="surface panel form rise" @submit.prevent="save">
         <label class="field"><span>导师模型</span>
           <select v-model.number="form.tutor_model_id" class="select">
             <option v-for="m in chat" :key="m.id" :value="m.id">{{ m.name }}{{ m.last_ping_ok === false ? '（连接失败）' : '' }}</option>
@@ -137,10 +135,14 @@ async function save() {
             </div>
           </div>
         </details>
-        <button class="btn btn-primary" type="submit" :disabled="saving || !form.tutor_model_id">{{ saving ? '保存中…' : cur ? '保存为新版本' : '保存设置' }}</button>
-      </form>
-      <section class="surface panel rise" style="--i: 1">
-        <div class="panel-head"><h3>版本历史</h3></div>
+        <div class="foot">
+          <span v-if="cur" class="dim num">当前第 {{ cur.version }} 版</span>
+          <span class="sp" />
+          <button class="btn btn-primary" type="submit" :disabled="saving || !form.tutor_model_id">{{ saving ? '保存中…' : cur ? '保存为新版本' : '保存设置' }}</button>
+        </div>
+    </form>
+    <details v-if="hist.length" class="surface hist-box rise" style="--i: 1">
+        <summary><span>版本历史</span><span class="dim num">{{ hist.length }} 个版本</span><Icon name="chevron-down" :size="14" class="chev" /></summary>
         <ol class="hist">
           <li v-for="(h, i) in hist" :key="h.id" class="rise" :style="stagger(i)">
             <span class="ver num">v{{ h.version }}</span>
@@ -152,36 +154,37 @@ async function save() {
             </div>
           </li>
         </ol>
-        <p v-if="!hist.length" class="empty">还没有配置</p>
-      </section>
-    </div>
+    </details>
   </div>
 </template>
 
 <style scoped>
-.cfg { display: grid; gap: 14px; }
-.sec-head { display: flex; align-items: baseline; gap: 10px; }
-.sec-head h2 { margin: 0; }
-.panel-head h3 { margin: 0; font-size: var(--fs-headline); }
+.cfg { display: grid; gap: 14px; max-width: 720px; }
 .form { display: grid; gap: 16px; align-content: start; }
-.notice { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 16px; padding: 14px 16px; border-radius: var(--r-card);
-  background: color-mix(in srgb, var(--pressure) 10%, var(--surface)); color: var(--text); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pressure) 35%, transparent); }
-.notice > :first-child { color: var(--pressure); flex-shrink: 0; margin-top: 2px; }
+.foot { display: flex; align-items: center; gap: 12px; padding-top: 14px; border-top: 1px solid var(--divider); }
+.sp { flex: 1; }
+.notice { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: var(--r-card);
+  background: var(--tint-soft); color: var(--text); }
+.notice > :first-child { color: var(--tint); flex-shrink: 0; margin-top: 2px; }
 .notice div { display: grid; gap: 2px; }
 .notice span { color: var(--text-muted); font-size: var(--fs-subhead); }
 .notice > .btn { margin-left: auto; align-self: center; }
 .rec-line { display: flex; gap: 10px; align-items: center; margin-top: -8px; }
 .small { font-size: var(--fs-footnote); margin: 0; }
-.warn { color: var(--pressure); }
+.warn { color: var(--accent-text); font-weight: 600; }
 .adv { border-top: 1px solid var(--divider); padding-top: 12px; }
 .adv summary { cursor: pointer; font-size: var(--fs-subhead); font-weight: 600; color: var(--text-muted); width: fit-content; }
 .adv summary:hover { color: var(--text); }
 .adv-body { display: grid; gap: 14px; margin-top: 12px; }
 .sw-row { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fs-callout); cursor: pointer; }
 .sw-row .dim { font-size: var(--fs-footnote); }
-.lv { margin-left: 6px; font-size: var(--fs-footnote); font-weight: 600; color: var(--tint); }
-.hist { list-style: none; margin: 0; padding: 0; border-radius: var(--r-card); background: var(--surface-2); overflow: hidden; }
-.hist li { display: flex; gap: 14px; align-items: flex-start; padding: 10px 14px; }
-.hist li + li { border-top: 1px solid var(--divider); }
-.ver { font-size: var(--fs-headline); font-weight: 700; color: var(--tint); min-width: 36px; }
+.lv { margin-left: 6px; font-size: var(--fs-footnote); color: var(--text-muted); }
+.hist-box { padding: 0 22px; }
+.hist-box summary { display: flex; align-items: center; gap: 10px; min-height: 52px; cursor: pointer; list-style: none; font-weight: 600; }
+.hist-box summary::-webkit-details-marker { display: none; }
+.hist-box summary .chev { margin-left: auto; color: var(--text-muted); transition: transform 0.4s var(--spring); }
+.hist-box[open] summary .chev { transform: rotate(180deg); }
+.hist { list-style: none; margin: 0 0 14px; padding: 0; }
+.hist li { display: flex; gap: 14px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--divider); font-size: var(--fs-subhead); }
+.ver { font-weight: 700; color: var(--text); min-width: 36px; }
 </style>

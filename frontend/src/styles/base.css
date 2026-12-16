@@ -180,3 +180,38 @@ kbd { font-family: var(--font-mono); font-size: var(--fs-caption); padding: 1px 
 /* 数据密集页面：教师端用更紧的卡片内边距与栅格间距 */
 .dense .panel { padding: 18px; }
 .dense .grid { gap: 14px; }
+
+/* 状态胶囊（第 12 轮 U12-01/02）：淡墨底墨字 = 有事 / 开放中；灰底说明色 = 不开放、已结束。橙色只留给“施压”。 */
+.pill { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 9px; border-radius: var(--r-pill); font-size: var(--fs-caption); font-weight: 600; white-space: nowrap; flex-shrink: 0; color: var(--accent-text); background: var(--tint-soft); }
+.pill.muted { color: var(--text-muted); background: var(--fill); }
+/* 弹层里的菜单项与小标题（PopOver.vue） */
+.pop-mi { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 12px; border: none; border-radius: 10px; background: transparent; color: var(--text); font: inherit; font-size: var(--fs-subhead); text-align: left; cursor: pointer; text-decoration: none !important; transition: background var(--dur-fast), color var(--dur-fast); }
+.pop-mi .ico { color: var(--text-muted); transition: color var(--dur-fast); }
+.pop-mi:hover, .pop-mi:focus-visible { background: var(--tint); color: var(--on-tint); outline: none; }
+.pop-mi:hover .ico, .pop-mi:focus-visible .ico { color: var(--on-tint); }
+.pop-mi.danger { color: var(--drift-soft); }
+.pop-mi.danger:hover, .pop-mi.danger:focus-visible { background: var(--drift-soft); color: var(--on-tint); }
+.pop-mi:disabled { opacity: 0.45; cursor: default; background: transparent; color: var(--text); }
+.pop-sep { height: 1px; background: var(--divider); margin: 4px 8px; }
+.pop-title { padding: 8px 12px 4px; font-size: var(--fs-caption); font-weight: 700; color: var(--text-muted); }
+@media (pointer: coarse) { .pop-mi { min-height: 44px; } }
+/* 只有图标的圆形按钮（页首的 ··· 与铅笔） */
+.icon-round { width: 34px; height: 34px; display: inline-grid; place-items: center; flex-shrink: 0; border: none; border-radius: 50%; background: transparent; color: var(--text-muted); cursor: pointer; transition: background var(--dur-fast), color var(--dur-fast), transform 0.4s var(--spring); }
+.icon-round:hover, .icon-round[aria-expanded='true'] { background: var(--fill); color: var(--text); }
+.icon-round:active { transform: scale(0.88); transition-duration: 0.08s; }
+@media (pointer: coarse) { .icon-round { width: 44px; height: 44px; } }
+
+/* 紧凑筛选（第 12 轮 W12-08）：不带标签的胶囊下拉与切换胶囊，排成页首下方一行；选了值的变成淡墨 */
+.fchip, .fchip-sel {
+  display: inline-flex; align-items: center; gap: 6px; height: 32px; max-width: 240px; padding: 0 14px; border: none; border-radius: var(--r-pill);
+  background-color: var(--fill); color: var(--text-2); font: inherit; font-size: var(--fs-subhead); font-weight: 600; white-space: nowrap; cursor: pointer;
+  transition: background-color var(--dur-fast), color var(--dur-fast), transform 0.45s var(--spring);
+}
+.fchip-sel { appearance: none; padding-right: 30px; overflow: hidden; text-overflow: ellipsis;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235b6478' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center; background-size: 14px; }
+@media (hover: hover) { .fchip:hover, .fchip-sel:hover { background-color: var(--fill-strong); color: var(--text); } }
+.fchip:active { transform: scale(0.96); transition-duration: 0.1s; }
+.fchip.on, .fchip-sel.on { background-color: var(--tint-soft); color: var(--accent-text); }
+.fchip:focus-visible, .fchip-sel:focus-visible { outline: none; box-shadow: var(--ring); }
+@media (pointer: coarse) { .fchip, .fchip-sel { height: 40px; } }

@@ -1,6 +1,7 @@
 // 对抗式审查第 11 轮 U11-03 的界面走查（TC-211）：课程成为单独的入口。
 // 教师：导航为 学情 · 对话记录 · 学生 · 课程 · 设置；课程卡片 → 课程详情（概况、讲义、开放给、导师设置、协作教师）；
 // 讲义页的返回回到所属课程；旧地址转到新位置；学生页有 名单 · 班级 · 账号，设置有 模型与体检 · 数据导出 · 教师账号。
+// 第 12 轮：课程详情改为四个标签（讲义 · 开放给 · 导师设置 · 协作教师）。
 // 学生：课程改为“不开放”后，学过的学生还能看旧对话，输入框换成“这门课已经结束”；重新开放后恢复。
 // 第二批复测（W11-03～10）：卡片“开放给”与数字间有空格、“这门课已经结束”只出现一处、侧栏不列空对话。
 // 用法同 review-round11.mjs：node tests/e2e/course-round11.mjs D/demo.json <截图目录>。
@@ -45,14 +46,15 @@ check(!/开放给\d/.test(cardTxt), `“开放给”与数字之间缺空格：$
 await card.click()
 await t.waitForURL(/\/teach\/courses\/\d+$/)
 const cid = Number(new URL(t.url()).pathname.split('/').pop())
-await t.locator('section#teachers').waitFor({ timeout: 10000 }).catch(() => {})
-for (const id of ['overview', 'lectures', 'scope', 'tutor', 'teachers']) check(await t.locator(`section#${id}`).count() === 1, `课程详情缺少 ${id}`)
-check((await t.locator('.anchors button').allTextContents()).join(' ') === '概况 讲义 开放给 导师设置 协作教师', '课程详情的锚点不对')
-await t.locator('[data-test=course-scope-edit]').waitFor({ timeout: 10000 })
+// 第 12 轮 U12-01：课程详情的分块改为工具栏里的四个标签
+await t.getByRole('tablist', { name: '课程' }).waitFor({ timeout: 10000 }).catch(() => {})
+const ctabs = (await t.getByRole('tablist', { name: '课程' }).getByRole('tab').allTextContents()).map((x) => x.trim())
+check(ctabs.join(' ') === '讲义 开放给 导师设置 协作教师', `课程详情的标签不对：${ctabs.join(' ')}`)
+await t.locator('.tabpanel a[href*="/lectures/"]').first().waitFor({ timeout: 10000 }).catch(() => errors.push('讲义标签里没有讲义'))
 await t.screenshot({ path: `${outDir}/C2-course-detail.png`, fullPage: true })
 
 // 讲义：从课程进入，返回回到课程；讲义的开放范围默认“随课程”
-const lecLink = t.locator('#lectures a[href*="/lectures/"]').first()
+const lecLink = t.locator('.tabpanel a[href*="/lectures/"]').first()
 await lecLink.click()
 await t.waitForURL(/\/teach\/courses\/\d+\/lectures\/\d+$/)
 const lid = Number(new URL(t.url()).pathname.split('/').pop())
@@ -82,7 +84,7 @@ await t.waitForURL(/\/teach\/settings\/models$/)
 await t.getByRole('tab', { name: '教师账号' }).waitFor({ timeout: 10000 }).catch(() => {})
 const stabs = (await t.getByRole('tablist').first().getByRole('tab').allTextContents()).map((x) => x.trim())
 check(stabs.join(' ') === '模型与体检 数据导出 教师账号', `设置标签不对：${stabs.join(' ')}`)
-await t.getByText(/导师：/).first().waitFor({ timeout: 10000 }).catch(() => errors.push('模型卡片没有写哪些课程在用'))
+await t.locator('[data-test=model-card] [data-test=usage]').first().waitFor({ timeout: 10000 }).catch(() => errors.push('模型卡片没有写哪些课程在用'))
 await t.getByRole('tab', { name: '教师账号' }).click()
 await t.waitForURL(/\/teach\/settings\/teachers$/)
 await t.locator('table.data tbody tr').first().waitFor({ timeout: 10000 }).catch(() => {})
@@ -99,7 +101,7 @@ async function setCourseScope(label) {
   await t.locator('[data-test=course-scope-edit]').waitFor({ timeout: 10000 })
 }
 await setCourseScope('不开放')
-const now = (await t.locator('[data-test=course-scope-edit]').textContent()) || ''
+const now = (await t.locator('[data-test=course-scope]').textContent()) || ''
 check(now.includes('不开放'), `课程开放范围没有变成不开放：${now}`)
 
 const s = await login(demo.credentials.student[0])

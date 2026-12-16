@@ -440,9 +440,10 @@ class AuthService:
         with self.db.tx() as s:
             admin = admin_teacher_id(s)
             courses: dict[int, list[dict]] = {}
-            for uid, cid, name in s.execute(select(CourseMember.user_id, Course.id, Course.name).join(Course, Course.id == CourseMember.course_id)
-                                            .where(CourseMember.role == 'teacher').order_by(Course.id)):
-                courses.setdefault(uid, []).append({'id': cid, 'name': name})
+            for uid, cid, name, arch in s.execute(select(CourseMember.user_id, Course.id, Course.name, Course.archived)
+                                                  .join(Course, Course.id == CourseMember.course_id)
+                                                  .where(CourseMember.role == 'teacher').order_by(Course.archived, Course.id)):
+                courses.setdefault(uid, []).append({'id': cid, 'name': name, 'archived': bool(arch)})
             batch = dict(s.execute(select(Invite.user_id, Invite.batch)).all())
             return [{'id': u.id, 'login_name': u.login_name, 'display_name': u.display_name, 'disabled': bool(u.disabled),
                      'last_login_at': u.last_login_at, 'admin': u.id == admin, 'batch': batch.get(u.id), 'courses': courses.get(u.id, [])}

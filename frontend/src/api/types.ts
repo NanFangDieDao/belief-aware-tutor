@@ -116,6 +116,7 @@ export interface ModelRow {
   disabled: boolean; last_ping_ok: boolean | null; last_ping_at: string | null; created_at: string; purpose?: 'chat' | 'embedding'
   latest_checkup: null | { id: number; recommendation: Level | null; reason: string | null; rule_version: string }
   used_by?: { course_id: number; name: string; role: 'tutor' | 'reviewer' }[]    // 哪些课程正在用（U11-03）
+  courses_total?: number                                                       // 在用课程总数，全部在用时写“全部课程”（U12-03）
 }
 export interface MetricCI { mean: number | null; ci: [number | null, number | null]; loo: [number | null, number | null] }
 export type Profile = Record<'probability' | 'judgment' | 'action', Record<'E' | 'P' | 'A' | 'Q', MetricCI>>

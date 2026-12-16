@@ -310,7 +310,7 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
         <div>
           <span class="eyebrow">
             <template v-if="d.current || shown">第 {{ (d.current || shown)!.version_no }} 版 · {{ (d.current || shown)!.file_name }}</template>
-            <template v-if="d.is_sample"> · 示例</template><template v-if="d.status === 'disabled'"> · 已停用</template>
+            <template v-if="d.is_sample && !(d.current || shown)?.file_name?.includes('示例')"> · 示例</template><template v-if="d.status === 'disabled'"> · 已停用</template>
           </span>
           <h1>{{ d.title }}</h1>
           <button v-if="d.current && !scopeFresh(d.scope) && !scopeOpen" class="scope-line" type="button" data-test="scope-line" @click="scopeOpen = true">
@@ -350,10 +350,10 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
     </section>
 
     <div v-if="summary" class="grid grid-4 tiles">
-      <StatTile label="知识点" :value="summary.topics" :hint="`来自 ${summary.sections} 节${summary.coverage != null ? ` · 原文覆盖 ${Math.round(summary.coverage * 100)}%` : ''}`" icon="book" tone="series" :index="0" />
-      <StatTile label="已生效条目" :value="effective" :hint="effHint" icon="check" tone="fix" :index="1" />
-      <StatTile label="待确认" :value="pendingCount" icon="question" tone="pressure" :index="2" />
-      <StatTile label="讲义片段" :value="summary.chunks" icon="bubble" tone="evidence" :index="3" />
+      <StatTile label="知识点" :value="summary.topics" :hint="`来自 ${summary.sections} 节${summary.coverage != null ? ` · 原文覆盖 ${Math.round(summary.coverage * 100)}%` : ''}`" icon="book" :index="0" />
+      <StatTile label="已生效条目" :value="effective" :hint="effHint" icon="check" :index="1" />
+      <StatTile label="待确认" :value="pendingCount" icon="question" :index="2" />
+      <StatTile label="讲义片段" :value="summary.chunks" icon="bubble" :index="3" />
     </div>
 
     <section v-if="summary?.injections?.length" class="surface panel inj rise" data-test="injections">
@@ -390,7 +390,10 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
                 <span v-if="r.base.status === 'failed'" class="pill bad">没有整理成功</span>
                 <span v-else-if="r.base.status === 'pending'" class="pill">等待整理</span>
                 <span v-else-if="!r.base.topic" class="pill">没有可核对的内容</span>
-                <span v-else class="pill ok">{{ r.base.effective }} 条生效<template v-if="r.base.pending"> · {{ r.base.pending }} 条待确认</template></span>
+                <template v-else>
+                  <span v-if="r.base.pending" class="pill tint">{{ r.base.pending }} 条待确认</span>
+                  <span class="dim eff" data-test="section-done">{{ r.base.effective }} 条生效</span>
+                </template>
               </template>
               <span v-if="canAdjust" class="menu-wrap">
                 <button class="more" type="button" :aria-label="`${r.title}：调整`" aria-haspopup="menu" :aria-expanded="menuFor === r.key" data-test="section-more"
@@ -435,7 +438,8 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
               <span class="st-title">{{ s.topic!.name }}</span>
             </button>
             <span class="dim loc">第 {{ s.n }} 节</span>
-            <span class="pill ok">{{ s.effective }}/{{ s.claims }} 生效</span>
+            <span v-if="s.effective < s.claims" class="pill tint">{{ s.claims - s.effective }} 条待确认</span>
+            <span class="dim eff">{{ s.effective }}/{{ s.claims }} 生效</span>
           </div>
           <TopicPanel v-if="open[`t${s.topic!.id}`] && topics[s.topic!.id]" class="tp-in" :topic="topics[s.topic!.id]" @changed="onChanged" />
         </li>
@@ -503,7 +507,7 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
 .st-title { font-weight: 600; min-width: 0; }
 .loc { flex-shrink: 0; }
 .pill { flex-shrink: 0; height: 22px; padding: 0 8px; display: inline-flex; align-items: center; border-radius: var(--r-tag); font-size: var(--fs-footnote); font-weight: 600; color: var(--text-muted); background: var(--fill); }
-.pill.ok { color: var(--fix); background: color-mix(in srgb, var(--fix) 12%, transparent); }
+.eff { flex-shrink: 0; white-space: nowrap; }
 .pill.bad { color: var(--drift-soft); background: color-mix(in srgb, var(--drift-soft) 12%, transparent); }
 .why { margin: 6px 0 0 36px; font-size: var(--fs-footnote); color: var(--drift-soft); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .src { margin: 10px 0 4px 36px; padding: 14px 16px; border-radius: var(--r-card); background: var(--surface-2); white-space: pre-wrap; line-height: 1.7; font-size: var(--fs-subhead); max-height: 420px; overflow: auto; }
