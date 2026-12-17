@@ -28,19 +28,17 @@ const STATE: Record<ProgressSection['state'], { label: string; cls: string }> = 
   new: { label: '未开始', cls: 'new' }, learned: { label: '已学', cls: 'learned' },
   practiced: { label: '已练', cls: 'practiced' }, review: { label: '建议巩固', cls: 'review' },
 }
-// 墨带上的关键数字（第 13 轮 U13-05）：章节、已学（墨蓝，学习；R13-24 与教师端统一）· 已练（松绿，练习）· 建议巩固（赭，待处理）
+// 页头下的关键数字：章节、已学、已练用墨蓝数字；建议巩固是提醒，名称写成赭色小字，为 0 时中性（第 14 轮 C-022）
 const tiles = computed(() => {
   const s = data.value?.summary
   return [
     { k: '章节', v: s?.sections, tone: 'ink', icon: 'book', hint: data.value ? `${data.value.lectures.length} 份讲义` : '' }, { k: '已学', v: s?.learned, tone: 'ink', icon: 'check' },
-    { k: '已练', v: s?.practiced, tone: 'pine', icon: 'pencil' }, { k: '建议巩固', v: s?.review, tone: s?.review === 0 ? 'neutral' : 'ochre', icon: 'question' },
+    { k: '已练', v: s?.practiced, tone: 'ink', icon: 'pencil' }, { k: '建议巩固', v: s?.review, tone: s?.review === 0 ? 'neutral' : 'ochre', icon: 'question' },
   ]
 })
 const touched = (secs: ProgressSection[]) => secs.filter((x) => x.state !== 'new').length
-// 每份讲义的标题行按情况上色：有建议巩固的节是赭，练过的是松绿，其余（学过、还没开始）是墨蓝（学习内容）
 // 整页只有一个主按钮：全局下一节该学的（按讲义顺序第一节还没开始的）
 const nextUp = computed(() => (data.value?.lectures || []).flatMap((l) => l.sections).find((x) => x.state === 'new')?.section_id)
-const lecTone = (secs: ProgressSection[]) => (secs.some((x) => x.state === 'review') ? 'sem-ochre' : secs.some((x) => x.state === 'practiced') ? 'sem-pine' : 'sem-ink')
 const overall = computed(() => {
   const all = (data.value?.lectures || []).flatMap((l) => l.sections)
   return { done: touched(all), total: all.length }
@@ -74,12 +72,12 @@ async function practice(sec: ProgressSection) {
       <template #sub>{{ auth.course?.name }}<template v-if="auth.course?.ended"> · 这门课已经结束</template></template>
       <template v-if="data && overall.total" #actions>
         <div class="overall" data-test="progress-overall">
-          <ProgressRing :done="overall.done" :total="overall.total" :size="64" color="var(--pine-on)" track="rgba(245, 247, 252, 0.16)" />
+          <ProgressRing :done="overall.done" :total="overall.total" :size="64" color="var(--ink)" track="var(--fill-strong)" />
           <div class="ov-t"><b>学过 {{ overall.done }} 节</b><span>共 {{ overall.total }} 节</span></div>
         </div>
       </template>
       <template v-if="auth.course">
-        <StatTile v-for="(t, i) in tiles" :key="t.k" band :tone="t.tone" :label="t.k" :icon="t.icon" :value="t.v" :hint="t.hint" :index="i" />
+        <StatTile v-for="(t, i) in tiles" :key="t.k" :tone="t.tone" :label="t.k" :icon="t.icon" :value="t.v" :hint="t.hint" :index="i" />
       </template>
     </PageBand>
 
@@ -93,8 +91,8 @@ async function practice(sec: ProgressSection) {
     </div>
     <div v-if="data?.lectures.length" class="lecs">
     <section v-for="lec in data.lectures" :key="lec.id" class="surface panel lec rise">
-      <div class="panel-head sem-head" :class="lecTone(lec.sections)">
-        <h2 class="sem-h"><span class="sem-ic"><Icon :name="lecTone(lec.sections) === 'sem-ochre' ? 'question' : lecTone(lec.sections) === 'sem-pine' ? 'check' : 'book'" :size="13" /></span>{{ lec.title }}</h2>
+      <div class="panel-head sem-head">
+        <h2 class="sem-h"><span class="sem-ic"><Icon name="book" :size="13" /></span>{{ lec.title }}</h2>
         <span class="lec-prog"><i class="bar" aria-hidden="true"><i :style="{ width: `${(100 * touched(lec.sections)) / Math.max(1, lec.sections.length)}%` }" /></i><span class="num">{{ touched(lec.sections) }}/{{ lec.sections.length }} 节学过</span></span>
       </div>
       <ul class="grouped">
@@ -124,29 +122,28 @@ async function practice(sec: ProgressSection) {
 <style scoped>
 .overall { display: flex; align-items: center; gap: 14px; }
 .overall :deep(.big) { font-size: 1.0625rem; font-weight: 600; letter-spacing: 0; }
-.overall :deep(.big small) { font-size: var(--fs-caption); color: var(--on-band-2); }
+.overall :deep(.big small) { font-size: var(--fs-caption); color: var(--text-muted); }
 .overall :deep(.center .muted) { display: none; }
-.ov-t { display: grid; gap: 2px; font-size: var(--fs-subhead); color: var(--on-band-2); }
-.ov-t b { color: var(--on-band); font-size: var(--fs-callout); }
+.ov-t { display: grid; gap: 2px; font-size: var(--fs-subhead); color: var(--text-muted); }
+.ov-t b { color: var(--text); font-size: var(--fs-callout); }
 .lecs { display: grid; gap: 16px; }
-/* 练一练一律松绿描边、松绿字（练习；R13-29 同一列只用一种样式） */
-.lec-prog { display: inline-flex; align-items: center; gap: 10px; font-size: var(--fs-footnote); color: var(--c-text); font-weight: 600; }
-.lec-prog .bar { display: block; width: 160px; height: 8px; border-radius: 4px; background: rgba(17, 26, 46, 0.08); overflow: hidden; }
-.lec-prog .bar > i { display: block; height: 100%; border-radius: 4px; background: var(--c); transition: width 0.8s var(--ease-out); }
+.lec-prog { display: inline-flex; align-items: center; gap: 10px; font-size: var(--fs-footnote); color: var(--text-muted); font-weight: 600; }
+.lec-prog .bar { display: block; width: 160px; height: 6px; border-radius: 3px; background: var(--fill-strong); overflow: hidden; }
+.lec-prog .bar > i { display: block; height: 100%; border-radius: 3px; background: var(--ink); transition: width 0.8s var(--ease-out); }
 .sec { display: flex; align-items: center; gap: 12px; min-height: 44px; }
 .n { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: var(--surface-2); color: var(--text-muted); font-family: var(--font-display); font-size: var(--fs-footnote); font-weight: 600; flex-shrink: 0; }
-/* 节号圆标跟着状态上色：学过墨蓝淡底、练过松绿淡底、建议巩固赭淡底，未开始保持灰 */
+/* 节号圆标：学过、练过墨蓝淡底，建议巩固赭淡底（提醒），未开始保持灰 */
 .n.learned { background: var(--ink-soft); color: var(--ink-text); }
-.n.practiced { background: var(--pine-soft); color: var(--pine-text); }
+.n.practiced { background: var(--ink-soft); color: var(--ink-text); }
 .n.review { background: var(--ochre-soft); color: var(--ochre-text); }
 .sec-main { flex: 1; min-width: 0; }
 .sec-t { font-size: var(--fs-callout); }
 .acts { display: flex; gap: 6px; flex-shrink: 0; }
 .state { font-size: var(--fs-footnote); font-weight: 600; padding: 2px 9px; border-radius: var(--r-pill); white-space: nowrap; color: var(--c-text); background: var(--c-soft); }
 .state.new { --c-text: var(--question-soft); --c-soft: var(--fill); }
-/* 状态一律是淡底胶囊（不像按钮）：已学墨蓝、已练松绿（与教师端学生详情相同），建议巩固赭，未开始灰 */
+/* 状态一律是淡底小胶囊（不像按钮）：已学、已练墨蓝，建议巩固赭（提醒），未开始灰 */
 .state.learned { --c-text: var(--ink-text); --c-soft: var(--ink-soft); }
-.state.practiced { --c-text: var(--pine-text); --c-soft: var(--pine-soft); }
+.state.practiced { --c-text: var(--ink-text); --c-soft: var(--ink-soft); }
 .state.review { --c-text: var(--ochre-text); --c-soft: var(--ochre-soft); }
 /* 手机宽度：入口按钮与状态标签移到章节名下面一行，章节名不被挤窄 */
 @media (max-width: 600px) {

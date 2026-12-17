@@ -194,18 +194,18 @@ code { color: var(--text); font-weight: 600; margin-right: 10px; }
 .thead, .trow { display: grid; grid-template-columns: minmax(200px, 2fr) minmax(110px, 1fr) 76px minmax(120px, 1fr) 92px; gap: 14px; align-items: center; padding: 0 var(--pad); }
 .thead { min-height: 34px; font-size: var(--fs-footnote); font-weight: 600; color: var(--text-muted); }
 .trow { min-height: 62px; border-top: 1px solid var(--divider); transition: background 1.2s var(--ease); }
-.trow.fresh { background: var(--teal-soft); animation: fresh 2.4s var(--ease) 0.6s forwards; }
+.trow.fresh { background: var(--ink-soft); animation: fresh 2.4s var(--ease) 0.6s forwards; }
 @keyframes fresh { to { background: transparent; } }
 .file { display: inline-flex; align-items: center; gap: 12px; min-width: 0; }
-.f-ic { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; flex-shrink: 0; background: var(--teal-soft); color: var(--teal-text); }
+.f-ic { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; flex-shrink: 0; background: var(--ink-soft); color: var(--ink-text); }
 .f-ic.running { background: var(--ochre-soft); color: var(--ochre-text); }
 .f-ic.failed, .f-ic.lost { background: var(--seal-soft); color: var(--drift-soft); }
 .f-txt { display: grid; min-width: 0; }
 .f-name, .f-txt .dim { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .strong { font-weight: 600; }
 .c-left { display: grid; gap: 5px; }
-.keep { display: block; height: 4px; border-radius: 2px; background: var(--teal-soft); overflow: hidden; max-width: 120px; }
-.keep i { display: block; height: 100%; background: var(--teal); border-radius: inherit; }
+.keep { display: block; height: 4px; border-radius: 2px; background: var(--ink-soft); overflow: hidden; max-width: 120px; }
+.keep i { display: block; height: 100%; background: var(--ink); border-radius: inherit; }
 .c-op { justify-self: end; }
 .spinner.xs { width: 10px; height: 10px; border-width: 1.5px; }
 @container (max-width: 640px) {

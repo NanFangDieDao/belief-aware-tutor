@@ -63,7 +63,7 @@ async function submit() {
         </div>
       </div>
       <div class="end">
-        <button v-if="ex.status !== 'closed'" class="btn btn-practice btn-sm" type="button" :aria-expanded="open" @click="toggle">
+        <button v-if="ex.status !== 'closed'" class="btn btn-tinted btn-sm" type="button" :aria-expanded="open" @click="toggle">
           {{ open ? '收起' : best ? '再做一次' : '开始作答' }}
         </button>
         <span v-else class="dim">已结束</span>
@@ -104,15 +104,15 @@ async function submit() {
 </template>
 
 <style scoped>
-.ex { position: relative; overflow: hidden; background: linear-gradient(110deg, var(--pine-soft) 0%, var(--surface) 55%); margin-top: 12px; padding: 14px 16px; border-radius: var(--r-card); animation: stagger-in 0.55s var(--spring-soft) 0.2s backwards; }   /* 与导师回复同宽（U10-04） */
+.ex { position: relative; overflow: hidden; margin-top: 12px; padding: 14px 16px; border-radius: var(--r-card); animation: stagger-in 0.55s var(--spring-soft) 0.2s backwards; }   /* 与导师回复同宽（U10-04） */
 .top { display: flex; gap: 12px; align-items: flex-start; }
-.tile { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; color: #f5f7fc; background: var(--pine); box-shadow: 0 6px 14px -8px var(--pine); }
+.tile { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; color: var(--tint); background: var(--tint-soft); }
 .main { flex: 1; min-width: 0; }
 .head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 h3 { font-size: var(--fs-callout); font-weight: 600; letter-spacing: 0; }
 .tag { font-size: var(--fs-caption); font-weight: 600; color: var(--text-2); }
-.diff { font-size: var(--fs-caption); font-weight: 700; padding: 1px 9px; border-radius: var(--r-pill); color: var(--pine-text); background: var(--pine-soft); }
-.diff.hard { color: var(--ochre-text); background: var(--ochre-soft); }
+.diff { font-size: var(--fs-caption); font-weight: 700; padding: 1px 9px; border-radius: var(--r-pill); color: var(--accent-text); background: var(--tint-soft); }
+.diff.hard { color: var(--seal); background: var(--seal-soft); }
 .stmt { margin: 4px 0 0; font-size: var(--fs-subhead); color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .score { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: var(--fs-footnote); font-weight: 600; color: var(--text-2); }
 .score.ok { color: var(--fix); }

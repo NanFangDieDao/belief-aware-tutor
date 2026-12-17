@@ -143,7 +143,7 @@ function onKey(e: KeyboardEvent, i: number) {
 <style scoped>
 .ed { display: grid; gap: 0; }
 .st { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-footnote); font-weight: 600; color: var(--ink-text); min-height: 18px; transition: opacity 0.3s var(--ease); }
-.st.saved { color: var(--pine-text); }
+.st.saved { color: var(--ink-text); }
 .spinner.xs { width: 11px; height: 11px; border-width: 1.5px; }
 .opts { display: grid; gap: 8px; }
 .opt { border-radius: 14px; box-shadow: inset 0 0 0 1px var(--border); transition: box-shadow 0.2s var(--ease), background 0.2s var(--ease); }

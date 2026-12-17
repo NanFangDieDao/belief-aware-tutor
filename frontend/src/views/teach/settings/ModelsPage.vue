@@ -162,8 +162,8 @@ const usage = (m: ModelRow) => [{ label: '导师', items: usedBy(m, 'tutor') }, 
 .cards.one { max-width: 560px; }
 .card { padding: 0 20px 14px; display: flex; flex-direction: column; gap: 14px; overflow: hidden; }
 /* 卡片头：语义色底（对话模型青、向量模型墨蓝，第 13 轮 U13-05） */
-.c-head { margin: 0 -20px; padding: 16px 20px 14px; background: linear-gradient(120deg, var(--c-tint) 0%, var(--c-soft) 100%); }
-.c-head h3 { color: var(--c-text); }
+.c-head { margin: 0 -20px; padding: 16px 20px 14px; border-bottom: 1px solid var(--divider); }
+.c-head h3 { color: var(--text); }
 .m-ic { width: 36px; height: 36px; border-radius: 11px; }
 .c-id { flex: 1; min-width: 0; }
 .card.off { opacity: 0.6; }
@@ -172,7 +172,7 @@ const usage = (m: ModelRow) => [{ label: '导师', items: usedBy(m, 'tutor') }, 
 .c-head h3 { font-size: var(--fs-title-3); overflow-wrap: anywhere; }
 .status { display: inline-flex; gap: 6px; align-items: center; font-size: var(--fs-footnote); font-weight: 600; white-space: nowrap; color: var(--text-2); }
 .status i { width: 8px; height: 8px; border-radius: 50%; background: var(--text-dim); }
-.status.ok { color: var(--pine-text); } .status.ok i { background: var(--pine); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pine) 22%, transparent); }
+.status.ok { color: var(--ink-text); } .status.ok i { background: var(--ink); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 22%, transparent); }
 .status.bad { color: var(--ochre-text); } .status.bad i { background: var(--ochre); }
 .status.unk { color: var(--text-muted); }
 dl { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 8px 12px; margin: 0; font-size: var(--fs-subhead); align-items: center; }

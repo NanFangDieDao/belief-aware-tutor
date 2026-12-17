@@ -54,7 +54,7 @@ onMounted(load)
 .list { margin-bottom: 16px; }
 .list .table-wrap { margin: 0 calc(-1 * var(--pad)) calc(-1 * var(--pad) + 4px); }
 .cnt { margin-left: 4px; font-size: var(--fs-footnote); font-weight: 600; opacity: 0.8; }
-.ok { color: var(--pine-text); font-weight: 600; }
+.ok { color: var(--ink-text); font-weight: 600; }
 .strong { font-weight: 600; }
 .tag { margin-left: 8px; vertical-align: 1px; }
 table.data td { vertical-align: middle; }
