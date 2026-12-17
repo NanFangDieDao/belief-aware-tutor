@@ -86,7 +86,7 @@ async function create() {
     </PageBand>
     <div v-if="cards && live.length" class="kpis" data-test="course-counts">
       <StatTile tone="ink" icon="people" label="开放中" unit="门" :value="totals.open" :hint="totals.closed ? `${totals.closed} 门不开放` : '都已开放'" :index="0" />
-      <StatTile tone="teal" icon="bubble" label="近 7 天有提问" unit="门" :value="totals.asked" :hint="totals.today ? `今天 ${totals.today} 门课有人来` : '今天还没有人来'" :index="1" />
+      <StatTile icon="bubble" label="近 7 天有提问" unit="门" :value="totals.asked" :hint="totals.today ? `今天 ${totals.today} 门课有人来` : '今天还没有人来'" :index="1" />
       <StatTile :tone="totals.pending === 0 ? 'neutral' : 'ochre'" icon="question" label="待确认" unit="条" :value="totals.pending" :hint="totals.pending ? `${totals.pendingCourses} 门课` : '都已确认'" :index="2" />
     </div>
     <ToolbarItems area="trailing">
@@ -192,7 +192,7 @@ async function create() {
 .tbl { container-type: inline-size; padding: 0 0 4px; overflow: hidden; }
 .tbl { --cols: minmax(220px, 380px) 56px 76px 96px minmax(170px, 1fr) minmax(150px, 1.2fr) 88px; }
 .thead, .trow { display: grid; grid-template-columns: var(--cols); align-items: center; gap: 16px; padding: 0 20px; }
-.thead { min-height: 38px; background: var(--ink-soft); color: var(--ink-text); font-size: var(--fs-footnote); font-weight: 600; }
+.thead { min-height: 38px; color: var(--text-muted); font-size: var(--fs-footnote); font-weight: 600; border-bottom: 1px solid var(--border); }
 .trow {
   position: relative; min-height: 66px; margin: 0 4px; padding: 10px 16px; border-radius: 14px; color: inherit; text-decoration: none !important;
   transition: background var(--dur-fast), transform 0.45s var(--spring-soft), box-shadow var(--dur) var(--ease);
@@ -214,13 +214,13 @@ async function create() {
 .c-stu b { color: var(--ink-text); font-size: var(--fs-headline); font-weight: 700; }
 .unit { margin-left: 2px; font-size: var(--fs-footnote); color: var(--text-muted); }
 .c-act { display: inline-flex; align-items: center; gap: 10px; white-space: nowrap; font-size: var(--fs-footnote); color: var(--text-muted); }
-.c-act b { color: var(--teal-text); font-size: var(--fs-callout); font-weight: 700; }
+.c-act b { color: var(--ink-text); font-size: var(--fs-callout); font-weight: 700; }
 .dim { color: var(--text-dim); }
 .dim b { color: var(--text-dim); }
 .spark { flex-shrink: 0; overflow: visible; }
-.sp-area { fill: var(--teal-soft); }
-.sp-line { fill: none; stroke: var(--teal); stroke-width: 1.75; stroke-linejoin: round; stroke-linecap: round; }
-.sp-dot { fill: var(--teal); }
+.sp-area { fill: var(--ink-soft); }
+.sp-line { fill: none; stroke: var(--ink); stroke-width: 1.75; stroke-linejoin: round; stroke-linecap: round; }
+.sp-dot { fill: var(--ink); }
 .c-scope { min-width: 0; }
 .pill { max-width: 100%; overflow: hidden; text-overflow: ellipsis; display: inline-block; line-height: 22px; vertical-align: middle; }
 .c-upd { font-size: var(--fs-footnote); color: var(--text-muted); white-space: nowrap; }

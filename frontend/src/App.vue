@@ -6,7 +6,7 @@ import { useRoute, useRouter, type RouteLocationNormalized } from 'vue-router'
 import AppSidebar from '@/components/AppSidebar.vue'
 import ChatSidebar from '@/components/ChatSidebar.vue'
 import AppToolbar from '@/components/AppToolbar.vue'
-import { compact, inkBar, inlineTitle, isSidebarShortcut, showInlineTitle, sidebarOpen, toggleSidebar } from '@/composables/useShell'
+import { compact, inlineTitle, isSidebarShortcut, showInlineTitle, sidebarOpen, toggleSidebar } from '@/composables/useShell'
 import { NAV } from '@/nav'
 import { useAuth } from '@/stores/auth'
 
@@ -29,9 +29,6 @@ function syncTitle() {
   const h = document.querySelector<HTMLElement>('#main h1')
   inlineTitle.value = h?.textContent?.trim() || ''
   showInlineTitle.value = !!h && h.getBoundingClientRect().bottom < 60
-  // 墨带的下沿越过工具栏下沿：工具栏换成细墨条
-  const band = document.querySelector<HTMLElement>('#main .band.dark')
-  inkBar.value = !!band && band.getBoundingClientRect().bottom < 84
 }
 // 全局快捷键：显示或隐藏边栏
 function onGlobalKey(e: KeyboardEvent) {
@@ -39,7 +36,7 @@ function onGlobalKey(e: KeyboardEvent) {
 }
 onMounted(() => { window.addEventListener('scroll', syncTitle, { passive: true }); window.addEventListener('keydown', onGlobalKey) })
 onBeforeUnmount(() => { window.removeEventListener('scroll', syncTitle); window.removeEventListener('keydown', onGlobalKey) })
-watch(() => route.fullPath, () => { showInlineTitle.value = false; inkBar.value = false; setTimeout(syncTitle, 400) })
+watch(() => route.fullPath, () => { showInlineTitle.value = false; setTimeout(syncTitle, 400) })
 function onKey(e: KeyboardEvent) { if (e.key === 'Escape' && compact.value && sidebarOpen.value) toggleSidebar(false) }
 </script>
 
@@ -85,9 +82,9 @@ function onKey(e: KeyboardEvent) { if (e.key === 'Escape' && compact.value && si
 /* 弹出对话框或抽屉时，后面的页面后退一点（深度靠后退与模糊表达，不只是变暗） */
 body.el-popup-parent--hidden .shell > .col { transform: scale(0.985); transform-origin: 50% 30vh; filter: saturate(0.9); }
 body.el-popup-parent--hidden .shell > .sb { filter: saturate(0.9); }
-.col { position: relative; flex: 1; min-width: 0; isolation: isolate; }
+.shell > .col { position: relative; flex: 1; min-width: 0; isolation: isolate; }
 /* 墨光属于内容层：只在页面右上角一团，随内容一起滚走 */
-.col::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 560px; z-index: -1; pointer-events: none; background: var(--wall); }
+.shell > .col::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 560px; z-index: -1; pointer-events: none; background: var(--wall); }
 main:focus { outline: none; }
 .scrim { position: fixed; inset: 0; z-index: 50; background: var(--scrim); backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); }
 /* 边栏收起与展开（N8-02）：边栏向左滑出，内容区同步展开；展开时反过来。

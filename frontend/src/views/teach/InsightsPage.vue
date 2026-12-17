@@ -76,16 +76,16 @@ const where = (x: { lecture?: string; section?: string }) => (x.section ? `${x.l
         <GroupFilter bare />
         <SegmentedControl v-model="days" label="时间范围" :options="[{ value: 7, label: '7 天' }, { value: 30, label: '30 天' }, { value: 90, label: '90 天' }]" />
       </template>
-      <StatTile band tone="ink" label="活跃学生" icon="person" :value="ov?.total.students" :spark="spark('students')" :hint="`${ov?.total.turns ?? 0} 轮问答`" :index="0" />
-      <StatTile band tone="teal" label="对话" icon="bubble" :value="ov?.total.conversations" :spark="spark('conversations')" :hint="`改写 ${ov?.total.rewritten ?? 0} 轮`" :index="1" />
-      <StatTile band tone="pine" label="练习通过率" icon="check" :value="pct(ov?.total.pass_rate)" unit="%" :spark="passSpark" :hint="ov?.total.submissions ? `${ov.total.passed}/${ov.total.submissions} 次提交全部通过` : '还没有提交'" :index="2" />
-      <StatTile band tone="teal" label="讲义未覆盖" icon="question" :value="ov?.total.uncovered" :spark="spark('uncovered')" hint="个提问" :index="3" />
+      <StatTile tone="ink" label="活跃学生" icon="person" :value="ov?.total.students" :spark="spark('students')" :hint="`${ov?.total.turns ?? 0} 轮问答`" :index="0" />
+      <StatTile label="对话" icon="bubble" :value="ov?.total.conversations" :spark="spark('conversations')" :hint="`改写 ${ov?.total.rewritten ?? 0} 轮`" :index="1" />
+      <StatTile label="练习通过率" icon="check" :value="pct(ov?.total.pass_rate)" unit="%" :spark="passSpark" :hint="ov?.total.submissions ? `${ov.total.passed}/${ov.total.submissions} 次提交全部通过` : '还没有提交'" :index="2" />
+      <StatTile label="讲义未覆盖" icon="question" :value="ov?.total.uncovered" :spark="spark('uncovered')" hint="个提问" :index="3" />
     </PageBand>
 
     <CourseNotReady />
     <div class="grid grid-2">
       <section class="surface panel rise" style="--i: 2">
-        <div class="panel-head sem-head sem-ochre"><h2 class="sem-h"><span class="sem-ic"><Icon name="question" :size="13" /></span>常见误解</h2><span class="dim">按仍有误解的学生数</span></div>
+        <div class="panel-head sem-head"><h2 class="sem-h"><span class="sem-ic"><Icon name="question" :size="13" /></span>常见误解</h2><span class="dim">按仍有误解的学生数</span></div>
         <div v-if="!mus" class="list-skel" aria-hidden="true"><span v-for="i in 4" :key="i" class="skel" /></div>
         <ol v-else-if="mus.length" class="mus grouped">
           <li v-for="(m, i) in mus.slice(0, 8)" :key="m.mu_id">
@@ -94,7 +94,7 @@ const where = (x: { lecture?: string; section?: string }) => (x.section ? `${x.l
               <span class="mu-text">{{ m.text }}</span>
               <span class="cnt-wrap"><span class="num cnt" title="仍有这个误解的学生">{{ m.students }}<small>人</small></span><small v-if="m.students !== m.students_7d_ago" class="chg num" :class="m.students > m.students_7d_ago ? 'up' : 'down'">较 7 天前 {{ m.students > m.students_7d_ago ? '+' : '−' }}{{ Math.abs(m.students - m.students_7d_ago) }}</small></span>
             </button>
-            <DataBar :value="m.students" :max="muMax" :index="i" color="var(--ochre)" />
+            <DataBar :value="m.students" :max="muMax" :index="i" color="var(--ink)" />
             <span v-if="where(m)" class="dim sec">{{ where(m) }}</span>
             <div v-if="open === m.mu_id" class="mu-more rise">
               <template v-if="m.phrasings.length">
@@ -115,7 +115,7 @@ const where = (x: { lecture?: string; section?: string }) => (x.section ? `${x.l
       </section>
 
       <section class="surface panel rise" style="--i: 3">
-        <div class="panel-head sem-head sem-ochre"><h2 class="sem-h"><span class="sem-ic"><Icon name="book" :size="13" /></span>薄弱章节</h2>
+        <div class="panel-head sem-head"><h2 class="sem-h"><span class="sem-ic"><Icon name="book" :size="13" /></span>薄弱章节</h2>
           <select v-if="weakLectures.length > 1" v-model.number="ins.lecture" class="select sel-sm" aria-label="讲义">
             <option :value="null">全部讲义</option>
             <option v-for="[id, name] in weakLectures" :key="id" :value="id">{{ name }}</option>
@@ -141,7 +141,7 @@ const where = (x: { lecture?: string; section?: string }) => (x.section ? `${x.l
     </div>
 
     <section class="surface panel rise mt" style="--i: 4">
-      <div class="panel-head sem-head sem-teal"><h2 class="sem-h"><span class="sem-ic"><Icon name="bubble" :size="13" /></span>讲义未覆盖的提问</h2><span v-if="unc" class="dim">{{ unc.total }} 条</span></div>
+      <div class="panel-head sem-head"><h2 class="sem-h"><span class="sem-ic"><Icon name="bubble" :size="13" /></span>讲义未覆盖的提问</h2><span v-if="unc" class="dim">{{ unc.total }} 条</span></div>
       <div v-if="!unc" class="list-skel" aria-hidden="true"><span v-for="i in 3" :key="i" class="skel" /></div>
       <ul v-else-if="unc.items.length" class="grouped unc">
         <li v-for="u in unc.items" :key="u.turn_id">
@@ -166,10 +166,10 @@ const where = (x: { lecture?: string; section?: string }) => (x.section ? `${x.l
 .chev.on { transform: rotate(90deg); }
 .mu-text { flex: 1; }
 .cnt-wrap { display: grid; justify-items: end; line-height: 1.15; flex-shrink: 0; }
-.cnt { font-weight: 700; font-size: var(--fs-title-3); white-space: nowrap; color: var(--ochre-text); }
+.cnt { font-weight: 700; font-size: var(--fs-title-3); white-space: nowrap; color: var(--text); }
 .cnt small { font-size: var(--fs-footnote); font-weight: 600; margin-left: 2px; }
 .chg { font-size: var(--fs-caption); font-weight: 600; white-space: nowrap; }
-.chg.up { color: var(--ochre-text); } .chg.down { color: var(--pine-text); }
+.chg.up { color: var(--ochre-text); } .chg.down { color: var(--text-muted); }
 .sec { display: block; margin-top: 4px; }
 .mu-more { margin: 10px 0 0 21px; padding: 10px 12px; border-radius: var(--r-card); background: var(--surface-2); display: grid; gap: 4px; }
 .phr, .convs { margin: 0 0 6px; padding: 0; list-style: none; display: grid; gap: 4px; font-size: var(--fs-subhead); }
@@ -179,9 +179,8 @@ const where = (x: { lecture?: string; section?: string }) => (x.section ? `${x.l
 .w-title { color: var(--text); }
 .w-stats { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
 .tag { font-size: var(--fs-footnote); font-weight: 600; padding: 2px 8px; border-radius: var(--r-tag); color: var(--text-2); background: var(--fill); }
-/* 第 13 轮语义色：仍有误解、通过率偏低是待处理（赭），通过率达标是掌握（松绿） */
-.tag.pr, .tag.bad { color: var(--ochre-text); background: var(--ochre-soft); }
-.tag.ok { color: var(--pine-text); background: var(--pine-soft); }
+/* 第 14 轮：仍有误解、通过率偏低用墨蓝淡底小胶囊（同 3.0），其余中性；误解人数比 7 天前多是提醒，写成赭色小字 */
+.tag.pr, .tag.bad { color: var(--accent-text); background: var(--tint-soft); }
 .small { font-size: var(--fs-footnote); white-space: nowrap; }
 .unc li { display: grid; gap: 2px; }
 .q { color: var(--text); font-size: var(--fs-callout); }

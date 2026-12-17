@@ -216,24 +216,24 @@ kbd { font-family: var(--font-mono); font-size: var(--fs-caption); padding: 1px 
 .fchip:focus-visible, .fchip-sel:focus-visible { outline: none; box-shadow: var(--ring); }
 @media (pointer: coarse) { .fchip, .fchip-sel { height: 40px; } }
 
-/* 第 13 轮语义色（C-021）：.sem-ink / .sem-teal / .sem-pine / .sem-ochre / .sem-seal 给子元素提供 --c 一组取值 */
-.sem-ink { --c: var(--ink); --c-text: var(--ink-text); --c-soft: var(--ink-soft); --c-on: var(--ink-on); --c-tint: var(--ink-tint); }
-.sem-teal { --c: var(--teal); --c-text: var(--teal-text); --c-soft: var(--teal-soft); --c-on: var(--teal-on); --c-tint: var(--teal-tint); }
-.sem-pine { --c: var(--pine); --c-text: var(--pine-text); --c-soft: var(--pine-soft); --c-on: var(--pine-on); --c-tint: var(--pine-tint); }
-.sem-ochre { --c: var(--ochre); --c-text: var(--ochre-text); --c-soft: var(--ochre-soft); --c-on: var(--ochre-on); --c-tint: var(--ochre-tint); }
-.sem-seal { --c: var(--seal); --c-text: var(--drift-soft); --c-soft: var(--seal-soft); --c-on: var(--seal-on); --c-tint: var(--seal-tint); }
-/* 分组标题：前面一枚语义色的实色小圆标 */
+/* 第 14 轮（C-022）：颜色退回 3.0，只用三种颜色。墨蓝 = 主操作、选中、进度；朱 = 更正；赭 = 提醒的小胶囊与小字；其余中性。
+   .sem-* 给子元素一组 --c 取值：.sem-ink 墨蓝，.sem-mute 中性，.sem-ochre 只配小胶囊，.sem-seal 只配更正。 */
+.sem-ink { --c: var(--ink); --c-text: var(--ink-text); --c-soft: var(--ink-soft); }
+.sem-mute { --c: var(--text-dim); --c-text: var(--text-2); --c-soft: var(--fill); }
+.sem-ochre { --c: var(--ochre); --c-text: var(--ochre-text); --c-soft: var(--ochre-soft); }
+.sem-seal { --c: var(--seal); --c-text: var(--drift-soft); --c-soft: var(--seal-soft); }
+/* 面板标题前的淡墨小圆图标（点缀，第 14 轮） */
 .sem-h { display: flex; align-items: center; gap: 9px; }
-.sem-ic { width: 24px; height: 24px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center; background: var(--c, var(--ink)); color: #f5f7fc; box-shadow: 0 4px 10px -5px var(--c, var(--ink)); }
-.sem-ic .ico { stroke-width: 2.3; }
-/* 分组表头：面板顶上一条该语义色的淡底，左边实色小圆标（第 13 轮 U13-02） */
-.panel > .panel-head.sem-head { margin: calc(-1 * var(--pad, 22px)) calc(-1 * var(--pad, 22px)) 14px; padding: 13px var(--pad, 22px); border-radius: var(--r-card) var(--r-card) 0 0; background: var(--c-tint, var(--c-soft)); align-items: center; }
-.panel > .panel-head.sem-head h2 { color: var(--c-text); }
-.panel-head.sem-head .dim { color: var(--c-text); opacity: 0.85; }
-/* 语义胶囊：淡底同色字 */
-.sem-pill.solid { background: var(--c-text); color: #fbfcfd; }
-.sem-pill { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-footnote); font-weight: 600; padding: 2px 9px; border-radius: var(--r-pill); white-space: nowrap; color: var(--c-text); background: var(--c-soft); }
+.sem-ic { width: 26px; height: 26px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center; background: var(--ink-soft); color: var(--ink); }
+.sem-ic .ico { stroke-width: 2.2; }
+/* 面板页头：与 3.0 相同的中性页头，不染色 */
+.panel > .panel-head.sem-head { align-items: center; }
+/* 胶囊：淡底同色字；默认中性 */
+.sem-pill { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-footnote); font-weight: 600; padding: 2px 9px; border-radius: var(--r-pill); white-space: nowrap; color: var(--c-text, var(--text-2)); background: var(--c-soft, var(--fill)); }
+/* 比例条、进度条：墨蓝，空轨浅灰 */
+.meter-ink { height: 6px; border-radius: 3px; background: var(--fill); overflow: hidden; }
+.meter-ink > i { display: block; height: 100%; border-radius: inherit; background: var(--ink); }
 
-/* 练习按钮（学习进度“练一练”、对话里的练习卡）：松绿描边 */
-.btn-practice { background: var(--surface); color: var(--pine-text); box-shadow: inset 0 0 0 1.5px var(--pine); }
-.btn-practice:not(:disabled):hover { background: var(--pine-soft); }
+/* 练习按钮（学习进度“练一练”、对话里的练习卡）：与 3.0 的描边按钮相同 */
+.btn-practice { background: var(--surface); color: var(--text); box-shadow: inset 0 0 0 1px var(--border-strong); }
+.btn-practice:not(:disabled):hover { background: var(--fill); }

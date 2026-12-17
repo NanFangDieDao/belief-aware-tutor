@@ -56,8 +56,8 @@ const sum = computed(() => {
     </PageBand>
     <div v-if="rows && rows.length" class="kpis" data-test="student-counts">
       <StatTile tone="ink" icon="people" label="来过的学生" unit="人" :value="sum.came" :hint="`名单共 ${sum.total} 人`" :index="0" />
-      <StatTile tone="teal" icon="bubble" label="对话" unit="次" :value="sum.convs" :hint="`${sum.turns} 轮`" :index="1" />
-      <StatTile tone="pine" icon="check" label="练习通过率" unit="%" :value="sum.rate" :hint="sum.subs ? `${sum.subs} 次提交` : '还没有提交'" :index="2" />
+      <StatTile icon="bubble" label="对话" unit="次" :value="sum.convs" :hint="`${sum.turns} 轮`" :index="1" />
+      <StatTile icon="check" label="练习通过率" unit="%" :value="sum.rate" :hint="sum.subs ? `${sum.subs} 次提交` : '还没有提交'" :index="2" />
       <StatTile :tone="sum.mu === 0 ? 'neutral' : 'ochre'" icon="question" label="仍有误解" unit="人" :value="sum.mu" :hint="sum.mu ? `共 ${sum.muN} 条` : '没有'" :index="3" />
     </div>
     <section class="surface panel table-wrap rise">
@@ -87,12 +87,12 @@ const sum = computed(() => {
 .strong { font-weight: 600; }
 .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin: -4px 0 18px; }
-.conv { color: var(--teal-text); font-weight: 700; }
+.conv { color: var(--ink-text); font-weight: 700; }
 .zero { color: var(--text-dim); }
 .rate { white-space: nowrap; }
-.meter { display: inline-block; width: 56px; height: 5px; margin-right: 8px; border-radius: 3px; background: var(--pine-soft); overflow: hidden; vertical-align: middle; }
-.meter i { display: block; height: 100%; border-radius: inherit; background: var(--pine); }
-.pr { color: var(--pine-text); font-weight: 600; }
+.meter { display: inline-block; width: 56px; height: 5px; margin-right: 8px; border-radius: 3px; background: var(--ink-soft); overflow: hidden; vertical-align: middle; }
+.meter i { display: block; height: 100%; border-radius: inherit; background: var(--ink); }
+.pr { color: var(--ink-text); font-weight: 600; }
 .tag { margin-left: 8px; height: 20px; padding: 0 7px; display: inline-flex; align-items: center; border-radius: var(--r-tag); font-size: var(--fs-caption); font-weight: 600; color: var(--text-muted); background: var(--fill); vertical-align: 1px; }
 .tag.off { color: var(--drift-soft); background: color-mix(in srgb, var(--drift-soft) 12%, transparent); }
 .go a { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: var(--text-muted); }
