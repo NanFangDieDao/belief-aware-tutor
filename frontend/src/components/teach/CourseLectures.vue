@@ -292,17 +292,18 @@ const scopeText = (l: LectureOut) => (l.scope.mode === 'course' ? '随课程' : 
 .side > * { min-width: 0; }
 .todo.plain { margin: 0; padding: 0; border: none; }
 .todo-row.sem-seal .chip-solid { background: var(--seal-soft); color: var(--drift-soft); }
-.donut-row { display: grid; grid-template-columns: 150px minmax(0, 1fr); align-items: center; gap: 18px; position: relative; }
-.donut { width: 150px; height: 150px; transform: rotate(-90deg); }
+/* 图例数字到四位（3803）也不折行：图例按内容宽度排，放不下时整块换到环形图下面 */
+.donut-row { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 16px; position: relative; }
+.donut { flex: none; width: 132px; height: 132px; transform: rotate(-90deg); }
 .donut circle { fill: none; stroke-width: 20; }
 .d-pend { stroke: var(--fill-strong); }
 .d-eff { stroke: var(--ink); stroke-linecap: butt; transition: stroke-dasharray 0.9s var(--ease-out); }
-.d-mid { position: absolute; left: 0; top: 0; width: 150px; height: 150px; display: grid; place-content: center; text-align: center; line-height: 1.1; }
+.d-mid { position: absolute; left: 0; top: 0; width: 132px; height: 132px; display: grid; place-content: center; text-align: center; line-height: 1.1; }
 .d-mid b { font-size: 1.625rem; font-weight: 400; color: var(--ink-text); }
 .d-mid b small { font-size: var(--fs-footnote); }
 .d-mid span { font-size: var(--fs-caption); color: var(--text-muted); }
 .legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: var(--fs-subhead); color: var(--text-2); }
-.legend li { display: flex; align-items: center; gap: 8px; }
+.legend li { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .legend i { width: 10px; height: 10px; border-radius: 3px; background: var(--c); }
 .legend .num { font-weight: 700; color: var(--c-text); }
 .todo { list-style: none; margin: 16px 0 0; padding: 12px 0 0; border-top: 1px solid var(--divider); display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }

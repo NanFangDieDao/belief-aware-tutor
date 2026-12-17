@@ -74,7 +74,7 @@ async function create() {
 
 <template>
   <div class="page">
-    <PageBand light>
+    <PageBand light act-top>
       <template #title><h1>课程</h1></template>
       <template #sub>{{ cards ? `${live.length} 门课` : ' ' }}</template>
       <template #actions>
