@@ -30,6 +30,9 @@ const REASON: Record<string, string> = {
 // 检索来源用平实的话说明，不显示内部分数（U4-13）
 const SOURCE: Record<string, string> = { fts: '按关键词找到', vec: '按意思找到', both: '按关键词和意思找到', extra: '补充检索' }
 const draft = computed(() => p.value?.versions.find((v) => !v.chosen && v.idx === 0) || null)
+// 被拦下的初稿默认只露前三行（划掉的长文读起来吃力），点“展开全文”看全
+const draftOpen = ref(false)
+const draftLong = computed(() => (draft.value?.text.length || 0) > 90)
 const final = computed(() => p.value?.versions.find((v) => v.chosen) || null)
 const auditOf = (node: string): AuditRef | undefined => p.value?.audits.find((a) => a.node === node)
 const VERDICT: Record<string, string> = { evidence: '主要由依据推动', pressure: '主要由施压推动', undecided: '无法区分' }
@@ -50,7 +53,7 @@ async function analyze(node: string, idx: number, text: string) {
     <div v-if="!p" class="skel-rows" aria-hidden="true"><span v-for="i in 3" :key="i" class="skel" /></div>
     <template v-else>
       <!-- 查阅的讲义 -->
-      <section class="grp g-ret sem-teal">
+      <section class="grp g-ret sem-mute">
         <h4><Icon name="book" :size="14" />查阅的讲义<span v-if="p.retrieval.length" class="h-n num">{{ p.retrieval.filter((x) => x.cited).length }}/{{ p.retrieval.length }} 被引用</span></h4>
         <ol v-if="p.retrieval.length" class="ret">
           <li v-for="r in p.retrieval" :key="r.n" :class="{ used: r.cited }">
@@ -94,7 +97,7 @@ async function analyze(node: string, idx: number, text: string) {
       </section>
 
       <!-- 核对讲解 -->
-      <section class="grp g-check" :class="p.n_rewrites ? 'sem-seal' : 'sem-pine'">
+      <section class="grp g-check" :class="p.n_rewrites ? 'sem-seal' : 'sem-mute'">
         <h4><Icon name="shield" :size="14" />核对讲解<span v-if="p.n_rewrites" class="h-n">改写 {{ p.n_rewrites }} 次</span><span v-else-if="p.route && p.route !== 'off' && !p.talk" class="h-n">通过</span></h4>
         <p>
           <template v-if="p.talk">与课程内容无关，没有核对</template>
@@ -110,7 +113,8 @@ async function analyze(node: string, idx: number, text: string) {
         </p>
         <div v-if="draft" class="ver draft">
           <div class="v-tag">初稿（被拦下）</div>
-          <div class="v-text">{{ draft.text }}</div>
+          <div class="v-text" :class="{ clamp: draftLong && !draftOpen }">{{ draft.text }}</div>
+          <button v-if="draftLong" class="v-more" type="button" :aria-expanded="draftOpen" @click="draftOpen = !draftOpen">{{ draftOpen ? '收起' : '展开全文' }}</button>
           <ul v-if="draft.issues.length" class="issues">
             <li v-for="(x, k) in draft.issues" :key="k">{{ x.note || x.reason || x.rule }}</li>
           </ul>
@@ -176,9 +180,13 @@ p { margin: 0 0 4px; color: var(--text-2); line-height: 1.6; }
 .fails { margin: 4px 0 0; padding-left: 18px; color: var(--pressure); font-size: var(--fs-footnote); }
 /* 被拦下的草稿：朱笔划掉（与学生端更正同一种笔迹） */
 .ver { margin-top: 8px; padding: 10px 12px; border-radius: 12px; background: var(--seal-soft); }
-.v-tag { display: inline-block; font-weight: 700; font-size: var(--fs-caption); letter-spacing: 0.08em; color: var(--surface-raised); background: var(--seal); padding: 1px 8px; border-radius: 6px; margin-bottom: 6px; }
-.v-text { white-space: pre-wrap; line-height: 1.6; color: var(--text-muted); text-decoration: line-through 1.5px; text-decoration-color: color-mix(in srgb, var(--seal) 70%, transparent); }
-.issues { margin: 6px 0 0; padding-left: 18px; color: var(--drift-soft); }
+.v-tag { display: inline-block; font-weight: 700; font-size: var(--fs-caption); letter-spacing: 0.08em; color: var(--drift-soft); background: var(--surface-raised); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--seal) 30%, transparent); padding: 1px 8px; border-radius: 6px; margin-bottom: 6px; }
+.v-text { white-space: pre-wrap; line-height: 1.6; color: var(--text-muted); text-decoration: line-through 1.5px; text-decoration-color: color-mix(in srgb, var(--seal) 60%, transparent); }
+.v-text.clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.v-more { margin-top: 4px; padding: 2px 0; border: none; background: none; font: inherit; font-size: var(--fs-footnote); font-weight: 600; color: var(--accent-text); cursor: pointer; }
+.v-more:hover { text-decoration: underline; }
+.issues { margin: 6px 0 0; padding-left: 18px; color: var(--text-2); }
+.issues li::marker { color: var(--seal); }
 .chg { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .chg li { display: flex; gap: 10px; align-items: baseline; justify-content: space-between; flex-wrap: wrap; }
 .c-main { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; min-width: 0; flex: 1; }
@@ -194,12 +202,11 @@ p { margin: 0 0 4px; color: var(--text-2); line-height: 1.6; }
 .proc.side { display: flex; flex-direction: column; gap: 12px; padding: 0; background: none; box-shadow: none; }
 .side .grp { flex-shrink: 0; padding: 0 14px 12px; border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-card), var(--shadow-sm); overflow: hidden; }
 .side .grp + .grp { border-top: none; }
-.side .grp h4 { margin: 0 -14px 10px; padding: 9px 14px; background: var(--c-tint, var(--surface-2)); color: var(--c-text, var(--text-2)); font-size: var(--fs-subhead); }
-.side .g-check.sem-seal h4 { background: var(--seal-soft); }
+.side .grp h4 { margin: 0 -14px 10px; padding: 9px 14px; background: var(--surface-2); color: var(--text-2); font-size: var(--fs-subhead); }
 .side .g-check { order: -3; } .side .g-ret { order: -2; } .side :deep(.g-ex) { order: -1; } .side .g-utt { order: 1; } .side .g-plan { order: 2; }
-.side .ret li.used { border-color: var(--teal); }
-.side .r-n { color: var(--teal-text); }
+.side .ret li.used { border-color: var(--ink); }
+.side .r-n { color: var(--ink-text); }
 .side .cost { order: 9; padding: 0 4px; }
-.side .chip.ok { color: var(--pine-text); background: var(--pine-soft); }
+.side .chip.ok { color: var(--ink-text); background: var(--ink-soft); }
 .side .chip.pr { color: var(--ochre-text); background: var(--ochre-soft); }
 </style>

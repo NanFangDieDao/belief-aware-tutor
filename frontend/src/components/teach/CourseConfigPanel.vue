@@ -135,7 +135,7 @@ async function save() {
     </form>
 
     <aside class="side">
-      <section class="surface panel verdict rise" :class="state.running || !state.latest ? 'sem-ochre' : 'sem-ink'" style="--i: 1" aria-live="polite" data-test="config-verdict">
+      <section class="surface panel verdict rise" style="--i: 1" aria-live="polite" data-test="config-verdict">
         <div class="panel-head sem-head">
           <h2 class="sem-h"><span class="sem-ic"><Icon name="shield" :size="13" /></span>体检结论</h2>
           <span class="dim num v-model" :title="tutorName">{{ tutorName }}</span>
@@ -191,7 +191,7 @@ async function save() {
 .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .foot { display: flex; align-items: center; gap: 12px; padding-top: 14px; border-top: 1px solid var(--divider); }
 .sp { flex: 1; }
-.notice { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: var(--r-card); background: var(--ochre-soft); color: var(--ochre-text); }
+.notice { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: var(--r-card); background: var(--fill); color: var(--text-2); }
 .notice > :first-child { flex-shrink: 0; margin-top: 2px; }
 .small { font-size: var(--fs-footnote); margin: 0; }
 .warn { color: var(--ochre-text); font-weight: 600; }
@@ -202,15 +202,15 @@ async function save() {
 .sw-row { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fs-callout); cursor: pointer; }
 .sw-row .dim { font-size: var(--fs-footnote); }
 .side { display: grid; gap: 16px; align-content: start; min-width: 0; }
-.verdict { display: grid; gap: 8px; background: linear-gradient(180deg, var(--c-tint) 0%, var(--c-soft) 45%, var(--surface) 85%); }
+.verdict { display: grid; gap: 8px; }
 .verdict > .panel-head.sem-head { background: transparent; margin-bottom: 0; }
 .v-model { max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.v-label { font-size: var(--fs-footnote); font-weight: 600; color: var(--c-text); }
-.v-big { font-size: 1.75rem; font-weight: 650; letter-spacing: -0.02em; line-height: 1.15; color: var(--c-text); }
+.v-label { font-size: var(--fs-footnote); font-weight: 600; color: var(--text-muted); }
+.v-big { font-size: 1.75rem; font-weight: 650; letter-spacing: -0.02em; line-height: 1.15; color: var(--text); }
 .v-why { margin: 0; color: var(--text-muted); font-size: var(--fs-subhead); line-height: 1.55; }
 .v-row { display: flex; align-items: center; gap: 12px; justify-content: space-between; flex-wrap: wrap; margin-top: 4px; }
-.bar { height: 6px; border-radius: 3px; background: var(--c-soft); overflow: hidden; }
-.bar i { display: block; height: 100%; border-radius: inherit; background: var(--c); transition: width 0.6s var(--ease); }
+.bar { height: 6px; border-radius: 3px; background: var(--fill-strong); overflow: hidden; }
+.bar i { display: block; height: 100%; border-radius: inherit; background: var(--ink); transition: width 0.6s var(--ease); }
 .hist-box { display: grid; gap: 4px; }
 .hist { list-style: none; margin: 0; padding: 0; position: relative; }
 .hist li { position: relative; display: flex; gap: 14px; padding: 10px 0 12px; }

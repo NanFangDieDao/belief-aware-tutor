@@ -208,10 +208,10 @@ watch(cid, () => { rename.open = false; resetSubject(); loadScope(); loadKpi() }
           </template>
         </PopOver>
       </template>
-      <StatTile band tone="ink" label="学生" icon="person" :value="scope ? (scope.closed ? 0 : scope.students) : null" :hint="scope ? (scope.closed ? '不开放' : '开放中') : ''" :index="0" />
-      <StatTile band tone="teal" label="近 7 天对话" icon="bubble" :value="week?.total.conversations" :spark="weekSpark('conversations')" :hint="week ? `${week.total.students} 人参与 · ${week.total.turns} 轮` : ''" :index="1" />
-      <StatTile band tone="pine" label="已生效条目" icon="check" :value="sums?.eff" :hint="sums ? `${sums.n} 份讲义` : ''" :index="2" />
-      <StatTile band :tone="sums?.pend === 0 ? 'neutral' : 'ochre'" label="待确认" icon="question" :value="sums?.pend" :hint="sums ? `${sums.pendLectures} 份讲义` : ''" :index="3" />
+      <StatTile tone="ink" label="学生" icon="person" :value="scope ? (scope.closed ? 0 : scope.students) : null" :hint="scope ? (scope.closed ? '不开放' : '开放中') : ''" :index="0" />
+      <StatTile label="近 7 天对话" icon="bubble" :value="week?.total.conversations" :spark="weekSpark('conversations')" :hint="week ? `${week.total.students} 人参与 · ${week.total.turns} 轮` : ''" :index="1" />
+      <StatTile label="已生效条目" icon="check" :value="sums?.eff" :hint="sums ? `${sums.n} 份讲义` : ''" :index="2" />
+      <StatTile :tone="sums?.pend === 0 ? 'neutral' : 'ochre'" label="待确认" icon="question" :value="sums?.pend" :hint="sums ? `${sums.pendLectures} 份讲义` : ''" :index="3" />
     </PageBand>
 
     <ToolbarItems area="center">

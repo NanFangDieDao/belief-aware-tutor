@@ -1,4 +1,4 @@
-// 第 13 轮 U13-01：登录页交互逐项验证 + 录屏（TC-216）
+// 第 13 轮 U13-01：登录页交互逐项验证 + 录屏（TC-216）；第 14 轮 R14-05 改为浅色舞台，相应断言同步修改
 // node tests/e2e/login-round13.mjs D/demo.json <输出目录>
 // 用演示数据里的第一个学生登录成功；输错那一步用一个不存在的账号（每次不同，不会触发同一账号的锁定）。
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
@@ -23,9 +23,26 @@ await p.goto(BASE + '/login'); await pause(1600)
 const topBtns = await p.locator('header button, .top button, .top a:has-text("登录")').count()
 ok('顶栏只有标志与名称（无登录按钮）', topBtns === 0, `buttons=${topBtns}`)
 
-// 1 舞台：右侧约 40%，深色
+// 1 舞台（R14-05）：铺满首屏、没有底色，问候是深色字；左右两半平均亮度差 ≤8 个百分点，没有比按钮大的深色块面
 const st = await p.locator('.stage').boundingBox()
-ok('深墨舞台占右侧约 40%，从顶到底', st && Math.abs(st.x + st.width - 1440) < 2 && st.width / 1440 > 0.36 && st.width / 1440 < 0.52 && st.y <= 0 && st.height >= 900, JSON.stringify(st))
+const lum = (rgb) => { const [r, g, b] = rgb.match(/\d+/g).map(Number); return (Math.max(r, g, b) + Math.min(r, g, b)) / 510 }
+const stBg = await p.locator('.stage').evaluate((el) => getComputedStyle(el).backgroundColor + '|' + getComputedStyle(el).backgroundImage)
+const greetC = await p.locator('.greet h2').evaluate((el) => getComputedStyle(el).color)
+ok('浅色舞台：铺满首屏、无底色，问候深色字', st && st.x <= 0 && st.width >= 1438 && /rgba\(0, 0, 0, 0\)\|none/.test(stBg) && lum(greetC) < 0.3, `${JSON.stringify(st)} bg=${stBg} greet=${greetC}`)
+const halves = async (page) => page.evaluate(async (b64) => {
+  const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode()
+  const W = img.width, H = img.height, c = document.createElement('canvas'); c.width = W; c.height = H
+  const g = c.getContext('2d'); g.drawImage(img, 0, 0); const d = g.getImageData(0, 0, W, H).data
+  let L = 0, R = 0; const dark = new Uint8Array(W * H)
+  for (let k = 0; k < W * H; k++) { const i = k * 4; const l = (Math.max(d[i], d[i + 1], d[i + 2]) + Math.min(d[i], d[i + 1], d[i + 2])) / 510; if (l < 0.4) dark[k] = 1; if (k % W < W / 2) L += l; else R += l }
+  const seen = new Uint8Array(W * H); let big = 0
+  for (let k = 0; k < W * H; k++) { if (!dark[k] || seen[k]) continue; let x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1, n = 0; const st = [k]; seen[k] = 1
+    while (st.length) { const q = st.pop(); n++; const qx = q % W, qy = (q / W) | 0; x0 = Math.min(x0, qx); x1 = Math.max(x1, qx); y0 = Math.min(y0, qy); y1 = Math.max(y1, qy)
+      for (const nb of [q - 1, q + 1, q - W, q + W]) { if (nb < 0 || nb >= W * H || seen[nb] || !dark[nb] || Math.abs((nb % W) - qx) > 1) continue; seen[nb] = 1; st.push(nb) } }
+    const k2 = devicePixelRatio || 1; if (x1 - x0 + 1 > 160 * k2 && y1 - y0 + 1 > 48 * k2 && n > 0.4 * (x1 - x0 + 1) * (y1 - y0 + 1)) big++ }
+  return { diff: Math.abs(L - R) / (W * H / 2) * 100, big }
+}, (await page.screenshot()).toString('base64'))
+{ const hv = await halves(p); ok('左右两半平均亮度差 ≤8 个百分点，没有比按钮大的深色块面', hv.diff <= 8 && hv.big === 0, `diff=${hv.diff.toFixed(1)} big=${hv.big}`) }
 
 // 2 倾斜：指针从卡片左上移到右下
 const card = await p.locator('.tilt').boundingBox()
@@ -96,7 +113,7 @@ ok('退格回到上一格', (await p.locator('.cell.filled').count()) === 3 && a
 await p.keyboard.type('6TPJ', { delay: 120 })  // H9H6TPJ → 7 格
 await pause(200)
 ok('只填了 7 格时“进入”仍是灰色', !(await p.locator('[data-test=login-go]').evaluate((el) => el.classList.contains('ready'))) && !goGray)
-await p.keyboard.type('X', { delay: 100 }); await pause(500)  // 8 格，但码是错的
+await p.keyboard.type('X', { delay: 100 }); await pause(700)  // 8 格，但码是错的
 const readyNow = await p.locator('[data-test=login-go]').evaluate((el) => el.classList.contains('ready'))
 const fillScale = await p.locator('[data-test=login-go] .fill').evaluate((el) => getComputedStyle(el).transform).catch(() => 'n/a')
 ok('两项都填好：墨色从左到右灌满按钮', readyNow && (fillScale === 'none' || +fillScale.slice(7).split(',')[0] > 0.99), fillScale)
@@ -178,21 +195,21 @@ let veilSeen = false, soft = false, sink = false
 for (let i = 0; i < 20; i++) {
   await pause(30)
   const v = await p.evaluate(() => { const e = [...document.body.children].find((x) => x.style?.position === 'fixed' && x.style.zIndex === '9999'); return e ? e.style.background : null })
-  if (v) { veilSeen = true; soft = /rgba\(20, 37, 106, 0\)/.test(v); sink = await p.locator('.card-wrap.leaving').count().catch(() => 0) > 0; break }
+  if (v) { veilSeen = true; soft = /rgba\(242, 244, 248, 0\)/.test(v) && !/#1a3184|26, 49, 132/.test(v); sink = await p.locator('.card-wrap.leaving').count().catch(() => 0) > 0; break }
 }
 await p.waitForURL(/\/learn/, { timeout: 8000 }).catch(() => {})
 await p.locator('#main').waitFor({ timeout: 5000 }).catch(() => {})
 const tReady = Date.now() - t0
-ok('成功转场：墨团软边、卡片下沉淡出，点下到新页面可操作 ≤ 900ms', veilSeen && soft && sink && tReady <= 900, `soft=${soft} sink=${sink} ${tReady}ms`)
+ok('成功转场：浅墨幕软边（不闪深蓝）、卡片放大淡出，点下到新页面可操作 ≤ 900ms', veilSeen && soft && sink && tReady <= 900, `soft=${soft} sink=${sink} ${tReady}ms`)
 await pause(1400)
 const veilLeft = await p.evaluate(() => [...document.body.children].some((e) => e.style?.zIndex === '9999'))
-ok('成功：墨色从按钮化开铺满，进入系统后淡出', veilSeen && /\/learn/.test(p.url()) && !veilLeft, `veil=${veilSeen} url=${p.url()} left=${veilLeft}`)
+ok('成功：浅墨幕从按钮化开铺满，进入系统后淡出', veilSeen && /\/learn/.test(p.url()) && !veilLeft, `veil=${veilSeen} url=${p.url()} left=${veilLeft}`)
 await pause(800)
 const vpath = await p.video().path()
 await ctx.close()
 renameSync(vpath, `${out}/login-interactions.webm`)
 
-// 11 构图（L13-02/03/06）：左标题与右问候同顶线、演示窗与卡片同顶线、首屏 = 视口高、卡片宽度；390 舞台下沿落在卡片标题行
+// 11 构图（L13-02/03/06）：左标题与右问候同顶线、演示窗与卡片同顶线、首屏 = 视口高、卡片宽度；每档左右亮度差 ≤8；390 没有深色上半屏
 for (const [w, h, minCard] of [[1290, 800, 400], [1440, 900, 420], [1920, 1080, 440]]) {
   const c = await b.newContext({ viewport: { width: w, height: h }, locale: 'zh-CN' })
   const q = await c.newPage(); await q.goto(BASE + '/login'); await q.waitForTimeout(1500)
@@ -202,14 +219,16 @@ for (const [w, h, minCard] of [[1290, 800, 400], [1440, 900, 420], [1920, 1080, 
   ok(`${w}×${h} 构图线：问候与左侧文案同底、问候紧挨卡片（≤48px）、演示窗与卡片同顶、首屏等于视口、卡片 ≥${minCard}`,
     Math.abs(co.y + co.height - gr.y - gr.height) <= 8 && gap <= 48 && Math.abs(de.y - ca.y) <= 6 && Math.abs(he.height - h) <= 2 && de.y + de.height <= h - 20 && ca.width >= minCard,
     `copy 底 ${Math.round(co.y + co.height)} greet 底 ${Math.round(gr.y + gr.height)} 间距 ${Math.round(gap)} demo ${Math.round(de.y)}–${Math.round(de.y + de.height)} card ${Math.round(ca.y)} w${Math.round(ca.width)} hero ${Math.round(he.height)}`)
+  { const hv = await halves(q); ok(`${w}×${h} 左右两半平均亮度差 ≤8，没有比按钮大的深色块面`, hv.diff <= 8 && hv.big === 0, `diff=${hv.diff.toFixed(1)} big=${hv.big}`) }
   await q.screenshot({ path: `${out}/${w}-login.png` })
   await c.close()
 }
 {
   const c = await b.newContext({ viewport: { width: 390, height: 844 }, locale: 'zh-CN', isMobile: true, hasTouch: true, deviceScaleFactor: 2 })
   const q = await c.newPage(); await q.goto(BASE + '/login'); await q.waitForTimeout(1500)
-  const st = await q.locator('.stage').boundingBox(), ti = await q.locator('.m-title').boundingBox(), inp = await q.locator('[data-test=login-name]').boundingBox()
-  ok('390：舞台下沿落在卡片标题行，不横穿输入框', st.y + st.height >= ti.y && st.y + st.height <= ti.y + ti.height + 4 && st.y + st.height < inp.y, `stage ${Math.round(st.y + st.height)} title ${Math.round(ti.y)}–${Math.round(ti.y + ti.height)} input ${Math.round(inp.y)}`)
+  const titleC = await q.locator('h1.title').evaluate((el) => getComputedStyle(el).color)
+  const hv = await halves(q)
+  ok('390：没有深色上半屏，标题深色字', lum(titleC) < 0.3 && hv.big === 0, `title=${titleC} big=${hv.big}`)
   await q.screenshot({ path: `${out}/390-login.png` })
   await c.close()
 }

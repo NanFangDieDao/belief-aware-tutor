@@ -97,9 +97,9 @@ function clear() { ins.student = null; ins.section = null; ins.rewritten = false
       <!-- 时间范围是筛选，放在页首右侧（第 12 轮 U12-06） -->
       <template #actions>
         <span v-if="counts" class="counts" data-test="conv-counts">
-          <span class="sem-pill sem-teal num"><Icon name="bubble" :size="13" />对话 {{ counts.conversations }}</span>
-          <span class="sem-pill sem-seal num"><Icon name="pencil" :size="13" />改写 {{ counts.rewritten }}</span>
-          <span class="sem-pill sem-teal num"><Icon name="question" :size="13" />未覆盖 {{ counts.uncovered }}</span>
+          <span class="sem-pill sem-mute num"><Icon name="bubble" :size="13" />对话 {{ counts.conversations }}</span>
+          <span class="sem-pill sem-mute num rw"><Icon name="pencil" :size="13" />改写 {{ counts.rewritten }}</span>
+          <span class="sem-pill sem-mute num"><Icon name="question" :size="13" />未覆盖 {{ counts.uncovered }}</span>
         </span>
         <SegmentedControl v-model="ins.days" label="时间范围" :options="[{ value: 7, label: '7 天' }, { value: 30, label: '30 天' }, { value: 90, label: '90 天' }, { value: 0, label: '全部' }]" />
       </template>
@@ -139,9 +139,9 @@ function clear() { ins.student = null; ins.section = null; ins.rewritten = false
             <td class="c-who"><RouterLink :to="`/teach/students/${c.student.id}`" class="num who">{{ c.student.login_name }}</RouterLink></td>
             <td class="num r c-turns"><span class="tbar" aria-hidden="true"><i :style="{ width: `${Math.max(8, (100 * c.turns) / maxTurns)}%` }" /></span>{{ c.turns }}<span class="u"> 轮</span></td>
             <td class="c-marks"><div class="marks">
-              <span v-if="c.rewritten" class="sem-pill sem-seal" :title="`改写 ${c.rewritten} 轮`">改写过 {{ c.rewritten }}</span>
-              <span v-if="c.exercises" class="sem-pill sem-pine">练习 {{ c.exercises }}</span>
-              <span v-if="c.uncovered" class="sem-pill sem-teal" title="有讲义未覆盖的提问">未覆盖 {{ c.uncovered }}</span>
+              <span v-if="c.rewritten" class="sem-pill sem-mute rw" :title="`改写 ${c.rewritten} 轮`"><i class="rw-dot" aria-hidden="true" />改写过 {{ c.rewritten }}</span>
+              <span v-if="c.exercises" class="sem-pill sem-mute">练习 {{ c.exercises }}</span>
+              <span v-if="c.uncovered" class="sem-pill sem-mute" title="有讲义未覆盖的提问">未覆盖 {{ c.uncovered }}</span>
               <span v-if="c.archived" class="mark arch" title="学生已归档">已归档</span>
             </div></td>
             <td class="num muted c-time">{{ fmtTime(c.last_active_at) }}</td>
@@ -195,15 +195,12 @@ function clear() { ins.student = null; ins.section = null; ins.rewritten = false
 .title:hover { color: var(--tint); }
 .marks { display: flex; flex-wrap: wrap; gap: 6px; }
 .mark { font-size: var(--fs-footnote); font-weight: 600; padding: 2px 9px; border-radius: var(--r-pill); white-space: nowrap; color: var(--text-2); background: var(--fill); }
-/* 第 13 轮 U13-05：标记按语义着色（改写过朱、练习松绿、未覆盖青），标题前一枚青色对话图标 */
-.c-turns { white-space: nowrap; color: var(--teal-text); font-weight: 600; }
-.tbar { display: inline-block; width: 72px; height: 8px; margin-right: 10px; border-radius: 3px; background: var(--teal-soft); vertical-align: middle; overflow: hidden; }
-.tbar i { display: block; height: 100%; border-radius: inherit; background: var(--teal); }
-/* 表头一条青色染色底（对话列表 = 青），颜色从表头、标记和轮数条来 */
-table.convs thead th { background: var(--teal-tint); color: var(--teal-text); border-bottom: none; padding-block: 10px; }
-table.convs thead th:first-child { border-radius: 12px 0 0 12px; } table.convs thead th:last-child { border-radius: 0 12px 12px 0; }
-/* 标记用染色底（比淡底深一档），颜色从标记和轮数条来（R13-28） */
-.marks .sem-pill { background: var(--c-tint, var(--c-soft)); }
+/* 第 14 轮：标记都是中性小胶囊；“改写过”前一枚朱色小圆点（更正），页首计数里改写的铅笔是朱色。轮数用墨蓝小条 */
+.rw-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--seal); flex-shrink: 0; }
+.counts .rw :deep(svg) { color: var(--seal); }
+.c-turns { white-space: nowrap; color: var(--ink-text); font-weight: 600; }
+.tbar { display: inline-block; width: 72px; height: 6px; margin-right: 10px; border-radius: 3px; background: var(--fill-strong); vertical-align: middle; overflow: hidden; }
+.tbar i { display: block; height: 100%; border-radius: inherit; background: var(--ink); }
 .pager { justify-content: center; margin-top: 12px; }
 .go a { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: var(--text-muted); }
 .go a:hover { background: var(--fill); color: var(--text); }

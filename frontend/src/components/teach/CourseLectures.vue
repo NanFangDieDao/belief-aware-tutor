@@ -2,7 +2,7 @@
 // 课程详情的“讲义”标签（DOC-07 5.20 第 5.4 节；第 12 轮 U12-01）：讲义列表。主操作“上传讲义…”在工具栏末端；
 // 还没有讲义时才显示大块拖放区，有讲义后把文件拖进窗口任意位置，整页出现“松开即上传”的提示（drag-and-drop.md）。
 // 上传完成即进入该讲义的导入进度视图（DOC-04 6.2）。每行写开放范围，只显示，改在讲义页里（一样东西只有一个家）。
-// 行右侧只有一个主数字（知识点），已生效写在下面一行小字；有待确认时标题前一枚赭色圆点（第 13 轮：胶囊挤掉了讲义名，改为圆点，数目在右栏）。
+// 行右侧只有一个主数字（知识点），已生效写在下面一行小字；待确认的数目写在右边“条目确认”一栏（第 14 轮：颜色退回 3.0，只用墨蓝与中性）。
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import ImportProgress from '@/components/ImportProgress.vue'
@@ -126,7 +126,7 @@ const effective = (s: LectureSummary) => s.verified_exec + s.verified_source + (
 const inflight = (l: LectureOut) => { const v = l.latest || l.current; return v && ACTIVE.includes(v.status) ? v : null }
 const failedLatest = (l: LectureOut) => (l.latest && ['failed', 'cancelled'].includes(l.latest.status) ? l.latest : null)
 const pending = (s: LectureSummary) => s.pending + s.misconceptions_pending
-// 条目确认进度：已生效 /（已生效 + 待确认），松绿填充，余下是赭色
+// 条目确认进度：已生效 /（已生效 + 待确认），墨蓝填充，余下是浅灰轨道
 const ratio = (s: LectureSummary) => { const e = effective(s), p = pending(s); return e + p ? Math.round((100 * e) / (e + p)) : 100 }
 const sorted = computed(() => items.value || [])
 // 整门课的条目确认情况（停用的讲义不算）
@@ -171,7 +171,7 @@ const scopeText = (l: LectureOut) => (l.scope.mode === 'course' ? '随课程' : 
               <LectureBadge :id="l.id" :type="(l.current || l.latest)?.file_type" />
               <div class="main">
                 <div class="title-line">
-                  <i v-if="summ(l) && pending(summ(l)!) > 0" class="pdot" :title="`${pending(summ(l)!)} 条待确认`" data-test="lecture-pending" />
+                  
                   <span class="title" :title="l.title">{{ l.title }}</span>
                   <span v-if="l.is_sample" class="tag">示例</span>
                   <span v-if="l.status === 'disabled'" class="pill muted">已停用</span>
@@ -197,9 +197,9 @@ const scopeText = (l: LectureOut) => (l.scope.mode === 'course' ? '随课程' : 
       </section>
 
       <div class="side">
-      <!-- 右栏：整门课的条目确认情况（松绿已生效 / 赭待确认）与要处理的讲义 -->
+      <!-- 右栏：整门课的条目确认情况（墨蓝已生效 / 浅灰待确认）与要处理的讲义 -->
       <aside v-if="totals.all" class="surface panel conf" data-test="course-confirm">
-        <div class="panel-head sem-head" :class="totals.pend ? 'sem-ochre' : 'sem-pine'">
+        <div class="panel-head sem-head" :class="totals.pend ? 'sem-ink' : 'sem-mute'">
           <h2 class="sem-h"><span class="sem-ic"><Icon :name="totals.pend ? 'question' : 'check'" :size="13" /></span>条目确认</h2>
         </div>
         <div class="donut-row">
@@ -209,8 +209,8 @@ const scopeText = (l: LectureOut) => (l.scope.mode === 'course' ? '随课程' : 
           </svg>
           <div class="d-mid"><b class="rounded num">{{ totals.pct }}<small>%</small></b><span>已生效</span></div>
           <ul class="legend">
-            <li class="sem-pine"><i /><span class="num">{{ totals.eff }}</span> 条已生效</li>
-            <li class="sem-ochre"><i /><span class="num">{{ totals.pend }}</span> 条待确认</li>
+            <li class="sem-ink"><i /><span class="num">{{ totals.eff }}</span> 条已生效</li>
+            <li class="sem-mute"><i /><span class="num">{{ totals.pend }}</span> 条待确认</li>
           </ul>
         </div>
         <ul v-if="totals.pend" class="todo">
@@ -221,11 +221,11 @@ const scopeText = (l: LectureOut) => (l.scope.mode === 'course' ? '随课程' : 
         <p v-else class="dim all-done">全部条目都已生效</p>
       </aside>
       <aside v-if="week" class="surface panel wk" data-test="course-week">
-        <div class="panel-head sem-head sem-teal"><h2 class="sem-h"><span class="sem-ic"><Icon name="bubble" :size="13" /></span>近 7 天</h2></div>
+        <div class="panel-head sem-head sem-mute"><h2 class="sem-h"><span class="sem-ic"><Icon name="bubble" :size="13" /></span>近 7 天</h2></div>
         <ul class="todo plain">
-          <li><RouterLink to="/teach" class="todo-row sem-teal"><span class="t">讲义没讲到的提问</span><span class="chip-solid num">{{ week.uncovered }}</span></RouterLink></li>
+          <li><RouterLink to="/teach" class="todo-row"><span class="t">讲义没讲到的提问</span><span class="chip-solid num">{{ week.uncovered }}</span></RouterLink></li>
           <li><RouterLink :to="{ path: '/teach/conversations', query: { rewritten: '1' } }" class="todo-row sem-seal"><span class="t">改写过的回答</span><span class="chip-solid num">{{ week.rewritten }}</span></RouterLink></li>
-          <li><RouterLink to="/teach/students" class="todo-row sem-ink"><span class="t">来提问的学生</span><span class="chip-solid num">{{ week.students }}</span></RouterLink></li>
+          <li><RouterLink to="/teach/students" class="todo-row"><span class="t">来提问的学生</span><span class="chip-solid num">{{ week.students }}</span></RouterLink></li>
         </ul>
       </aside>
       </div>
@@ -262,9 +262,8 @@ const scopeText = (l: LectureOut) => (l.scope.mode === 'course' ? '随课程' : 
 .split { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
 @media (max-width: 1100px) { .split { grid-template-columns: minmax(0, 1fr); } }
 .list-panel { padding-bottom: 8px; container-type: inline-size; }
-/* 有待确认条目的讲义：标题前一枚赭色圆点（数目写在右边“条目确认”一栏），讲义名优先占宽（第 13 轮复看） */
-.pdot { flex-shrink: 0; width: 8px; height: 8px; border-radius: 50%; background: var(--ochre); box-shadow: 0 0 0 3px var(--ochre-soft); }
-.lhead .cols { display: flex; gap: 14px; font-size: var(--fs-caption); font-weight: 700; color: var(--c-text); }
+/* 讲义名优先占宽；待确认的数目写在右边“条目确认”一栏 */
+.lhead .cols { display: flex; gap: 14px; font-size: var(--fs-caption); font-weight: 600; color: var(--text-muted); }
 .lhead .cols span:first-child { width: 96px; text-align: right; }
 .lhead .cols span:last-child { width: 220px; text-align: right; padding-right: 2px; }
 .rows { margin: 0 -10px; }
@@ -284,35 +283,35 @@ const scopeText = (l: LectureOut) => (l.scope.mode === 'course' ? '随课程' : 
 .c-topics b { font-size: var(--fs-title-2); color: var(--ink-text); font-weight: 400; }
 .c-topics small { font-size: var(--fs-caption); color: var(--text-muted); }
 .c-conf { width: 220px; flex-shrink: 0; display: grid; justify-items: end; gap: 6px; padding-right: 2px; font-size: var(--fs-footnote); color: var(--text-muted); }
-.c-conf .eff { color: var(--pine-text); } .c-conf .pend { color: var(--ochre-text); }
-.ratio { display: block; width: 100%; max-width: 200px; height: 10px; border-radius: 5px; background: var(--ochre); overflow: hidden; }
-.ratio > i { display: block; height: 100%; border-radius: 5px; background: var(--pine); transition: width 0.6s var(--ease-out); }
-/* 右栏：环形图（松绿已生效、赭待确认）+ 要处理的讲义 */
+.c-conf .eff { color: var(--ink-text); } .c-conf .pend { color: var(--ochre-text); }
+.ratio { display: block; width: 100%; max-width: 200px; height: 6px; border-radius: 3px; background: var(--fill-strong); overflow: hidden; }
+.ratio > i { display: block; height: 100%; border-radius: 3px; background: var(--ink); transition: width 0.6s var(--ease-out); }
+/* 右栏：环形图（墨蓝已生效、浅灰待确认）+ 要处理的讲义 */
 /* R13-20：右栏和清单的轨道都按 minmax(0, 1fr)，长讲义名只省略、不把右栏撑出主区（1290 边栏展开时曾横向滚动） */
 .side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; position: sticky; top: 84px; min-width: 0; }
 .side > * { min-width: 0; }
 .todo.plain { margin: 0; padding: 0; border: none; }
-.todo-row.sem-teal:hover, .todo-row.sem-seal:hover, .todo-row.sem-ink:hover { background: var(--c-soft); }
-.todo-row[class*='sem-'] .chip-solid { background: var(--c-text); }
-.donut-row { display: grid; grid-template-columns: 150px minmax(0, 1fr); align-items: center; gap: 18px; position: relative; }
-.donut { width: 150px; height: 150px; transform: rotate(-90deg); }
+.todo-row.sem-seal .chip-solid { background: var(--seal-soft); color: var(--drift-soft); }
+/* 图例数字到四位（3803）也不折行：图例按内容宽度排，放不下时整块换到环形图下面 */
+.donut-row { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 16px; position: relative; }
+.donut { flex: none; width: 132px; height: 132px; transform: rotate(-90deg); }
 .donut circle { fill: none; stroke-width: 20; }
-.d-pend { stroke: var(--ochre); }
-.d-eff { stroke: var(--pine); stroke-linecap: butt; transition: stroke-dasharray 0.9s var(--ease-out); }
-.d-mid { position: absolute; left: 0; top: 0; width: 150px; height: 150px; display: grid; place-content: center; text-align: center; line-height: 1.1; }
-.d-mid b { font-size: 1.625rem; font-weight: 400; color: var(--pine-text); }
+.d-pend { stroke: var(--fill-strong); }
+.d-eff { stroke: var(--ink); stroke-linecap: butt; transition: stroke-dasharray 0.9s var(--ease-out); }
+.d-mid { position: absolute; left: 0; top: 0; width: 132px; height: 132px; display: grid; place-content: center; text-align: center; line-height: 1.1; }
+.d-mid b { font-size: 1.625rem; font-weight: 400; color: var(--ink-text); }
 .d-mid b small { font-size: var(--fs-footnote); }
 .d-mid span { font-size: var(--fs-caption); color: var(--text-muted); }
 .legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: var(--fs-subhead); color: var(--text-2); }
-.legend li { display: flex; align-items: center; gap: 8px; }
+.legend li { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .legend i { width: 10px; height: 10px; border-radius: 3px; background: var(--c); }
 .legend .num { font-weight: 700; color: var(--c-text); }
 .todo { list-style: none; margin: 16px 0 0; padding: 12px 0 0; border-top: 1px solid var(--divider); display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
 .todo > li { min-width: 0; }
 .todo-row { display: flex; align-items: center; gap: 10px; padding: 8px 8px; margin: 0 -8px; border-radius: 10px; color: var(--text); text-decoration: none !important; font-size: var(--fs-subhead); }
-.todo-row:hover { background: var(--ochre-soft); }
+.todo-row:hover { background: var(--fill); }
 .todo-row .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chip-solid { min-width: 30px; height: 24px; padding: 0 9px; border-radius: 12px; display: grid; place-items: center; background: var(--ochre); color: #fbfcfd; font-size: var(--fs-caption); font-weight: 700; }
+.chip-solid { min-width: 30px; height: 24px; padding: 0 9px; border-radius: 12px; display: grid; place-items: center; background: var(--fill); color: var(--text-2); font-size: var(--fs-caption); font-weight: 700; }
 .all-done { margin: 14px 0 0; }
 .page-drop { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; background: color-mix(in srgb, var(--tint-soft) 70%, transparent); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); pointer-events: none; }
 .page-drop::before { content: ''; position: absolute; inset: 16px; border: 2px dashed var(--tint); border-radius: var(--r-window); }

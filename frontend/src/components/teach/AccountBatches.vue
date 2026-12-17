@@ -211,9 +211,8 @@ const expiry = (b: BatchRow) => {
 .accounts { display: grid; gap: 16px; }
 /* 生成工具条：一行排开，窄时换行；左端是标题 */
 .gen { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 14px; padding: 16px 20px; border-radius: var(--r-panel);
-  background: linear-gradient(100deg, var(--ink-tint) 0%, var(--ink-soft) 46%, var(--surface) 100%); }
-.g-title { flex: 1 0 100%; display: flex; align-items: center; gap: 9px; font-weight: 700; color: var(--ink-text); white-space: nowrap; }
-.g-title .sem-ic { background: var(--ink); }
+  background: var(--surface); }
+.g-title { flex: 1 0 100%; display: flex; align-items: center; gap: 9px; font-weight: 700; color: var(--text); white-space: nowrap; }
 .gen .field { min-width: 0; }
 .gen .input, .gen .select { background-color: var(--surface); height: 44px; }
 .f-count { width: 88px; }
@@ -237,7 +236,7 @@ const expiry = (b: BatchRow) => {
 .trow { min-height: 56px; border-top: 1px solid var(--divider); font-size: var(--fs-subhead); }
 .trow.open { background: var(--surface-2); }
 .trow.fresh { animation: fresh 3s var(--ease) both; }
-@keyframes fresh { 0%, 40% { background: var(--ink-tint); } 100% { background: var(--ink-soft); } }
+@keyframes fresh { 0%, 40% { background: var(--ink-soft); } 100% { background: var(--ink-soft); } }
 .c-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .b-name { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; padding: 0; border: none; background: none; color: var(--text); font: inherit; font-weight: 600; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .b-name:hover { color: var(--ink-text); }
@@ -247,18 +246,19 @@ const expiry = (b: BatchRow) => {
 .new { flex-shrink: 0; }
 .c-grp { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
 .c-act { display: flex; align-items: center; gap: 10px; }
-.meter { flex: 1; max-width: 96px; height: 6px; border-radius: 3px; background: var(--pine-soft); overflow: hidden; }
-.meter i { display: block; height: 100%; border-radius: inherit; background: var(--pine); transition: width 0.6s var(--ease); }
-.c-act b { color: var(--pine-text); font-weight: 700; }
+.meter { flex: 1; max-width: 96px; height: 6px; border-radius: 3px; background: var(--ink-soft); overflow: hidden; }
+.meter i { display: block; height: 100%; border-radius: inherit; background: var(--ink); transition: width 0.6s var(--ease); }
+.c-act b { color: var(--ink-text); font-weight: 700; }
 .c-time, .c-exp { color: var(--text-muted); font-size: var(--fs-footnote); white-space: nowrap; }
 .c-exp.late { color: var(--ochre-text); font-weight: 600; }
 .c-op { display: flex; justify-content: flex-end; gap: 4px; }
-.danger { color: var(--drift-soft); }
+.danger { color: var(--text-2); }
+.danger:hover { color: var(--drift-soft); }
 .dim { color: var(--text-dim); }
 .detail { padding: 0 var(--pad) 16px; background: var(--surface-2); }
 .d-in { display: grid; gap: 10px; padding: 12px 14px; border-radius: 12px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); }
 .d-note { margin: 0; display: flex; align-items: center; gap: 12px; font-size: var(--fs-footnote); font-weight: 600; color: var(--ochre-text); }
-.ok { display: inline-flex; align-items: center; gap: 4px; color: var(--pine-text); }
+.ok { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-text); }
 .codes, .accs { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 4px 16px; font-size: var(--fs-subhead); max-height: 280px; overflow: auto; }
 .code, .acc { display: flex; gap: 10px; align-items: baseline; padding: 3px 0; }
 .code b, .acc b { font-weight: 700; min-width: 4.5em; }

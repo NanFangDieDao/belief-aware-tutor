@@ -80,8 +80,9 @@ const cur = computed(() => {
   const ts = r.value?.turns || []
   return ts.find((t) => t.turn_id === sel.value) || ts.find((t) => t.n_rewrites > 0) || ts[ts.length - 1] || null
 })
-const tone = (t: RecordTurn) => (t.n_rewrites > 0 || t.status !== 'done' ? 'sem-seal' : t.kind === 'submission' || t.exercise ? 'sem-pine' : t.uncovered ? 'sem-teal' : 'sem-ink')
-const TONE_WORD: Record<string, string> = { 'sem-seal': '改写过', 'sem-pine': '练习', 'sem-teal': '讲义没讲到', 'sem-ink': '' }
+// 轮次序号（第 14 轮）：改写过或失败的用朱，其余墨蓝
+const tone = (t: RecordTurn) => (t.n_rewrites > 0 || t.status !== 'done' ? 'sem-seal' : 'sem-ink')
+const word = (t: RecordTurn) => (t.n_rewrites > 0 ? '改写过' : t.status !== 'done' ? '没有完成' : t.kind === 'submission' || t.exercise ? '练习' : t.uncovered ? '讲义没讲到' : '')
 </script>
 
 <template>
@@ -90,7 +91,7 @@ const TONE_WORD: Record<string, string> = { 'sem-seal': '改写过', 'sem-pine':
       <template #title><h1>{{ c.title }}</h1></template>
       <template #sub>
         <RouterLink :to="`/teach/students/${c.student.id}`" class="num who">{{ c.student.login_name }}</RouterLink>
-        · {{ r.turns.length }} 轮<template v-if="rewritten"> · <span class="sem-pill sem-seal">改写 {{ rewritten }} 轮</span></template>
+        · {{ r.turns.length }} 轮<template v-if="rewritten"> · <span class="sem-pill sem-mute"><i class="rw-dot" aria-hidden="true" />改写 {{ rewritten }} 轮</span></template>
         · 导师 <span class="num">{{ c.tutor_model }}</span> · {{ LEVEL[c.guard_level] || c.guard_level }} · {{ fmtTime(c.started_at) }}<template v-if="c.archived"> · 学生已归档</template>
       </template>
     </PageBand>
@@ -98,7 +99,7 @@ const TONE_WORD: Record<string, string> = { 'sem-seal': '改写过', 'sem-pine':
     <div class="cv">
     <ol class="turns">
       <li v-for="t in r.turns" :id="`t${t.seq}`" :key="t.turn_id" class="turn" :class="[tone(t), { on: wide && cur?.turn_id === t.turn_id }]">
-        <button class="seq num" type="button" :aria-label="`第 ${t.seq} 轮${TONE_WORD[tone(t)] ? '，' + TONE_WORD[tone(t)] : ''}`" :aria-pressed="wide && cur?.turn_id === t.turn_id" data-test="turn-seq" @click="detail(t)">{{ t.seq }}</button>
+        <button class="seq num" type="button" :aria-label="`第 ${t.seq} 轮${word(t) ? '，' + word(t) : ''}`" :aria-pressed="wide && cur?.turn_id === t.turn_id" data-test="turn-seq" @click="detail(t)">{{ t.seq }}</button>
         <p v-if="t.kb_switch" class="kv-switch">这一轮起使用新版讲义（课程知识 v{{ t.kb_switch }}）</p>
         <div v-if="t.kind === 'submission'" class="msg me">
           <div class="sub-chip"><Icon :name="isCode(t.submission ?? {}) ? 'code' : 'pencil'" :size="14" /><span>提交了练习<template v-if="t.submission?.not_run">：代码没能运行</template><template v-else-if="t.submission">：{{ resultWord(t.submission.kind, t.submission.passed, t.submission.total).word }}<template v-if="resultWord(t.submission.kind, t.submission.passed, t.submission.total).frac"> <b class="num">{{ t.submission.passed }}/{{ t.submission.total }}</b></template></template></span></div>
@@ -164,7 +165,7 @@ const TONE_WORD: Record<string, string> = { 'sem-seal': '改写过', 'sem-pine':
       </div>
       <p v-if="cur.status !== 'done'" class="s-fail">这一轮没有完成：{{ cur.failure || cur.error_code || cur.status }}</p>
       <ProcessPanel side :key="cur.turn_id" :turn-id="cur.turn_id" @audit="showAudit">
-        <section v-if="cur.exercise || cur.submission" class="g-ex sem-pine" data-test="side-exercise">
+        <section v-if="cur.exercise || cur.submission" class="g-ex sem-mute" data-test="side-exercise">
           <h4><Icon :name="isCode(cur.exercise ?? cur.submission ?? {}) ? 'code' : 'pencil'" :size="14" />练习结果</h4>
           <template v-if="cur.exercise">
             <p class="ex-t"><b>{{ cur.exercise.title }}</b><span class="dim"> · {{ KIND[cur.exercise.kind || 'code'] }} · {{ cur.exercise.difficulty }}</span></p>
@@ -200,30 +201,30 @@ const TONE_WORD: Record<string, string> = { 'sem-seal': '改写过', 'sem-pine':
 .cv { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-items: start; }
 .wide .cv { grid-template-columns: minmax(0, 1.25fr) minmax(360px, 1fr); }
 .wide .turns { padding-left: 44px; }
-.turn.on .tutor .bubble { box-shadow: 0 0 0 2px color-mix(in srgb, var(--c) 45%, transparent), var(--shadow-card); }
+.turn.on .tutor .bubble { box-shadow: 0 0 0 2px color-mix(in srgb, var(--ink) 35%, transparent), var(--shadow-card); }
 /* 右栏：选中那一轮，跟着滚动 */
 .side { position: sticky; top: 84px; max-height: calc(100vh - 100px); overflow-y: auto; display: grid; gap: 12px; padding: 2px 4px 12px; margin: -2px -4px 0; min-width: 0; }
-.s-head { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--r-card); background: var(--c-tint, var(--c-soft)); color: var(--c-text); }
-.s-head.sem-seal { background: var(--seal-soft); }
-.s-seq { width: 34px; height: 34px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center; background: var(--c); color: #f5f7fc; font-weight: 700; box-shadow: 0 6px 14px -8px var(--c); }
+.s-head { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--r-card); background: var(--surface-2); color: var(--text); }
+.s-seq { width: 34px; height: 34px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center; background: var(--c-soft); color: var(--c-text); font-weight: 700; }
+.rw-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--seal); flex-shrink: 0; }
 .s-title { flex: 1; display: grid; line-height: 1.3; }
 .s-title b { font-size: var(--fs-headline); }
-.s-title .dim { color: var(--c-text); opacity: 0.8; font-size: var(--fs-footnote); }
+.s-title .dim { color: var(--text-muted); font-size: var(--fs-footnote); }
 .s-nav { display: flex; gap: 6px; }
 .s-nav .up { transform: rotate(180deg); }
 .s-nav button:disabled { opacity: 0.35; cursor: default; }
 .s-fail { margin: 0; padding: 10px 14px; border-radius: var(--r-card); color: var(--drift-soft); background: var(--seal-soft); }
 .g-ex { flex-shrink: 0; padding: 0 14px 12px; border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-card), var(--shadow-sm); overflow: hidden; font-size: var(--fs-subhead); }
-.g-ex h4 { display: flex; align-items: center; gap: 6px; margin: 0 -14px 10px; padding: 9px 14px; background: var(--c-tint); color: var(--c-text); font-size: var(--fs-subhead); font-weight: 600; }
+.g-ex h4 { display: flex; align-items: center; gap: 6px; margin: 0 -14px 10px; padding: 9px 14px; background: var(--surface-2); color: var(--text-2); font-size: var(--fs-subhead); font-weight: 600; }
 .g-ex p { margin: 0 0 6px; }
-.ex-meter { display: flex; align-items: center; gap: 10px; color: var(--pine-text); font-weight: 600; }
-.ex-meter .bar { display: block; flex: 1; max-width: 200px; height: 8px; border-radius: 4px; background: var(--pine-soft); overflow: hidden; }
-.ex-meter .bar > i { display: block; height: 100%; border-radius: inherit; background: var(--pine); }
+.ex-meter { display: flex; align-items: center; gap: 10px; color: var(--ink-text); font-weight: 600; }
+.ex-meter .bar { display: block; flex: 1; max-width: 200px; height: 8px; border-radius: 4px; background: var(--ink-soft); overflow: hidden; }
+.ex-meter .bar > i { display: block; height: 100%; border-radius: inherit; background: var(--ink); }
 .turns { list-style: none; margin: 0; padding: 0; display: grid; gap: 22px; }
 .turn { position: relative; display: grid; gap: 10px; scroll-margin-top: 72px; }
 .kv-switch { margin: 0; display: flex; align-items: center; gap: 12px; font-size: var(--fs-caption); color: var(--text-muted); }
 .kv-switch::before, .kv-switch::after { content: ''; flex: 1; border-top: 1px solid var(--border); }
-.seq { position: absolute; left: -44px; top: 6px; width: 30px; height: 30px; border-radius: 50%; border: none; padding: 0; display: grid; place-items: center; font: inherit; font-size: var(--fs-footnote); font-weight: 700; color: var(--c-text); background: var(--c-tint, var(--c-soft)); cursor: pointer; transition: transform 0.35s var(--spring), background 0.15s var(--ease); }
+.seq { position: absolute; left: -44px; top: 6px; width: 30px; height: 30px; border-radius: 50%; border: none; padding: 0; display: grid; place-items: center; font: inherit; font-size: var(--fs-footnote); font-weight: 700; color: var(--c-text); background: var(--c-soft); cursor: pointer; transition: transform 0.35s var(--spring), background 0.15s var(--ease); }
 .turn.sem-seal .seq { background: var(--seal-soft); }
 .seq:hover { transform: scale(1.08); }
 .seq:active { transform: scale(0.9); }
