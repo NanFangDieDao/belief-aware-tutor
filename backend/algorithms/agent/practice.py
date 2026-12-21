@@ -23,6 +23,7 @@ import unicodedata
 from algorithms import llm_shim as llm
 from algorithms.agent import domain as D
 from algorithms.agent import inject as INJ
+from algorithms.agent import style as S
 from algorithms.fieldguard.guard import parse_json
 
 VERSION = 'ex-nc-2.0'                  # 1.1（R10-06）选择题逐项判真假；1.2（U10-05）可指定题型；2.0（R16-01）选题型、判断题、读代码题、对题检查
@@ -61,6 +62,7 @@ MAKE = """为学生出一道练习，考查下面这个知识点。题型从选�
 - 填空题：statement 里用 ____ 表示要填的空，1–3 个空；answers 每空给出所有可以接受的写法。
 - 简答题：给出 2–4 个评分要点，每个要点一句话，hint 为没答到时给学生的一句提示（不泄露要点本身）。
 - explain：一两句话的讲解，学生提交后才会看到。
+- 题面、提示和讲解的说话方式：{style_rule}
 
 输出 JSON（按所选题型填写对应字段，其余字段省略）：
 {{"kind": "choice|judge|fill|short", "title": "不超过 16 字", "statement": "...",
@@ -219,7 +221,7 @@ def sanitize(obj, n_paras: int, want: str | None = None) -> tuple[dict | None, s
     title, statement = _s(obj.get('title'), 16), _s(obj.get('statement'), 800)
     if not title or not statement:
         return None, '缺少 title 或 statement'
-    explain = _s(obj.get('explain'), 300)
+    explain = S.clean(_s(obj.get('explain'), 300))[0]
     if kind == 'choice':
         opts = [o for o in obj.get('options') or [] if isinstance(o, dict)]
         keys = [norm_key(o.get('key')) for o in opts]
@@ -267,7 +269,7 @@ def sanitize(obj, n_paras: int, want: str | None = None) -> tuple[dict | None, s
             src = _src(p.get('src'), n_paras)
             if not src:
                 return None, f'要点“{_s(p.get("text"), 40)}”没有写出依据的讲义段号（src）'
-            pts.append({'text': _s(p.get('text'), 200), 'hint': _s(p.get('hint'), 120) or '再想想讲义里是怎么说的。', 'src': src})
+            pts.append({'text': _s(p.get('text'), 200), 'hint': S.clean(_s(p.get('hint'), 120))[0] or '再想想讲义里是怎么说的。', 'src': src})
         if not 2 <= len(pts) <= 4:
             return None, '简答题要有 2–4 个评分要点'
         tests = {'points': pts, 'explain': explain}
@@ -307,7 +309,7 @@ def make(cfg, topic: str, difficulty: str, snippets: list[str], request: str = '
     if avoid:
         av = '\n- 这一节前面出过这些题，换个角度出，不要重复：' + '；'.join(f'《{t}》' for t in avoid[-4:])
     msgs = [{'role': 'system', 'content': SYSTEM.format(label=d.label)},
-            {'role': 'user', 'content': MAKE.format(topic=topic, difficulty=difficulty, snippets=numbered(paras)[:3500] or '（无）',
+            {'role': 'user', 'content': MAKE.format(style_rule=S.RULE, topic=topic, difficulty=difficulty, snippets=numbered(paras)[:3500] or '（无）',
                                                     request=(request or '（无）')[:500], style=style, avoid=av)}]
     meta = {'attempts': 0, 'problems': [], 'drafts': []}
     for _ in range(2):
@@ -531,6 +533,41 @@ def view(kind: str, tests: dict) -> dict:
     return {}
 
 
+# 揭晓答案（R16-11）：判断题交一次就揭晓；选择题答对或交满两次揭晓；揭晓后这道题不再接受提交。
+REVEAL_AFTER = {'judge': 1, 'choice': 2}
+
+
+def revealed(kind: str, passed: int, total: int, submissions: int) -> bool:
+    n = REVEAL_AFTER.get(kind)
+    return bool(n) and submissions > 0 and (submissions >= n or passed >= total)
+
+
+def picked(kind: str, stored: str | None) -> str:
+    """从存下的作答里取出选的选项（判断题存为“T\n理由：…”）。"""
+    c = str(stored or '').strip()[:1].upper()
+    return c if (kind == 'judge' and c in ('T', 'F')) or (kind == 'choice' and c in KEYS) else ''
+
+
+def reveal(kind: str, tests: dict, pick: str = '') -> dict:
+    """揭晓时给学生看的：正确选项、学生所选和讲解。"""
+    return {'answer': tests.get('answer', ''), 'picked': pick, 'explain': _s(tests.get('explain'), 300)}
+
+
+def verdict(kind: str, passed: int, total: int, tests: dict, submissions: int) -> str:
+    """结果区的一句话（R16-11），代替逐项的测试行。"""
+    right = passed >= total
+    if kind == 'judge':
+        truth = '对的' if tests.get('answer') == 'T' else '错的'
+        return f'判对了，这句话是{truth}。' if right else f'判错了，这句话是{truth}。'
+    if kind == 'choice':
+        if right:
+            return f"答对了，正确答案是 {tests.get('answer', '')}。"
+        if revealed(kind, passed, total, submissions):
+            return f"没选对，正确答案是 {tests.get('answer', '')}。"
+        return '没选对，还可以再选一次。'
+    return ''
+
+
 def items(kind: str, tests) -> list[str]:
     """教师端列出的判分项：编程题为测试名，选择题一项，填空题逐空，简答题为各要点。"""
     if kind == 'choice':
@@ -603,7 +640,7 @@ def _grade_short(cfg, statement, tests, answer, d) -> dict:
                     except (TypeError, ValueError):
                         continue
         except Exception as e:  # noqa: BLE001  阅卷调用失败：按都没答到记，并说明
-            error = f'这次没能评阅：{type(e).__name__}'
+            error = '这次没能评阅，模型' + ('响应超时' if 'timeout' in type(e).__name__.lower() else '暂时不可用') + '，稍后再交一次'
     res, missed = [], []
     body = norm(clean)
     for i, p in enumerate(pts, 1):
@@ -619,10 +656,10 @@ def _grade_short(cfg, statement, tests, answer, d) -> dict:
 
 
 def summary(title: str, kind: str, j: dict) -> str:
-    """提交后作为本轮学生消息的开头（与编程练习的判题摘要对应，不出现“测试”）。"""
+    """提交后作为本轮的提交记录（与编程练习的判题摘要对应，不出现“测试”；R16-05 起不用学生口吻）。"""
     if j.get('error') and not j['passed']:
-        return f'（我提交了练习《{title}》，{j["error"]}）'
-    return f"（我提交了练习《{title}》：{result_text(kind, j['passed'], j['total'])}）"
+        return f'提交了练习《{title}》，{j["error"]}'
+    return f"提交了练习《{title}》：{result_text(kind, j['passed'], j['total'])}"
 
 
 def result_text(kind: str, passed: int, total: int) -> str:

@@ -114,8 +114,15 @@ def exercise_view(e: Exercise | None, best=None) -> dict | None:
     if e is None:
         return None
     kind = e.kind or 'code'
-    return {'id': e.id, 'title': e.title, 'statement': e.statement, 'starter_code': e.starter_code, 'difficulty': e.difficulty,
-            'status': e.status, 'best': best, 'kind': kind, **(PRA.view(kind, _l(e.tests_json, {})) if kind != 'code' else {})}
+    best = dict(best) if best else None
+    last = best.pop('_last', None) if best else None
+    tests = _l(e.tests_json, {}) if kind != 'code' else {}
+    out = {'id': e.id, 'title': e.title, 'statement': e.statement, 'starter_code': e.starter_code, 'difficulty': e.difficulty,
+           'status': e.status, 'best': best, 'kind': kind, **(PRA.view(kind, tests) if kind != 'code' else {})}
+    if best and PRA.revealed(kind, best['passed'], best['total'], best['submissions']):    # 已揭晓（R16-11）
+        out['reveal'] = {**PRA.reveal(kind, tests, PRA.picked(kind, last)),
+                         'sentence': PRA.verdict(kind, best['passed'], best['total'], tests, best['submissions'])}
+    return out
 
 
 _NORM = re.compile(r'[\s\W_]+')
@@ -348,6 +355,7 @@ class TutorService:
                 out[sub.exercise_id] = {'passed': sub.passed, 'total': sub.total, 'submissions': (cur or {}).get('submissions', 0) + 1}
             else:
                 cur['submissions'] += 1
+            out[sub.exercise_id]['_last'] = sub.code                   # 最近一次作答，揭晓时标出学生所选（R16-11）
         return out
 
     def get_conversation(self, p, cid):
@@ -635,7 +643,7 @@ class TutorService:
         text = EX.summary(title, j)
         sv = {'exercise_id': eid, 'passed': j['passed'], 'total': j['total'],
               'failed': [] if j.get('not_run') else [{'name': x['name'], 'hint': x.get('hint', '')} for x in j['results'] if x['status'] != 'pass'],
-              'error': j['error'], 'not_run': bool(j.get('not_run'))}
+              'error': j['error'], 'not_run': bool(j.get('not_run')), 'title': title}
         with self.db.tx() as s:
             sess = self._owned(s, p, cid, write=True)
             sub = Submission(exercise_id=eid, user_id=p.id, code=code, passed=j['passed'], total=j['total'],
@@ -676,6 +684,10 @@ class TutorService:
             if sess.busy_turn_id is not None:
                 raise AppError('E_CONVERSATION_BUSY')
             tests, title, statement, cid, topic_id = _l(e.tests_json, {}), e.title, e.statement, sess.id, e.topic_id
+            prev = self._best(s, [e]).get(eid)
+            if prev and PRA.revealed(kind, prev['passed'], prev['total'], prev['submissions']):
+                raise AppError('E_EXERCISE_CLOSED')                  # 已揭晓答案的题不再接受提交（R16-11）
+            n_sub = (prev or {}).get('submissions', 0) + 1
             rev_m = s.get(Model, sess.reviewer_model_id)
             dom = domain_of(s.get(Course, sess.course_id))
         self._rate(p.id)
@@ -690,8 +702,14 @@ class TutorService:
         text = PRA.summary(title, kind, j)
         sv = {'exercise_id': eid, 'passed': j['passed'], 'total': j['total'],
               'failed': [{'name': x['name'], 'hint': x.get('hint', '')} for x in j['results'] if x['status'] != 'pass'],
-              'error': j['error'], 'not_run': False, 'kind': kind}
-        judge = text + '。' + j['detail'] + ('。学生答错的地方先引导学生自己想，不要直接说出答案。' if j['passed'] < j['total'] else '')
+              'error': j['error'], 'not_run': False, 'kind': kind, 'title': title}
+        shown = PRA.revealed(kind, j['passed'], j['total'], n_sub)
+        if shown:
+            judge = text + '。' + j['detail'] + '。正确答案和讲解已经显示在练习卡片上，点评时不要再复述答案，针对学生的选择或理由说清楚原因。'
+        else:
+            judge = text + '。' + j['detail'] + ('。学生答错的地方先引导学生自己想，不要直接说出答案。' if j['passed'] < j['total'] else '')
+        extra = {'sentence': PRA.verdict(kind, j['passed'], j['total'], tests, n_sub),
+                 'reveal': PRA.reveal(kind, tests, PRA.picked(kind, stored)) if shown else None}
         with self.db.tx() as s:
             sess = self._owned(s, p, cid, write=True)
             sub = Submission(exercise_id=eid, user_id=p.id, code=stored, passed=j['passed'], total=j['total'],
@@ -705,7 +723,7 @@ class TutorService:
             sub.turn_id = t.id
             sid, tid = sub.id, t.id
         self.executor.submit(self._process, tid)
-        return {'submission_id': sid, **{k: sv[k] for k in ('passed', 'total', 'failed', 'error', 'not_run')},
+        return {'submission_id': sid, **{k: sv[k] for k in ('passed', 'total', 'failed', 'error', 'not_run')}, **extra,
                 'turn_id': tid, 'stream': f'/api/v1/turns/{tid}/stream'}
 
     def chunk(self, p, chunk_id):

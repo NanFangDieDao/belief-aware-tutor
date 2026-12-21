@@ -40,6 +40,14 @@ class ChoiceOption(Strict):
     text: str
 
 
+class Reveal(Strict):
+    """揭晓后的答案（R16-11）：正确选项、学生所选、讲解；sentence 是结果区的一句话。"""
+    answer: str
+    picked: str = ''
+    explain: str = ''
+    sentence: str = ''
+
+
 class ExerciseView(Strict):
     id: int
     title: str
@@ -51,6 +59,7 @@ class ExerciseView(Strict):
     kind: Literal['code', 'choice', 'judge', 'fill', 'short'] = 'code'       # 非编程练习（N8-01）；判断题（R16-01）
     options: list[ChoiceOption] | None = None                       # 选择题的选项；判断题为“对”“错”两项（T / F）
     blanks: int | None = None                                       # 填空题的空数
+    reveal: Reveal | None = None                                    # 判断题交一次、选择题答对或交满两次后揭晓（R16-11）
 
 
 class FailedTest(Strict):
@@ -66,6 +75,7 @@ class SubmissionView(Strict):
     error: str | None
     not_run: bool = False       # 代码没能运行（语法错误、导入失败），不列测试提示（U4-07）
     kind: str = 'code'          # 练习类型：code / choice / judge / fill / short（N8-01、R16-01）
+    title: str = ''             # 练习名，提交记录里显示（R16-05；更早的提交为空）
 
 
 class Offer(Strict):
@@ -196,6 +206,8 @@ class SubmissionAccepted(Strict):
     failed: list[FailedTest]
     error: str | None
     not_run: bool = False
+    sentence: str = ''                                              # 选择题、判断题结果区的一句话（R16-11）
+    reveal: Reveal | None = None
     turn_id: int
     stream: str
 

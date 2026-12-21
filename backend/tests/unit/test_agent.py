@@ -137,7 +137,7 @@ def test_judge_pass_fail_error():
     j = EX.judge(run_local, 'def f(x):\n    return x + 1\n', TESTS)
     assert (j['passed'], j['total'], j['error']) == (1, 3, None)
     assert [x['status'] for x in j['results']] == ['pass', 'fail', 'error'] and j['results'][1]['hint'] == 'h2'
-    assert EX.summary('题', j).startswith('（我提交了练习《题》：通过 1/3，未通过：')
+    assert EX.summary('题', j).startswith('提交了练习《题》：通过 1/3，未通过：')
 
 
 def test_judge_ignores_forged_results_and_reports_crash():

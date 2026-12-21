@@ -9,6 +9,7 @@ import { useRoute } from 'vue-router'
 import AuditPanel from '@/components/AuditPanel.vue'
 import Icon from '@/components/Icon.vue'
 import CitePopover from '@/components/chat/CitePopover.vue'
+import SubmissionRecord from '@/components/chat/SubmissionRecord.vue'
 import RichReply from '@/components/chat/RichReply.vue'
 import ProcessPanel from '@/components/teach/ProcessPanel.vue'
 import { api } from '@/api/client'
@@ -102,7 +103,7 @@ const word = (t: RecordTurn) => (t.n_rewrites > 0 ? '改写过' : t.status !== '
         <button class="seq num" type="button" :aria-label="`第 ${t.seq} 轮${word(t) ? '，' + word(t) : ''}`" :aria-pressed="wide && cur?.turn_id === t.turn_id" data-test="turn-seq" @click="detail(t)">{{ t.seq }}</button>
         <p v-if="t.kb_switch" class="kv-switch">这一轮起使用新版讲义（课程知识 v{{ t.kb_switch }}）</p>
         <div v-if="t.kind === 'submission'" class="msg me">
-          <div class="sub-chip"><Icon :name="isCode(t.submission ?? {}) ? 'code' : 'pencil'" :size="14" /><span>提交了练习<template v-if="t.submission?.not_run">：代码没能运行</template><template v-else-if="t.submission">：{{ resultWord(t.submission.kind, t.submission.passed, t.submission.total).word }}<template v-if="resultWord(t.submission.kind, t.submission.passed, t.submission.total).frac"> <b class="num">{{ t.submission.passed }}/{{ t.submission.total }}</b></template></template></span></div>
+          <SubmissionRecord :submission="t.submission" :code="isCode(t.submission ?? {})" />
           <p v-if="t.suspicious?.length" class="sus" :title="'代码里出现：' + t.suspicious.join('、')">
             <Icon name="shield" :size="13" />这次提交可能绕过了判题，建议查看代码
           </p>
@@ -239,7 +240,6 @@ const word = (t: RecordTurn) => (t.n_rewrites > 0 ? '改写过' : t.status !== '
 .me .bubble { background: var(--bubble-me); color: var(--on-bubble-me); border-radius: 20px 20px 6px 20px; box-shadow: var(--shadow-ink); }
 .tutor .bubble { padding: 14px 18px; background: var(--surface); color: var(--text); border-radius: 20px; box-shadow: var(--shadow-card), var(--shadow-sm); white-space: normal; }
 .tutor .bubble.failed { color: var(--drift-soft); background: var(--seal-soft); box-shadow: none; }
-.sub-chip { display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; border-radius: var(--r-pill); font-size: var(--fs-subhead); font-weight: 600; color: var(--on-tint); background: var(--tint); box-shadow: var(--shadow-ink); }
 .attached { margin-top: 8px; font-size: var(--fs-footnote); }
 .attached summary { cursor: pointer; color: var(--bubble-me-2); }
 .attached pre { background: rgba(245, 247, 252, 0.12); color: var(--on-bubble-me); border-radius: 8px; padding: 8px 10px; margin: 6px 0 0; max-height: 180px; overflow: auto; white-space: pre-wrap; font-family: var(--font-mono); }

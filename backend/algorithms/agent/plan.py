@@ -151,5 +151,5 @@ def plan(cfg, student, history, hits, progress, exercises, domain: D.Domain | No
         data, _lat = llm.chat({**cfg, 'step': 'plan'}, msgs)
         raw = (data.get('choices') or [{}])[0].get('message', {}).get('content') or ''
     except Exception as e:  # noqa: BLE001  规划失败不使本轮失败（DOC-03B 第 3 节）
-        return {**DEFAULT, 'fallback': True, 'error': type(e).__name__}
+        return {**DEFAULT, 'fallback': True, 'error': '模型调用超时' if 'timeout' in type(e).__name__.lower() else '模型调用失败'}
     return sanitize(parse_json(raw), hits, progress)

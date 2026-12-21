@@ -12,6 +12,7 @@
 """
 import argparse
 import os
+import statistics
 import sys
 import time
 
@@ -80,6 +81,27 @@ def cell(x):
     return str(x).replace('|', '｜').replace('\n', ' ')
 
 
+STEP_NAMES = {'exercise_kind': '选题型', 'exercise': '出题', 'exercise_fit': '对题检查', 'exercise_check': '选项复核'}
+
+
+def timing(cost):
+    """每节用时与模型调用次数的中位数、最大值，以及各步骤的总用时（R16-12）。"""
+    if not cost:
+        return []
+    secs = [c[0] for c in cost]
+    ns = [len(c[1]) for c in cost]
+    by = {}
+    for _t, calls in cost:
+        for step, dt in calls:
+            n, tot = by.get(step, (0, 0.0))
+            by[step] = (n + 1, tot + dt)
+    slow = sum(1 for x in secs if x > 40)
+    return [f'- 每节用时：中位数 {statistics.median(secs):.1f} 秒，最长 {max(secs):.1f} 秒；超过 40 秒的 {slow} 节',
+            f'- 每节模型调用：中位数 {statistics.median(ns):g} 次，最多 {max(ns)} 次',
+            '- 各步骤：' + '，'.join(f'{STEP_NAMES.get(k, k)} {n} 次共 {tot:.0f} 秒（平均 {tot / n:.1f} 秒）'
+                                    for k, (n, tot) in sorted(by.items(), key=lambda x: -x[1][1]))]
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description='逐节出题检查')
     ap.add_argument('--course', help='课程编号或课程名；不写时列出课程')
@@ -106,22 +128,32 @@ def main(argv=None):
         r = sandbox_client.run(code, timeout_s)
         return {'ok': r.ok, 'stdout': r.stdout, 'stderr': r.stderr, 'timeout': r.timeout}
 
-    class Chat:                                     # 带上课程领域，出题提示词按领域替换（与对话中一致）
+    class Chat:                                     # 带上课程领域，出题提示词按领域替换（与对话中一致）；逐次记下调用的步骤和用时（R16-12）
+        def __init__(self):
+            self.calls = []
+
         def __call__(self, c, m):
-            return llm_ref.chat(c, m)
+            t = time.monotonic()
+            try:
+                return llm_ref.chat(c, m)
+            finally:
+                self.calls.append((c.get('step') or '其他', time.monotonic() - t))
     chat = Chat()
     chat.domain = domain
 
-    rows, counts = [], {}
+    rows, counts, cost = [], {}, []
     t0 = time.monotonic()
     with llm.use(chat):
         for i, sec in enumerate(sections, 1):
             print(f'[{i}/{len(sections)}] {sec["title"]}', file=sys.stderr, flush=True)
+            chat.calls, ts = [], time.monotonic()
             try:
                 r = probe(cfg, sandbox, domain, sec)
             except Exception as e:  # noqa: BLE001
-                rows.append((sec, '—', f'出错：{type(e).__name__}', '—', ''))
+                rows.append((sec, '—', '出错：' + ('模型调用超时' if 'timeout' in type(e).__name__.lower() else str(e)[:80] or '模型调用失败'), '—', ''))
                 continue
+            finally:
+                cost.append((time.monotonic() - ts, list(chat.calls)))
             ex = r['ex']
             if ex is None:
                 fit = '没出成：' + '；'.join(f'{PR.KIND_NAMES.get(k, k)}（{why[:60]}）' for k, why in r['tried'])
@@ -137,11 +169,14 @@ def main(argv=None):
            f'- 模型：{cfg["model"]}（课程配置的审稿模型）',
            f'- 课程有代码：{"是" if domain.has_code else "否"}',
            f'- 节数：{len(rows)}，用时 {int(time.monotonic() - t0)} 秒',
-           '- 题型分布：' + '，'.join(f'{k} {v}' for k, v in sorted(counts.items(), key=lambda x: -x[1])), '',
-           '| # | 讲义 | 节 | 选的题型（依次） | 出的题型 | 题目一句话 | 对题检查 |',
-           '|---|---|---|---|---|---|---|']
+           '- 题型分布：' + '，'.join(f'{k} {v}' for k, v in sorted(counts.items(), key=lambda x: -x[1])),
+           *timing(cost), '',
+           '| # | 讲义 | 节 | 选的题型（依次） | 出的题型 | 题目一句话 | 对题检查 | 用时（秒） | 模型调用 |',
+           '|---|---|---|---|---|---|---|---|---|']
     for i, (sec, kind, line, fit, picked) in enumerate(rows, 1):
-        out.append(f'| {i} | {cell(sec["lecture"])} | {cell(sec["title"])} | {cell(picked)} | {cell(kind)} | {cell(line)} | {cell(fit)} |')
+        sec_t, calls = cost[i - 1] if i <= len(cost) else (0, [])
+        out.append(f'| {i} | {cell(sec["lecture"])} | {cell(sec["title"])} | {cell(picked)} | {cell(kind)} | {cell(line)} | {cell(fit)} '
+                   f'| {sec_t:.1f} | {len(calls)} |')
     text = '\n'.join(out) + '\n'
     if a.out:
         with open(a.out, 'w', encoding='utf-8') as f:

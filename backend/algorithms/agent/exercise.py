@@ -12,6 +12,7 @@ import re
 import secrets
 
 from algorithms import llm_shim as llm
+from algorithms.agent import style as S
 from algorithms.fieldguard.guard import parse_json
 
 SYSTEM = ('你是 Python 课程的出题助手，只输出一个 JSON 对象，不输出其他文字。'
@@ -43,6 +44,7 @@ MAKE = """为学生出一道 Python 编程练习，考查下面这个知识点�
   hint 为未通过时给学生看的一句提示（不泄露答案）。
 - 题目要能区分对这个知识点的正确理解与常见误解。
 - 考的是会不会用、懂不懂原理，不是背讲义：不要把讲义里的词句写进代码，再让学生用字符串比较判断对错。{avoid}
+- 题面和提示的说话方式：{style_rule}
 
 输出 JSON：
 {{"title": "不超过 16 字", "statement": "...", "starter_code": "def f(...):\\n    pass\\n", "reference": "...",
@@ -286,7 +288,7 @@ def sanitize(obj) -> tuple[dict | None, str | None]:
     if not 3 <= len(tests) <= 6:
         return None, 'tests 应有 3–6 条'
     tests = [{'name': (str(t.get('name') or f'测试 {i}').strip())[:60], 'code': t['code'].strip('\n') + '\n',
-              'hint': str(t.get('hint') or '').strip()[:200]} for i, t in enumerate(tests, 1)]
+              'hint': S.clean(str(t.get('hint') or '').strip()[:200])[0]} for i, t in enumerate(tests, 1)]
     return {'title': obj['title'].strip()[:40], 'statement': obj['statement'].strip()[:2000],
             'starter_code': obj['starter_code'].strip('\n') + '\n', 'reference': obj['reference'].strip('\n') + '\n',
             'tests': tests}, None
@@ -429,16 +431,16 @@ def suspicious(code: str) -> list[str]:
 
 
 def summary(title: str, j: dict) -> str:
-    """判题摘要，作为本轮学生消息的开头（DOC-04 3.10）。"""
+    """判题摘要，作为本轮的提交记录（DOC-04 3.10）；第 16 轮 R16-05 起不用学生口吻、不加括号。"""
     if j.get('not_run'):                     # 没能运行时点评围绕这个错误，不罗列测试（U4-07）
-        return f"（我提交了练习《{title}》，{j['error']}）"
+        return f"提交了练习《{title}》，{j['error']}"
     failed = [x['name'] for x in j['results'] if x['status'] != 'pass']
-    s = f"（我提交了练习《{title}》：通过 {j['passed']}/{j['total']}"
+    s = f"提交了练习《{title}》：通过 {j['passed']}/{j['total']}"
     if failed:
         s += '，未通过：' + '；'.join(failed)
     if j.get('error'):
         s += f"；运行报错：{j['error']}"
-    return s + '）'
+    return s
 
 
 def _status(x: dict) -> str:
@@ -455,7 +457,7 @@ def make(cfg, run, topic: str, difficulty: str, snippets: str, request: str = ''
     avoid：这一节前面出过的题目，新题不要和它们重复（R16-01）。"""
     av = ('\n- 这一节前面出过这些题，换个角度出，不要重复：' + '；'.join(f'《{t}》' for t in avoid[-4:])) if avoid else ''
     msgs = [{'role': 'system', 'content': SYSTEM},
-            {'role': 'user', 'content': MAKE.format(topic=topic, difficulty=difficulty, snippets=snippets[:3000],
+            {'role': 'user', 'content': MAKE.format(style_rule=S.RULE, topic=topic, difficulty=difficulty, snippets=snippets[:3000],
                                                            request=(request or '（无）')[:500], avoid=av)}]
     meta = {'attempts': 0, 'problems': [], 'drafts': []}
     for _ in range(2):

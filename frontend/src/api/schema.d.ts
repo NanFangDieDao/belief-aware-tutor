@@ -2146,6 +2146,7 @@ export interface components {
             options?: components["schemas"]["ChoiceOption"][] | null;
             /** Blanks */
             blanks?: number | null;
+            reveal?: components["schemas"]["Reveal"] | null;
         };
         /** ExportIn */
         ExportIn: {
@@ -2640,6 +2641,29 @@ export interface components {
             /** Stream */
             stream: string;
         };
+        /**
+         * Reveal
+         * @description 揭晓后的答案（R16-11）：正确选项、学生所选、讲解；sentence 是结果区的一句话。
+         */
+        Reveal: {
+            /** Answer */
+            answer: string;
+            /**
+             * Picked
+             * @default
+             */
+            picked: string;
+            /**
+             * Explain
+             * @default
+             */
+            explain: string;
+            /**
+             * Sentence
+             * @default
+             */
+            sentence: string;
+        };
         /** ReviewAccept */
         ReviewAccept: {
             /** Exclude */
@@ -2969,6 +2993,12 @@ export interface components {
              * @default false
              */
             not_run: boolean;
+            /**
+             * Sentence
+             * @default
+             */
+            sentence: string;
+            reveal?: components["schemas"]["Reveal"] | null;
             /** Turn Id */
             turn_id: number;
             /** Stream */
@@ -3010,6 +3040,11 @@ export interface components {
              * @default code
              */
             kind: string;
+            /**
+             * Title
+             * @default
+             */
+            title: string;
         };
         /** Suggestion */
         Suggestion: {

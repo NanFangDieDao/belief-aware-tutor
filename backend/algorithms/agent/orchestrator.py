@@ -30,6 +30,12 @@ from algorithms.agent import inject as INJ
 from algorithms.agent import plan as PL
 from algorithms.agent import practice as PR
 from algorithms.agent import scope as SC
+from algorithms.agent import style as ST
+
+
+def _why(e: Exception) -> str:
+    """过程面板里的失败原因：说人话，不写异常类名（R16-08）。"""
+    return '超时' if 'timeout' in type(e).__name__.lower() else '没有成功'
 
 
 def make_fitting(cfg, sandbox, t, name, difficulty, snippets, paras, request, domain, kinds, avoid):
@@ -169,7 +175,7 @@ def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps:
         try:
             hits = SC.annotate(inp.query, search(_query(inp, state), SC.K), deps.code_of)
         except Exception as e:  # noqa: BLE001  检索失败按没有片段继续
-            agent['failures'].append(f'检索：{type(e).__name__}')
+            agent['failures'].append('检索：' + _why(e))
         forced = (inp.force_exercise or {}).get('topic')
         add, drop = SC.activate(scope, hits, turn_no, extra=[inp.exercise_topic, forced])
         add = [t for t in add if t in deps.fg.rt['unit_nodes']]
@@ -216,7 +222,7 @@ def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps:
             try:
                 got = search(q, 3)
             except Exception as e:  # noqa: BLE001
-                agent['failures'].append(f'补充检索：{type(e).__name__}')
+                agent['failures'].append('补充检索：' + _why(e))
                 break
             have = {h['chunk_id'] for h in all_hits}
             for h in got:
@@ -322,7 +328,7 @@ def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps:
             near = [h for h in deps.search_outside(inp.query, 3) if SC.match(inp.query, h) >= SC.COVER_MIN_MATCH]
         except Exception as e:  # noqa: BLE001
             near = []
-            agent['failures'].append(f'范围外检索：{type(e).__name__}')
+            agent['failures'].append('范围外检索：' + _why(e))
         if near:
             uncovered = False
             agent['outside_scope'] = list(dict.fromkeys(h['lecture'] for h in near))[:3]
@@ -357,6 +363,9 @@ def _clean_reply(reply, inp, deps, rec, out, all_hits, agent):
         reply, n = GD.drop_code(reply)
         if n:
             done['code'] = n
+    reply, n = ST.clean(reply)                       # 套话与感叹号（R16-04，词表 boilerplate.txt）
+    if n:
+        done['boilerplate'] = n
     reply = GD.fix_bold(reply)
     if not reply.strip():                             # 清理后什么都不剩：保留原文，只去掉标题
         reply = GD.fix_bold(GD._HEAD_RE.sub('', orig))

@@ -208,7 +208,7 @@ TESTS = [{'name': '基本用法', 'code': 'assert f(1) == [1]\n', 'hint': '不�
 def test_u4_07_code_that_did_not_run_reports_only_the_error():
     j = EX.judge(_local, 'def f(x, items=None):\n    items = []\n        return items\n', TESTS)
     assert j['not_run'] is True and j['error'] == '代码没能运行：第 3 行，IndentationError: unexpected indent', j
-    assert EX.summary('默认参数', j) == '（我提交了练习《默认参数》，代码没能运行：第 3 行，IndentationError: unexpected indent）'
+    assert EX.summary('默认参数', j) == '提交了练习《默认参数》，代码没能运行：第 3 行，IndentationError: unexpected indent'
     j = EX.judge(_local, 'import numpyy\ndef f(x):\n    return [x]\n', TESTS)
     assert j['not_run'] is True and j['error'].startswith('代码没能运行：ModuleNotFoundError')
     j = EX.judge(_local, 'def f(x, items=[]):\n    items.append(x)\n    return items\n', TESTS)

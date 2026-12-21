@@ -88,3 +88,57 @@ def test_repeated_practice_on_one_section_changes_kind(ready, monkeypatch):  # n
     assert seen[0] == [] and seen[1] == ['code']
     assert kinds == ['code', 'choice']                     # 第二次不再连着出编程题（换成读代码题，选择题的形式）
     assert made == [[]]                                    # 第二次没出编程题
+
+
+def _answer(client, eid):
+    with client.container.db.tx() as s:
+        return json.loads(s.get(Exercise, eid).tests_json)
+
+
+def test_judge_reveals_answer_after_one_submission(ready):  # noqa: F811
+    """R16-11（TC-226）：判断题交一次就揭晓答案和讲解，结果是一句话，之后不再接受提交。"""
+    client, s1, _ = ready
+    cid = new_conv(s1)['id']
+    _tid, ev = turn(s1, cid, '默认参数这里，出道判断题考考我')
+    ex = ev[-1]['data']['exercise']
+    assert 'reveal' not in ex or ex['reveal'] is None
+    t = _answer(client, ex['id'])
+    wrong = 'F' if t['answer'] == 'T' else 'T'
+    r = s1.post(f'{API}/exercises/{ex["id"]}/submissions', json={'answer': wrong}).json()
+    truth = '对的' if t['answer'] == 'T' else '错的'
+    assert r['sentence'] == f'判错了，这句话是{truth}。'
+    assert r['reveal'] == {'answer': t['answer'], 'picked': wrong, 'explain': t['explain'], 'sentence': ''}
+    read_stream(s1, r['turn_id'])
+    with client.container.db.tx() as s:
+        judge = json.loads(s.get(Turn, r['turn_id']).agent_json)['submission']['judge']
+        assert '不要再复述答案' in judge and '不要直接说出答案' not in judge
+    again = s1.post(f'{API}/exercises/{ex["id"]}/submissions', json={'answer': t['answer']})
+    assert again.status_code == 409
+    conv = s1.get(f'{API}/conversations/{cid}').json()
+    view = next(x['exercise'] for x in conv['turns'] if x.get('exercise'))
+    assert view['reveal']['picked'] == wrong and view['reveal']['sentence'] == f'判错了，这句话是{truth}。'
+
+
+def test_choice_reveals_after_second_attempt(ready):  # noqa: F811
+    """R16-11（TC-226）：选择题第一次没选对可以再选；第二次交完揭晓。"""
+    client, s1, _ = ready
+    cid = new_conv(s1)['id']
+    _tid, ev = turn(s1, cid, '默认参数这里，出道选择题考考我')
+    ex = ev[-1]['data']['exercise']
+    assert ex['kind'] == 'choice'
+    t = _answer(client, ex['id'])
+    wrong = next(o['key'] for o in t['options'] if o['key'] != t['answer'])
+    r1 = s1.post(f'{API}/exercises/{ex["id"]}/submissions', json={'answer': wrong}).json()
+    assert r1['sentence'] == '没选对，还可以再选一次。' and r1['reveal'] is None
+    read_stream(s1, r1['turn_id'])
+    r2 = s1.post(f'{API}/exercises/{ex["id"]}/submissions', json={'answer': wrong}).json()
+    assert r2['sentence'] == f"没选对，正确答案是 {t['answer']}。" and r2['reveal']['answer'] == t['answer']
+    read_stream(s1, r2['turn_id'])
+    assert s1.post(f'{API}/exercises/{ex["id"]}/submissions', json={'answer': t['answer']}).status_code == 409
+
+
+def test_choice_right_first_time_reveals_explanation():
+    assert PR.revealed('choice', 1, 1, 1) and not PR.revealed('choice', 0, 1, 1) and PR.revealed('choice', 0, 1, 2)
+    assert PR.revealed('judge', 0, 1, 1) and not PR.revealed('fill', 0, 1, 5) and not PR.revealed('judge', 0, 1, 0)
+    assert PR.verdict('choice', 1, 1, {'answer': 'B'}, 1) == '答对了，正确答案是 B。'
+    assert PR.picked('judge', 'T\n理由：x') == 'T' and PR.picked('choice', 'c') == 'C' and PR.picked('choice', 'Z') == ''

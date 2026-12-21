@@ -14,6 +14,7 @@ import CodePanel from '@/components/chat/CodePanel.vue'
 import ExerciseCard from '@/components/chat/ExerciseCard.vue'
 import PracticeCard from '@/components/chat/PracticeCard.vue'
 import RichReply from '@/components/chat/RichReply.vue'
+import SubmissionRecord from '@/components/chat/SubmissionRecord.vue'
 import { api, ApiError } from '@/api/client'
 import type { Suggestion, TurnView } from '@/api/types'
 import { openCite } from '@/composables/useCitePopover'
@@ -22,7 +23,6 @@ import { useAuth } from '@/stores/auth'
 import { useConversation } from '@/stores/conversation'
 import { toastError, toastInfo } from '@/ui'
 import type { Cite } from '@/utils/cite'
-import { resultWord } from '@/utils/practice'
 
 const route = useRoute()
 const router = useRouter()
@@ -289,10 +289,7 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
           <template v-for="t in shownTurns" :key="t.turn_id">
             <!-- 学生 -->
             <div v-if="t.kind === 'submission'" class="msg me">
-              <div class="sub-chip">
-                <Icon :name="!t.submission?.kind || t.submission.kind === 'code' ? 'code' : 'pencil'" :size="14" />
-                <span>提交了练习<template v-if="t.submission?.not_run">：代码没能运行</template><template v-else-if="t.submission">：{{ resultWord(t.submission.kind, t.submission.passed, t.submission.total).word }}<template v-if="resultWord(t.submission.kind, t.submission.passed, t.submission.total).frac"> <b class="num">{{ t.submission.passed }}/{{ t.submission.total }}</b></template></template></span>
-              </div>
+              <SubmissionRecord :submission="t.submission" />
             </div>
             <div v-else class="msg me">
               <div class="bubble">{{ t.student_text }}<details v-if="t.code" class="attached"><summary>附带的代码</summary><pre>{{ t.code }}</pre></details></div>
@@ -345,7 +342,7 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
 
           <template v-if="cv.pending">
             <div v-if="!turns.some((t) => t.turn_id === cv.pending?.turn_id)" class="msg me sent">
-              <div v-if="cv.pending.kind !== 'message'" class="sub-chip"><Icon :name="hasCode ? 'code' : 'pencil'" :size="14" /><span>{{ cv.pending.text }}</span></div>
+              <SubmissionRecord v-if="cv.pending.kind !== 'message'" :pending="cv.pending.text.replace(/^提交了练习《(.*)》$/, '$1')" :code="hasCode" />
               <div v-else class="bubble">{{ cv.pending.text }}<details v-if="cv.pending.code" class="attached"><summary>附带的代码</summary><pre>{{ cv.pending.code }}</pre></details></div>
             </div>
             <div class="msg tutor thinking">
@@ -431,7 +428,6 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
 .bubble { max-width: 82%; line-height: 1.7; white-space: pre-wrap; word-break: break-word; font-size: var(--fs-body); }
 .me .bubble { padding: 11px 17px; border-radius: 20px 20px 6px 20px; background: var(--bubble-me); color: var(--on-bubble-me); box-shadow: var(--shadow-ink); }
 .paper { max-width: 100%; padding: 20px 24px; border-radius: 20px; background: var(--surface); color: var(--text); white-space: normal; line-height: 1.85; box-shadow: var(--shadow-card), var(--shadow-md); }
-.sub-chip { display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; border-radius: var(--r-pill); font-size: var(--fs-subhead); font-weight: 600; color: var(--on-tint); background: var(--tint); box-shadow: var(--shadow-ink); }
 /* 学生的消息从输入框升起；导师的纸片落位 */
 .msg.sent { animation: send-in 0.55s var(--spring-soft) backwards; transform-origin: right bottom; }
 .msg.fresh .paper { animation: stagger-in 0.6s var(--spring-soft) backwards; }
