@@ -8,6 +8,7 @@
 // 列表变窄时依次收起最后更新、讲义与开放给；很窄时每门课排成两行。
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import EmptyState from '@/components/EmptyState.vue'
 import Icon from '@/components/Icon.vue'
 import PageBand from '@/components/PageBand.vue'
 import StatTile from '@/components/StatTile.vue'
@@ -104,7 +105,12 @@ async function create() {
     </Transition>
 
     <div v-if="!cards" class="surface list"><div class="skel-rows panel"><span v-for="i in 3" :key="i" class="skel" /></div></div>
-    <p v-else-if="!live.length && !shelved.length" class="empty">还没有课程</p>
+    <section v-else-if="!live.length && !shelved.length && !nc.open" class="surface panel" data-test="courses-empty">
+      <EmptyState icon="book" title="还没有课程">
+        <button class="btn btn-primary" type="button" @click="nc.open = true"><Icon name="plus" :size="16" />新建课程</button>
+      </EmptyState>
+    </section>
+    <template v-else-if="!live.length && !shelved.length" />
     <p v-else-if="q && !groups.length && !shelvedShown.length" class="empty">没有找到“{{ q }}”</p>
     <template v-else>
       <section v-for="(g, gi) in groups" :key="g.key" class="grp">

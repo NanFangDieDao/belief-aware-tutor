@@ -175,7 +175,7 @@ def test_item_failures_over_5_percent_fail_task_and_resume(db):
             await r.stop()
             return t, t2, h
     t, t2, h = asyncio.run(main())
-    assert '5%' in t.error and t.progress_done < 20
+    assert t.error == '有 2 项没完成，可以续跑' and t.progress_done < 20      # 不再写“超过 5%”（R16-07）
     assert t2.progress_done == 20 and t2.error is None and h.finalized == [t2.id]
 
 

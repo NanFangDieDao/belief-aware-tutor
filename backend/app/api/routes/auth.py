@@ -52,6 +52,13 @@ def me(p: Principal = Depends(current_user), c=Depends(container)):
     return _me(c, p)
 
 
+@router.get('/session', response_model=MeOut | None)
+def session(request: Request, c=Depends(container)):
+    """打开页面时用：没登录返回 null（200），不让浏览器控制台出现 401（第 16 轮 R16-16）。"""
+    p = optional_user(request)
+    return _me(c, p) if p else None
+
+
 @router.get('/health', response_model=HealthOut, response_model_exclude_none=True)
 def health(request: Request, c=Depends(container)):
     r = c.health.check()

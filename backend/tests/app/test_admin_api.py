@@ -100,7 +100,7 @@ def test_config_versions(adm):
     client, cid, base = adm
     t = register(client, base)
     r = register(client, base, name='qwen-plus')
-    assert client.get(f'{API}/courses/{cid}/config').json()['error']['code'] == 'E_NOT_FOUND'
+    assert client.get(f'{API}/courses/{cid}/config').json() is None                 # 还没有保存过设置（R16-16）
     v1 = client.put(f'{API}/courses/{cid}/config', json={'tutor_model_id': t['id'], 'reviewer_model_id': r['id'],
                                                          'guard_level': 'full', 'note': '第一周'})
     assert v1.status_code == 200 and v1.json()['version'] == 1 and v1.json()['applies_to'] == 'new_sessions'

@@ -6,6 +6,7 @@ import { useRoute, useRouter, type RouteLocationNormalized } from 'vue-router'
 import AppSidebar from '@/components/AppSidebar.vue'
 import ChatSidebar from '@/components/ChatSidebar.vue'
 import AppToolbar from '@/components/AppToolbar.vue'
+import NoCourse from '@/components/teach/NoCourse.vue'
 import { compact, inlineTitle, isSidebarShortcut, showInlineTitle, sidebarOpen, toggleSidebar } from '@/composables/useShell'
 import { NAV } from '@/nav'
 import { useAuth } from '@/stores/auth'
@@ -37,6 +38,7 @@ function onGlobalKey(e: KeyboardEvent) {
 onMounted(() => { window.addEventListener('scroll', syncTitle, { passive: true }); window.addEventListener('keydown', onGlobalKey) })
 onBeforeUnmount(() => { window.removeEventListener('scroll', syncTitle); window.removeEventListener('keydown', onGlobalKey) })
 watch(() => route.fullPath, () => { showInlineTitle.value = false; setTimeout(syncTitle, 400) })
+const noCourseProps = (r: RouteLocationNormalized) => r.meta.course as { title: string; icon?: string }
 function onKey(e: KeyboardEvent) { if (e.key === 'Escape' && compact.value && sidebarOpen.value) toggleSidebar(false) }
 </script>
 
@@ -58,7 +60,9 @@ function onKey(e: KeyboardEvent) { if (e.key === 'Escape' && compact.value && si
         <RouterView v-slot="{ Component, route: r }">
           <Transition :name="pageTransition" mode="out-in">
             <!-- 换课程时就地重新进入当前页（U12-04，不再整页刷新）：key 带上课程号，页面按新课程重新取数 -->
-            <component :is="Component" :key="`${r.path}@${auth.course?.id ?? ''}`" />
+            <!-- 跟着当前课程取数的页面，没有课程时换成空状态，页面不挂载（R16-16） -->
+            <NoCourse v-if="r.meta.course && !auth.course" :key="`${r.path}@none`" v-bind="noCourseProps(r)" />
+            <component :is="Component" v-else :key="`${r.path}@${auth.course?.id ?? ''}`" />
           </Transition>
         </RouterView>
       </main>

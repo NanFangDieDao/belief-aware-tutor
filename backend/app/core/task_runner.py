@@ -206,6 +206,7 @@ class TaskRunner:
         every = max(1, getattr(h, 'progress_every', 1))
         stop: list[str] = []
         last_code: list[str] = [carry['code']] if fair and carry['code'] else []
+        last_msg: list[str] = []                       # 最后一个“能告诉教师怎么办”的失败原因（如课程还没有可用的模型，R16-07）
         slice_n, slice_s = max(1, getattr(h, 'slice_items', SLICE_ITEMS)), getattr(h, 'slice_s', SLICE_S)
         t0, ran = loop.time(), [0]
 
@@ -223,6 +224,7 @@ class TaskRunner:
                 except Exception as e:  # noqa: BLE001  单个工作项失败计数并跳过
                     n_fail += 1
                     last_code[:] = [getattr(e, 'code', 'E_INTERNAL')]
+                    last_msg[:] = [e.message] if isinstance(e, AppError) and e.code == 'E_CONFIG_INVALID' else []
                     if fair:
                         carry['fail'], carry['code'] = n_fail, last_code[0]
                         carry['skip'].add(item.key)
@@ -252,11 +254,12 @@ class TaskRunner:
                 return
         if stop:
             status = {'pause': 'paused', 'cancel': 'cancelled', 'failed': 'failed'}[stop[0]]
-            self._finish(task.id, status, None if status != 'failed' else f'失败的工作项超过 {FAIL_RATIO:.0%}，可续跑')
+            why = last_msg[0] if last_msg else f'有 {n_fail} 项没完成，可以续跑'
+            self._finish(task.id, status, None if status != 'failed' else why)
             data = {'done': n_done, 'total': total}
             if status == 'failed':
                 code = last_code[0] if last_code and last_code[0] in STATUS else 'E_INTERNAL'
-                data |= {'code': code, 'message': f'失败的采样超过 {FAIL_RATIO:.0%}，已完成的结果保留，可以续跑。',
+                data |= {'code': code, 'message': last_msg[0] if last_msg else f'有 {n_fail} 项没完成，已完成的部分保留，可以续跑。',
                          'resumable': True}
             self.bus.publish(topic, status, data, close=status != 'paused')
             return

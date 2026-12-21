@@ -51,6 +51,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Session
+         * @description 打开页面时用：没登录返回 null（200），不让浏览器控制台出现 401（第 16 轮 R16-16）。
+         */
+        get: operations["session_api_v1_session_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -534,6 +554,26 @@ export interface paths {
         put?: never;
         /** Feedback */
         post: operations["feedback_api_v1_turns__tid__feedback_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Setup
+         * @description 首次使用引导用的计数：每一步做到了没有。
+         */
+        get: operations["setup_api_v1_setup_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2962,6 +3002,26 @@ export interface components {
             /** Pending */
             pending: number;
         };
+        /**
+         * SetupView
+         * @description 首次使用的进度（第 16 轮 R16-07）：登记模型 → 体检 → 建课程 → 导入讲义 → 开放 → 生成学生账号。
+         */
+        SetupView: {
+            /** Models */
+            models: number;
+            /** Checkups */
+            checkups: number;
+            /** Courses */
+            courses: number;
+            /** Course Id */
+            course_id: number | null;
+            /** Lectures */
+            lectures: number;
+            /** Opened */
+            opened: number;
+            /** Students */
+            students: number;
+        };
         /** SourcePara */
         SourcePara: {
             /** N */
@@ -3417,6 +3477,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MeOut"];
+                };
+            };
+        };
+    };
+    session_api_v1_session_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeOut"] | null;
                 };
             };
         };
@@ -4517,6 +4597,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    setup_api_v1_setup_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupView"];
                 };
             };
         };

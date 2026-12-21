@@ -96,7 +96,7 @@ const when = (ts: string) => {
     <div class="sb-panel">
       <div class="who">
         <LogoMark :size="30" label="" aria-hidden="true" class="mark" />
-        <span class="course">{{ auth.course?.name }}</span>
+        <span class="course">{{ auth.course?.name || '课程辅导' }}</span>
         <span v-if="auth.course?.ended" class="ended-tag">已结束</span>
       </div>
       <label v-if="courses.length > 1" class="course-switch">

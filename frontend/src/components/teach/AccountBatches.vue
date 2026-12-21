@@ -117,7 +117,7 @@ const expiry = (b: BatchRow) => {
     <form class="surface gen rise" data-test="invite-form" @submit.prevent="create">
       <div class="g-title"><span class="sem-ic sem-ink"><Icon name="plus" :size="13" /></span>生成{{ ROLE[role] }}账号</div>
       <label class="field f-count"><span>数量</span><input v-model.number="form.count" class="input num" type="number" min="1" max="200" required /></label>
-      <label class="field f-batch"><span>批次名</span><input v-model="form.batch" class="input num" required maxlength="40" pattern="[\w\-]+" :placeholder="isStu ? '2026-spring-a' : 'teachers-2026'" /></label>
+      <label class="field f-batch"><span>批次名</span><input v-model="form.batch" class="input num" required maxlength="40" pattern="[\p{L}\p{N}_\-]+" title="可用汉字、字母、数字、下划线和短横线" :placeholder="isStu ? '如 2026春-1班' : '如 2026-教师'" /></label>
       <label v-if="isStu" class="field f-group"><span>放进班级</span>
         <select v-model="form.group" class="select" data-test="invite-group">
           <option value="new">新建班级</option>

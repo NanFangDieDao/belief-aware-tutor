@@ -5,6 +5,7 @@ import { ElDialog } from 'element-plus'
 import 'element-plus/es/components/dialog/style/css'
 import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import EmptyState from '@/components/EmptyState.vue'
 import Icon from '@/components/Icon.vue'
 import PageBand from '@/components/PageBand.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
@@ -75,7 +76,7 @@ const usage = (m: ModelRow) => [{ label: '导师', items: usedBy(m, 'tutor') }, 
     <SettingsTabs />
     <PageBand light>
       <template #title><h1>模型与体检</h1></template>
-      <template #sub>{{ loaded ? `${models.length} 个模型 · ${models.filter((m) => m.last_ping_ok).length} 个连接正常` : '\u00a0' }}</template>
+      <template #sub>{{ loaded && models.length ? `${models.length} 个模型 · ${models.filter((m) => m.last_ping_ok).length} 个连接正常` : '\u00a0' }}</template>
     </PageBand>
     <div>
       <ToolbarItems area="trailing">
@@ -132,7 +133,11 @@ const usage = (m: ModelRow) => [{ label: '导师', items: usedBy(m, 'tutor') }, 
         </footer>
       </article>
       <div v-if="!loaded" class="skel-rows" aria-hidden="true"><span v-for="i in 3" :key="i" class="skel" style="height: 96px; border-radius: var(--r-panel)" /></div>
-      <p v-else-if="!models.length" class="empty surface panel">还没有模型</p>
+      <section v-else-if="!models.length" class="surface panel all" data-test="models-empty">
+        <EmptyState icon="cpu" title="还没有模型">
+          <button class="btn btn-primary" type="button" :disabled="!auth.isAdmin" :title="auth.isAdmin ? undefined : '由管理员登记'" @click="dialog = true"><Icon name="plus" :size="16" />登记模型…</button>
+        </EmptyState>
+      </section>
     </div>
 
     <ElDialog v-model="dialog" title="登记模型" width="520px" align-center>
@@ -147,7 +152,7 @@ const usage = (m: ModelRow) => [{ label: '导师', items: usedBy(m, 'tutor') }, 
         <div class="grid grid-3">
           <label class="field"><span>来源</span><select v-model="form.source" class="select"><option value="cloud">云端</option><option value="local">本地</option></select></label>
           <label class="field"><span>最大并发</span><input v-model.number="form.max_concurrency" class="input num" type="number" min="1" max="64" /></label>
-          <label class="field"><span>max_tokens</span><input v-model.number="form.max_tokens" class="input num" type="number" min="256" max="32768" /></label>
+          <label class="field"><span>单次最长输出</span><input v-model.number="form.max_tokens" class="input num" type="number" min="256" max="32768" /></label>
         </div>
         <p v-if="err" class="err" role="alert">{{ err }}</p>
         <div class="row end"><button class="btn btn-ghost" type="button" @click="dialog = false">取消</button><button class="btn btn-primary" type="submit">登记</button></div>
@@ -157,6 +162,7 @@ const usage = (m: ModelRow) => [{ label: '导师', items: usedBy(m, 'tutor') }, 
 </template>
 
 <style scoped>
+.all { grid-column: 1 / -1; }
 /* 卡片铺满一行（auto-fit），不在右侧留空；只有一个模型时不拉到整行宽 */
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; }
 .cards.one { max-width: 560px; }

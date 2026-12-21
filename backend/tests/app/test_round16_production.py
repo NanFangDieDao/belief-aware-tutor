@@ -97,3 +97,33 @@ def test_reset_lists_then_wipes_keeping_a01(tmp_path, monkeypatch, capsys):
     from app.services.auth import AuthService
     _token, who = AuthService(Database(str(data / 'app.db'))).login('S001', code, '127.0.0.1')
     assert who.role == 'student'
+
+
+def test_session_is_null_when_logged_out(client):
+    """登录页打开时取登录信息不再是 401（R16-16，TC-229）。"""
+    r = client.get(f'{API}/session')
+    assert r.status_code == 200 and r.json() is None
+    assert client.get(f'{API}/me').status_code == 401              # 原接口不变
+
+
+def test_session_and_setup_for_first_run(client):
+    """清空后的库：教师登录后 /session 有课程空表，/setup 六步都是 0（R16-07，TC-229）。"""
+    c = client.container
+    with c.db.tx() as s:
+        login, code = c.auth.create_user(s, 'teacher', None)
+    assert client.post(f'{API}/auth/login', json={'login_name': login, 'invite_code': code}).status_code == 200
+    me = client.get(f'{API}/session').json()
+    assert me['user']['login_name'] == login and me['courses'] == []
+    st = client.get(f'{API}/setup').json()
+    assert st == {'models': 0, 'checkups': 0, 'courses': 0, 'course_id': None, 'lectures': 0, 'opened': 0, 'students': 0}
+
+
+def test_setup_counts_progress(prod, lead):
+    client, cid, _ = lead
+    from app.core.clock import utcnow
+    with client.container.db.tx() as s:
+        s.add(Model(name='m', base_url='http://x/v1', model_name='m', api_key_env='DASHSCOPE_API_KEY', endpoint_key='x', source='cloud', created_at=utcnow()))
+        client.container.auth.create_user(s, 'student', cid)
+    st = client.get(f'{API}/setup').json()
+    assert st['models'] == 1 and st['courses'] == 1 and st['course_id'] == cid and st['students'] == 1
+    assert st['checkups'] == 0 and st['lectures'] == 0

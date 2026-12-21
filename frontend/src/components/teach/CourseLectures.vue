@@ -50,8 +50,10 @@ onMounted(async () => {
 
 // 正式版不再提供“启用示例讲义”（第 16 轮 R16-15）；以前启用过的示例讲义照常列出
 
+// 课程还没有保存导师设置（也就没有选模型）时先不收讲义，免得导入到一半停住（R16-07）
+const ready = computed(() => auth.course?.configured !== false)
 async function send(file: File | undefined, force = false) {
-  if (!file || sending.value) return
+  if (!file || sending.value || !ready.value) return
   const ext = file.name.slice(file.name.lastIndexOf('.')).toLowerCase()
   // 先在本地挡住明显不合要求的文件，省一次上传（feedback.md：在出错的地方立即说明怎么改）
   if (!ACCEPT.split(',').includes(ext)) return toastError(new ApiError(415, { code: 'E_FILE_TYPE', message: '只支持 PDF、Word、PPT、Markdown 和文本文件' }))
@@ -92,7 +94,7 @@ function onDrop(e: DragEvent) {
 // 整页拖放：只认带文件的拖动；离开窗口或松开时收起
 let depth = 0
 const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types?.includes('Files')
-function winEnter(e: DragEvent) { if (!hasFiles(e) || !items.value?.length) return; e.preventDefault(); depth++; over.value = true }
+function winEnter(e: DragEvent) { if (!hasFiles(e) || !items.value?.length || !ready.value) return; e.preventDefault(); depth++; over.value = true }
 function winOver(e: DragEvent) { if (hasFiles(e) && over.value) e.preventDefault() }
 function winLeave(e: DragEvent) { if (!hasFiles(e)) return; depth = Math.max(0, depth - 1); if (!depth) over.value = false }
 function winDrop(e: DragEvent) { if (!over.value) return; e.preventDefault(); depth = 0; onDrop(e) }
@@ -139,7 +141,7 @@ const scopeText = (l: LectureOut) => (l.scope.mode === 'course' ? '随课程' : 
 <template>
   <div class="lectures">
     <ToolbarItems area="trailing">
-      <button class="btn btn-primary" type="button" :disabled="!!sending" data-test="lecture-upload" @click="choose"><Icon name="plus" :size="15" />上传讲义…</button>
+      <button class="btn btn-primary" type="button" :disabled="!!sending || !ready" :title="ready ? undefined : '保存导师设置后才能上传'" data-test="lecture-upload" @click="choose"><Icon name="plus" :size="15" />上传讲义…</button>
     </ToolbarItems>
     <input ref="picker" class="sr-only" type="file" :accept="ACCEPT" tabindex="-1" aria-hidden="true" @change="onPick">
 
@@ -148,6 +150,11 @@ const scopeText = (l: LectureOut) => (l.scope.mode === 'course' ? '随课程' : 
     </section>
 
     <div v-if="items === null" class="surface list-panel"><div class="skel-rows panel"><span v-for="i in 3" :key="i" class="skel" /></div></div>
+    <section v-else-if="!sorted.length && !ready" class="drop wait rise" data-test="lecture-wait">
+      <span class="drop-ico"><Icon name="cpu" :size="22" /></span>
+      <p class="drop-main">先在导师设置里选好模型，再上传讲义</p>
+      <RouterLink class="btn btn-tinted btn-sm" :to="{ hash: '#tutor' }">导师设置</RouterLink>
+    </section>
     <section v-else-if="!sorted.length && !sending" class="drop rise" :class="{ over }" @dragenter.prevent="over = true" @dragover.prevent="over = true" @dragleave.self="over = false" @drop.prevent.stop="onDrop">
       <span class="drop-ico"><Icon name="download" :size="22" /></span>
       <p class="drop-main">把讲义文件拖到这里，或 <button class="link" type="button" @click="choose">选择文件…</button></p>
@@ -258,6 +265,8 @@ const scopeText = (l: LectureOut) => (l.scope.mode === 'course' ? '随课程' : 
 .link { border: none; background: none; padding: 0; font: inherit; color: var(--tint); cursor: pointer; font-weight: 600; }
 .link:hover { text-decoration: underline; }
 .drop .dim { margin: 0; }
+.drop.wait { border-style: solid; border-color: var(--border); background: var(--surface); }
+.drop.wait .btn { margin-top: 6px; }
 .split { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
 @media (max-width: 1100px) { .split { grid-template-columns: minmax(0, 1fr); } }
 .list-panel { padding-bottom: 8px; container-type: inline-size; }

@@ -17,7 +17,7 @@ const tone = computed(() => (props.tone === 'neutral' || props.tone === 'ochre' 
 const W = 72, H = 28
 const path = computed(() => {
   const s = props.spark || []
-  if (s.length < 2) return null
+  if (s.length < 2 || s.every((v) => !v)) return null          // 全是 0 时不画一条平线（R16-07）
   const max = Math.max(1, ...s), step = W / (s.length - 1)
   const pts = s.map((v, i) => [i * step, H - 2 - (v / max) * (H - 4)])
   const line = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join(' ')

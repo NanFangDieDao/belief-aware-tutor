@@ -184,3 +184,4 @@ export interface ReviewOut {
   task: { id: number; status: string; done: number; total: number; retry?: boolean } | null; accepted: boolean
   accept?: { id: number; status: string; done: number; total: number } | null   // 接受后分批生效的进度（条）
 }
+export type SetupView = S['SetupView']

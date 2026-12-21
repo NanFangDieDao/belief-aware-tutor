@@ -4,6 +4,7 @@
 // 检查强度默认“自动（按体检建议）”：按导师模型最近一次体检的建议取完整或按需核对；导师模型还没有体检时，保存后自动发起一次（FR-CHK-09）。
 // “关闭核对”只供评估脚本使用（第 16 轮 R16-15），界面不再提供；旧版本是“关闭”的，打开时按“自动”显示，保存后即为自动。
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import EmptyState from '@/components/EmptyState.vue'
 import Icon from '@/components/Icon.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
 import { api } from '@/api/client'
@@ -85,6 +86,13 @@ async function save() {
 
 <template>
   <div class="cfg">
+    <!-- 还没有登记任何对话模型：不给一张空下拉的表单，直接去登记（R16-07） -->
+    <section v-if="!loadingCfg && !chat.length && !cur" class="surface panel all" data-test="config-no-model">
+      <EmptyState icon="cpu" title="还没有可用的模型">
+        <RouterLink class="btn btn-primary" to="/teach/settings/models">登记模型<Icon name="arrow" :size="15" /></RouterLink>
+      </EmptyState>
+    </section>
+    <template v-else>
     <div v-if="hist.length === 0 && !loadingCfg" class="notice rise" role="alert">
       <Icon name="alert" :size="18" />
       <div><b>保存设置后学生才能使用</b></div>
@@ -178,12 +186,13 @@ async function save() {
         <button v-if="hist.length > 5" class="btn btn-plain btn-sm more" type="button" @click="allHist = !allHist">{{ allHist ? '收起' : `显示全部 ${hist.length} 个版本` }}</button>
       </section>
     </aside>
+    </template>
   </div>
 </template>
 
 <style scoped>
 .cfg { display: grid; gap: 16px; grid-template-columns: minmax(0, 1.3fr) minmax(300px, 1fr); align-items: start; container-type: inline-size; }
-.notice { grid-column: 1 / -1; }
+.notice, .all { grid-column: 1 / -1; }
 @container (max-width: 760px) { .cfg > * { grid-column: 1 / -1; } }
 .form { display: grid; gap: 18px; align-content: start; }
 .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
