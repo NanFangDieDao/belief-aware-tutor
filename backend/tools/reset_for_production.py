@@ -13,10 +13,10 @@
   - .env 里的密钥不动。
 
 用法（服务器上；先停应用，执行完再启动）：
-  supervisorctl -c /root/bat/deploy/supervisord.conf stop bat
+  /root/bat-venv/bin/supervisorctl -c /root/bat/deploy/supervisord.conf stop app      # 程序名是 app（R16-18）
   /root/bat/deploy/cli.sh tools/reset_for_production.py            # 只列清单
   /root/bat/deploy/cli.sh tools/reset_for_production.py --apply    # 备份、清空、建测试学生
-  supervisorctl -c /root/bat/deploy/supervisord.conf start bat
+  /root/bat-venv/bin/supervisorctl -c /root/bat/deploy/supervisord.conf start app
 """
 import argparse
 import datetime as dt
