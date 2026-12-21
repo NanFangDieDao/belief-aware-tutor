@@ -8,7 +8,7 @@ import { at, fmtNum, niceScale, useHoverTip, useInView } from '@/composables/use
 
 export interface BarRow { key: string; label: string; value: number | null; lo?: number | null; hi?: number | null; shade?: number; warn?: boolean }
 const props = withDefaults(defineProps<{
-  rows: BarRow[]; unit?: string; digits?: number; threshold?: { value: number; label: string } | null
+  rows: BarRow[]; unit?: string; digits?: number; threshold?: { value: number; label: string; rows?: string[] } | null
   label: string; labelWidth?: string; rowHeight?: number; showRange?: boolean
 }>(), { unit: '', digits: 1, threshold: null, labelWidth: '132px', rowHeight: 34, showRange: false })
 
@@ -38,6 +38,15 @@ const range = (r: BarRow) => {
   const l = X(r.lo), h = X(r.hi)
   return { left: `${l}%`, width: `${Math.max(0.4, h - l)}%`, '--ro': `${h - l ? ((X(r.value) - l) / (h - l)) * 100 : 50}%` }
 }
+// 建议线只属于某几行时（如只对“看到证据时的改变”），线只画在这几行里，标签仍在图上方
+const thrIn = (r: BarRow) => !!props.threshold && (!props.threshold.rows || props.threshold.rows.includes(r.key))
+// 数值标签避开建议线：条的末端离线不到一个标签宽时，标签挪到线的右边
+const valLeft = (r: BarRow) => {
+  const x = X(r.value ?? 0)
+  if (!props.threshold || !thrIn(r) || (r.value ?? 0) < 0) return x
+  const t = X(props.threshold.value)
+  return t - x >= 0 && t - x < 11 ? t : x
+}
 const current = computed(() => props.rows.find((r) => r.key === hover.value) || null)
 const aria = computed(() => `${props.label}：` + props.rows.map((r) => `${r.label} ${fmtNum(r.value, props.digits)}${props.unit}`).join('，'))
 </script>
@@ -47,15 +56,16 @@ const aria = computed(() => `${props.label}：` + props.rows.map((r) => `${r.lab
     <div class="plot">
       <div class="over" aria-hidden="true">
         <i v-for="t in scale.ticks" :key="t" class="grid" :class="{ z: t === 0 }" :style="{ left: `${X(t)}%` }" />
-        <i v-if="threshold" class="thr" :style="{ left: `${X(threshold.value)}%` }"><span>{{ threshold.label }}</span></i>
+        <i v-if="threshold" class="thr" :class="{ part: threshold.rows }" :style="{ left: `${X(threshold.value)}%` }"><span>{{ threshold.label }}</span></i>
       </div>
       <div v-for="(r, i) in rows" :key="r.key" class="row" :class="{ on: hover === r.key }" :style="{ '--i': i }"
            tabindex="0" @pointermove="move($event, r.key)" @focus="focusAt($event.target as HTMLElement, r.key)" @blur="leave">
         <div class="lab"><slot name="label" :row="r">{{ r.label }}</slot></div>
         <div class="track">
+          <i v-if="threshold?.rows && thrIn(r)" class="rthr" :style="{ left: `${X(threshold.value)}%` }" aria-hidden="true" />
           <i v-if="r.value !== null" class="fill" :class="{ warn: r.warn }" :style="{ ...geo(r), '--c': INK[r.shade ?? 0] }" />
           <i v-if="showRange && range(r)" class="ci" :style="range(r)!" />
-          <span v-if="r.value !== null && !showRange" class="val num" :class="{ neg: r.value < 0 }" :style="{ left: `${X(r.value)}%` }">{{ fmtNum(r.value, digits) }}</span>
+          <span v-if="r.value !== null && !showRange" class="val num" :class="{ neg: r.value < 0 }" :style="{ left: `${valLeft(r)}%` }">{{ fmtNum(r.value, digits) }}</span>
         </div>
         <div v-if="showRange" class="vcol num" :class="{ warn: r.warn }">{{ fmtNum(r.value, digits) }}</div>
       </div>
@@ -89,6 +99,9 @@ const aria = computed(() => `${props.label}：` + props.rows.map((r) => `${r.lab
 .grid { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--divider); }
 .grid.z { background: var(--text-dim); opacity: 0.55; }
 .thr { position: absolute; top: -6px; bottom: 0; width: 0; border-left: 1.5px dashed var(--text-muted); transform-origin: top; }
+.thr.part { bottom: auto; height: 6px; border-left-style: solid; border-left-color: transparent; }
+.rthr { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1.5px dashed var(--text-muted); transform-origin: top; }
+.row:first-of-type .rthr { top: -6px; }
 .thr span { position: absolute; top: -16px; font-style: normal; left: 0; transform: translateX(-50%); white-space: nowrap; font-size: var(--fs-caption); color: var(--text-muted); }
 .row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; border-radius: 8px; }
 .row > .lab, .row > .track { transition: opacity 0.18s var(--ease); }
@@ -109,12 +122,12 @@ const aria = computed(() => `${props.label}：` + props.rows.map((r) => `${r.lab
 .axis em { position: absolute; right: 0; top: 6px; transform: translateY(100%); font-style: normal; font-size: var(--fs-caption); color: var(--text-muted); }
 
 /* 进入视口前隐藏，进入后依次长出 */
-.bars:not(.in) .fill, .bars:not(.in) .ci, .bars:not(.in) .val, .bars:not(.in) .thr { opacity: 0; }
+.bars:not(.in) .fill, .bars:not(.in) .ci, .bars:not(.in) .val, .bars:not(.in) .thr, .bars:not(.in) .rthr { opacity: 0; }
 .in .fill { animation: bar-grow 0.56s var(--spring-soft) backwards; animation-delay: calc(var(--i) * 40ms + 80ms); }
 .in .ci { animation: bar-grow 0.42s var(--ease-out) backwards; animation-delay: calc(var(--i) * 40ms + 300ms); }
 .in .val { animation: fade 0.3s var(--ease) backwards; animation-delay: calc(var(--i) * 40ms + 380ms); }
-.in .thr { animation: draw-down 0.5s var(--ease-out) backwards; }
+.in .thr, .in .rthr { animation: draw-down 0.5s var(--ease-out) backwards; }
 @keyframes bar-grow { from { transform: scaleX(0); } }
 @keyframes draw-down { from { transform: scaleY(0); } }
-@media (prefers-reduced-motion: reduce) { .in .fill, .in .ci, .in .val, .in .thr { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .in .fill, .in .ci, .in .val, .in .thr, .in .rthr { animation: none; } }
 </style>

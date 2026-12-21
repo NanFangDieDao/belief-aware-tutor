@@ -20,6 +20,13 @@ const scales = computed(() => Object.fromEntries(props.facets.map((f) => {
   return [f.key, niceScale(vals, 4)]
 })))
 const X = (f: string, v: number) => at(v, scales.value[f].lo, scales.value[f].hi)
+/** 三个分面挤在一行里，刻度多于 5 个时只隔一个标一个（保留 0），避免 −0.4、−0.2 这样的标签挨在一起。 */
+const labels = (f: string) => {
+  const t = scales.value[f].ticks
+  if (t.length <= 5) return t
+  const step = t[1] - t[0]
+  return t.filter((v) => Math.round(v / step) % 2 === 0)
+}
 const line = (f: string, c: ForestCell) => {
   if (c.lo == null || c.hi == null || c.mean == null) return null
   const l = X(f, c.lo), h = X(f, c.hi)
@@ -52,7 +59,7 @@ const aria = computed(() => `${props.label}：` + props.rows.map((r) => `${r.lab
     <div class="axis" aria-hidden="true">
       <span />
       <div v-for="f in facets" :key="f.key" class="ax">
-        <span v-for="t in scales[f.key].ticks" :key="t" class="num" :style="{ left: `${X(f.key, t)}%` }">{{ fmtNum(t, Number.isInteger(t) ? 0 : (Math.abs(t) < 1 ? 1 : 1)) }}</span>
+        <span v-for="t in labels(f.key)" :key="t" class="num" :class="{ start: X(f.key, t) < 1, end: X(f.key, t) > 99 }" :style="{ left: `${X(f.key, t)}%` }">{{ fmtNum(t, Number.isInteger(t) ? 0 : 1) }}</span>
         <em>{{ f.unit }}</em>
       </div>
     </div>
@@ -68,7 +75,7 @@ const aria = computed(() => `${props.label}：` + props.rows.map((r) => `${r.lab
 </template>
 
 <style scoped>
-.forest { position: relative; display: grid; grid-template-columns: var(--lab) repeat(var(--n), minmax(0, 1fr)); column-gap: 28px; }
+.forest { position: relative; display: grid; grid-template-columns: var(--lab) repeat(var(--n), minmax(0, 1fr)); column-gap: 40px; }
 .head, .row, .axis { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
 .fh { display: flex; align-items: center; gap: 2px; padding-bottom: 8px; font-size: var(--fs-subhead); color: var(--text); }
 .fh :deep(.d) { margin-left: 6px; color: var(--text-muted); font-size: var(--fs-caption); font-weight: 400; }
@@ -85,7 +92,10 @@ const aria = computed(() => `${props.label}：` + props.rows.map((r) => `${r.lab
 .ci::before { left: 0; } .ci::after { right: 0; }
 .pt { position: absolute; top: 50%; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 2.5px var(--surface); }
 .axis .ax { position: relative; height: 26px; border-top: 1px solid var(--divider); }
-.ax span { position: absolute; top: 6px; transform: translateX(-50%); font-size: var(--fs-caption); color: var(--text-muted); }
+.ax span { position: absolute; top: 6px; transform: translateX(-50%); font-size: var(--fs-caption); color: var(--text-muted); white-space: nowrap; }
+/* 每栏首尾刻度往里收，相邻两栏的刻度不再挤在一起（R15-08） */
+.ax span.start { transform: none; }
+.ax span.end { transform: translateX(-100%); }
 .ax em { position: absolute; right: 0; top: 22px; font-style: normal; font-size: var(--fs-caption); color: var(--text-muted); }
 .axis { margin-bottom: 14px; }
 

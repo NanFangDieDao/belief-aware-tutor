@@ -2,7 +2,7 @@
 // 误解时间线（第 15 轮 R15-06）：一行一个误解，横轴按日期排开的对话（同一天里有几段对话就并排几列）。
 // 某段对话里估计过这个误解就打一个点：赭色实心表示那时还在，墨蓝空心表示那时已经消除；同一行的点之间连一条淡线。
 // 悬停一个点写出是哪段对话、什么时候、当时怎样；点一下进入那段对话的那一轮。进入视口时点从左到右依次出现，连线随后描出。
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import ChartTip from './ChartTip.vue'
 import { useHoverTip, useInView } from '@/composables/useChart'
@@ -48,6 +48,39 @@ const days = computed(() => {
   return out
 })
 const seps = computed(() => days.value.slice(1).map((d) => (d.from / Math.max(1, cols.value.length)) * 100))
+// 横轴只标日期（R15-09）：按轨道实际宽度决定写“12月16日”还是“12/16”，放不下的日期跳过，不重叠也不截断
+const axTrack = ref<HTMLElement>()
+const axW = ref(0)
+let ro: ResizeObserver | undefined
+watch(axTrack, (el) => {
+  ro?.disconnect()
+  if (!el || typeof ResizeObserver === 'undefined') return
+  ro = new ResizeObserver(([e]) => { axW.value = e.contentRect.width })
+  ro.observe(el)
+}, { flush: 'post' })
+onBeforeUnmount(() => ro?.disconnect())
+/** 点的可点区域不超过一列宽（最小 12px），对话多、列窄时相邻两个点的可点区域不互相盖住。 */
+const hit = computed(() => `${Math.max(12, Math.min(24, Math.floor((axW.value || 300) / Math.max(1, cols.value.length))))}px`)
+const sd = (d: string) => { const [, m, day] = d.split('-'); return `${Number(m)}/${Number(day)}` }
+const dayLabels = computed(() => {
+  const n = Math.max(1, cols.value.length), W = axW.value || 300
+  const FONT = 12
+  const longW = (t: string) => [...t].reduce((a, ch) => a + (/[\x00-\x7f]/.test(ch) ? FONT * 0.6 : FONT), 0)
+  const fmt = days.value.every((d) => ((d.to - d.from + 1) / n) * W >= longW(md(d.day)) + 10) ? md : sd
+  const out: { day: string; text: string; left: number; anchor: 'start' | 'mid' | 'end' }[] = []
+  let prevRight = -Infinity
+  for (const d of days.value) {
+    const text = fmt(d.day), w = longW(text)
+    let c = ((d.from + d.to + 1) / 2 / n) * W
+    let anchor: 'start' | 'mid' | 'end' = 'mid'
+    if (c - w / 2 < 0) { c = 0; anchor = 'start' } else if (c + w / 2 > W) { c = W; anchor = 'end' }
+    const l = anchor === 'start' ? c : anchor === 'end' ? c - w : c - w / 2
+    if (l < prevRight + 8) continue
+    prevRight = l + w
+    out.push({ day: d.day, text, left: (c / W) * 100, anchor })
+  }
+  return out
+})
 const title = (cid: number) => props.conversations.find((c) => c.id === cid)?.title || `对话 ${cid}`
 
 // 每行每列取那段对话里最后一次估计
@@ -72,7 +105,7 @@ const aria = computed(() => '误解变化：' + props.rows.map((r) => `${r.label
 </script>
 
 <template>
-  <div ref="box" class="mt" :class="{ in: shown, focus: focusRow }" @pointerleave="leave">
+  <div ref="box" class="mt" :class="{ in: shown, focus: focusRow }" :style="{ '--hit': hit }" @pointerleave="leave">
     <div class="legend" aria-hidden="true">
       <span><i class="dot on" />那时还在</span>
       <span><i class="dot" />那时已消除</span>
@@ -94,9 +127,9 @@ const aria = computed(() => '误解变化：' + props.rows.map((r) => `${r.label
       </div>
       <div class="axis" aria-hidden="true">
         <span class="lab" />
-        <span class="track">
-          <span v-for="(c, i) in cols" v-show="cols.length <= 12 && (i === 0 || hm(c.at) !== hm(cols[i - 1].at) || c.day !== cols[i - 1].day)" :key="c.key" class="tick num" :style="{ left: `${X(i)}%` }">{{ hm(c.at) }}</span>
-          <span v-for="d in days" :key="d.day" class="day" :style="{ left: `${(d.from / cols.length) * 100}%`, width: `${((d.to - d.from + 1) / cols.length) * 100}%` }">{{ md(d.day) }}</span>
+        <span ref="axTrack" class="track">
+          <i v-for="l in seps" :key="l" class="sep" :style="{ left: `${l}%` }" />
+          <span v-for="d in dayLabels" :key="d.day" class="day num" :class="d.anchor" :style="{ left: `${d.left}%` }">{{ d.text }}</span>
         </span>
       </div>
     </div>
@@ -127,7 +160,7 @@ const aria = computed(() => '误解变化：' + props.rows.map((r) => `${r.label
 .track { position: relative; height: 34px; }
 .sep { position: absolute; top: 0; bottom: 0; border-left: 1px dashed var(--divider); }
 .link { position: absolute; top: 50%; height: 2px; margin-top: -1px; border-radius: 1px; background: var(--ink-soft); transform-origin: left; transform: scaleX(0); }
-.pt { position: absolute; top: 50%; width: 24px; height: 24px; margin: -12px 0 0 -12px; padding: 0; border: none; background: none; display: grid; place-items: center; cursor: pointer; border-radius: 50%; }
+.pt { position: absolute; top: 50%; width: var(--hit, 24px); height: 24px; margin: -12px 0 0 calc(var(--hit, 24px) / -2); padding: 0; border: none; background: none; display: grid; place-items: center; cursor: pointer; border-radius: 50%; }
 .pt:focus-visible { outline: 2px solid var(--focus, var(--ink)); outline-offset: 0; }
 .dot { width: 11px; height: 11px; border-radius: 50%; display: block; background: var(--surface); box-shadow: inset 0 0 0 2px var(--ink); }
 .dot.on { background: var(--ochre); box-shadow: none; }
@@ -136,9 +169,9 @@ const aria = computed(() => '误解变化：' + props.rows.map((r) => `${r.label
 @media (hover: hover) { .pt:hover .dot { transform: scale(1.3) !important; } }
 .pt .dot { transition: transform 0.2s var(--spring); }
 .axis { min-height: 0; padding-top: 6px; border-top: 1px solid var(--divider); }
-.axis .track { height: 38px; }
-.tick { position: absolute; top: 0; transform: translateX(-50%); font-size: var(--fs-caption); color: var(--text-dim); white-space: nowrap; }
-.day { position: absolute; bottom: 0; text-align: center; font-size: var(--fs-caption); color: var(--text-muted); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.axis .track { height: 24px; }
+.day { position: absolute; top: 4px; transform: translateX(-50%); font-size: var(--fs-caption); color: var(--text-muted); font-weight: 600; white-space: nowrap; }
+.day.start { transform: none; } .day.end { transform: translateX(-100%); }
 /* 进入视口：点按列依次弹出（每列 40ms，每行再错开 30ms），连线在点之后描出 */
 .in .pt .dot { animation: mt-pop 0.42s var(--spring) both; animation-delay: calc(var(--c) * 40ms + var(--r) * 30ms + 80ms); transform: none; }
 .in .link { animation: mt-link 0.5s var(--ease-out) forwards; animation-delay: calc(var(--r) * 30ms + 320ms); }
