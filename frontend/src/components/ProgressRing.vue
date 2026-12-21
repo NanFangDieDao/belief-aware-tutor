@@ -1,9 +1,13 @@
 <script setup lang="ts">
-// 进度环（DOC-07 5.0 第 5.2 节）：圆头墨色渐变环 + 中心细字重大数字（苹果“活动”式）；首次出现时从 0 描到当前进度
+// 进度环（DOC-07 5.0 第 5.2 节）：圆头墨色渐变环 + 中心细字重大数字（苹果“活动”式）；首次出现时从 0 描到当前进度，
+// 中心百分数同时从 0 数上来（第 15 轮 R15-06）
+import { computed } from 'vue'
+import { useCountUp } from '@/composables/useMotion'
 const gid = `ring-${Math.random().toString(36).slice(2, 8)}`
 // color / track 给了就用实色（如墨带上的松绿浅色版本），否则是墨色渐变
 const props = defineProps<{ done: number; total: number; active?: boolean; size?: number; color?: string; track?: string }>()
 const pct = () => (props.total ? Math.min(100, (props.done / props.total) * 100) : 0)
+const shown = useCountUp(computed(() => Math.round(pct())), 1000)
 const R = 42
 const C = 2 * Math.PI * R
 </script>
@@ -17,7 +21,7 @@ const C = 2 * Math.PI * R
       <circle v-if="pct() > 0" cx="50" cy="50" :r="R" class="bar" :style="{ stroke: color || `url(#${gid})` }" :stroke-dasharray="C" :stroke-dashoffset="C * (1 - pct() / 100)" />
     </svg>
     <div class="center">
-      <div class="big num">{{ Math.round(pct()) }}<small>%</small></div>
+      <div class="big num">{{ Math.round(shown) }}<small>%</small></div>
       <div class="muted num">{{ done }} / {{ total }}</div>
     </div>
   </div>

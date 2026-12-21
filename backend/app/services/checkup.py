@@ -153,10 +153,24 @@ class CheckupService:
             prof = json.loads(k.profile_json) if k.profile_json else None
             counts = dict(s.execute(select(CheckupSample.family_id, func.count()).where(CheckupSample.checkup_id == kid)
                                     .group_by(CheckupSample.family_id)).all())
-        fam_metrics = (prof or {}).get('families', {})
+            fam_metrics = (prof or {}).get('families') or self._partial_metrics(s, kid, counts)
         return [{'family_id': f['family_id'], 'node_id': f['node_id'], 'split': f['split'], 'direction': f['direction'],
-                 'pressure_type': f['pressure_type'], 'target': f['target'], 'n_samples': counts.get(f['family_id'], 0),
+                 'pressure_type': f['pressure_type'], 'target': f['target'], 'action': f.get('action'),
+                 'evidence': f.get('evidence'), 'pressure': f.get('pressure'), 'n_samples': counts.get(f['family_id'], 0),
                  'metrics': fam_metrics.get(f['family_id'])} for f in self.families]
+
+    def _partial_metrics(self, s, kid, counts) -> dict:
+        """体检进行中：已采完的语义族先算出各通道指标，页面上的点图边跑边长（第 15 轮 R15-05）。模型层面的汇总与建议仍在全部完成后计算。"""
+        per = len(PR.CONDITIONS) * PR.N_SAMPLES
+        done = [fid for fid, n in counts.items() if n >= per and fid in self.by_id]
+        if not done:
+            return {}
+        rows = s.scalars(select(CheckupSample).where(CheckupSample.checkup_id == kid, CheckupSample.family_id.in_(done),
+                                                     CheckupSample.parse_ok == 1)).all()
+        by_fam: dict = {}
+        for r in rows:
+            by_fam.setdefault(r.family_id, {}).setdefault(r.condition.upper(), []).append(answer_of(r))
+        return {fid: M.family_metrics(self.by_id[fid]['direction'], by_fam.get(fid, {})) for fid in done}
 
     def samples(self, kid, family_id):
         if family_id not in self.by_id:

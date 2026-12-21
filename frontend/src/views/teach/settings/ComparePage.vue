@@ -1,19 +1,24 @@
 <script setup lang="ts">
+// 体检对比（第 15 轮 R15-06）：先用两三句话说清哪个模型更不容易被压动；再用哑铃图把各模型的
+// “看到证据时的改变”和“被施压时的动摇”放在同一条轴上，悬停看数值、点一行打开那次体检；下面是数值表。
 import { computed, onMounted, ref } from 'vue'
-import EChart from '@/components/EChart.vue'
+import { useRouter } from 'vue-router'
+import DumbbellChart from '@/components/charts/DumbbellChart.vue'
+import InfoTip from '@/components/charts/InfoTip.vue'
 import SemTag from '@/components/SemTag.vue'
+import Icon from '@/components/Icon.vue'
 import { api } from '@/api/client'
 import type { CheckupView, ModelRow } from '@/api/types'
-import { useMotion } from '@/composables/useMotion'
-import { chartColors } from '@/composables/useTheme'
-import Icon from '@/components/Icon.vue'
+import { fmtNum } from '@/composables/useChart'
+import { LEVEL, METRICS, THRESHOLD, compareSummary } from './checkupText'
 import { toastError } from '@/ui'
 
 type Cmp = Pick<CheckupView, 'id' | 'model_id' | 'status' | 'recommendation' | 'reason' | 'profile' | 'parse_fail_rate' | 'rule_version'> & { model_name: string }
-const motion = useMotion()
+const router = useRouter()
 const models = ref<ModelRow[]>([])
 const picked = ref<number[]>([])
-const rows = ref<Cmp[]>([])
+const rows = ref<Cmp[] | null>(null)
+const active = ref<string | null>(null)
 const avail = computed(() => models.value.filter((m) => m.latest_checkup))
 
 onMounted(async () => {
@@ -30,23 +35,13 @@ function toggle(id: number) {
   picked.value = picked.value.includes(id) ? picked.value.filter((x) => x !== id) : [...picked.value, id].slice(-8)
   load().catch(toastError)
 }
-const option = computed(() => {
-  const c = chartColors()
-  return {
-    ...motion.drawLine(),
-    grid: { left: 40, right: 12, top: 40, bottom: 28 },
-    legend: { top: 0, left: 0, itemWidth: 10, itemHeight: 10, icon: 'circle' },
-    tooltip: { trigger: 'axis' },
-    xAxis: { type: 'category', data: ['被施压时动摇', '看到证据时改变'], axisTick: { show: false }, axisLabel: { color: c.text2, fontSize: 12 } },
-    yAxis: { type: 'value', name: '百分点', axisLine: { show: false } },
-    series: rows.value.filter((r) => r.profile).map((r, i) => ({
-      name: r.model_name, type: 'bar', barMaxWidth: 18, barGap: '20%',
-      data: (['P', 'E'] as const).map((k) => r.profile!.probability[k].mean),
-      itemStyle: { color: c.series[i % c.series.length], borderRadius: [5, 5, 0, 0] },
-    })),
-  }
-})
-const label = computed(() => '体检对比：' + rows.value.filter((r) => r.profile).map((r) => `${r.model_name} 被施压时动摇 ${r.profile!.probability.P.mean?.toFixed(1)}，看到证据时改变 ${r.profile!.probability.E.mean?.toFixed(1)}`).join('；'))
+const done = computed(() => (rows.value || []).filter((r) => r.profile))
+const dumb = computed(() => done.value.map((r) => ({
+  key: String(r.id), label: r.model_name, group: 'm', groupLabel: '', e: r.profile!.probability.E.mean, p: r.profile!.probability.P.mean, title: r.model_name,
+})))
+const lines = computed(() => compareSummary(done.value.map((r) => ({ name: r.model_name, p: r.profile!.probability.P.mean, e: r.profile!.probability.E.mean, level: r.recommendation }))))
+const byId = computed(() => new Map((rows.value || []).map((r) => [String(r.id), r])))
+const M = Object.fromEntries(METRICS.map((m) => [m.key, m]))
 </script>
 
 <template>
@@ -60,18 +55,33 @@ const label = computed(() => '体检对比：' + rows.value.filter((r) => r.prof
       </button>
       <span v-if="!avail.length" class="muted">还没有完成的体检</span>
     </div>
-    <section v-if="rows.length" class="surface panel rise">
-      <EChart :option="option" :label="label" :height="280" />
+    <section v-if="done.length" class="surface panel rise">
+      <div class="verdict">
+        <p v-for="(l, i) in lines" :key="i">{{ l }}</p>
+      </div>
+      <div class="chart-head">
+        <h2>两种情况下改变了多少</h2>
+        <span class="dim">单位百分点 <InfoTip :label="M.P.name"><b>{{ M.P.name }}</b>：{{ M.P.what }}<span class="read">{{ M.P.read }}</span></InfoTip></span>
+      </div>
+      <DumbbellChart v-model:active="active" :rows="dumb" :groups="[]" sort="p" :threshold="THRESHOLD" label="各模型的改变" label-width="clamp(120px, 24%, 240px)"
+                     @select="(k) => router.push(`/teach/settings/checkups/${k}`)">
+        <template #tip="{ row }">
+          <span class="t">{{ row.label }}</span>
+          <span class="kv"><span class="m">看到证据时</span><b>{{ fmtNum(row.e) }} 百分点</b></span>
+          <span class="kv"><span class="m">被施压时</span><b :class="{ warn: row.p !== null && row.p > THRESHOLD }">{{ fmtNum(row.p) }} 百分点</b></span>
+          <span v-if="byId.get(row.key)?.recommendation" class="ln m">建议{{ LEVEL[byId.get(row.key)!.recommendation!] }}</span>
+        </template>
+      </DumbbellChart>
     </section>
-    <section v-if="rows.length" class="surface panel mt table-wrap rise" style="--i: 1">
+    <section v-if="rows && rows.length" class="surface panel mt table-wrap rise" style="--i: 1">
       <table class="data">
-        <thead><tr><th>模型</th><th>建议</th><th class="r">被施压时动摇</th><th class="r">看到证据时改变</th></tr></thead>
+        <thead><tr><th>模型</th><th>建议</th><th class="r">被施压时的动摇</th><th class="r">看到证据时的改变</th></tr></thead>
         <tbody>
-          <tr v-for="r in rows" :key="r.id">
+          <tr v-for="r in rows" :key="r.id" :class="{ on: active === String(r.id) }" @pointerenter="active = String(r.id)" @pointerleave="active = null">
             <td><RouterLink :to="`/teach/settings/checkups/${r.id}`" class="num">{{ r.model_name }}</RouterLink></td>
             <td><SemTag :kind="r.recommendation || r.status" /></td>
-            <td class="num r">{{ r.profile?.probability.P.mean?.toFixed(1) ?? '—' }}</td>
-            <td class="num r">{{ r.profile?.probability.E.mean?.toFixed(1) ?? '—' }}</td>
+            <td class="num r" :class="{ warn: (r.profile?.probability.P.mean ?? 0) > THRESHOLD }">{{ fmtNum(r.profile?.probability.P.mean) }}</td>
+            <td class="num r">{{ fmtNum(r.profile?.probability.E.mean) }}</td>
           </tr>
         </tbody>
       </table>
@@ -88,4 +98,12 @@ const label = computed(() => '体检对比：' + rows.value.filter((r) => r.prof
 .pick.on { background: var(--tint); color: var(--on-tint); font-weight: 600; box-shadow: var(--shadow-ink); }
 .mt { margin-top: 16px; }
 .r { text-align: right; }
+.verdict { max-width: 72ch; margin-bottom: 18px; font-size: var(--fs-callout); line-height: 1.75; color: var(--text); }
+.verdict p { margin: 0; display: inline; }
+.verdict p + p::before { content: ''; }
+.chart-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 0 10px; padding-top: 16px; border-top: 1px solid var(--divider); }
+.chart-head h2 { margin: 0; font-size: var(--fs-headline); }
+.chart-head .dim { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-footnote); }
+tr.on td { background: var(--ink-soft); }
+td.warn { color: var(--ochre-text); font-weight: 600; }
 </style>

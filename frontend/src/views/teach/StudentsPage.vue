@@ -62,7 +62,7 @@ const sum = computed(() => {
     </div>
     <section class="surface panel table-wrap rise">
       <table class="data">
-        <thead><tr><th>学生</th><th>最近活动</th><th class="r">对话</th><th class="r">轮数</th><th class="r">练习提交</th><th class="r">通过率</th><th class="r">仍有误解</th><th /></tr></thead>
+        <thead><tr><th>学生</th><th>最近活动</th><th class="r">对话</th><th class="r">轮数</th><th class="r">练习提交</th><th class="cnt">通过率</th><th class="cnt">仍有误解</th><th /></tr></thead>
         <tbody>
           <tr v-for="(s, i) in rows || []" :key="s.id" class="rise" :style="stagger(i % 10)">
             <td><RouterLink :to="`/teach/students/${s.id}`" class="num strong">{{ s.login_name }}</RouterLink><span v-if="s.disabled" class="tag off">已停用</span><span v-else-if="s.in_scope === false" class="tag" title="这门课现在没有开放给他，学过的记录还在">已不在开放范围</span></td>
@@ -70,8 +70,8 @@ const sum = computed(() => {
             <td class="num r" :class="s.conversations ? 'conv' : 'zero'">{{ s.conversations }}</td>
             <td class="num r">{{ s.turns }}</td>
             <td class="num r">{{ s.submissions }}</td>
-            <td class="num r rate"><span v-if="s.pass_rate !== null" class="meter" aria-hidden="true"><i :style="{ width: `${Math.round(s.pass_rate * 100)}%` }" /></span><span :class="s.pass_rate === null ? 'dim' : 'pr'">{{ pct(s.pass_rate) }}</span></td>
-            <td class="num r"><span v-if="s.misconceptions" class="sem-pill sem-ochre">{{ s.misconceptions }}</span><span v-else class="dim">0</span></td>
+            <td class="num cnt"><span class="rate"><span class="meter" :class="{ none: s.pass_rate === null }" aria-hidden="true"><i :style="{ width: `${Math.round((s.pass_rate || 0) * 100)}%` }" /></span><span :class="s.pass_rate === null ? 'dim' : 'pr'">{{ pct(s.pass_rate) }}</span></span></td>
+            <td class="num cnt"><span class="slot" :class="s.misconceptions ? 'sem-ochre' : 'zero'">{{ s.misconceptions }}</span></td>
             <td class="go"><RouterLink :to="`/teach/students/${s.id}`" :aria-label="`查看 ${s.login_name}`"><Icon name="chevron-right" :size="14" /></RouterLink></td>
           </tr>
         </tbody>
@@ -89,8 +89,9 @@ const sum = computed(() => {
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin: -4px 0 18px; }
 .conv { color: var(--ink-text); font-weight: 700; }
 .zero { color: var(--text-dim); }
-.rate { white-space: nowrap; }
-.meter { display: inline-block; width: 56px; height: 5px; margin-right: 8px; border-radius: 3px; background: var(--ink-soft); overflow: hidden; vertical-align: middle; }
+.rate { display: inline-grid; grid-template-columns: 56px 3.2em; align-items: center; gap: 8px; white-space: nowrap; text-align: right; }
+.meter { display: block; width: 56px; height: 5px; border-radius: 3px; background: var(--ink-soft); overflow: hidden; }
+.meter.none { background: var(--fill); }
 .meter i { display: block; height: 100%; border-radius: inherit; background: var(--ink); }
 .pr { color: var(--ink-text); font-weight: 600; }
 .tag { margin-left: 8px; height: 20px; padding: 0 7px; display: inline-flex; align-items: center; border-radius: var(--r-tag); font-size: var(--fs-caption); font-weight: 600; color: var(--text-muted); background: var(--fill); vertical-align: 1px; }

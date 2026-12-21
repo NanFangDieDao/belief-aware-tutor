@@ -137,7 +137,7 @@ function clear() { ins.student = null; ins.section = null; ins.rewritten = false
           <tr v-for="(c, i) in data?.items || []" :key="c.id" class="rise row-link" :style="stagger(i % 10)" @click="openRow($event, c.id)">
             <td class="c-title"><RouterLink :to="`/teach/conversations/${c.id}`" class="title">{{ c.title }}</RouterLink></td>
             <td class="c-who"><RouterLink :to="`/teach/students/${c.student.id}`" class="num who">{{ c.student.login_name }}</RouterLink></td>
-            <td class="num r c-turns"><span class="tbar" aria-hidden="true"><i :style="{ width: `${Math.max(8, (100 * c.turns) / maxTurns)}%` }" /></span>{{ c.turns }}<span class="u"> 轮</span></td>
+            <td class="num r c-turns"><span class="turns"><span class="tbar" aria-hidden="true"><i :style="{ width: `${Math.max(8, (100 * c.turns) / maxTurns)}%` }" /></span><span>{{ c.turns }}<span class="u"> 轮</span></span></span></td>
             <td class="c-marks"><div class="marks">
               <span v-if="c.rewritten" class="sem-pill sem-mute rw" :title="`改写 ${c.rewritten} 轮`"><i class="rw-dot" aria-hidden="true" />改写过 {{ c.rewritten }}</span>
               <span v-if="c.exercises" class="sem-pill sem-mute">练习 {{ c.exercises }}</span>
@@ -180,6 +180,7 @@ function clear() { ins.student = null; ins.section = null; ins.rewritten = false
   .c-title { grid-column: 1 / -1; }
   .c-turns { text-align: left; color: var(--text-muted); }
   .tbar { display: none; }
+  .turns { display: inline; }
   .u { display: inline; }
   .c-time { grid-column: 4; }
   .go { display: none; }
@@ -199,7 +200,9 @@ function clear() { ins.student = null; ins.section = null; ins.rewritten = false
 .rw-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--seal); flex-shrink: 0; }
 .counts .rw :deep(svg) { color: var(--seal); }
 .c-turns { white-space: nowrap; color: var(--ink-text); font-weight: 600; }
-.tbar { display: inline-block; width: 72px; height: 6px; margin-right: 10px; border-radius: 3px; background: var(--fill-strong); vertical-align: middle; overflow: hidden; }
+/* 第 15 轮 R15-01：小条与数字各占固定列，条的左端对齐 */
+.turns { display: inline-grid; grid-template-columns: 72px 3.6em; align-items: center; gap: 10px; text-align: right; }
+.tbar { display: block; width: 72px; height: 6px; border-radius: 3px; background: var(--fill-strong); vertical-align: middle; overflow: hidden; }
 .tbar i { display: block; height: 100%; border-radius: inherit; background: var(--ink); }
 .pager { justify-content: center; margin-top: 12px; }
 .go a { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: var(--text-muted); }
