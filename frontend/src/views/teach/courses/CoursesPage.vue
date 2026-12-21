@@ -115,7 +115,7 @@ async function create() {
             <span role="columnheader">课程</span>
             <span role="columnheader" class="c-lec">讲义</span>
             <span role="columnheader">学生</span>
-            <span role="columnheader">待确认</span>
+            <span role="columnheader" class="cnt">待确认</span>
             <span role="columnheader">近 7 天提问</span>
             <span role="columnheader" class="c-scope">开放给</span>
             <span role="columnheader" class="c-upd">最后更新</span>
@@ -127,9 +127,9 @@ async function create() {
             </span>
             <span class="c-lec num" role="cell">{{ c.lectures }}</span>
             <span class="c-stu num" :class="{ dim: !c.students }" role="cell"><b>{{ c.students }}</b><span class="unit">人</span></span>
-            <span class="c-pend" role="cell">
-              <span v-if="c.pending" class="sem-pill sem-ochre num" data-test="course-pending">{{ c.pending }} 条</span>
-              <span v-else class="dim">—</span>
+            <span class="c-pend cnt" role="cell">
+              <span v-if="c.pending" class="slot sem-ochre num" data-test="course-pending">{{ c.pending }} 条</span>
+              <span v-else class="slot zero num">0</span>
             </span>
             <span v-if="!c.active_7d" class="c-act" role="cell"><span class="dim">—</span></span>
             <span v-else class="c-act" role="cell" :title="`近 7 天每天来提问的学生数：${(c.active_week || []).join('、')}`">
@@ -158,7 +158,7 @@ async function create() {
               </span>
               <span class="c-lec num" role="cell">{{ c.lectures }}</span>
               <span class="c-stu num" role="cell"><b>{{ c.students }}</b><span class="unit">人</span></span>
-              <span class="c-pend" role="cell"><span class="dim">—</span></span>
+              <span class="c-pend cnt" role="cell"><span class="slot zero num">—</span></span>
               <span class="c-act" role="cell"><span class="dim">—</span></span>
               <span class="c-scope" role="cell"><span class="pill muted">已归档</span></span>
               <span class="c-upd" role="cell">{{ fmtDay(c.updated_at) }}</span>
@@ -215,6 +215,7 @@ async function create() {
 .unit { margin-left: 2px; font-size: var(--fs-footnote); color: var(--text-muted); }
 .c-act { display: inline-flex; align-items: center; gap: 10px; white-space: nowrap; font-size: var(--fs-footnote); color: var(--text-muted); }
 .c-act b { color: var(--ink-text); font-size: var(--fs-callout); font-weight: 700; }
+.c-pend .slot { min-width: 52px; }
 .dim { color: var(--text-dim); }
 .dim b { color: var(--text-dim); }
 .spark { flex-shrink: 0; overflow: visible; }

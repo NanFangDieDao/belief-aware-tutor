@@ -90,7 +90,7 @@ async function practice(sec: ProgressSection) {
       <Icon name="book" :size="28" /><p>还没有可学的讲义</p>
     </div>
     <div v-if="data?.lectures.length" class="lecs">
-    <section v-for="lec in data.lectures" :key="lec.id" class="surface panel lec rise">
+    <section v-for="(lec, li) in data.lectures" :key="lec.id" class="surface panel lec rise" :style="{ '--li': Math.min(li, 8) }">
       <div class="panel-head sem-head">
         <h2 class="sem-h"><span class="sem-ic"><Icon name="book" :size="13" /></span>{{ lec.title }}</h2>
         <span class="lec-prog"><i class="bar" aria-hidden="true"><i :style="{ width: `${(100 * touched(lec.sections)) / Math.max(1, lec.sections.length)}%` }" /></i><span class="num">{{ touched(lec.sections) }}/{{ lec.sections.length }} 节学过</span></span>
@@ -129,7 +129,10 @@ async function practice(sec: ProgressSection) {
 .lecs { display: grid; gap: 16px; }
 .lec-prog { display: inline-flex; align-items: center; gap: 10px; font-size: var(--fs-footnote); color: var(--text-muted); font-weight: 600; }
 .lec-prog .bar { display: block; width: 160px; height: 6px; border-radius: 3px; background: var(--fill-strong); overflow: hidden; }
-.lec-prog .bar > i { display: block; height: 100%; border-radius: 3px; background: var(--ink); transition: width 0.8s var(--ease-out); }
+.lec-prog .bar > i { display: block; height: 100%; border-radius: 3px; background: var(--ink); transition: width 0.8s var(--ease-out); transform-origin: left; animation: lec-grow 0.6s var(--spring-soft) backwards; animation-delay: calc(var(--li, 0) * 40ms + 200ms); }
+/* 第 15 轮 R15-06：每份讲义的进度条从 0 长出来，按讲义先后错开 40ms */
+@keyframes lec-grow { from { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .lec-prog .bar > i { animation: none; } }
 .sec { display: flex; align-items: center; gap: 12px; min-height: 44px; }
 .n { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: var(--surface-2); color: var(--text-muted); font-family: var(--font-display); font-size: var(--fs-footnote); font-weight: 600; flex-shrink: 0; }
 /* 节号圆标：学过、练过墨蓝淡底，建议巩固赭淡底（提醒），未开始保持灰 */

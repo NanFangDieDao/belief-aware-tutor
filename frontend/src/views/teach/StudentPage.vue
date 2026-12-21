@@ -1,21 +1,19 @@
 <script setup lang="ts">
-// 学生页（DOC-07 3.0 第 5.4 节，FR-DSH-06）：学习进度（同学生视图，另显示误解）、误解变化、练习记录、对话列表。
+// 学生页（DOC-07 3.0 第 5.4 节，FR-DSH-06）：学习进度（同学生视图，另显示误解）、误解变化（第 15 轮改为时间线）、练习记录、对话列表。
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import EChart from '@/components/EChart.vue'
 import Icon from '@/components/Icon.vue'
+import MuTimeline from '@/components/charts/MuTimeline.vue'
 import PageBand from '@/components/PageBand.vue'
 import StatTile from '@/components/StatTile.vue'
 import { api } from '@/api/client'
 import type { StudentDetail } from '@/api/types'
-import { stagger, useMotion } from '@/composables/useMotion'
-import { chartColors } from '@/composables/useTheme'
+import { stagger } from '@/composables/useMotion'
 import { useAuth } from '@/stores/auth'
 import { fmtTime, toastError } from '@/ui'
 
 const route = useRoute()
 const auth = useAuth()
-const motion = useMotion()
 const d = ref<StudentDetail | null>(null)
 onMounted(async () => {
   try { d.value = await api.get<StudentDetail>(`/courses/${auth.course?.id}/students/${route.params.uid}`) } catch (e) { toastError(e) }
@@ -30,37 +28,9 @@ const cleared = computed(() => (d.value?.misconceptions || []).filter((m) => !m.
 const turns = computed(() => (d.value?.conversations || []).reduce((a, c) => a + (c.turns || 0), 0))
 const lastSeen = computed(() => (d.value?.conversations || []).map((c) => c.last_active_at).filter(Boolean).sort().pop())
 const passed = computed(() => (d.value?.exercises || []).filter((e) => e.passed).length)
-// 误解变化：每个误解一条线，横轴为时间顺序的估计点，纵轴为持有程度，虚线为活跃阈值
-const shown = computed(() => (d.value?.misconceptions || []).slice(0, 6))
-// 全部估计点在两天之内时横轴按时刻标注，否则按日期
-const sameDay = computed(() => {
-  const ts = shown.value.flatMap((m) => m.points.map((p) => Date.parse(p.at)))
-  return ts.length > 0 && Math.max(...ts) - Math.min(...ts) < 2 * 86400e3
-})
-// 第 14 轮：误解变化只用墨蓝的深浅区分（深、中、浅），再配线型与标记形状
-const INKS = ['#1f3a93', '#4d66b5', '#8797cf']
-const DASH = ['solid', 'dashed', 'dotted'] as const
-const SYMS = ['circle', 'rect', 'triangle', 'diamond']
-const option = computed(() => {
-  const c = chartColors()
-  return {
-    ...motion.drawLine(),
-    grid: { left: 32, right: 12, top: 34, bottom: 26 },
-    legend: { type: 'scroll', top: 0, left: 0, right: 0, itemWidth: 24, itemHeight: 8, pageIconSize: 10, formatter: (n: string) => (n.length > 14 ? n.slice(0, 14) + '…' : n) },
-    tooltip: { trigger: 'item', formatter: (p: { seriesName: string; data: [string, number] }) => `${p.seriesName}<br/>${fmtTime(p.data[0])}：${p.data[1].toFixed(2)}` },
-    xAxis: { type: 'time', axisLabel: { formatter: sameDay.value ? '{HH}:{mm}' : '{MM}-{dd}', hideOverlap: true }, splitLine: { show: false } },
-    yAxis: { type: 'value', min: 0, max: 1, interval: 0.5, axisLine: { show: false } },
-    // 仍有误解的实线、已消除的淡一些，各条靠墨蓝深浅、线型与标记区分，悬停时其余变淡
-    series: shown.value.map((m, i) => ({
-      name: m.text, type: 'line', step: 'end', symbol: SYMS[i % SYMS.length], symbolSize: 6, data: m.points.map((p) => [p.at, p.level]),
-      lineStyle: { width: 2, color: INKS[i % INKS.length], type: DASH[i % DASH.length], opacity: m.active ? 1 : 0.45 }, itemStyle: { color: INKS[i % INKS.length], opacity: m.active ? 1 : 0.45 },
-      emphasis: { focus: 'series', lineStyle: { width: 3, opacity: 1 } },
-      markLine: i === 0 ? { silent: true, symbol: 'none', data: [{ yAxis: 0.5 }], lineStyle: { color: c.dim, type: 'dashed' },
-                            label: { formatter: '仍有误解', position: 'insideStartTop', color: c.muted, fontSize: 11 } } : undefined,
-    })),
-  }
-})
-const chartLabel = computed(() => '误解变化：' + shown.value.map((m) => `${m.text} 从 ${m.points[0]?.level} 到 ${m.points[m.points.length - 1]?.level}`).join('；'))
+// 误解变化（第 15 轮 R15-06）：一行一个误解的时间线，仍有的排在前面
+const tlRows = computed(() => [...(d.value?.misconceptions || [])].sort((a, b) => Number(b.active) - Number(a.active))
+  .map((m) => ({ key: m.mu_id, label: m.text, active: m.active, where: m.section ? `《${m.lecture}》${m.section}` : m.topic || '', points: m.points })))
 </script>
 
 <template>
@@ -99,14 +69,7 @@ const chartLabel = computed(() => '误解变化：' + shown.value.map((m) => `${
         <section class="surface panel rise" style="--i: 1">
           <div class="panel-head sem-head"><h2 class="sem-h"><span class="sem-ic"><Icon name="question" :size="13" /></span>误解变化</h2></div>
           <template v-if="d.misconceptions.length">
-            <EChart :option="option" :label="chartLabel" :height="220" />
-            <ul class="grouped mlist">
-              <li v-for="m in d.misconceptions" :key="m.mu_id">
-                <span class="m-t">{{ m.text }}</span>
-                <span v-if="m.active" class="tag pr"><i class="dot" aria-hidden="true" />仍有误解</span><span v-else class="tag ok">已消除</span>
-                <div class="dim">{{ m.section ? `《${m.lecture}》${m.section}` : m.topic }}</div>
-              </li>
-            </ul>
+            <MuTimeline :rows="tlRows" :conversations="d.conversations" />
           </template>
           <p v-else class="empty">还没有误解记录</p>
         </section>

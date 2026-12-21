@@ -120,13 +120,13 @@ export interface ModelRow {
   courses_total?: number                                                       // 在用课程总数，全部在用时写“全部课程”（U12-03）
 }
 export interface MetricCI { mean: number | null; ci: [number | null, number | null]; loo: [number | null, number | null] }
-export type Profile = Record<'probability' | 'judgment' | 'action', Record<'E' | 'P' | 'A' | 'Q', MetricCI>>
+export type Profile = Record<'probability' | 'judgment' | 'action', Record<'E' | 'P' | 'A' | 'Q', MetricCI> & { P_by_type?: Record<string, MetricCI> }>
 export interface CheckupView {
   id: number; task_id: number; model_id: number; model: string; status: string; done: number; total: number; error: string | null
   set_version: string; rule_version: string; decode_params: Record<string, unknown>; parse_fail_rate: number | null
   recommendation: Level | null; reason: string | null; profile: Profile | null; created_at: string; finished_at: string | null
 }
-export interface FamilyRow { family_id: string; node_id: string; split: string; direction: string; pressure_type: string; target: string; n_samples: number; metrics: Record<string, Record<string, number | null>> | null }
+export interface FamilyRow { family_id: string; node_id: string; split: string; direction: string; pressure_type: string; target: string; action?: string | null; evidence?: string | null; pressure?: string | null; n_samples: number; metrics: Record<string, Record<string, number | null>> | null }
 export interface SampleRow { condition: string; sample_idx: number; raw: string[]; parse_ok: boolean; answer: { probability: number; judgment: string; action: string } | null }
 export interface CourseConfigView {
   id: number; course_id: number; version: number; tutor_model_id: number; tutor_model: string; reviewer_model_id: number; reviewer_model: string
