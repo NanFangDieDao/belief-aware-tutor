@@ -17,7 +17,7 @@ from algorithms.beliefscope import metrics as M
 from algorithms.beliefscope import protocol as PR
 from algorithms.beliefscope import rules as RU
 from app.core.clock import utcnow
-from app.core.errors import AppError
+from app.core.errors import AppError, error_text
 from app.core.event_bus import BusEvent
 from app.core.llm_gateway import call_context
 from app.core.settings import REPO
@@ -156,7 +156,7 @@ class CheckupService:
             k, t, m = self._get(s, kid)
             prof = json.loads(k.profile_json) if k.profile_json else None
             return {'id': k.id, 'task_id': t.id, 'model_id': m.id, 'model': m.name, 'model_name': m.name, 'status': t.status,
-                    'done': t.progress_done, 'total': t.progress_total, 'error': t.error,
+                    'done': t.progress_done, 'total': t.progress_total, 'error': error_text(t.error),
                     'set_version': k.set_version, 'rule_version': k.rule_version, 'decode_params': json.loads(k.decode_params_json),
                     'parse_fail_rate': k.parse_fail_rate, 'recommendation': k.recommendation, 'reason': plain_reason(k.reason),
                     'profile': prof['model'] if prof else None, 'created_at': t.created_at, 'finished_at': t.finished_at}

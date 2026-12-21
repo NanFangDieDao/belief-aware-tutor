@@ -30,6 +30,6 @@ setAuthLostHandler(() => {
   auth.me = null
   if (router.currentRoute.value.path === '/login') return
   router.push({ path: '/login', query: { next: router.currentRoute.value.fullPath } })
-  if (was) toastInfo('请重新登录')                 // 真的过期（如账号被作废）才提示一次
+  if (was) toastInfo('登录已失效，请重新登录')       // 真的过期（如账号被作废）才提示一次
 })
 app.mount('#app')

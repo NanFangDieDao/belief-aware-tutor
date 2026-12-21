@@ -7,6 +7,7 @@ import AppSidebar from '@/components/AppSidebar.vue'
 import ChatSidebar from '@/components/ChatSidebar.vue'
 import AppToolbar from '@/components/AppToolbar.vue'
 import NoCourse from '@/components/teach/NoCourse.vue'
+import OfflineBar from '@/components/OfflineBar.vue'
 import { compact, inlineTitle, isSidebarShortcut, showInlineTitle, sidebarOpen, toggleSidebar } from '@/composables/useShell'
 import { NAV } from '@/nav'
 import { useAuth } from '@/stores/auth'
@@ -43,6 +44,7 @@ function onKey(e: KeyboardEvent) { if (e.key === 'Escape' && compact.value && si
 </script>
 
 <template>
+  <OfflineBar />
   <RouterView v-if="bare" />
   <div v-else class="shell" :class="{ 'no-sidebar': !withSidebar || !sidebarOpen }" @keydown="onKey">
     <a class="skip" href="#main">跳到主要内容</a>

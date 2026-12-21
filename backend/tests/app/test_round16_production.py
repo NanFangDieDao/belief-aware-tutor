@@ -142,3 +142,13 @@ def test_new_course_gets_default_config_when_model_ready(prod, lead, monkeypatch
     cfg = client.get(f'{API}/courses/{r.json()["id"]}/config').json()
     assert cfg['tutor_model_id'] == cfg['reviewer_model_id'] and cfg['guard_level'] == 'auto'
     assert client.get(f'{API}/setup').json()['configured'] == 1
+
+
+def test_task_error_text_is_human_readable():
+    """R16-08：任务记录里的错误码或异常类名不直接显示给老师。"""
+    from app.core.errors import error_text
+    assert error_text(None) is None
+    assert error_text('E_CONFIG_INVALID') == '课程设置里的模型不可用'
+    assert error_text('KeyError') == '中途出错，已完成的部分保留，可以续跑。'
+    assert error_text('httpx.ReadTimeout') == '中途出错，已完成的部分保留，可以续跑。'
+    assert error_text('有 2 项没完成，可以续跑') == '有 2 项没完成，可以续跑'

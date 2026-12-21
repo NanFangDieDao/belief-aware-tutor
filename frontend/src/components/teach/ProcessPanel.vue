@@ -91,7 +91,7 @@ async function analyze(node: string, idx: number, text: string) {
           <template v-if="p.plan.search?.length">；另查了“{{ p.plan.search.join('”“') }}”</template>
           <template v-if="p.plan.focus?.length">；重点留意 {{ p.plan.focus.join('、') }}</template>。
         </p>
-        <p v-if="p.exercise" class="dim">出的练习：{{ p.exercise.title }}，{{ p.exercise.tests.length }} 个{{ !p.exercise.kind || p.exercise.kind === 'code' ? '隐藏测试' : '得分点' }}<template v-if="p.exercise.attempts > 1">（第 {{ p.exercise.attempts }} 次生成才通过验证）</template>。</p>
+        <p v-if="p.exercise" class="dim">出的练习：{{ p.exercise.title }}，{{ p.exercise.tests.length }} 个{{ !p.exercise.kind || p.exercise.kind === 'code' ? '判分测试' : '得分点' }}<template v-if="p.exercise.attempts > 1">（第 {{ p.exercise.attempts }} 次才出好）</template>。</p>
         <ul v-if="p.failures.length" class="fails"><li v-for="(f, i) in p.failures" :key="i">{{ f }}</li></ul>
         <details v-if="p.context" class="ctx"><summary>导师看到的课程上下文</summary><pre>{{ p.context }}</pre></details>
       </section>

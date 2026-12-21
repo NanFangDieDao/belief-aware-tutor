@@ -77,3 +77,27 @@ router.beforeEach(async (to) => {
   if (cid && cid !== auth.course?.id && auth.me.courses.some((c) => c.id === cid)) auth.selectCourse(cid)
   return true
 })
+
+// 网页标题（R16-08）：按所在页面给出“页面 · 课程辅导”，与侧栏名称一致
+const TITLES: [RegExp, string][] = [
+  [/^\/login/, '登录'],
+  [/^\/learn\/progress/, '学习进度'],
+  [/^\/learn/, '对话'],
+  [/^\/teach\/students\/groups/, '班级'],
+  [/^\/teach\/students\/accounts/, '学生账号'],
+  [/^\/teach\/students/, '学生'],
+  [/^\/teach\/conversations/, '对话记录'],
+  [/^\/teach\/courses\/\d+\/lectures/, '讲义'],
+  [/^\/teach\/courses/, '课程'],
+  [/^\/teach\/settings\/checkups/, '体检报告'],
+  [/^\/teach\/settings\/compare/, '对比体检'],
+  [/^\/teach\/settings\/models/, '模型与体检'],
+  [/^\/teach\/settings\/teachers/, '教师账号'],
+  [/^\/teach\/settings\/export/, '数据导出'],
+  [/^\/teach$/, '学情'],
+]
+router.afterEach((to) => {
+  const notFound = to.matched.some((r) => r.path === '/:pathMatch(.*)*')
+  const hit = notFound ? '页面不存在' : TITLES.find(([re]) => re.test(to.path))?.[1]
+  document.title = hit ? `${hit} · 课程辅导` : '课程辅导'
+})

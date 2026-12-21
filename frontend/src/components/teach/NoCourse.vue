@@ -4,16 +4,26 @@
 import EmptyState from '@/components/EmptyState.vue'
 import Icon from '@/components/Icon.vue'
 import PageBand from '@/components/PageBand.vue'
+import SettingsTabs from '@/components/teach/SettingsTabs.vue'
+import StudentsTabs from '@/components/teach/StudentsTabs.vue'
+import { useRoute } from 'vue-router'
+
+// 设置、学生下的页面保留顶部分页，没有课程时也能切到教师账号、学生账号
+const path = useRoute().path
+const inSettings = path.startsWith('/teach/settings')
+const inStudents = path === '/teach/students'
 
 defineProps<{ title: string; icon?: string }>()
 </script>
 
 <template>
   <div class="page">
+    <SettingsTabs v-if="inSettings" />
+    <StudentsTabs v-else-if="inStudents" />
     <PageBand :title="title" light />
     <section class="surface panel">
       <EmptyState :icon="icon || 'book'" title="还没有课程">
-        <RouterLink class="btn btn-primary" to="/teach/courses">新建课程<Icon name="arrow" :size="15" /></RouterLink>
+        <RouterLink class="btn btn-primary" to="/teach/courses?new=1">新建课程<Icon name="arrow" :size="15" /></RouterLink>
       </EmptyState>
     </section>
   </div>

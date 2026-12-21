@@ -32,7 +32,7 @@ from algorithms.kb_builder import structure as ST
 from algorithms.kb_builder import verify as VF
 from app.core import doc_parser
 from app.core.clock import utcnow
-from app.core.errors import AppError
+from app.core.errors import AppError, error_text
 from app.core.event_bus import BusEvent
 from app.core.llm_gateway import ModelError, call_context
 from app.core.retrieval_index import to_blob
@@ -791,7 +791,7 @@ class LectureService:
             status = {'paused': 'building'}.get(t.status, t.status)          # 任务失败或取消时版本随之
         return {'id': v.id, 'version_no': v.version_no, 'file_name': v.file_name, 'file_type': v.file_type, 'size_bytes': v.size_bytes,
                 'note': v.note, 'status': status, 'error_code': v.error_code,
-                'error': v.error or (t.error if t is not None and status == 'failed' else None), 'summary': _l(v.summary_json),
+                'error': error_text(v.error or (t.error if t is not None and status == 'failed' else None)), 'summary': _l(v.summary_json),
                 'task': {'id': t.id, 'status': t.status, 'done': t.progress_done, 'total': t.progress_total} if t else None,
                 'queue_ahead': self.runner.queue_ahead(s, t) if self.runner and t is not None else None,
                 'created_at': v.created_at, 'finished_at': v.finished_at, 'stream': f'/api/v1/lecture-versions/{v.id}/stream'}

@@ -48,7 +48,7 @@ const on = (k: number) => ({ on: step.value >= k })
 </script>
 
 <template>
-  <div ref="root" class="win" role="group" aria-label="演示：学生问快速排序的复杂度，导师引用讲义回答；学生坚持错误说法时，导师划掉旧说法并给出更正。" @mouseenter="pause" @mouseleave="resume">
+  <div ref="root" class="win" role="group" aria-label="一段辅导对话：学生问快速排序的复杂度，导师引用讲义回答；学生坚持错误说法时，导师划掉旧说法并给出更正。" @mouseenter="pause" @mouseleave="resume">
     <div class="bar" aria-hidden="true">
       <span class="dots"><i /><i /><i /></span>
       <span class="title">数据结构 · 排序</span>

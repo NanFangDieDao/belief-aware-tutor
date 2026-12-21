@@ -1,4 +1,5 @@
 """统一错误码（DOC-05 第 6 节）。服务层抛 AppError，接口层统一转为 {"error": {...}}。"""
+import re
 
 STATUS = {
     'E_AUTH_REQUIRED': 401, 'E_AUTH_INVALID': 401, 'E_AUTH_LOCKED': 429, 'E_FORBIDDEN': 403,
@@ -41,3 +42,14 @@ class AppError(Exception):
 
     def body(self):
         return {'error': {'code': self.code, 'message': self.message, 'detail': self.detail}}
+
+
+def error_text(err: str | None) -> str | None:
+    """任务记录里的错误（错误码、异常类名或已写好的中文）转成给人看的一句话（R16-08）。"""
+    if not err:
+        return None
+    if err in MESSAGES:
+        return MESSAGES[err]
+    if re.fullmatch(r'[A-Za-z_][\w.]*', err):
+        return '中途出错，已完成的部分保留，可以续跑。'
+    return err
