@@ -39,6 +39,9 @@ export function useInView(el: Ref<HTMLElement | undefined>, threshold = 0.15) {
   return shown
 }
 
+/** 指针离视口顶部不到这么远时，提示框改放到下方：顶部有 76px 的吸顶工具栏，提示框最高约 150px。 */
+const TOP_ROOM = 260
+
 /** 悬停聚焦：当前项 id 与提示框位置（相对图表容器）。 */
 export function useHoverTip(box: Ref<HTMLElement | undefined>) {
   const hover = ref<string | null>(null)
@@ -48,7 +51,7 @@ export function useHoverTip(box: Ref<HTMLElement | undefined>) {
     const r = box.value?.getBoundingClientRect()
     if (!r) return
     const x = e.clientX - r.left
-    tip.value = { x, y: e.clientY - r.top, flip: x > r.width - 260, below: e.clientY < 200 }
+    tip.value = { x, y: e.clientY - r.top, flip: x > r.width - 260, below: e.clientY < TOP_ROOM }
   }
   /** 键盘聚焦时，把提示框放在元素旁边。 */
   function focusAt(el: HTMLElement, id: string) {
@@ -57,7 +60,7 @@ export function useHoverTip(box: Ref<HTMLElement | undefined>) {
     const b = el.getBoundingClientRect()
     if (!r) return
     const x = b.left - r.left + b.width / 2
-    tip.value = { x, y: b.top - r.top + b.height / 2, flip: x > r.width - 260, below: b.top < 200 }
+    tip.value = { x, y: b.top - r.top + b.height / 2, flip: x > r.width - 260, below: b.top < TOP_ROOM }
   }
   const leave = () => { hover.value = null }
   return { hover, tip, move, focusAt, leave }

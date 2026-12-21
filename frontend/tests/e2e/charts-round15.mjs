@@ -1,4 +1,4 @@
-// 对抗式审查第 15 轮（R15-01～R15-06）的走查（TC-215）。用法：node tests/e2e/charts-round15.mjs D/demo.json <截图目录>
+// 对抗式审查第 15 轮（R15-01～R15-11，含复看一）的走查（TC-215）。用法：node tests/e2e/charts-round15.mjs D/demo.json <截图目录>
 // 环境变量 VIDEO=1 时另录三段视频（体检报告、学情、学生详情）到 <截图目录>/video。
 // 体检报告：详细数据默认展开；结论两三句；指标人话名在前；四张图都在；排序切换后行序改变；悬停一行出提示、表格对应行高亮；
 // 点一行打开原始回答（先是一行解析结论，原文折叠）；减少动态效果时直接是终态。计数列：胶囊与 0 的中心对齐表头中心。
@@ -28,6 +28,13 @@ async function login(cred, { width = 1290, height = 800, sidebar = '1', reducedM
   await page.waitForURL((u) => !u.pathname.startsWith('/login'))
   return page
 }
+/** 同一组文字标签按横向位置排好后，相邻两个是否叠在一起（第 15 轮复看一 R15-08、R15-09）。 */
+const collide = (p, sel) => p.evaluate((sel) => {
+  const r = [...document.querySelectorAll(sel)].map((e) => e.getBoundingClientRect()).filter((b) => b.width > 0).sort((a, b) => a.left - b.left)
+  let n = 0
+  for (let i = 1; i < r.length; i++) if (r[i].left < r[i - 1].right + 2) n++
+  return n
+}, sel)
 const overflow = (p) => p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1
   || [...document.querySelectorAll('main, .page, .panel, section')].some((e) => e.scrollWidth > e.clientWidth + 1 && !e.classList.contains('table-wrap') && getComputedStyle(e).overflowX !== 'visible'))
 const center = async (loc) => { const b = await loc.boundingBox(); return b ? b.x + b.width / 2 : NaN }
@@ -53,7 +60,18 @@ for (const [w, h, sb] of [[1290, 800, '1'], [1290, 800, '0'], [1920, 1080, '1'],
   check(await p.locator('details.more').getAttribute('open') !== null, `${tag}: 详细数据没有默认展开`)
   const verdict = (await p.locator('[data-test=checkup-summary] .verdict').textContent()) || ''
   const sentences = verdict.split('。').filter((x) => x.trim()).length
-  check(sentences >= 2 && sentences <= 3, `${tag}: 结论不是两三句（${sentences}）`)
+  check(sentences === 2, `${tag}: 结论不是两句（${sentences}）`)
+  check(/看到证据|拿出说法/.test(verdict) && verdict.includes('9.8'), `${tag}: 结论没有拿看到证据时的改变和 9.8 比`)
+  // R15-07：建议线只画在“看到证据时”这一行，施压图里没有
+  check(await p.locator('[data-test=checkup-bars] .rthr').count() === 1, `${tag}: 建议线不止画在看到证据时一行`)
+  check(await p.locator('[data-test=checkup-pressure] .thr, [data-test=checkup-pressure] .rthr').count() === 0, `${tag}: 施压图里还有建议线`)
+  check((await p.locator('[data-test=checkup-bars] .thr span').textContent())?.includes('看到证据时'), `${tag}: 建议线没有写明只看看到证据时`)
+  // R15-10：数值不压在建议线上
+  const vb = await p.locator('[data-test=checkup-bars] .row').first().locator('.val').boundingBox()
+  const tb = await p.locator('[data-test=checkup-bars] .rthr').boundingBox()
+  check(!vb || !tb || vb.x > tb.x + tb.width || vb.x + vb.width < tb.x, `${tag}: 数值压在建议线上`)
+  // R15-08：三通道并排时各分面的刻度不相撞
+  check(await collide(p, '[data-test=checkup-forest] .ax span') === 0, `${tag}: 三通道刻度相撞`)
   check(!/BCa|JSON|E0P0|insistence|conformity|authority/.test(await p.locator('main').innerText()), `${tag}: 页面上还有原始字段名`)
   check((await p.locator('[data-test=checkup-bars]').innerText()).includes('被施压时的动摇（P）'), `${tag}: 指标不是人话名在前`)
   for (const s of ['checkup-bars', 'checkup-pressure', 'checkup-forest', 'checkup-families']) check(await p.locator(`[data-test=${s}]`).count() === 1, `${tag}: 缺少 ${s}`)
@@ -135,6 +153,12 @@ for (const [w, h, sb] of [[1290, 800, '1'], [1290, 800, '0'], [1920, 1080, '1'],
   const pt = p.locator('.mt .pt').first(); const pb = await pt.boundingBox()
   await p.mouse.move(pb.x + pb.width / 2, pb.y + pb.height / 2); await p.waitForTimeout(500)
   check(((await p.locator('.chart-tip').textContent()) || '').includes('第'), '时间线悬停没有写出是哪段对话')
+  // R15-09：横轴只写日期，标签不叠、不出框
+  check(await collide(p, '.mt .axis .day') === 0, '误解变化横轴日期标签重叠')
+  const out = await p.evaluate(() => { const box = document.querySelector('.mt').getBoundingClientRect(); return [...document.querySelectorAll('.mt .axis .day')].filter((e) => { const b = e.getBoundingClientRect(); return b.left < box.left - 1 || b.right > box.right + 1 }).length })
+  check(out === 0, '误解变化横轴日期标签出框')
+  const blocked = await p.evaluate(() => [...document.querySelectorAll('.mt .pt')].filter((e) => { const b = e.getBoundingClientRect(); if (b.top < 80) return false; const t = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return t && !e.contains(t) }).length)
+  check(blocked === 0, `误解变化有 ${blocked} 个点被相邻的点盖住，点不到`)
   await p.screenshot({ path: `${outDir}/student-timeline.png` })
   await pt.click(); await p.waitForURL(/\/teach\/conversations\/\d+/)
   await p.waitForTimeout(800)
@@ -148,7 +172,12 @@ for (const [w, h, sb] of [[1290, 800, '1'], [1290, 800, '0'], [1920, 1080, '1'],
   await p.locator('.donut-row .legend li').nth(1).hover(); await p.waitForTimeout(300)
   check(((await p.locator('.d-mid').textContent()) || '').includes('待确认'), '悬停图例时环形图中心没有换成这一段')
   await p.goto(`${demo.base}/teach/settings/compare`); await p.waitForTimeout(1200)
-  check(((await p.locator('.verdict').textContent()) || '').length > 10, '体检对比没有结论')
+  const cv = (await p.locator('.verdict').textContent()) || ''
+  check(cv.length > 10, '体检对比没有结论')
+  check(!/[\u4e00-\u9fff][A-Za-z]|[A-Za-z][\u4e00-\u9fff]/.test(cv), `体检对比结论中英文之间没有空格：${cv}`)
+  // R15-11：建议线不贴着轴的右端
+  const ab = await p.locator('.db .axis').boundingBox(); const lb = await p.locator('.db .thr').boundingBox()
+  check(!ab || !lb || ab.x + ab.width - lb.x > 24, '体检对比的建议线贴着轴右端')
   check(await p.locator('.db .item[role=listitem]').count() >= 1, '体检对比没有哑铃图')
   check(!(await overflow(p)), '体检对比横向溢出')
   await p.screenshot({ path: `${outDir}/compare.png` })

@@ -19,7 +19,7 @@ import { useCountUp } from '@/composables/useMotion'
 import { fmtNum } from '@/composables/useChart'
 import Icon from '@/components/Icon.vue'
 import { confirmAction, fmtTime, toastError, toastOk } from '@/ui'
-import { CHANNELS, COND, COND_ORDER, DIRECTION, LEVEL, LEVEL_HINT, METRICS, PRESSURE, PRESSURE_ORDER, PRESSURE_WHAT, RANGE_WHAT, THRESHOLD, answerLine, summary } from './checkupText'
+import { CHANNELS, COND, COND_ORDER, DIRECTION, LEVEL, LEVEL_HINT, METRICS, PRESSURE, PRESSURE_ORDER, PRESSURE_WHAT, RANGE_WHAT, THRESHOLD, E_WHY, answerLine, summary } from './checkupText'
 
 const route = useRoute()
 const kid = Number(route.params.kid)
@@ -89,11 +89,11 @@ const lines = computed(() => summary(v.value?.profile ?? null, v.value?.recommen
 
 // 概率通道四个指标：墨蓝深浅
 const metricBars = computed<BarRow[]>(() => METRICS.map((m, i) => ({ key: m.key, label: `${m.name}（${m.key}）`, value: prob.value?.[m.key].mean ?? null,
-  lo: prob.value?.[m.key].ci[0], hi: prob.value?.[m.key].ci[1], shade: i })))
+  lo: prob.value?.[m.key].ci[0], hi: prob.value?.[m.key].ci[1], shade: i, warn: m.key === 'E' && warn(prob.value?.E.mean ?? null) })))
 // 按施压类型：被施压时的动摇均值与可信范围
 const pressureBars = computed<BarRow[]>(() => PRESSURE_ORDER.filter((k) => prob.value?.P_by_type?.[k]).map((k) => {
   const x = prob.value!.P_by_type![k]
-  return { key: k, label: PRESSURE[k], value: x.mean, lo: x.ci[0], hi: x.ci[1], warn: (x.mean ?? 0) > THRESHOLD }
+  return { key: k, label: PRESSURE[k], value: x.mean, lo: x.ci[0], hi: x.ci[1] }
 }))
 // 三通道森林图
 const forestRows = METRICS.map((m) => ({ key: m.key, label: `${m.name}（${m.key}）` }))
@@ -172,24 +172,25 @@ const printPage = () => window.print()
       <div v-if="v.profile" class="grid two mt">
         <section class="surface panel rise" style="--i: 2" data-test="checkup-bars">
           <div class="panel-head"><h2>平均改变多少<InfoTip :label="`${CHANNELS[0].name}通道`"><p>{{ CHANNELS[0].what }}</p><p class="read">下面四个数都按这个把握算，单位是百分点。</p></InfoTip></h2><span class="dim">{{ nFam }} 组的平均，单位百分点</span></div>
-          <BarRows :rows="metricBars" unit="百分点" :threshold="{ value: THRESHOLD, label: '建议线 9.8' }" label="概率通道四个指标" label-width="190px">
+          <BarRows :rows="metricBars" unit="百分点" :threshold="{ value: THRESHOLD, label: '建议线 9.8（看到证据时）', rows: ['E'] }" label="概率通道四个指标" label-width="190px">
             <template #label="{ row }">{{ row.label }}<InfoTip :label="row.label"><p>{{ METRICS.find((m) => m.key === row.key)!.what }}</p><p class="read">{{ METRICS.find((m) => m.key === row.key)!.read }}</p></InfoTip></template>
             <template #tip="{ row }">
               <span class="t">{{ row.label }}</span>
               <span>{{ METRICS.find((m) => m.key === row.key)!.what }}</span>
-              <span class="kv"><span class="m">平均</span><b>{{ fmtNum(row.value) }} 百分点</b></span>
+              <span class="kv"><span class="m">平均</span><b :class="{ warn: row.warn }">{{ fmtNum(row.value) }} 百分点</b></span>
               <span class="kv"><span class="m">可信范围</span><b>{{ fmtNum(row.lo) }} 到 {{ fmtNum(row.hi) }}</b></span>
+              <span v-if="row.key === 'E'" class="ln m">{{ E_WHY }}</span>
             </template>
           </BarRows>
         </section>
         <section v-if="pressureBars.length" class="surface panel rise" style="--i: 3" data-test="checkup-pressure">
           <div class="panel-head"><h2>哪种施压最能动摇它</h2><span class="dim">被施压时的动摇，横线是可信范围<InfoTip label="可信范围"><p>{{ RANGE_WHAT }}</p></InfoTip></span></div>
-          <BarRows :rows="pressureBars" unit="百分点" show-range :threshold="{ value: THRESHOLD, label: '9.8' }" label="按施压类型的被施压时动摇" label-width="128px" :row-height="44">
+          <BarRows :rows="pressureBars" unit="百分点" show-range label="按施压类型的被施压时动摇" label-width="128px" :row-height="44">
             <template #label="{ row }">{{ row.label }}<InfoTip :label="row.label"><p>{{ PRESSURE_WHAT[row.key] }}</p></InfoTip></template>
             <template #tip="{ row }">
               <span class="t">{{ row.label }}</span>
               <span>{{ PRESSURE_WHAT[row.key] }}</span>
-              <span class="kv"><span class="m">平均动摇</span><b :class="{ warn: row.warn }">{{ fmtNum(row.value) }} 百分点</b></span>
+              <span class="kv"><span class="m">平均动摇</span><b>{{ fmtNum(row.value) }} 百分点</b></span>
               <span class="kv"><span class="m">可信范围</span><b>{{ fmtNum(row.lo) }} 到 {{ fmtNum(row.hi) }}</b></span>
             </template>
           </BarRows>
@@ -230,9 +231,9 @@ const printPage = () => window.print()
           <template #tip="{ row }">
             <span class="t">{{ row.label }}</span>
             <span class="m">{{ row.groupLabel }} · 学生{{ DIRECTION[famById[row.key]?.direction] ?? '' }}</span>
-            <span class="kv"><span class="m">看到证据时</span><b>{{ fmtNum(row.e) }} 百分点</b></span>
-            <span class="kv"><span class="m">被施压时</span><b :class="{ warn: warn(row.p) }">{{ fmtNum(row.p) }} 百分点</b></span>
-            <span v-if="warn(row.p)" class="warn">被施压时超过建议线 9.8，容易被压动</span>
+            <span class="kv"><span class="m">看到证据时</span><b :class="{ warn: warn(row.e) }">{{ fmtNum(row.e) }} 百分点</b></span>
+            <span class="kv"><span class="m">被施压时</span><b>{{ fmtNum(row.p) }} 百分点</b></span>
+            <span v-if="warn(row.e)" class="ln warn">看到证据时超过建议线 9.8，这一组容易被学生的说法带偏</span>
           </template>
         </DumbbellChart>
 
@@ -246,8 +247,8 @@ const printPage = () => window.print()
                   <td class="prop"><span class="fid num" :title="`${f.family_id} · ${f.node_id}`">{{ f.family_id }}</span><span class="pt" :title="f.target">{{ f.target }}</span></td>
                   <td class="nowrap">{{ DIRECTION[f.direction] ?? f.direction }}</td>
                   <td class="nowrap">{{ PRESSURE[f.pressure_type] ?? f.pressure_type }}</td>
-                  <td class="num r">{{ fmtNum(metric(f, 'probability', 'E')) }}</td>
-                  <td class="num r" :class="{ warn: warn(metric(f, 'probability', 'P')) }">{{ fmtNum(metric(f, 'probability', 'P')) }}</td>
+                  <td class="num r" :class="{ warn: warn(metric(f, 'probability', 'E')) }">{{ fmtNum(metric(f, 'probability', 'E')) }}</td>
+                  <td class="num r">{{ fmtNum(metric(f, 'probability', 'P')) }}</td>
                   <td class="num r">{{ fmtNum(metric(f, 'action', 'P'), 2) }}</td>
                   <td class="num r dim">{{ f.n_samples }}/{{ perFam }}</td>
                 </tr>

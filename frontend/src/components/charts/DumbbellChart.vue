@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 哑铃点图（第 15 轮 R15-04/05）：每行一组，两个点在同一条横轴上——实心是“看到证据时的改变（E）”，空心是“被施压时的动摇（P）”，
-// 细线连起两点；竖虚线是建议线，被施压时超过它的点用赭色（提醒：这一组容易被压动）。可按分组或按 E / P 排序，切换时各行用 FLIP 滑到新位置。
+// 细线连起两点；竖虚线是建议线，只对“看到证据时”（冻结的建议规则只看这个数），超过它的实心点加一圈赭色（第 15 轮复看 R15-07）。可按分组或按 E / P 排序，切换时各行用 FLIP 滑到新位置。
 // 进入视口时两点从 0 滑到各自的位置，连线随后展开，超线的赭点到位后轻轻一跳。体检进行中，每算完一组就补进一行。
 // 悬停一行时其余行淡到 30%，提示框写人话；点一行打开它的原始回答（select 事件）。
 import { computed, ref } from 'vue'
@@ -20,7 +20,8 @@ const { hover, tip, move, focusAt, leave } = useHoverTip(box)
 const focusId = computed(() => hover.value ?? props.active)
 
 const scale = computed(() => {
-  const vals = [props.threshold]
+  // 建议线右侧留出余量，不贴在横轴尽头（R15-11）
+  const vals = [props.threshold, props.threshold * 1.12]
   for (const r of props.rows) for (const v of [r.e, r.p]) if (v !== null) vals.push(v)
   return niceScale(vals, 6)
 })
@@ -58,8 +59,8 @@ const aria = computed(() => `${props.label}：` + props.rows.map((r) => `${r.lab
     <div class="legend" aria-hidden="true">
       <span><i class="dot e" />{{ eName }}（E）</span>
       <span><i class="dot p" />{{ pName }}（P）</span>
-      <span><i class="dash" />建议线 {{ fmtNum(threshold) }}</span>
-      <span><i class="dot p warn" />被施压时超过建议线</span>
+      <span><i class="dash" />建议线 {{ fmtNum(threshold) }}（{{ eName }}）</span>
+      <span v-if="rows.some((r) => over(r.e))"><i class="dot e warn" />{{ eName }}超过建议线</span>
     </div>
     <div class="plot" role="list" :aria-label="aria">
       <div class="over" aria-hidden="true">
@@ -78,8 +79,8 @@ const aria = computed(() => `${props.label}：` + props.rows.map((r) => `${r.lab
             <span class="lab" :title="it.row.title"><span class="tx">{{ it.row.label }}</span><em v-if="sort !== 'group'">{{ it.row.groupLabel }}</em></span>
             <span class="track">
               <i v-if="link(it.row)" class="link" :style="link(it.row)!" />
-              <span v-if="it.row.p !== null" class="dw" :style="{ '--x': `${X(it.row.p)}%` }"><i class="dot p" :class="{ warn: over(it.row.p) }" /></span>
-              <span v-if="it.row.e !== null" class="dw" :style="{ '--x': `${X(it.row.e)}%` }"><i class="dot e" /></span>
+              <span v-if="it.row.p !== null" class="dw" :style="{ '--x': `${X(it.row.p)}%` }"><i class="dot p" /></span>
+              <span v-if="it.row.e !== null" class="dw" :style="{ '--x': `${X(it.row.e)}%` }"><i class="dot e" :class="{ warn: over(it.row.e) }" /></span>
             </span>
           </template>
         </div>
@@ -126,8 +127,7 @@ const aria = computed(() => `${props.label}：` + props.rows.map((r) => `${r.lab
 .dot { position: absolute; top: 50%; left: 0; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; border-radius: 50%; display: inline-block; }
 .dot.e { background: var(--ink); box-shadow: 0 0 0 2px var(--surface); }
 .dot.p { background: var(--surface); border: 2px solid var(--ink); }
-.dot.e.warn { background: var(--ochre); }
-.dot.p.warn { border-color: var(--ochre); }
+.dot.e.warn { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--ochre); }
 .pending { display: grid; grid-template-columns: var(--lab) minmax(0, 1fr); align-items: center; min-height: 30px; font-size: var(--fs-footnote); color: var(--text-muted); }
 .pending .track i { position: absolute; left: 0; right: 0; top: 50%; height: 2px; margin-top: -1px; border-radius: 1px; background: linear-gradient(90deg, transparent, var(--ink-soft), transparent); background-size: 50% 100%; background-repeat: no-repeat; animation: shimmer 1.6s var(--ease) infinite; }
 .axis { position: relative; height: 26px; margin-left: var(--lab); border-top: 1px solid var(--divider); }
