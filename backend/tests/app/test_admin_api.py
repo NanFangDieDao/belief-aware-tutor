@@ -200,6 +200,11 @@ def test_checkup_full_run(adm):
     with c.db.tx() as s:
         n_paused = s.scalar(select(func.count()).select_from(CheckupSample).where(CheckupSample.checkup_id == kid))
     assert n_paused == v['done']
+    # 进行中：已采完的语义族先有指标，其余为空（第 15 轮 R15-05，点图边跑边长）
+    part = client.get(f'{API}/checkups/{kid}/families').json()
+    full = [f for f in part if f['n_samples'] == 12]
+    assert full and all(f['metrics'] and 'probability' in f['metrics'] for f in full)
+    assert all(f['metrics'] is None for f in part if f['n_samples'] < 12)
     assert client.post(f'{API}/tasks/{tid}/resume').json()['status'] in ('queued', 'running', 'done')
     v = wait_status(client, kid, {'done', 'failed'})
     assert v['status'] == 'done', v
