@@ -70,7 +70,7 @@ def my_courses(archived: bool = False, p: Principal = Depends(require_role('T'))
 def create_course(body: CourseIn, p: Principal = Depends(require_role('T')), c=Depends(container)):
     src = body.copy_config_from if body.copy_config_from in p.course_ids else None
     out = c.auth.create_course(p, body.name, list(c.kb.unit_ids))
-    if body.with_sample:                                 # 示例讲义按需启用（FR-LEC-08，U4-02）
+    if body.with_sample and c.settings.sample_lectures:  # 示例讲义按需启用（FR-LEC-08，U4-02）；正式版不提供（R16-15）
         c.lectures.import_sample(out['id'])
     configured = False
     if src is not None:                                  # 沿用当前课程的设置作为 v1，建完即可用（U4-01）
@@ -83,7 +83,7 @@ def create_course(body: CourseIn, p: Principal = Depends(require_role('T')), c=D
                 configured = True
             except AppError:
                 configured = False                       # 模型已停用或连接失败：新课程留待教师手动设置
-    return {**out, 'configured': configured, 'with_sample': body.with_sample}
+    return {**out, 'configured': configured, 'with_sample': body.with_sample and c.settings.sample_lectures}
 
 
 @router.patch('/courses/{cid}', response_model=CourseOut)

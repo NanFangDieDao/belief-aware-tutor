@@ -45,6 +45,7 @@ class Settings:
     backup_dir: str = ''                   # 默认 <data_dir>/backups（DOC-11）
     backup_keep_days: int = 14
     backup_at: str = '04:00'               # 每日备份时刻（北京时间）
+    sample_lectures: bool = True           # 示例讲义（开发与测试用）；从环境变量读取时默认关闭，正式版不提供（R16-15）
 
     def __post_init__(self):
         self.db_path = self.db_path or os.path.join(self.data_dir, 'app.db')
@@ -56,5 +57,7 @@ class Settings:
     def from_env(cls, **overrides):
         base = {f.name: _env(f.name.upper(), f.default, type(f.default) if f.default is not None else str)
                 for f in dataclasses.fields(cls)}
+        if os.environ.get('BAT_SAMPLE_LECTURES') in (None, ''):
+            base['sample_lectures'] = False
         base.update(overrides)
         return cls(**base)

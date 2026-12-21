@@ -15,7 +15,7 @@ import ToolbarItems from '@/components/ToolbarItems.vue'
 import { stagger, useCountUp } from '@/composables/useMotion'
 import { useInView } from '@/composables/useChart'
 import { useAuth } from '@/stores/auth'
-import { chooseAction, fmtTime, toastError, toastOk } from '@/ui'
+import { chooseAction, fmtTime, toastError } from '@/ui'
 import { openTo, scopeEmpty, scopeLabel } from '@/utils/scope'
 
 const ACCEPT = '.pdf,.docx,.pptx,.md,.markdown,.txt'
@@ -48,18 +48,7 @@ onMounted(async () => {
   try { week.value = (await api.get<Overview>(`/courses/${auth.course?.id}/insights/overview`, { from: iso(new Date(to.getTime() - 6 * 86400e3)), to: iso(to) })).total } catch { week.value = null }
 })
 
-// 示例讲义是 Python 的常见误区，只在 Python 课程里提示（W10-08）
-const pythonCourse = computed(() => auth.course?.has_code !== false && (!auth.course?.domain || /python/i.test(auth.course.domain)))
-// 示例讲义按需启用（FR-LEC-08，U4-02）
-const hasSample = computed(() => !!items.value?.some((l) => l.is_sample))
-const enabling = ref(false)
-async function enableSample() {
-  enabling.value = true
-  try {
-    items.value = await api.post<LectureOut[]>(`/courses/${auth.course?.id}/lectures/sample`)
-    toastOk('已启用')
-  } catch (e) { toastError(e) } finally { enabling.value = false }
-}
+// 正式版不再提供“启用示例讲义”（第 16 轮 R16-15）；以前启用过的示例讲义照常列出
 
 async function send(file: File | undefined, force = false) {
   if (!file || sending.value) return
@@ -150,7 +139,6 @@ const scopeText = (l: LectureOut) => (l.scope.mode === 'course' ? '随课程' : 
 <template>
   <div class="lectures">
     <ToolbarItems area="trailing">
-      <button v-if="items && !hasSample && pythonCourse" class="btn btn-ghost" type="button" :disabled="enabling" @click="enableSample">{{ enabling ? '启用中…' : '启用示例讲义' }}</button>
       <button class="btn btn-primary" type="button" :disabled="!!sending" data-test="lecture-upload" @click="choose"><Icon name="plus" :size="15" />上传讲义…</button>
     </ToolbarItems>
     <input ref="picker" class="sr-only" type="file" :accept="ACCEPT" tabindex="-1" aria-hidden="true" @change="onPick">

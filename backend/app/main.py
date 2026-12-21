@@ -14,6 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app import __version__
 from app.api.routes import admin, auth, lecture, scope, tasks, teacher, tutor
 from app.container import Container
 from app.core.errors import AppError
@@ -41,7 +42,7 @@ def create_app(settings: Settings | None = None, container: Container | None = N
 
     # 接口文档默认关闭，开发时设 BAT_API_DOCS=1 打开（ADV-07）
     docs = settings.api_docs
-    app = FastAPI(title='信念感知编程辅导智能体', version='0.1.0', lifespan=lifespan,
+    app = FastAPI(title='课程辅导', version=__version__, lifespan=lifespan,
                   docs_url=f'{API}/docs' if docs else None, openapi_url=f'{API}/openapi.json' if docs else None, redoc_url=None)
 
     @app.middleware('http')

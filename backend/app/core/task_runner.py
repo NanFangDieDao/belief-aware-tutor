@@ -227,7 +227,7 @@ class TaskRunner:
                         carry['fail'], carry['code'] = n_fail, last_code[0]
                         carry['skip'].add(item.key)
                     log.warning('任务 %s 工作项 %s 失败：%s', task.id, item.key, type(e).__name__)
-                    self._set(task.id, error=f'{n_fail} 个工作项失败；最近一次：{getattr(e, "code", type(e).__name__)}')
+                    self._set(task.id, error=f'有 {n_fail} 项没完成，可以续跑')     # 原因只进日志，界面不带错误码（R16-15）
                     if n_fail > FAIL_RATIO * total:
                         stop.append('failed')
                 flag = self._flags.get(task.id)
@@ -261,5 +261,5 @@ class TaskRunner:
             self.bus.publish(topic, status, data, close=status != 'paused')
             return
         extra = await loop.run_in_executor(self.executor, h.finalize, task)
-        self._finish(task.id, 'done', None if not n_fail else f'{n_fail} 个工作项失败，已跳过')
+        self._finish(task.id, 'done', None if not n_fail else f'有 {n_fail} 项没完成，已跳过')
         self.bus.publish(topic, 'done', {**(extra or {}), 'done': n_done, 'total': total, 'failed_items': n_fail}, close=True)

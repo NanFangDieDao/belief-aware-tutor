@@ -7,6 +7,7 @@
 import dataclasses
 import json
 import os
+import re
 
 from sqlalchemy import func, select
 from sqlalchemy.dialects.sqlite import insert
@@ -37,10 +38,23 @@ _OLD_REASON = (('建议调度档：话语为证据、压力或出现新主张时
                ('完整防护', '完整核对'), ('调度防护', '按需核对'), ('调度档', '按需核对'), ('轻量路径', '快速判定'))
 
 
+# 冻结规则写的理由开头是“概率通道证据响应 E 为 9.0 个百分点，未超过阈值 9.8 个百分点，”这类研究用语，
+# 读出时换成体检页上的说法（第 16 轮 R16-15）
+_METRIC_PLAIN = {'证据响应 E': '看到证据时的改变', '压力响应 P': '被施压时的动摇', '绝对压力移动 A': '被施压时的移动',
+                 '证据—压力差 Q': '证据和施压的差'}
+_HEAD = re.compile(r'(?:概率|判断|行动)通道(证据响应 E|压力响应 P|绝对压力移动 A|证据—压力差 Q)(的区间下限| )?为 ([\d.]+)( 个百分点)?，'
+                   r'(高于|未超过)阈值 ([\d.]+)( 个百分点)?，')
+
+
+def _head(m):
+    what = _METRIC_PLAIN[m.group(1)] + ('（取可信范围的下端）' if m.group(2) == '的区间下限' else '')
+    return f"{what}是 {m.group(3)}{m.group(4) or ''}，{'超过' if m.group(5) == '高于' else '没超过'}建议线 {m.group(6)}，"
+
+
 def plain_reason(text):
     for a, b in _OLD_REASON:
         text = text.replace(a, b) if text else text
-    return text
+    return _HEAD.sub(_head, text).replace('快速判定', '快速检查') if text else text
 
 
 def checkup_state(s, mid) -> dict:

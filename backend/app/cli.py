@@ -1,6 +1,6 @@
 """管理命令（backend 目录下运行）。
 
-  python -m app.cli init [--course 课程名]            建库并创建第一门课程（启用示例讲义的 12 个单元）与首位教师账号，打印其邀请码；
+  python -m app.cli init [--course 课程名]            建库并创建第一门课程与首位教师账号，打印其邀请码；
                                                        不写课程名时先叫“我的课程”，导入第一份讲义后按讲义起名
   python -m app.cli migrate                            把数据库升级到最新结构
   python -m app.cli check                              部署自检：定版代码、数据库、知识库、沙箱、前端构建、模型端点与密钥变量
@@ -87,7 +87,7 @@ def check(args, settings):
         item('数据库可用且已是最新结构', False, type(e).__name__)
         models = []
     root = os.path.join(settings.kb_dir, 'units')
-    item('知识库 12 个单元', len(units(settings.kb_dir)) == 12 if os.path.isdir(root) else False)
+    item('内置资料完整', len(units(settings.kb_dir)) == 12 if os.path.isdir(root) else False)
     item('前端构建结果', os.path.isfile(os.path.join(settings.frontend_dist, 'index.html')), settings.frontend_dist)
     rep = SandboxClient(make_backend(settings.sandbox_backend), timeout_s=settings.sandbox_timeout_s).self_test(BACKEND)
     names = {'network': '联网', 'read_project': '读项目文件', 'write_outside': '写系统目录', 'spawn': '派生进程',

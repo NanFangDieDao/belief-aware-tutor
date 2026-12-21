@@ -198,7 +198,7 @@ def drop_blocks(reply: str, leaks: list[dict]) -> str:
     def sub(m):
         inner = m.group(0).split('\n', 1)[1].rsplit('```', 1)[0]
         if _norm(inner) in bad:
-            return '（完整代码先不给出，按上面的思路自己写一写，写好了可以发给我看。）'
+            return '完整代码先不给出，按上面的思路自己写一写，写好了发给我看。'
         if tests:
             kept = [ln for ln in inner.splitlines() if _norm(ln) not in tests]
             if len(kept) != len(inner.splitlines()):

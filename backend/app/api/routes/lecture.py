@@ -56,6 +56,8 @@ async def upload(cid: int, file: UploadFile = File(...), title: str | None = For
 
 @router.post('/courses/{cid}/lectures/sample', response_model=list[LectureOut])
 def enable_sample(cid: int, p: Principal = Depends(require_course_teacher), c=Depends(container)):
+    if not c.settings.sample_lectures:                   # 正式版不提供示例讲义（R16-15）
+        raise AppError('E_NOT_FOUND')
     return c.lectures.enable_sample(p, cid)
 
 

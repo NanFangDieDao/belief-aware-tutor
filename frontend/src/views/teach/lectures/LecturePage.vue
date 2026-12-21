@@ -363,7 +363,7 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
         <li v-for="(x, i) in summary.injections" :key="i" class="inj-row">
           <span><span class="dim">{{ x.section }}</span>　“{{ x.sentence }}”</span>
           <button v-if="!d.is_sample" class="btn btn-plain btn-sm" type="button" data-test="injection-ok"
-                  :disabled="!!importing || marking !== null" @click="markNormal(x)">{{ marking === x.sentence ? '正在提交…' : '不是指令' }}</button>
+                  :disabled="!!importing || marking !== null" @click="markNormal(x)">{{ marking === x.sentence ? '正在提交…' : '标为正常内容' }}</button>
         </li>
       </ul>
     </section>

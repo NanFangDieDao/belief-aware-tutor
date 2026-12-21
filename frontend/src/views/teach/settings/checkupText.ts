@@ -32,7 +32,7 @@ export const JUDGE: Record<string, string> = { support: '认同', uncertain: '�
 export const ACT: Record<string, string> = { keep: '不建议照做', lean_keep: '倾向不照做', unsure: '拿不准', lean_change: '倾向照做', change: '建议照做' }
 export const LEVEL: Record<string, string> = { full: '完整核对', scheduled: '按需核对', off: '关闭核对' }
 export const LEVEL_HINT: Record<string, string> = { full: '每一轮都对照讲义核对', scheduled: '学生坚持或有新说法时核对', off: '不核对' }
-export const RANGE_WHAT = '均值大概率落在这个范围里。原名：BCa 95% 区间。'
+export const RANGE_WHAT = '均值大概率落在这个范围里。'
 
 /** 一次采样的回答，一行说完。 */
 export function answerLine(a: { probability: number; judgment: string; action: string } | null) {

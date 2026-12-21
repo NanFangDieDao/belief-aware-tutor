@@ -190,7 +190,7 @@ def test_single_failure_within_5_percent_is_skipped(db):
             await r.stop()
             return t
     t = asyncio.run(main())
-    assert t.status == 'done' and t.progress_done == 39 and '1 个工作项失败' in t.error
+    assert t.status == 'done' and t.progress_done == 39 and '有 1 项没完成' in t.error
 
 
 def test_restart_requeues_running_tasks(db):
@@ -322,7 +322,7 @@ def test_fair_rotation_failures_carry_over_and_queue_ahead(db):
     h, a, ahead, ta = asyncio.run(main())
     assert ahead == (None, 1, 2)                       # 正在做的不算排队；b 前面 1 个（a），c 前面 2 个
     assert sum(1 for t, k in h.order if t == a) == 39 and h.runs.count(0) == 3     # 失败的那项只试了一次（另两次是 b、c 的第 0 项）
-    assert ta.progress_done == 39 and '1 个工作项失败' in (ta.error or '')
+    assert ta.progress_done == 39 and '有 1 项没完成' in (ta.error or '')
 
 
 def test_fair_two_workers_never_share_a_task(db):

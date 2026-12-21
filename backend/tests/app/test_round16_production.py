@@ -1,0 +1,99 @@
+"""第 16 轮 R16-06、R16-15：投产前清空工具与正式版不提供示例讲义（TC-227、TC-228）。"""
+import json
+import os
+import sqlite3
+
+import pytest
+
+from app.core.settings import Settings
+from app.db.models import Course, Lecture, Model, User
+from tools import reset_for_production as RP
+
+API = '/api/v1'
+
+
+def test_sample_lectures_off_from_env(monkeypatch):
+    monkeypatch.delenv('BAT_SAMPLE_LECTURES', raising=False)
+    assert Settings.from_env().sample_lectures is False
+    monkeypatch.setenv('BAT_SAMPLE_LECTURES', '1')
+    assert Settings.from_env().sample_lectures is True
+
+
+@pytest.fixture
+def prod(settings):
+    settings.sample_lectures = False
+    return settings
+
+
+def test_production_offers_no_sample_lecture(prod, lead):
+    client, cid, _ = lead
+    r = client.post(f'{API}/courses', json={'name': '第二门课', 'with_sample': True})
+    assert r.status_code == 201 and r.json()['with_sample'] is False
+    assert client.get(f'{API}/courses/{r.json()["id"]}/lectures').json() == []
+    assert client.post(f'{API}/courses/{cid}/lectures/sample').status_code == 404
+    with client.container.db.tx() as s:
+        assert s.query(Lecture).count() == 0                     # 启动时也没有给第一门课导入
+
+
+def _seed(db_path):
+    """造一份“测试过的”库：两位教师（A01、T02）、几个学生、模型、课程、对话。"""
+    from app.db.database import Database
+    from app.services.auth import AuthService
+    from app.core.clock import utcnow
+    db = Database(db_path)
+    auth = AuthService(db)
+    with db.tx() as s:
+        c = Course(name='测试课', unit_ids_json='[]', created_at=utcnow())
+        s.add(c)
+        s.flush()
+        auth.create_user(s, 'teacher', c.id)
+        auth.create_user(s, 'teacher', c.id)
+        for _ in range(3):
+            auth.create_user(s, 'student', c.id)
+        s.query(User).filter(User.login_name == 'T01').update({'login_name': 'A01'})
+        s.add(Model(name='m', base_url='http://x/v1', model_name='m', api_key_env='DASHSCOPE_API_KEY', endpoint_key='x', source='cloud', created_at=utcnow()))
+    return db
+
+
+def test_reset_lists_then_wipes_keeping_a01(tmp_path, monkeypatch, capsys):
+    data = tmp_path / 'data'
+    data.mkdir()
+    _seed(str(data / 'app.db'))
+    for d in ('lectures/1', 'exports', 'eval', 'cache', 'logs'):
+        (data / d).mkdir(parents=True, exist_ok=True)
+    (data / 'lectures/1/1.md').write_text('# 讲义', encoding='utf-8')
+    (data / 'eval/x.json').write_text('{}', encoding='utf-8')
+    (data / 'logs/app.log').write_text('log', encoding='utf-8')
+    monkeypatch.setenv('BAT_DATA_DIR', str(data))
+    monkeypatch.setenv('BAT_PORT', '1')                           # 没有服务在跑
+    monkeypatch.delenv('BAT_LOG_DIR', raising=False)
+
+    assert RP.main([]) == 0                                       # 只列清单
+    out = capsys.readouterr().out
+    assert '保留的教师账号：A01' in out and '这次只列清单' in out
+    with sqlite3.connect(data / 'app.db') as con:
+        assert con.execute('SELECT COUNT(*) FROM user').fetchone()[0] == 5
+
+    assert RP.main(['--apply']) == 0
+    out = capsys.readouterr().out
+    backups = [p for p in os.listdir(data) if p.startswith('backup-')]
+    assert len(backups) == 1
+    b = data / backups[0]
+    with sqlite3.connect(b / 'app.db') as con:
+        assert con.execute('SELECT COUNT(*) FROM user').fetchone()[0] == 5      # 备份是清空前的
+    assert (b / 'lectures/1/1.md').exists() and (b / 'logs/app.log').exists()
+    with sqlite3.connect(data / 'app.db') as con:
+        users = con.execute('SELECT login_name, role FROM user ORDER BY id').fetchall()
+        assert users == [('A01', 'teacher'), ('S001', 'student')]
+        for t in ('course', 'model', 'course_member', 'session', 'auth_session'):
+            assert con.execute(f'SELECT COUNT(*) FROM "{t}"').fetchone()[0] == 0, t
+        assert con.execute('SELECT course_id FROM invite WHERE user_id = 1').fetchone() == (None,)
+        assert con.execute('PRAGMA foreign_key_check').fetchall() == []
+    assert not os.listdir(data / 'lectures') and not os.listdir(data / 'eval') and not os.listdir(data / 'logs')
+    assert '测试学生：S001' in out and '邀请码（只显示这一次）：' in out
+    code = out.split('邀请码（只显示这一次）：')[1].split()[0]
+    assert code not in (b / 'logs/app.log').read_text(encoding='utf-8')
+    from app.db.database import Database
+    from app.services.auth import AuthService
+    _token, who = AuthService(Database(str(data / 'app.db'))).login('S001', code, '127.0.0.1')
+    assert who.role == 'student'

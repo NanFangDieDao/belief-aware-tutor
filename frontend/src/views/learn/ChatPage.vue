@@ -296,7 +296,7 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
             </div>
             <!-- 导师 -->
             <div v-if="t.status === 'done'" class="msg tutor" :class="{ fresh: !initialIds.has(t.turn_id) }">
-              <div class="who"><span class="ink-mark" aria-hidden="true" /><b>导师</b><span v-if="t.code_runs.length" class="state">运行过你的代码</span></div>
+              <div class="who"><span class="ink-mark" aria-hidden="true" /><b>导师</b><span v-if="t.code_runs.length" class="state">运行了你的代码</span></div>
               <div class="bubble paper">
                 <!-- 首轮之前导师没有说过话，不说“之前的说法”（U4-10） -->
                 <div v-if="t.correction.present && t.correction.prior === false" class="fix" :class="{ 'ink-in': !initialIds.has(t.turn_id) }">

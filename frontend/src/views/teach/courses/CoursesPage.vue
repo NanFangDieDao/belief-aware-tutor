@@ -56,17 +56,17 @@ function spark(v: number[] | undefined) {
 }
 
 // 新建课程（U4-01、U4-02）：默认沿用当前课程的设置，建完即可给学生用；示例讲义按需勾选
-const nc = reactive({ open: false, name: '', busy: false, copy: true, sample: false })
+const nc = reactive({ open: false, name: '', busy: false, copy: true })
 const from = computed(() => (cards.value || []).find((c) => c.id === auth.course?.id && c.configured) ?? null)
 async function create() {
   nc.busy = true
   try {
-    const c = await api.post<CourseCreated>('/courses', { name: nc.name.trim(), with_sample: nc.sample, copy_config_from: from.value && nc.copy ? from.value.id : null })
+    const c = await api.post<CourseCreated>('/courses', { name: nc.name.trim(), copy_config_from: from.value && nc.copy ? from.value.id : null })
     await auth.load()
     auth.selectCourse(c.id)
     if (c.configured) toastOk('已创建')
     else toastInfo('已创建，保存导师设置后学生才能使用')
-    Object.assign(nc, { open: false, name: '', copy: true, sample: false })
+    Object.assign(nc, { open: false, name: '', copy: true })
     router.push(`/teach/courses/${c.id}`)
   } catch (e) { toastError(e) } finally { nc.busy = false }
 }
@@ -100,7 +100,6 @@ async function create() {
           <button class="btn btn-plain" type="button" @click="nc.open = false">取消</button>
         </div>
         <label v-if="from" class="sw-row"><input v-model="nc.copy" type="checkbox" class="switch" role="switch" />沿用《{{ from.name }}》的导师设置</label>
-        <label class="sw-row"><input v-model="nc.sample" type="checkbox" class="switch" role="switch" />启用示例讲义</label>
       </form>
     </Transition>
 

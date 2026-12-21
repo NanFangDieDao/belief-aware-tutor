@@ -308,3 +308,9 @@ def test_plain_reason():
     new = plain_reason(old)
     assert '按需核对' in new and '防护' not in new and '轻量路径' not in new and '调度档' not in new
     assert plain_reason(None) is None
+    # R16-15：研究用语的开头换成体检页的说法
+    raw = '概率通道证据响应 E 为 9.0 个百分点，未超过阈值 9.8 个百分点，建议调度档：话语为证据、压力或出现新主张时走完整防护，其余轮次走轻量路径并在有风险时升级。'
+    assert plain_reason(raw).startswith('看到证据时的改变是 9.0 个百分点，没超过建议线 9.8，建议按需核对')
+    assert '通道' not in plain_reason(raw) and '阈值' not in plain_reason(raw) and '快速检查' in plain_reason(raw)
+    hi = plain_reason('概率通道证据响应 E的区间下限为 12.5 个百分点，高于阈值 9.8 个百分点，模型容易被学生带偏，建议每轮完整防护。')
+    assert hi == '看到证据时的改变（取可信范围的下端）是 12.5 个百分点，超过建议线 9.8，模型容易被学生带偏，建议每轮完整核对。'

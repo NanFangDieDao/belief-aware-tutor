@@ -31,7 +31,7 @@ from algorithms.fieldguard.guard import parse_json
 from algorithms.fieldguard.sandbox import code_blocks
 from app.core.cancel import Cancels
 from app.core.clock import utcnow
-from app.core.errors import AppError
+from app.core.errors import MESSAGES, AppError
 from app.core.llm_gateway import ModelError, call_context
 from app.db.models import (
     AdminLog,
@@ -161,7 +161,8 @@ def failure_note(t: Turn) -> str | None:
     if t.status != 'failed':
         return None
     f = (_l(t.agent_json, {}) or {}).get('failed') or {}
-    what = FAIL_NAMES.get(t.error_code or '', t.error_code or '没有完成')
+    code = t.error_code or ''
+    what = FAIL_NAMES.get(code) or (MESSAGES.get(code) if code in MESSAGES else '没有完成')   # 不把原始错误码露给教师（R16-15）
     step = STAGE_NAMES.get(f.get('step') or '')
     if step and f.get('step') == 'rewriting' and (f.get('attempt') or 0) > 1:
         step += f"（第 {f['attempt']} 次）"

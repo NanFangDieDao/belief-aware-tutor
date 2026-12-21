@@ -212,7 +212,7 @@ onBeforeUnmount(() => io?.disconnect())
               <label class="field">
                 <span>账号</span>
                 <span class="in-wrap" :class="{ bad: errField }">
-                  <input ref="first" v-model="login" class="input num" autocomplete="username" placeholder="如 S017" maxlength="20" data-test="login-name"
+                  <input ref="first" v-model="login" class="input num" autocomplete="username" placeholder="如 S001" maxlength="20" data-test="login-name"
                          @keydown="onCaps" @keyup="onCaps" @blur="caps = false" @keydown.enter.prevent="toCode" />
                 </span>
                 <Transition name="msg"><span v-if="caps" class="caps" data-test="caps-hint">大写锁定已开启</span></Transition>

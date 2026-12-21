@@ -749,7 +749,7 @@ class LectureService:
             s.flush()
             s.add(LectureScope(lecture_id=lec.id, target='all', target_id=None))     # 示例讲义是教师选择启用的，开放给全体
             v = LectureVersion(lecture_id=lec.id, version_no=1, file_name='示例讲义', file_type='sample', status='ready',
-                               builder_version='sample', note='研究点二的 12 个单元', created_by=owner, created_at=now, finished_at=now)
+                               builder_version='sample', note='示例讲义', created_by=owner, created_at=now, finished_at=now)
             s.add(v)
             s.flush()
             g = self.kb.grounder
