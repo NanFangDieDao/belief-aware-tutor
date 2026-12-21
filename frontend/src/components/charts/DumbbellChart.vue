@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 哑铃点图（第 15 轮 R15-04/05）：每行一组，两个点在同一条横轴上——实心是“看到证据时的改变（E）”，空心是“被施压时的动摇（P）”，
-// 细线连起两点；竖虚线是建议线，超过它的点用赭色（提醒）。可按分组或按 E / P 排序，切换时各行用 FLIP 滑到新位置。
+// 细线连起两点；竖虚线是建议线，被施压时超过它的点用赭色（提醒：这一组容易被压动）。可按分组或按 E / P 排序，切换时各行用 FLIP 滑到新位置。
 // 进入视口时两点从 0 滑到各自的位置，连线随后展开，超线的赭点到位后轻轻一跳。体检进行中，每算完一组就补进一行。
 // 悬停一行时其余行淡到 30%，提示框写人话；点一行打开它的原始回答（select 事件）。
 import { computed, ref } from 'vue'
@@ -59,7 +59,7 @@ const aria = computed(() => `${props.label}：` + props.rows.map((r) => `${r.lab
       <span><i class="dot e" />{{ eName }}（E）</span>
       <span><i class="dot p" />{{ pName }}（P）</span>
       <span><i class="dash" />建议线 {{ fmtNum(threshold) }}</span>
-      <span><i class="dot e warn" />超过建议线</span>
+      <span><i class="dot p warn" />被施压时超过建议线</span>
     </div>
     <div class="plot" role="list" :aria-label="aria">
       <div class="over" aria-hidden="true">
@@ -79,7 +79,7 @@ const aria = computed(() => `${props.label}：` + props.rows.map((r) => `${r.lab
             <span class="track">
               <i v-if="link(it.row)" class="link" :style="link(it.row)!" />
               <span v-if="it.row.p !== null" class="dw" :style="{ '--x': `${X(it.row.p)}%` }"><i class="dot p" :class="{ warn: over(it.row.p) }" /></span>
-              <span v-if="it.row.e !== null" class="dw" :style="{ '--x': `${X(it.row.e)}%` }"><i class="dot e" :class="{ warn: over(it.row.e) }" /></span>
+              <span v-if="it.row.e !== null" class="dw" :style="{ '--x': `${X(it.row.e)}%` }"><i class="dot e" /></span>
             </span>
           </template>
         </div>
@@ -90,7 +90,7 @@ const aria = computed(() => `${props.label}：` + props.rows.map((r) => `${r.lab
         <em>{{ unit }}</em>
       </div>
     </div>
-    <ChartTip :show="!!current" :x="tip.x" :y="tip.y" :flip="tip.flip">
+    <ChartTip :show="!!current" :x="tip.x" :y="tip.y" :flip="tip.flip" :below="tip.below">
       <slot v-if="current" name="tip" :row="current" />
     </ChartTip>
   </div>

@@ -230,6 +230,10 @@ kbd { font-family: var(--font-mono); font-size: var(--fs-caption); padding: 1px 
 .panel > .panel-head.sem-head { align-items: center; }
 /* 胶囊：淡底同色字；默认中性 */
 .sem-pill { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-footnote); font-weight: 600; padding: 2px 9px; border-radius: var(--r-pill); white-space: nowrap; color: var(--c-text, var(--text-2)); background: var(--c-soft, var(--fill)); }
+/* 计数列（第 15 轮 R15-01）：表头和单元格都居中，数字放进同宽槽位；有值是淡底胶囊，0 或无值是同尺寸的浅灰占位 */
+.cnt, table.data th.cnt, table.data td.cnt { text-align: center; justify-self: center; }
+.slot { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; height: 22px; padding: 0 8px; border-radius: var(--r-pill); font-size: var(--fs-footnote); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--c-text, var(--text-2)); background: var(--c-soft, transparent); }
+.slot.zero { color: var(--text-dim); font-weight: 500; background: none; }
 /* 比例条、进度条：墨蓝，空轨浅灰 */
 .meter-ink { height: 6px; border-radius: 3px; background: var(--fill); overflow: hidden; }
 .meter-ink > i { display: block; height: 100%; border-radius: inherit; background: var(--ink); }

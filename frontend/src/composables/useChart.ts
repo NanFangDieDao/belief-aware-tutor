@@ -41,13 +41,13 @@ export function useInView(el: Ref<HTMLElement | undefined>, threshold = 0.15) {
 /** 悬停聚焦：当前项 id 与提示框位置（相对图表容器）。 */
 export function useHoverTip(box: Ref<HTMLElement | undefined>) {
   const hover = ref<string | null>(null)
-  const tip = ref({ x: 0, y: 0, flip: false })
+  const tip = ref({ x: 0, y: 0, flip: false, below: false })
   function move(e: PointerEvent | MouseEvent, id: string) {
     hover.value = id
     const r = box.value?.getBoundingClientRect()
     if (!r) return
     const x = e.clientX - r.left
-    tip.value = { x, y: e.clientY - r.top, flip: x > r.width - 260 }
+    tip.value = { x, y: e.clientY - r.top, flip: x > r.width - 260, below: e.clientY < 200 }
   }
   /** 键盘聚焦时，把提示框放在元素旁边。 */
   function focusAt(el: HTMLElement, id: string) {
@@ -56,7 +56,7 @@ export function useHoverTip(box: Ref<HTMLElement | undefined>) {
     const b = el.getBoundingClientRect()
     if (!r) return
     const x = b.left - r.left + b.width / 2
-    tip.value = { x, y: b.top - r.top + b.height / 2, flip: x > r.width - 260 }
+    tip.value = { x, y: b.top - r.top + b.height / 2, flip: x > r.width - 260, below: b.top < 200 }
   }
   const leave = () => { hover.value = null }
   return { hover, tip, move, focusAt, leave }

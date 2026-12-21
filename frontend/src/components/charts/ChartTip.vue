@@ -1,11 +1,11 @@
 <script setup lang="ts">
 // 图表提示框（第 15 轮 R15-05）：跟随指针，放在图表容器里；靠右边时翻到指针左侧。内容是一两句话加数值。
-defineProps<{ show: boolean; x: number; y: number; flip?: boolean }>()
+defineProps<{ show: boolean; x: number; y: number; flip?: boolean; below?: boolean }>()
 </script>
 
 <template>
   <Transition name="tip">
-    <div v-if="show" class="chart-tip" :class="{ flip }" :style="{ left: `${x}px`, top: `${y}px` }" role="status" aria-live="polite">
+    <div v-if="show" class="chart-tip" :class="{ flip, below }" :style="{ left: `${x}px`, top: `${y}px` }" role="status" aria-live="polite">
       <slot />
     </div>
   </Transition>
@@ -21,6 +21,9 @@ defineProps<{ show: boolean; x: number; y: number; flip?: boolean }>()
   transition: left 0.12s var(--ease-out), top 0.12s var(--ease-out);
 }
 .chart-tip.flip { transform: translate(calc(-100% - 14px), calc(-100% - 10px)); }
+/* 靠近页面顶部时放到指针下方，免得被顶栏挡住 */
+.chart-tip.below { transform: translate(14px, 18px); }
+.chart-tip.flip.below { transform: translate(calc(-100% - 14px), 18px); }
 .chart-tip :deep(b) { font-weight: 600; }
 .chart-tip :deep(.t) { display: block; font-weight: 600; margin-bottom: 2px; }
 .chart-tip :deep(.m) { color: var(--text-muted); }

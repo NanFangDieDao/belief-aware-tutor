@@ -43,7 +43,7 @@ const aria = computed(() => `${props.label}：` + props.rows.map((r) => `${r.lab
 </script>
 
 <template>
-  <div ref="box" class="bars" :class="{ in: shown, focus: hover }" :style="{ '--lab': labelWidth, '--rh': `${rowHeight}px` }" role="img" :aria-label="aria" @pointerleave="leave">
+  <div ref="box" class="bars" :class="{ in: shown, focus: hover, ranged: showRange, 'has-thr': threshold }" :style="{ '--lab': labelWidth, '--rh': `${rowHeight}px` }" role="img" :aria-label="aria" @pointerleave="leave">
     <div class="plot">
       <div class="over" aria-hidden="true">
         <i v-for="t in scale.ticks" :key="t" class="grid" :class="{ z: t === 0 }" :style="{ left: `${X(t)}%` }" />
@@ -55,15 +55,16 @@ const aria = computed(() => `${props.label}：` + props.rows.map((r) => `${r.lab
         <div class="track">
           <i v-if="r.value !== null" class="fill" :class="{ warn: r.warn }" :style="{ ...geo(r), '--c': INK[r.shade ?? 0] }" />
           <i v-if="showRange && range(r)" class="ci" :style="range(r)!" />
-          <span v-if="r.value !== null" class="val num" :class="{ neg: r.value < 0 }" :style="{ left: `${X(showRange && r.hi != null && r.lo != null ? (r.value < 0 ? r.lo : r.hi) : r.value)}%` }">{{ fmtNum(r.value, digits) }}</span>
+          <span v-if="r.value !== null && !showRange" class="val num" :class="{ neg: r.value < 0 }" :style="{ left: `${X(r.value)}%` }">{{ fmtNum(r.value, digits) }}</span>
         </div>
+        <div v-if="showRange" class="vcol num" :class="{ warn: r.warn }">{{ fmtNum(r.value, digits) }}</div>
       </div>
       <div class="axis" aria-hidden="true">
         <span v-for="t in scale.ticks" :key="t" class="num" :style="{ left: `${X(t)}%` }">{{ fmtNum(t, Number.isInteger(t) ? 0 : 1) }}</span>
         <em v-if="unit">{{ unit }}</em>
       </div>
     </div>
-    <ChartTip :show="!!current" :x="tip.x" :y="tip.y" :flip="tip.flip">
+    <ChartTip :show="!!current" :x="tip.x" :y="tip.y" :flip="tip.flip" :below="tip.below">
       <slot v-if="current" name="tip" :row="current">
         <span class="t">{{ current.label }}</span>
         <span class="kv"><span class="m">平均</span><b>{{ fmtNum(current.value, digits) }} {{ unit }}</b></span>
@@ -73,17 +74,26 @@ const aria = computed(() => `${props.label}：` + props.rows.map((r) => `${r.lab
 </template>
 
 <style scoped>
-.bars { position: relative; }
+.bars { position: relative; padding-bottom: 14px; }
 .plot { position: relative; display: grid; grid-template-columns: var(--lab) minmax(0, 1fr); }
-.over { position: absolute; left: var(--lab); right: 0; top: 0; bottom: 22px; pointer-events: none; }
+.ranged .plot { grid-template-columns: var(--lab) minmax(0, 1fr) 56px; }
+.has-thr .plot { padding-top: 20px; }
+.ranged .over { right: 56px; }
+.vcol { display: flex; align-items: center; justify-content: flex-end; font-size: var(--fs-subhead); font-weight: 600; color: var(--text); transition: opacity 0.18s var(--ease); }
+.vcol.warn { color: var(--ochre-text); }
+.focus .row:not(.on) > .vcol { opacity: 0.3; }
+.bars:not(.in) .vcol { opacity: 0; }
+.in .vcol { animation: fade 0.3s var(--ease) backwards; animation-delay: calc(var(--i) * 40ms + 380ms); }
+.over { position: absolute; left: var(--lab); right: 0; top: 20px; bottom: 22px; pointer-events: none; }
+.bars:not(.has-thr) .over { top: 0; }
 .grid { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--divider); }
 .grid.z { background: var(--text-dim); opacity: 0.55; }
 .thr { position: absolute; top: -6px; bottom: 0; width: 0; border-left: 1.5px dashed var(--text-muted); transform-origin: top; }
-.thr span { position: absolute; top: -16px; left: 0; transform: translateX(-50%); white-space: nowrap; font-size: var(--fs-caption); color: var(--text-muted); }
+.thr span { position: absolute; top: -16px; font-style: normal; left: 0; transform: translateX(-50%); white-space: nowrap; font-size: var(--fs-caption); color: var(--text-muted); }
 .row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; border-radius: 8px; }
 .row > .lab, .row > .track { transition: opacity 0.18s var(--ease); }
 .focus .row:not(.on) > .lab, .focus .row:not(.on) > .track { opacity: 0.3; }
-.lab { display: flex; align-items: center; gap: 2px; min-height: var(--rh); padding-right: 12px; font-size: var(--fs-subhead); color: var(--text-2); min-width: 0; }
+.lab { display: flex; align-items: center; gap: 2px; min-height: var(--rh); padding-right: 12px; font-size: var(--fs-subhead); color: var(--text-2); min-width: 0; white-space: nowrap; }
 .row:focus-visible { outline: none; }
 .row:focus-visible > .lab { color: var(--ink-text); text-decoration: underline; text-underline-offset: 3px; }
 .track { position: relative; min-height: var(--rh); cursor: default; }

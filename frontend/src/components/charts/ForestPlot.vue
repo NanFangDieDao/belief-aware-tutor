@@ -56,7 +56,7 @@ const aria = computed(() => `${props.label}：` + props.rows.map((r) => `${r.lab
         <em>{{ f.unit }}</em>
       </div>
     </div>
-    <ChartTip :show="!!current" :x="tip.x" :y="tip.y" :flip="tip.flip">
+    <ChartTip :show="!!current" :x="tip.x" :y="tip.y" :flip="tip.flip" :below="tip.below">
       <template v-if="current">
         <span class="t">{{ current.label }}</span>
         <span v-for="f in facets" :key="f.key" class="kv"><span class="m">{{ f.title }}</span>
