@@ -180,6 +180,15 @@ class AdminService:
     def _names(self, s):
         return {m.id: m.name for m in s.scalars(select(Model))}
 
+    def default_model(self) -> int | None:
+        """新建课程时默认用的对话模型（R16-17）：未停用、密钥变量存在、最近一次连接没失败；有完成体检的优先，其次编号小的。"""
+        with self.db.tx() as s:
+            ok = [m for m in s.scalars(select(Model).where(Model.disabled == 0, Model.purpose != 'embedding').order_by(Model.id))
+                  if m.last_ping_ok != 0 and (not m.api_key_env or self.environ.get(m.api_key_env))]
+            done = {m.id for m in ok if (checkup_state(s, m.id) or {}).get('latest')}
+            pick = next((m for m in ok if m.id in done), ok[0] if ok else None)
+            return pick.id if pick else None
+
     def setup(self, p) -> dict:
         """首次使用六步的计数（R16-07）：模型、体检、学生全系统共用；课程、讲义、开放只数这位教师所在的未归档课程。"""
         def n(s, q):
@@ -191,6 +200,7 @@ class AdminService:
                 'checkups': n(s, select(Checkup.id).join(Task, Task.id == Checkup.task_id)
                                .where(Task.status.in_(('done', 'queued', 'running', 'paused')))),
                 'courses': n(s, live),
+                'configured': n(s, select(CourseConfig.course_id).where(CourseConfig.course_id.in_(live)).distinct()),
                 'course_id': s.scalar(select(func.min(Course.id)).where(Course.id.in_(live))),
                 'lectures': n(s, select(Lecture.id).where(Lecture.status == 'active', Lecture.course_id.in_(live))),
                 'opened': n(s, select(CourseScope.course_id).where(CourseScope.course_id.in_(live)).distinct()),

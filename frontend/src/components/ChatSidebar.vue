@@ -163,6 +163,8 @@ const when = (ts: string) => {
 .course { display: block; min-width: 0; font-family: var(--font-display); font-size: var(--fs-callout); font-weight: 800; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .actions { display: grid; gap: 4px; padding-bottom: 16px; margin-bottom: 10px; border-bottom: 1px solid var(--divider); }
 .new { justify-content: flex-start; padding: 0 14px; min-height: 42px; margin-bottom: 6px; }
+/* 不能新建对话时（没有课程、课程没开放或已结束）明显是灰的，不像选中的导航项（R16-17） */
+.new:disabled { background: transparent; color: var(--text-dim); box-shadow: inset 0 0 0 1px var(--border); }
 .item { display: flex; align-items: center; gap: 11px; min-height: 40px; padding: 0 12px; border-radius: var(--r-input); color: var(--text-2); font-size: var(--fs-callout); font-weight: 500; text-decoration: none !important; transition: background var(--dur-fast), color var(--dur-fast), box-shadow var(--dur), transform 0.45s var(--spring); }
 .item .ico { color: var(--text-muted); }
 .item:hover { background: rgba(17, 26, 46, 0.045); color: var(--text); }

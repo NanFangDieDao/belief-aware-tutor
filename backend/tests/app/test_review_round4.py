@@ -28,16 +28,18 @@ def test_u4_01_new_course_copies_config_and_reports_configured(kb):  # noqa: F81
         (src['tutor_model_id'], src['reviewer_model_id'], src['guard_level'])
     assert client.get(f'{API}/courses/{new}/lectures').json() == []          # U4-02：默认不启用示例讲义
 
-    r = client.post(f'{API}/courses', json={'name': '空课程'})
-    assert r.status_code == 201 and r.json()['configured'] is False
+    r = client.post(f'{API}/courses', json={'name': '空课程'})                    # 有能用的模型时按默认存好设置（R16-17）
+    assert r.status_code == 201 and r.json()['configured'] is True
+    assert client.get(f'{API}/courses/{r.json()["id"]}/config').json()['note'] == '新建课程时的默认设置'
     courses = {c['name']: c['configured'] for c in client.get(f'{API}/me').json()['courses']}
-    assert courses == {'Python 程序设计': True, '数据结构': True, '空课程': False}
+    assert courses == {'Python 程序设计': True, '数据结构': True, '空课程': True}
 
 
 def test_u4_01_copy_from_other_course_is_ignored(kb):  # noqa: F811
     client, _cid, _ = kb
     r = client.post(f'{API}/courses', json={'name': '别人的课', 'copy_config_from': 999})
-    assert r.status_code == 201 and r.json()['configured'] is False
+    assert r.status_code == 201
+    assert client.get(f'{API}/courses/{r.json()["id"]}/config').json()['note'] == '新建课程时的默认设置'   # 不沿用，按默认（R16-17）
 
 
 def test_u4_02_sample_lecture_is_opt_in(kb):  # noqa: F811

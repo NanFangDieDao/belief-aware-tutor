@@ -3,8 +3,8 @@
 // 和体检建议（一枚胶囊 + “体检报告 →”）；建议的数字依据放在体检报告页。接口地址与密钥变量收在卡片的“···”里。
 import { ElDialog } from 'element-plus'
 import 'element-plus/es/components/dialog/style/css'
-import { onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import EmptyState from '@/components/EmptyState.vue'
 import Icon from '@/components/Icon.vue'
 import PageBand from '@/components/PageBand.vue'
@@ -21,6 +21,7 @@ import { confirmAction, fmtTime, toastError, toastOk } from '@/ui'
 import { useAuth } from '@/stores/auth'
 
 const router = useRouter()
+const route = useRoute()
 const auth = useAuth()
 const models = ref<ModelRow[]>([])
 const loaded = ref(false)
@@ -31,7 +32,13 @@ const form = reactive({ name: '', base_url: '', model_name: '', api_key_env: '',
 const ERR_KIND: Record<string, string> = { timeout: '超时', rate_limit: '限流', server: '服务端错误或不可达', client: '请求被拒绝（检查模型名与地址）', key_missing: '密钥环境变量不存在' }
 
 async function load() { try { models.value = await api.get<ModelRow[]>('/models') } catch (e) { toastError(e) } finally { loaded.value = true } }
-onMounted(load)
+onMounted(() => {
+  load()
+  // 从“开始使用”点进来时直接打开登记表单（R16-17）
+  if (route.query.new !== undefined && auth.isAdmin) { dialog.value = true; router.replace({ query: {} }) }
+})
+// 至少两个模型有完成的体检才能对比（R16-17）
+const canCompare = computed(() => models.value.filter((m) => m.latest_checkup).length >= 2)
 
 async function ping(m: ModelRow) {
   pinging.value = m.id
@@ -58,11 +65,11 @@ async function toggle(m: ModelRow) {
 async function create() {
   err.value = ''
   try {
-    await api.post('/models', { name: form.name, base_url: form.base_url, model_name: form.model_name, api_key_env: form.api_key_env || null,
+    const m = await api.post<ModelRow>('/models', { name: form.name, base_url: form.base_url, model_name: form.model_name, api_key_env: form.api_key_env || null,
       source: form.source, purpose: form.purpose, max_concurrency: form.max_concurrency, default_params: { max_tokens: form.max_tokens } })
     dialog.value = false
-    toastOk('已登记')
     await load()
+    if (m?.id) await ping(m)                 // 登记后马上测一次连接（R16-17）
   } catch (e) {
     err.value = e instanceof ApiError ? (e.detail.fields ? `${e.message}（${(e.detail.fields as string[]).join('、')}）` : e.message) : '登记失败'
   }
@@ -80,7 +87,7 @@ const usage = (m: ModelRow) => [{ label: '导师', items: usedBy(m, 'tutor') }, 
     </PageBand>
     <div>
       <ToolbarItems area="trailing">
-        <RouterLink class="btn btn-ghost" to="/teach/settings/compare">对比体检</RouterLink>
+        <RouterLink v-if="canCompare" class="btn btn-ghost" to="/teach/settings/compare">对比体检</RouterLink>
         <button class="btn btn-primary" type="button" :disabled="!auth.isAdmin" :title="auth.isAdmin ? undefined : '由管理员登记'" @click="dialog = true"><Icon name="plus" :size="16" />登记模型…</button>
       </ToolbarItems>
     </div>
@@ -98,8 +105,8 @@ const usage = (m: ModelRow) => [{ label: '导师', items: usedBy(m, 'tutor') }, 
           </span>
         </header>
         <dl v-if="m.purpose !== 'embedding'">
-          <dt>使用中</dt>
-          <dd><UsageCount :parts="usage(m)" :total="m.courses_total" :to="(id) => `/teach/courses/${id}#tutor`" :label="`${m.name} 用在`" /></dd>
+          <dt>用在</dt>
+          <dd><UsageCount :parts="usage(m)" :total="m.courses_total" :to="(id) => `/teach/courses/${id}#tutor`" :label="`${m.name} 用在`" empty="还没有课程" /></dd>
           <dt>体检</dt>
           <dd>
             <template v-if="m.latest_checkup">

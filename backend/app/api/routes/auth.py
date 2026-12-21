@@ -90,6 +90,15 @@ def create_course(body: CourseIn, p: Principal = Depends(require_role('T')), c=D
                 configured = True
             except AppError:
                 configured = False                       # 模型已停用或连接失败：新课程留待教师手动设置
+    if not configured:                                   # 已有能用的对话模型：导师与审稿都用它、检查强度自动，建完即可导入讲义（R16-17）
+        mid = c.admin.default_model()
+        if mid is not None:
+            try:
+                c.admin.put_config(p, out['id'], {'tutor_model_id': mid, 'reviewer_model_id': mid, 'embedding_model_id': None,
+                                                  'guard_level': 'auto', 'tutor_params': {}, 'note': '新建课程时的默认设置'})
+                configured = True
+            except AppError:
+                configured = False
     return {**out, 'configured': configured, 'with_sample': body.with_sample and c.settings.sample_lectures}
 
 

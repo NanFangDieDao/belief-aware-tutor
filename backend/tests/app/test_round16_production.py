@@ -115,7 +115,7 @@ def test_session_and_setup_for_first_run(client):
     me = client.get(f'{API}/session').json()
     assert me['user']['login_name'] == login and me['courses'] == []
     st = client.get(f'{API}/setup').json()
-    assert st == {'models': 0, 'checkups': 0, 'courses': 0, 'course_id': None, 'lectures': 0, 'opened': 0, 'students': 0}
+    assert st == {'models': 0, 'checkups': 0, 'courses': 0, 'course_id': None, 'configured': 0, 'lectures': 0, 'opened': 0, 'students': 0}
 
 
 def test_setup_counts_progress(prod, lead):
@@ -127,3 +127,18 @@ def test_setup_counts_progress(prod, lead):
     st = client.get(f'{API}/setup').json()
     assert st['models'] == 1 and st['courses'] == 1 and st['course_id'] == cid and st['students'] == 1
     assert st['checkups'] == 0 and st['lectures'] == 0
+
+
+def test_new_course_gets_default_config_when_model_ready(prod, lead, monkeypatch):
+    """有能用的对话模型时，新建课程直接存好默认导师设置（导师、审稿同一个模型，检查强度自动；R16-17，TC-229）。"""
+    client, cid, _ = lead
+    from app.core.clock import utcnow
+    monkeypatch.setenv('DASHSCOPE_API_KEY', 'x')
+    client.container.admin.environ = {'DASHSCOPE_API_KEY': 'x'}
+    with client.container.db.tx() as s:
+        s.add(Model(name='m', base_url='http://x/v1', model_name='m', api_key_env='DASHSCOPE_API_KEY', endpoint_key='x', source='cloud', created_at=utcnow()))
+    r = client.post(f'{API}/courses', json={'name': '第二门课'})
+    assert r.status_code == 201 and r.json()['configured'] is True
+    cfg = client.get(f'{API}/courses/{r.json()["id"]}/config').json()
+    assert cfg['tutor_model_id'] == cfg['reviewer_model_id'] and cfg['guard_level'] == 'auto'
+    assert client.get(f'{API}/setup').json()['configured'] == 1

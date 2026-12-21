@@ -7,7 +7,7 @@
 // 为 0 写“—”，R13-12）、开放给、最后更新；余下宽度分给走势和开放给（R13-15）。
 // 列表变窄时依次收起最后更新、讲义与开放给；很窄时每门课排成两行。
 import { computed, onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import EmptyState from '@/components/EmptyState.vue'
 import Icon from '@/components/Icon.vue'
 import PageBand from '@/components/PageBand.vue'
@@ -21,13 +21,18 @@ import { fmtDay, toastError, toastInfo, toastOk } from '@/ui'
 
 const auth = useAuth()
 const router = useRouter()
+const route = useRoute()
 const cards = ref<CourseCard[] | null>(null)
 const showArchived = ref(false)
 const q = ref('')
 async function load() {
   try { cards.value = await api.get<CourseCard[]>('/courses', { archived: 1 }) } catch (e) { toastError(e) }
 }
-onMounted(load)
+onMounted(() => {
+  load()
+  // 从“开始使用”点进来时直接展开新建表单（R16-17）
+  if (route.query.new !== undefined) { nc.open = true; router.replace({ query: {} }) }
+})
 const live = computed(() => (cards.value || []).filter((c) => !c.archived))
 const shelved = computed(() => (cards.value || []).filter((c) => c.archived))
 const match = (c: CourseCard) => !q.value.trim() || `${c.name} ${c.domain || ''}`.toLowerCase().includes(q.value.trim().toLowerCase())

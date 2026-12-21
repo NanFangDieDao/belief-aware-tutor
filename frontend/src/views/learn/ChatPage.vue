@@ -266,6 +266,7 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
           <div v-if="notReady" class="hello">
             <span class="hello-mark drop-in" aria-hidden="true"><LogoMark :size="56" label="" /></span>
             <h1 class="hello-t">{{ noCourse ? '现在没有正在开的课程' : '课程还没开放' }}</h1>
+            <p class="hello-s">{{ noCourse ? '老师把课程开放给你之后，就能在这里提问。' : '老师设置好之后就能开始提问。' }}</p>
           </div>
           <div v-else-if="ended && !cid" class="hello">
             <span class="hello-mark drop-in" aria-hidden="true"><LogoMark :size="56" label="" /></span>
@@ -399,6 +400,7 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
 /* 新对话：墨滴落下，标题里只有一处墨色 */
 .hello { margin: auto 0; padding: 32px 0 24px; display: grid; justify-items: center; text-align: center; gap: 12px; }
 .hello-mark { display: grid; place-items: center; margin-bottom: 6px; }
+.hello-s { margin: -4px 0 0; font-size: var(--fs-callout); color: var(--text-muted); animation: rise 0.5s var(--ease-out) 0.26s backwards; }
 .hello-t { font-size: var(--fs-large-title); font-weight: 800; letter-spacing: -0.025em; animation: rise 0.5s var(--ease-out) 0.18s backwards; }
 .sugg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 18px; width: 100%; max-width: 640px; }
 .pill {

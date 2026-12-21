@@ -2,7 +2,7 @@
 // 用法：BASE=http://127.0.0.1:8799 T=A01:<邀请码> S=S001:<邀请码> MODEL_URL=http://127.0.0.1:18080/v1 MODEL_KEY_ENV=BAT_TEST_MODEL_KEY \
 //        node tests/e2e/first-run-round16.mjs <截图目录> tests/e2e/first-run-lecture.md
 // 第一段：没有模型、没有课程时，教师 10 页、学生 2 页在 1440 与 390 两种宽度下截图；
-// 第二段：登记模型 → 体检 → 建课程 → 保存导师设置 → 导入讲义 → 开放给全体学生 → 生成学生账号，再用 S001 提一个问题。
+// 第二段：从“开始使用”逐步点进去：登记模型（登记后自动测连接）→ 体检 → 建课程（按默认存好导师设置）→ 导入讲义 → 开放给全体学生 → 生成学生账号，再用 S001 提一个问题。
 // 全程控制台 0 条错误、网络 0 个 4xx/5xx，否则退出码为 1。
 import { mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -45,37 +45,46 @@ for (const w of [1440, 390]) {
   const s = await open(SL, SC, w)
   for (const path of ['/learn', '/learn/progress']) { await s.goto(BASE + path); await shot(s, `empty-${w}${path.replaceAll('/', '_')}`, 1500) }
   if (await s.locator('textarea').count()) errs.push(`[${SL}] 没有课程时仍显示输入框（${w}）`)
+  if (w > 500 && !(await s.locator('.sb .new').isDisabled())) errs.push(`[${SL}] 没有课程时“新对话”没有禁用`)
   await s.context().close()
 }
 
-// 第二段：六步
+// 第二段：六步，每一步都从学情页的“开始使用”点进去（R16-17）
 const t = await open(TL, TC)
-await t.goto(BASE + '/teach/settings/models'); await t.waitForTimeout(1000)
-await t.locator('[data-test="models-empty"] button').click(); await t.waitForTimeout(500)
+const next = async (label) => {
+  await t.goto(BASE + '/teach'); await t.waitForTimeout(1500)
+  const btn = t.locator('.guide .now .btn')
+  const txt = (await btn.innerText()).trim()
+  if (!txt.startsWith(label)) errs.push(`“开始使用”的当前一步是“${txt}”，应为“${label}”`)
+  await btn.click(); await t.waitForTimeout(1200)
+}
+await next('登记模型')
 const dlg = t.locator('.el-dialog')
+if (!(await dlg.isVisible())) errs.push('点“登记模型”没有直接打开表单')
 await dlg.locator('input').nth(0).fill('qwen-plus')
 await dlg.locator('input').nth(1).fill(process.env.MODEL_URL || 'http://127.0.0.1:18080/v1')
 await dlg.locator('input').nth(2).fill('qwen-plus')
 await dlg.locator('input').nth(3).fill(process.env.MODEL_KEY_ENV || 'BAT_TEST_MODEL_KEY')
 await dlg.locator('button[type="submit"]').click()
-await shot(t, 'model-registered', 2500)
+await shot(t, 'model-registered', 3000)
+if (!/连接正常/.test(await t.locator('[data-test="model-card"]').first().innerText())) errs.push('登记后没有自动测连接')
+if (await t.getByRole('link', { name: '对比体检' }).count()) errs.push('只有一个模型时仍显示“对比体检”')
+await next('去体检')
 await t.getByRole('button', { name: '发起体检' }).first().click(); await t.waitForTimeout(600)
 await t.getByRole('button', { name: '发起体检' }).last().click()
 for (let i = 0; i < 60; i++) { await t.waitForTimeout(5000); if (!/体检中|进行中|排队/.test((await t.locator('main').innerText()).slice(0, 600))) break }
 await shot(t, 'checkup-done')
-await t.goto(BASE + '/teach/courses'); await t.waitForTimeout(1000)
-await t.locator('[data-test="courses-empty"] button').click(); await t.waitForTimeout(400)
+await next('新建课程')
+if (!(await t.locator('form.nc').isVisible())) errs.push('点“新建课程”没有直接展开表单')
 await t.locator('form.nc button[type="submit"]').click(); await t.waitForTimeout(2000)
 const course = t.url().split('#')[0]
-await shot(t, 'lectures-wait-config')
-await t.goto(course + '#tutor'); await t.waitForTimeout(1800)
-await t.locator('[data-test="config-form"] button[type="submit"]').click()
-await shot(t, 'tutor-saved', 2500)
-await t.goto(course); await t.waitForTimeout(1500)
+await next('上传讲义')
+await shot(t, 'lectures-ready')
 await t.locator('input[type="file"]').setInputFiles(lecture)
 for (let i = 0; i < 60; i++) { await t.waitForTimeout(3000); if (!/正在|整理中|导入中|排队/.test(await t.locator('main').innerText())) break }
 await shot(t, 'lecture-imported')
-await t.goto(course + '#scope'); await t.waitForTimeout(1500)
+await t.goto(course + '#tutor'); await shot(t, 'tutor-default', 1800)
+await next('设置开放范围')
 await t.locator('.o-row[aria-label="全体学生"]').click()
 await shot(t, 'scope-all', 2000)
 await t.goto(BASE + '/teach/students/accounts'); await t.waitForTimeout(1200)

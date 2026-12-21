@@ -18,13 +18,16 @@ const steps = computed<Step[]>(() => {
   const course = s?.course_id ? `/teach/courses/${s.course_id}` : '/teach/courses'
   return [
     { key: 'model', label: '登记模型', done: !!s?.models, note: s?.models ? `${s.models} 个` : '',
-      what: '填模型的接口地址、模型名和密钥所在的环境变量名。', go: '/teach/settings/models', action: '登记模型' },
+      what: '填模型的接口地址、模型名和密钥所在的环境变量名。', go: '/teach/settings/models?new=1', action: '登记模型' },
     { key: 'checkup', label: '体检', done: !!s?.checkups, note: s?.checkups ? '已体检' : '',
       what: '在模型列表里给导师模型做一次体检，按结果定核对的强度。', go: '/teach/settings/models', action: '去体检' },
     { key: 'course', label: '建课程', done: !!s?.courses, note: s?.courses ? `${s.courses} 门` : '',
-      what: '课程名可以先不填，导入第一份讲义后按讲义起名。', go: '/teach/courses', action: '新建课程' },
-    { key: 'lecture', label: '导入讲义', done: !!s?.lectures, note: s?.lectures ? `${s.lectures} 份` : '',
-      what: '支持 PDF、Word、PowerPoint、Markdown 和纯文本。', go: course, action: '上传讲义' },
+      what: '课程名可以先不填，导入第一份讲义后按讲义起名。', go: '/teach/courses?new=1', action: '新建课程' },
+    // 课程还没保存导师设置（建课程时还没有能用的模型）时先去导师设置（R16-17）
+    s?.courses && !s.configured
+      ? { key: 'lecture', label: '导入讲义', done: false, note: '', what: '先在导师设置里选好模型，再上传讲义。', go: `${course}#tutor`, action: '导师设置' }
+      : { key: 'lecture', label: '导入讲义', done: !!s?.lectures, note: s?.lectures ? `${s.lectures} 份` : '',
+          what: '支持 PDF、Word、PowerPoint、Markdown 和纯文本。', go: course, action: '上传讲义' },
     { key: 'open', label: '开放给学生', done: !!s?.opened, note: s?.opened ? '已开放' : '',
       what: '选全体学生，或者某几个班级。', go: `${course}#scope`, action: '设置开放范围' },
     { key: 'students', label: '生成学生账号', done: !!s?.students, note: s?.students ? `${s.students} 个` : '',

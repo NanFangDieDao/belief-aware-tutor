@@ -15,6 +15,7 @@ class SetupView(BaseModel):
     checkups: int                  # 完成或进行中的体检
     courses: int                   # 没归档的课程
     course_id: int | None          # 最早的一门，用来跳到课程页
+    configured: int                # 保存过导师设置的课程数（R16-17）
     lectures: int
     opened: int                    # 开放给了学生的课程数
     students: int                  # 可用的学生账号

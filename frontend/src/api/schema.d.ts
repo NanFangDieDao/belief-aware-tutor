@@ -569,7 +569,7 @@ export interface paths {
         };
         /**
          * Setup
-         * @description 首次使用引导用的计数：每一步做到了没有。
+         * @description 首次使用引导用的计数：每一步做到了没有（R16-07）。
          */
         get: operations["setup_api_v1_setup_get"];
         put?: never;
@@ -3015,6 +3015,8 @@ export interface components {
             courses: number;
             /** Course Id */
             course_id: number | null;
+            /** Configured */
+            configured: number;
             /** Lectures */
             lectures: number;
             /** Opened */
