@@ -77,8 +77,8 @@
   --hold: #53525a;
 
   /* 字体（苹果设计语言：系统字体优先）：苹果设备上是 SF 与苹方；其余系统用随包的 Manrope 与思源黑体 */
-  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Manrope', 'PingFang SC', 'Noto Sans SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
-  --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Manrope', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Manrope', 'PingFang SC', 'Noto Sans SC Local', 'Noto Sans SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Manrope', 'PingFang SC', 'Noto Sans SC Local', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
   /* 大数字：细字重 + 等宽数字 */
   --font-rounded: var(--font-display);
   --font-mono: 'SF Mono', ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace;

@@ -44,7 +44,12 @@ def load_scripts(path):
 
 def login(base, cred):
     c = httpx.Client(base_url=base.rstrip('/') + '/api/v1', headers={'X-Requested-With': 'fetch'}, timeout=httpx.Timeout(30, read=300))
-    c.post('/auth/login', json=cred).raise_for_status()
+    for _ in range(30):                     # 同一来源同时登录很多人时会被限流（429），按 Retry-After 等一下再登
+        r = c.post('/auth/login', json=cred)
+        if r.status_code != 429:
+            break
+        time.sleep(float(r.headers.get('retry-after') or 1))
+    r.raise_for_status()
     return c
 
 
@@ -97,7 +102,7 @@ def student(base, cred, scripts, n_sessions, think, seed, out, lock):
         sc = scripts[(seed + k) % len(scripts)]
         cid = cred.get('course_id', 1)
         r = c.post('/conversations', json={'course_id': cid, 'scope': [sc['unit']]})     # 评估账号：固定检查范围
-        if r.status_code == 403:                                                          # 普通学生账号：自由对话
+        if r.status_code in (403, 422):     # 普通学生账号，或脚本里的单元不在当前讲义里（2.0 起按讲义）：自由对话
             r = c.post('/conversations', json={'course_id': cid})
         sid = r.json()['id']
         for i, text in enumerate(sc['turns']):

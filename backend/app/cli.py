@@ -12,6 +12,7 @@ import json
 import os
 import shutil
 import sys
+import time
 
 import httpx
 from sqlalchemy import func, select, text
@@ -53,13 +54,18 @@ def check(args, settings):
     """部署自检（DOC-11）：逐项打印结果，全部通过时退出码为 0。"""
     from algorithms.integrity import check_frozen
     from app.core.sandbox_client import SandboxClient, make_backend
+    from app import __version__ as app_version
     from app.core.settings import BACKEND
 
     results = []
     rel = os.path.join(os.path.dirname(BACKEND), 'RELEASE')
     if os.path.isfile(rel):
         with open(rel, encoding='utf-8') as f:
-            print(f'版本：{f.read().strip()}')
+            raw = f.read()
+        info = dict(line.strip().split('=', 1) for line in raw.splitlines() if '=' in line) or {'commit': raw.strip()}   # 1.0.0 之前只写提交号
+        print(f"版本：{info.get('version', '?')}（提交 {info.get('commit', '?')}，打包于 {info.get('built', '?')}）")
+        if info.get('version') and info['version'] != app_version:
+            print(f'[警告] 发布包写的版本 {info["version"]} 与程序版本 {app_version} 不一致')
 
     def item(name, ok, note=''):
         results.append(ok)
@@ -110,6 +116,14 @@ def check(args, settings):
                 item(f'模型 {name} 的端点可连通', r.status_code not in (401, 403), f'HTTP {r.status_code}' + ('，密钥被拒绝' if r.status_code in (401, 403) else ''))
             except httpx.HTTPError as e:
                 item(f'模型 {name} 的端点可连通', False, type(e).__name__)
+    # 每日备份（R16-09）：最近一份超过 26 小时只提示，不计入是否通过（刚装好时还没有备份）
+    daily = os.path.join(settings.backup_dir, 'daily')
+    dbs = sorted(f for f in os.listdir(daily) if f.startswith('app-') and f.endswith('.db.gz')) if os.path.isdir(daily) else []
+    if dbs:
+        age = (time.time() - os.path.getmtime(os.path.join(daily, dbs[-1]))) / 3600
+        warn('每日备份', age <= 26, f'最近一份 {dbs[-1]}，{age:.0f} 小时前' if age > 1 else f'最近一份 {dbs[-1]}')
+    else:
+        warn('每日备份', False, '还没有备份；应用与备份进程启动后会先备份一次')
     print('全部通过' if all(results) else '有未通过的项目')
     return 0 if all(results) else 1
 

@@ -152,3 +152,37 @@ def test_task_error_text_is_human_readable():
     assert error_text('KeyError') == '中途出错，已完成的部分保留，可以续跑。'
     assert error_text('httpx.ReadTimeout') == '中途出错，已完成的部分保留，可以续跑。'
     assert error_text('有 2 项没完成，可以续跑') == '有 2 项没完成，可以续跑'
+
+
+def test_frontend_assets_compressed_and_cached(settings, tmp_path):
+    """R16-10：带哈希的静态文件按一年缓存，有 .br/.gz 时按浏览器支持发压缩文件；index.html 每次确认；目录外的文件拿不到。"""
+    from fastapi.testclient import TestClient
+
+    from app.container import Container
+    from app.main import create_app
+    from tests.app.conftest import StubSandbox
+    dist = tmp_path / 'dist'
+    (dist / 'assets').mkdir(parents=True)
+    (dist / 'index.html').write_text('<!doctype html><title>课程辅导</title>')
+    (dist / 'favicon.svg').write_text('<svg/>')
+    js = 'console.log(1);' * 200
+    (dist / 'assets' / 'index-abc.js').write_text(js)
+    import gzip
+    (dist / 'assets' / 'index-abc.js.gz').write_bytes(gzip.compress(js.encode()))
+    (dist / 'assets' / 'index-abc.js.br').write_bytes(b'br-bytes')
+    settings.frontend_dist = str(dist)
+    with TestClient(create_app(container=Container(settings, sandbox_backend=StubSandbox()))) as c:
+        r = c.get('/assets/index-abc.js', headers={'Accept-Encoding': 'gzip, deflate'})
+        assert r.status_code == 200 and r.headers['content-encoding'] == 'gzip' and r.text == js
+        assert 'immutable' in r.headers['cache-control'] and r.headers['content-type'].startswith('text/javascript')
+        r = c.get('/assets/index-abc.js', headers={'Accept-Encoding': 'gzip, br'})
+        assert r.headers['content-encoding'] == 'br'
+        r = c.get('/assets/index-abc.js', headers={'Accept-Encoding': 'identity'})
+        assert 'content-encoding' not in r.headers and r.text == js
+        assert c.get('/assets/../index.html').status_code in (200, 404)        # 规范化后不会越出 dist
+        assert c.get('/assets/%2e%2e/%2e%2e/etc/passwd').status_code == 404
+        assert c.get('/assets/missing.js').status_code == 404
+        r = c.get('/teach/courses')
+        assert r.status_code == 200 and r.headers['cache-control'] == 'no-cache' and '课程辅导' in r.text
+        assert c.get('/favicon.svg').headers['content-type'].startswith('image/svg+xml')
+        assert c.get('/api/v1/nothing').status_code == 404

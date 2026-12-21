@@ -23,3 +23,11 @@
 @font-face { font-family: 'Manrope'; font-style: normal; font-display: swap; font-weight: 800;
   src: url('../../node_modules/@fontsource/manrope/files/manrope-latin-800-normal.woff2') format('woff2');
   unicode-range: U+0020-007E, U+00A0-00FF, U+0131, U+0152-0153, U+2122, U+2190-2193, U+2212, U+2215; }
+
+/*
+ * 本机已装思源黑体（安卓手机自带 Noto Sans CJK，与 Noto Sans SC 是同一套字形；部分 Linux 与装过的 Windows 也有）时直接用本机的，
+ * 不再下载随包的分片字体（第 16 轮 R16-10）。本机没有时这一族不生效，接着用下一族的随包字体。
+ */
+@font-face { font-family: 'Noto Sans SC Local'; font-weight: 400; src: local('Noto Sans CJK SC'), local('NotoSansCJKsc-Regular'), local('Noto Sans SC'), local('NotoSansSC-Regular'), local('Source Han Sans SC'), local('SourceHanSansSC-Regular'); }
+@font-face { font-family: 'Noto Sans SC Local'; font-weight: 500; src: local('Noto Sans CJK SC Medium'), local('NotoSansCJKsc-Medium'), local('Noto Sans SC Medium'), local('NotoSansSC-Medium'), local('Source Han Sans SC Medium'), local('SourceHanSansSC-Medium'); }
+@font-face { font-family: 'Noto Sans SC Local'; font-weight: 600 700; src: local('Noto Sans CJK SC Bold'), local('NotoSansCJKsc-Bold'), local('Noto Sans SC Bold'), local('NotoSansSC-Bold'), local('Source Han Sans SC Bold'), local('SourceHanSansSC-Bold'); }

@@ -3,7 +3,7 @@
 // 和体检建议（一枚胶囊 + “体检报告 →”）；建议的数字依据放在体检报告页。接口地址与密钥变量收在卡片的“···”里。
 import { ElDialog } from 'element-plus'
 import 'element-plus/es/components/dialog/style/css'
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import EmptyState from '@/components/EmptyState.vue'
 import Icon from '@/components/Icon.vue'
@@ -28,7 +28,9 @@ const loaded = ref(false)
 const pinging = ref<number | null>(null)
 const dialog = ref(false)
 const err = ref('')
-const form = reactive({ name: '', base_url: '', model_name: '', api_key_env: '', source: 'cloud' as 'cloud' | 'local', purpose: 'chat' as 'chat' | 'embedding', max_concurrency: 4, max_tokens: 4096 })
+const form = reactive({ name: '', base_url: '', model_name: '', api_key_env: '', source: 'cloud' as 'cloud' | 'local', purpose: 'chat' as 'chat' | 'embedding', max_concurrency: 16, max_tokens: 4096 })
+// 最大并发的默认值（R16-10）：云端模型 16，一个班 20 人同时提问时基本不排队（压测：4 时每轮中位 45 秒，16 时 10 秒）；本地模型 2
+watch(() => form.source, (v) => { form.max_concurrency = v === 'local' ? 2 : 16 })
 const ERR_KIND: Record<string, string> = { timeout: '超时', rate_limit: '限流', server: '服务端错误或不可达', client: '请求被拒绝（检查模型名与地址）', key_missing: '密钥环境变量不存在' }
 
 async function load() { try { models.value = await api.get<ModelRow[]>('/models') } catch (e) { toastError(e) } finally { loaded.value = true } }
