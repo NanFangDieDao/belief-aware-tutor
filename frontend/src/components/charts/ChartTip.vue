@@ -27,6 +27,7 @@ defineProps<{ show: boolean; x: number; y: number; flip?: boolean; below?: boole
 .chart-tip :deep(b) { font-weight: 600; }
 .chart-tip :deep(.t) { display: block; font-weight: 600; margin-bottom: 2px; }
 .chart-tip :deep(.m) { color: var(--text-muted); }
+.chart-tip :deep(.ln) { display: block; }
 .chart-tip :deep(.kv) { display: flex; justify-content: space-between; gap: 16px; }
 .chart-tip :deep(.kv b) { font-variant-numeric: tabular-nums; }
 .chart-tip :deep(.warn) { color: var(--ochre-text); }

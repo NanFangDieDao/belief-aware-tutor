@@ -12,7 +12,8 @@ import { api, ApiError, upload } from '@/api/client'
 import type { LectureOut, LectureSummary, Overview, UploadOut } from '@/api/types'
 import { useLectureImport } from '@/composables/useLectureImport'
 import ToolbarItems from '@/components/ToolbarItems.vue'
-import { stagger } from '@/composables/useMotion'
+import { stagger, useCountUp } from '@/composables/useMotion'
+import { useInView } from '@/composables/useChart'
 import { useAuth } from '@/stores/auth'
 import { chooseAction, fmtTime, toastError, toastOk } from '@/ui'
 import { openTo, scopeEmpty, scopeLabel } from '@/utils/scope'
@@ -137,6 +138,11 @@ const totals = computed(() => {
   const all = eff + pend
   return { eff, pend, all, pct: all ? Math.round((100 * eff) / all) : 0 }
 })
+// 环形图（第 15 轮 R15-06）：进入视口时已生效一段从 12 点方向扫开，数字跟着数上来；悬停一段或图例，另一段变淡
+const donutBox = ref<HTMLElement>()
+const donutIn = useInView(donutBox)
+const hotSeg = ref<'eff' | 'pend' | null>(null)
+const pctShown = useCountUp(computed(() => (donutIn.value ? totals.value.pct : 0)), 900)
 const todo = computed(() => live.value.filter((l) => pending(summ(l)!) > 0).sort((a, b) => pending(summ(b)!) - pending(summ(a)!)))
 const scopeText = (l: LectureOut) => (l.scope.mode === 'course' ? '随课程' : scopeEmpty(l.scope) ? '不开放' : openTo(scopeLabel(l.scope)))
 </script>
@@ -202,15 +208,20 @@ const scopeText = (l: LectureOut) => (l.scope.mode === 'course' ? '随课程' : 
         <div class="panel-head sem-head" :class="totals.pend ? 'sem-ink' : 'sem-mute'">
           <h2 class="sem-h"><span class="sem-ic"><Icon :name="totals.pend ? 'question' : 'check'" :size="13" /></span>条目确认</h2>
         </div>
-        <div class="donut-row">
+        <div ref="donutBox" class="donut-row" :class="{ in: donutIn, [`hot-${hotSeg}`]: hotSeg }" @pointerleave="hotSeg = null">
           <svg class="donut" viewBox="0 0 120 120" aria-hidden="true">
-            <circle cx="60" cy="60" r="47" class="d-pend" />
-            <circle cx="60" cy="60" r="47" class="d-eff" pathLength="100" :stroke-dasharray="`${totals.pct} 100`" />
+            <circle cx="60" cy="60" r="47" class="d-track" />
+            <circle v-if="totals.pend" cx="60" cy="60" r="47" class="d-pend" pathLength="100" :style="{ '--len': 100 - totals.pct, '--off': -totals.pct }" @pointerenter="hotSeg = 'pend'" />
+            <circle v-if="totals.eff" cx="60" cy="60" r="47" class="d-eff" pathLength="100" :style="{ '--len': totals.pct }" @pointerenter="hotSeg = 'eff'" />
           </svg>
-          <div class="d-mid"><b class="rounded num">{{ totals.pct }}<small>%</small></b><span>已生效</span></div>
+          <div class="d-mid">
+            <template v-if="hotSeg === 'pend'"><b class="rounded num">{{ totals.pend }}<small>条</small></b><span>待确认</span></template>
+            <template v-else-if="hotSeg === 'eff'"><b class="rounded num">{{ totals.eff }}<small>条</small></b><span>已生效</span></template>
+            <template v-else><b class="rounded num">{{ Math.round(pctShown) }}<small>%</small></b><span>已生效</span></template>
+          </div>
           <ul class="legend">
-            <li class="sem-ink"><i /><span class="num">{{ totals.eff }}</span> 条已生效</li>
-            <li class="sem-mute"><i /><span class="num">{{ totals.pend }}</span> 条待确认</li>
+            <li class="sem-ink" :class="{ on: hotSeg === 'eff' }" @pointerenter="hotSeg = 'eff'"><i /><span class="num">{{ totals.eff }}</span> 条已生效</li>
+            <li class="sem-mute" :class="{ on: hotSeg === 'pend' }" @pointerenter="hotSeg = 'pend'"><i /><span class="num">{{ totals.pend }}</span> 条待确认</li>
           </ul>
         </div>
         <ul v-if="totals.pend" class="todo">
@@ -296,8 +307,19 @@ const scopeText = (l: LectureOut) => (l.scope.mode === 'course' ? '随课程' : 
 .donut-row { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 16px; position: relative; }
 .donut { flex: none; width: 132px; height: 132px; transform: rotate(-90deg); }
 .donut circle { fill: none; stroke-width: 20; }
-.d-pend { stroke: var(--fill-strong); }
-.d-eff { stroke: var(--ink); stroke-linecap: butt; transition: stroke-dasharray 0.9s var(--ease-out); }
+.d-track { stroke: var(--fill); }
+/* 两段都从 0 长到各自长度：已生效先扫，待确认接在它后面 */
+.d-eff, .d-pend { stroke-linecap: butt; stroke-dasharray: 0 100; transition: opacity 0.2s var(--ease), stroke-width 0.25s var(--spring); cursor: default; }
+.d-eff { stroke: var(--ink); }
+.d-pend { stroke: var(--fill-strong); stroke-dashoffset: calc(var(--off) * 1px); }
+.in .d-eff { animation: d-sweep 0.8s var(--ease-out) forwards; }
+.in .d-pend { animation: d-sweep 0.5s var(--ease-out) 0.55s forwards; }
+@keyframes d-sweep { from { stroke-dasharray: 0px 100px; } to { stroke-dasharray: calc(var(--len) * 1px) 100px; } }
+.hot-eff .d-pend, .hot-pend .d-eff { opacity: 0.3; }
+.hot-eff .d-eff, .hot-pend .d-pend { stroke-width: 24; }
+.legend li { transition: opacity 0.2s var(--ease); cursor: default; }
+.hot-eff .legend li:not(.on), .hot-pend .legend li:not(.on) { opacity: 0.4; }
+@media (prefers-reduced-motion: reduce) { .d-eff, .d-pend, .in .d-eff, .in .d-pend { animation: none; stroke-dasharray: calc(var(--len) * 1px) 100px; } }
 .d-mid { position: absolute; left: 0; top: 0; width: 132px; height: 132px; display: grid; place-content: center; text-align: center; line-height: 1.1; }
 .d-mid b { font-size: 1.625rem; font-weight: 400; color: var(--ink-text); }
 .d-mid b small { font-size: var(--fs-footnote); }

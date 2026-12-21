@@ -57,6 +57,8 @@ watch(() => [ins.days, ins.group], load)
 
 const pct = (x: number | null | undefined) => (x === null || x === undefined ? null : Math.round(x * 100))
 const spark = (k: 'students' | 'conversations' | 'submissions' | 'uncovered') => ov.value?.trend.map((d) => d[k])
+const days7 = computed(() => ov.value?.trend.map((d) => d.date))
+const pctFmt = (v: number, i: number) => (ov.value?.trend[i]?.submissions ? `${Math.round(v * 100)}%` : '没有提交')
 const passSpark = computed(() => ov.value?.trend.map((d) => (d.submissions ? d.passed / d.submissions : 0)))
 const md = (d: string) => { const [, m, day] = d.split('-'); return `${Number(m)}月${Number(day)}日` }
 const muMax = computed(() => Math.max(1, ...(mus.value || []).map((m) => m.students)))
@@ -76,10 +78,10 @@ const where = (x: { lecture?: string; section?: string }) => (x.section ? `${x.l
         <GroupFilter bare />
         <SegmentedControl v-model="days" label="时间范围" :options="[{ value: 7, label: '7 天' }, { value: 30, label: '30 天' }, { value: 90, label: '90 天' }]" />
       </template>
-      <StatTile tone="ink" label="活跃学生" icon="person" :value="ov?.total.students" :spark="spark('students')" :hint="`${ov?.total.turns ?? 0} 轮问答`" :index="0" />
-      <StatTile label="对话" icon="bubble" :value="ov?.total.conversations" :spark="spark('conversations')" :hint="`改写 ${ov?.total.rewritten ?? 0} 轮`" :index="1" />
-      <StatTile label="练习通过率" icon="check" :value="pct(ov?.total.pass_rate)" unit="%" :spark="passSpark" :hint="ov?.total.submissions ? `${ov.total.passed}/${ov.total.submissions} 次提交全部通过` : '还没有提交'" :index="2" />
-      <StatTile label="讲义未覆盖" icon="question" :value="ov?.total.uncovered" :spark="spark('uncovered')" hint="个提问" :index="3" />
+      <StatTile tone="ink" label="活跃学生" icon="person" :value="ov?.total.students" :spark="spark('students')" :days="days7" :hint="`${ov?.total.turns ?? 0} 轮问答`" :index="0" />
+      <StatTile label="对话" icon="bubble" :value="ov?.total.conversations" :spark="spark('conversations')" :days="days7" :hint="`改写 ${ov?.total.rewritten ?? 0} 轮`" :index="1" />
+      <StatTile label="练习通过率" icon="check" :value="pct(ov?.total.pass_rate)" unit="%" :spark="passSpark" :days="days7" :spark-fmt="pctFmt" :hint="ov?.total.submissions ? `${ov.total.passed}/${ov.total.submissions} 次提交全部通过` : '还没有提交'" :index="2" />
+      <StatTile label="讲义未覆盖" icon="question" :value="ov?.total.uncovered" :spark="spark('uncovered')" :days="days7" hint="个提问" :index="3" />
     </PageBand>
 
     <CourseNotReady />

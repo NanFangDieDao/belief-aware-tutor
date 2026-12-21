@@ -120,7 +120,7 @@ const aria = computed(() => `${props.label}：` + props.rows.map((r) => `${r.lab
 .lab { display: flex; align-items: baseline; gap: 8px; min-width: 0; padding-right: 14px; font-size: var(--fs-footnote); color: var(--text-2); }
 .lab .tx { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .lab em { flex: none; font-style: normal; font-size: var(--fs-caption); color: var(--text-muted); }
-.track { position: relative; height: 30px; }
+.track { position: relative; height: 30px; overflow: clip; overflow-clip-margin: 14px; } /* 点的外包层是整条轨道宽、靠平移定位，裁掉轨道外的部分以免撑出横向滚动 */
 .link { position: absolute; top: 50%; height: 2px; margin-top: -1px; background: var(--ink); opacity: 0.35; transform-origin: var(--lo) center; }
 .dw { position: absolute; inset: 0; transform: translateX(var(--x)); pointer-events: none; }
 .dot { position: absolute; top: 50%; left: 0; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; border-radius: 50%; display: inline-block; }

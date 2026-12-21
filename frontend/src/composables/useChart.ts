@@ -1,6 +1,6 @@
 // 手绘图表的公共部分（第 15 轮 R15-04/05，DOC-07 5.27）：刻度、进入视口才播放、悬停聚焦与跟随指针的提示框。
 // 动效只用位移、缩放与透明度，每段不超过 600ms，减少动态效果时直接给出终态。
-import { onBeforeUnmount, onMounted, ref, type Ref } from 'vue'
+import { onBeforeUnmount, ref, watch, type Ref } from 'vue'
 import { prefersReducedMotion } from './useMotion'
 
 /** 好读的刻度：把 [min, max] 扩到整步长，返回刻度值。 */
@@ -22,18 +22,19 @@ export function niceScale(values: number[], count = 5): { lo: number; hi: number
 /** 值在刻度上的位置（百分比）。 */
 export const at = (x: number, lo: number, hi: number) => ((x - lo) / (hi - lo)) * 100
 
-/** 元素第一次进入视口时变为 true（只播一次）；减少动态效果时一开始就是 true。 */
+/** 元素第一次进入视口时变为 true（只播一次）；减少动态效果时一开始就是 true。元素晚于组件挂载出现（v-if）时也能接上。 */
 export function useInView(el: Ref<HTMLElement | undefined>, threshold = 0.15) {
   const shown = ref(prefersReducedMotion())
   let io: IntersectionObserver | undefined
-  onMounted(() => {
-    if (shown.value || !el.value) return
+  watch(el, (node) => {
+    io?.disconnect()
+    if (shown.value || !node) return
     if (typeof IntersectionObserver === 'undefined') { shown.value = true; return }
     io = new IntersectionObserver((es) => {
       if (es.some((e) => e.isIntersecting)) { shown.value = true; io?.disconnect() }
     }, { threshold })
-    io.observe(el.value)
-  })
+    io.observe(node)
+  }, { immediate: true, flush: 'post' })
   onBeforeUnmount(() => io?.disconnect())
   return shown
 }
