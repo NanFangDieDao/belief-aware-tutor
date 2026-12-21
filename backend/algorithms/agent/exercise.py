@@ -42,6 +42,7 @@ MAKE = """为学生出一道 Python 编程练习，考查下面这个知识点�
 - tests 3–6 条，每条一段只用 assert 的代码（可以有多行），name 为一句简短的中文说明，
   hint 为未通过时给学生看的一句提示（不泄露答案）。
 - 题目要能区分对这个知识点的正确理解与常见误解。
+- 考的是会不会用、懂不懂原理，不是背讲义：不要把讲义里的词句写进代码，再让学生用字符串比较判断对错。{avoid}
 
 输出 JSON：
 {{"title": "不超过 16 字", "statement": "...", "starter_code": "def f(...):\\n    pass\\n", "reference": "...",
@@ -448,18 +449,21 @@ def _status(x: dict) -> str:
     return ('未通过' if x['status'] == 'fail' else '出错') + (f'：{msg[:200]}' if msg else '（assert 没有说明）')
 
 
-def make(cfg, run, topic: str, difficulty: str, snippets: str, request: str = '') -> tuple[dict | None, dict]:
-    """返回 (练习或 None, 元数据 {attempts, problems, drafts})。drafts 为没通过检验的草稿与逐条结果（R5-04）。"""
+def make(cfg, run, topic: str, difficulty: str, snippets: str, request: str = '',
+         avoid: list[str] | None = None) -> tuple[dict | None, dict]:
+    """返回 (练习或 None, 元数据 {attempts, problems, drafts})。drafts 为没通过检验的草稿与逐条结果（R5-04）。
+    avoid：这一节前面出过的题目，新题不要和它们重复（R16-01）。"""
+    av = ('\n- 这一节前面出过这些题，换个角度出，不要重复：' + '；'.join(f'《{t}》' for t in avoid[-4:])) if avoid else ''
     msgs = [{'role': 'system', 'content': SYSTEM},
             {'role': 'user', 'content': MAKE.format(topic=topic, difficulty=difficulty, snippets=snippets[:3000],
-                                                           request=(request or '（无）')[:500])}]
+                                                           request=(request or '（无）')[:500], avoid=av)}]
     meta = {'attempts': 0, 'problems': [], 'drafts': []}
     for _ in range(2):
         meta['attempts'] += 1
         try:
             data, _lat = llm.chat({**cfg, 'step': 'exercise'}, msgs)
         except Exception as e:  # noqa: BLE001  出题失败不使本轮失败
-            meta['problems'].append(f'模型调用失败：{type(e).__name__}')
+            meta['problems'].append('模型调用超时' if 'timeout' in type(e).__name__.lower() else '模型调用失败')
             return None, meta
         raw = (data.get('choices') or [{}])[0].get('message', {}).get('content') or ''
         ex, why = sanitize(parse_json(raw))

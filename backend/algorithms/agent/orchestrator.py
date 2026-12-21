@@ -32,6 +32,42 @@ from algorithms.agent import practice as PR
 from algorithms.agent import scope as SC
 
 
+def make_fitting(cfg, sandbox, t, name, difficulty, snippets, paras, request, domain, kinds, avoid):
+    """按 kinds 的顺序出题并做对题检查，第一种出成且对题的就用（R16-01）。
+
+    返回 (题目或 None, 累计的尝试与问题, [(没用上的题型, 原因)], 用上的题型)。练一练与逐节出题检查（tools/practice_probe）共用。
+    """
+    ex, meta = None, {'attempts': 0, 'problems': [], 'drafts': []}
+    tried, used = [], None                    # [(题型, 没出成的原因)]，最后用上的题型
+    for k in kinds:                           # 先出最合适的题型，出不成或不对题再换最接近的一种（R16-01）
+        try:
+            if k == 'code':
+                ex, m = EX.make(cfg, sandbox, f"{t} {name}".strip(), difficulty,
+                                snippets, request=request, avoid=avoid)
+                if ex is not None:
+                    ex['kind'] = 'code'
+            else:
+                ex, m = PR.make(cfg, name, difficulty, paras, request=request,
+                                domain=domain, kind=k, avoid=avoid)
+        except Exception as e:  # noqa: BLE001  沙箱繁忙等：这种题型不出
+            ex, m = None, {'attempts': 0, 'problems': [str(getattr(e, 'message', '') or '') or '这种题型这次没出成']}
+        meta = {'attempts': meta['attempts'] + m['attempts'], 'problems': meta['problems'] + m['problems'],
+                'drafts': meta['drafts'] + (m.get('drafts') or [])}
+        if ex is not None:
+            bad = PR.check_fit(cfg, ex, name, paras, domain)
+            if bad:
+                meta['problems'].append('对题检查没通过：' + bad)
+                meta['drafts'].append({'title': ex.get('title'), 'kind': ex.get('kind'), 'statement': ex.get('statement', '')[:600],
+                                       'problem': '对题检查没通过：' + bad})
+                tried.append((k, '对题检查没通过：' + bad))
+                ex = None
+                continue
+            used = k
+            break
+        tried.append((k, '；'.join(p for p in m['problems'] if p)[:200] or '没出成'))
+    return ex, meta, tried, used
+
+
 @dataclass
 class AgentDeps:
     fg: Any                                           # 按课程知识版本构造的 FieldGuard
@@ -44,6 +80,7 @@ class AgentDeps:
     progress: list = field(default_factory=list)      # 学习进度摘要 [{topic, name, state}]
     exercises: list = field(default_factory=list)     # 本对话已出练习的标题
     exercise_specs: list = field(default_factory=list)  # 本对话的练习 [{title, tests, reference}]，用来认出答案外泄（R5-05）
+    practice_history: list = field(default_factory=list)  # 这名学生最近的练习 [{topic, kind, title}]，旧在前：同一节换题型、不重复（R16-01）
     level: str = 'full'
     agentic: bool = True                              # False：评估脚本对话，关闭激活与规划
     domain: D.Domain = D.DEFAULT                      # 课程领域（N8-01）：外层提示词按它拼写
@@ -195,27 +232,17 @@ def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps:
             snippets = '\n\n'.join(h['text'] for h in all_hits if h.get('topic') == t)[:3000] or \
                 '\n\n'.join(h['text'] for h in all_hits[:2])
             paras = [h['text'] for h in all_hits if h.get('topic') == t] or [h['text'] for h in all_hits[:2]]
-            try:
-                if deps.domain.has_code:
-                    ex, meta = EX.make(deps.review_cfg, deps.sandbox, f"{t} {deps.names.get(t, '')}".strip(),
-                                       plan['exercise']['difficulty'], snippets, request=inp.query)
-                else:                                 # 没有代码的课程：选择、填空、简答（N8-01）
-                    ex, meta = PR.make(deps.review_cfg, deps.names.get(t, '') or t, plan['exercise']['difficulty'], paras,
-                                       request=inp.query, domain=deps.domain)
-            except Exception as e:  # noqa: BLE001  沙箱繁忙等：本轮不出题
-                ex, meta = None, {'attempts': 0, 'problems': [type(e).__name__]}
-            if ex is None:                            # 换个题型再出一次（U10-05）：编程题出不好改出选择题，选择题出不好改出填空题
-                alt = 'fill' if not deps.domain.has_code and PR.wanted_kind(inp.query) in (None, 'choice') else 'choice'
-                try:
-                    ex, more = PR.make(deps.review_cfg, deps.names.get(t, '') or t, plan['exercise']['difficulty'], paras,
-                                       request=inp.query, domain=deps.domain, kind=alt)
-                except Exception as e:  # noqa: BLE001
-                    ex, more = None, {'attempts': 0, 'problems': [type(e).__name__]}
-                if ex is not None:                    # 换了题型才出成：教师在对话详情里看得到原因
-                    agent['failures'].append(f'出题：先出的题没通过检验，改出{PR.KIND_NAMES[alt]}；'
-                                             + '；'.join(p for p in meta['problems'] if p)[:240])
-                meta = {'attempts': meta['attempts'] + more['attempts'], 'problems': meta['problems'] + more['problems'],
-                        'drafts': (meta.get('drafts') or []) + (more.get('drafts') or [])}
+            name = deps.names.get(t, '') or t
+            seen = [x for x in deps.practice_history if x.get('topic') == t]
+            pick = PR.pick_kinds(deps.review_cfg, name, paras, inp.query, deps.domain, recent=[x['kind'] for x in seen])
+            avoid = [x['title'] for x in seen if x.get('title')]
+            agent['exercise_kinds'] = pick['kinds'][:2]
+            ex, meta, tried, used = make_fitting(deps.review_cfg, deps.sandbox, t, name, plan['exercise']['difficulty'],
+                                                 snippets, paras, inp.query, deps.domain, pick['kinds'][:2], avoid)
+            if ex is not None and tried:              # 换了题型才出成：教师在对话详情里看得到原因
+                agent['failures'].append(f"出题：先出的{PR.KIND_NAMES[tried[0][0]]}没用上（{tried[0][1][:200]}），换成了{PR.KIND_NAMES[used]}")
+            if ex is not None and pick.get('wanted') and used != pick['wanted']:   # 学生点名的题型没出：导师说一句
+                ex['kind_note'] = pick.get('note') or f"这一节不太适合出{PR.KIND_NAMES.get(pick['wanted'], '')}，出了一道{PR.KIND_NAMES[used]}"
             agent['exercise_attempts'] = meta['attempts']
             if meta.get('drafts'):
                 agent['exercise_drafts'] = meta['drafts']      # 没通过检验的题目草稿与逐条结果，教师在对话详情里可看（R5-04）

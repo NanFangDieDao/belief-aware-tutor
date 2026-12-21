@@ -2141,7 +2141,7 @@ export interface components {
              * @default code
              * @enum {string}
              */
-            kind: "code" | "choice" | "fill" | "short";
+            kind: "code" | "choice" | "judge" | "fill" | "short";
             /** Options */
             options?: components["schemas"]["ChoiceOption"][] | null;
             /** Blanks */
@@ -2976,7 +2976,7 @@ export interface components {
         };
         /**
          * SubmissionIn
-         * @description 编程题交 code；选择题、简答题交 answer；填空题交 blanks（逐空）。
+         * @description 编程题交 code；选择题、简答题交 answer；判断题交 answer（T / F）与可选的 reason；填空题交 blanks（逐空）。
          */
         SubmissionIn: {
             /** Code */
@@ -2985,6 +2985,8 @@ export interface components {
             answer?: string | null;
             /** Blanks */
             blanks?: string[] | null;
+            /** Reason */
+            reason?: string | null;
         };
         /** SubmissionView */
         SubmissionView: {

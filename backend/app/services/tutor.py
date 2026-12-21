@@ -610,14 +610,14 @@ class TutorService:
             self._owned(s, p, e.session_id)
             return exercise_view(e, self._best(s, [e]).get(e.id))
 
-    def submit(self, p, eid, code=None, answer=None, blanks=None):
+    def submit(self, p, eid, code=None, answer=None, blanks=None, reason=None):
         """判题（同步，沙箱限时 5 秒）后创建一轮点评（DOC-04 3.10、5.2）。
-        非编程练习（N8-01）：选择题 answer 为选项字母，简答题 answer 为作答文字，填空题 blanks 为逐空的答案。"""
+        非编程练习（N8-01）：选择题 answer 为选项字母，判断题 answer 为 T / F（reason 为可选的一行理由），简答题 answer 为作答文字，填空题 blanks 为逐空的答案。"""
         with self.db.tx() as s:
             e = s.get(Exercise, eid)
             kind = (e.kind or 'code') if e is not None else 'code'
         if kind != 'code':
-            return self._submit_answer(p, eid, kind, answer, blanks)
+            return self._submit_answer(p, eid, kind, answer, blanks, reason)
         if not code or not code.strip() or len(code) > MAX_CODE:
             raise AppError('E_VALIDATION', detail={'fields': ['code']})
         with self.db.tx() as s:
@@ -652,16 +652,20 @@ class TutorService:
         return {'submission_id': sid, **{k: sv[k] for k in ('passed', 'total', 'failed', 'error', 'not_run')},
                 'turn_id': tid, 'stream': f'/api/v1/turns/{tid}/stream'}
 
-    def _submit_answer(self, p, eid, kind, answer, blanks):
+    def _submit_answer(self, p, eid, kind, answer, blanks, reason=None):
         if kind == 'fill':
             vals = [str(x or '')[:200] for x in (blanks or [])][:5]
             if not any(v.strip() for v in vals):
                 raise AppError('E_VALIDATION', detail={'fields': ['blanks']})
             stored = _j(vals)
         else:
-            if not answer or not str(answer).strip() or len(str(answer)) > (20 if kind == 'choice' else MAX_TEXT):
+            if not answer or not str(answer).strip() or len(str(answer)) > (20 if kind in ('choice', 'judge') else MAX_TEXT):
                 raise AppError('E_VALIDATION', detail={'fields': ['answer']})
             vals, stored = str(answer), str(answer)
+            if kind == 'judge':                                  # 判断题可附一行理由（R16-01），和选择一起存
+                r = str(reason or '').strip()[:300]
+                vals = {'pick': str(answer), 'reason': r}
+                stored = f'{answer}\n理由：{r}' if r else str(answer)
         with self.db.tx() as s:
             e = s.get(Exercise, eid)
             if e is None:
@@ -774,6 +778,12 @@ class TutorService:
                 if (e.kind or 'code') == 'code':                 # 答案外泄只对编程题检查
                     ctx['exercise_specs'].append({'title': e.title, 'tests': _l(e.tests_json, []), 'reference': e.reference})
             ctx['exercise_specs'] = ctx['exercise_specs'][-5:]
+            # 这名学生在这门课最近的练习（R16-01）：同一节换题型、不出重复的题
+            hist = s.execute(select(Topic.code, Exercise.kind, Exercise.title).join(Session, Session.id == Exercise.session_id)
+                             .join(Topic, Topic.id == Exercise.topic_id)
+                             .where(Session.user_id == sess.user_id, Session.course_id == sess.course_id)
+                             .order_by(Exercise.id.desc()).limit(12)).all()
+            ctx['practice_history'] = [{'topic': c, 'kind': k or 'code', 'title': ti} for c, k, ti in reversed(hist)]
             ctx['recent'] = self._recent_practice(s, sess.id, t.seq)
             # 换了课程知识版本之后，前几轮的引用与出处核对不再沿用：知识点可能已经改了或不在了（U10-02）
             same_kv = (Turn.kb_version_id == sess.kb_version_id,) if sess.kb_version_id else ()
@@ -900,6 +910,7 @@ class TutorService:
                          prior_sources=ctx.get('sources') or [],
                          names=rt.get('unit_names', {}), progress=ctx.get('progress') or [], exercises=ctx['exercises'],
                          exercise_specs=ctx.get('exercise_specs') or [],
+                         practice_history=ctx.get('practice_history') or [],
                          level=ctx['level'], agentic=agentic, time_left=time_left)
         inp = StudentInput(kind=ctx['kind'], text=ctx['text'], query=ctx['query'], exercise_topic=ctx.get('exercise_topic'),
                            judge_text=sub.get('judge') if sub else None, force_exercise=req)

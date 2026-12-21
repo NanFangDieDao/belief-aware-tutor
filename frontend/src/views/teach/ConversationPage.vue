@@ -71,7 +71,7 @@ function closeInspector() { inspector.value = null; load().catch(() => undefined
 function showRef(c: Cite, e: MouseEvent) { openCite(c, e.currentTarget as HTMLElement, true) }
 
 const LEVEL: Record<string, string> = { full: '完整核对', scheduled: '按需核对', off: '不核对' }
-const KIND: Record<string, string> = { code: '编程', choice: '选择', fill: '填空', short: '简答' }
+const KIND: Record<string, string> = { code: '编程', choice: '选择', judge: '判断', fill: '填空', short: '简答' }
 const isCode = (e: { kind?: string | null }) => !e.kind || e.kind === 'code'
 const c = computed(() => r.value?.conversation)
 const rewritten = computed(() => r.value?.turns.filter((t) => t.n_rewrites > 0).length || 0)

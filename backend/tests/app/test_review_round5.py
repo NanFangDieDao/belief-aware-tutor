@@ -167,6 +167,7 @@ def test_r5_04_forced_exercise_failure_is_announced(ready, monkeypatch):  # noqa
     monkeypatch.setattr(EX, 'make', lambda *a, **k: (None, {'attempts': 2, 'problems': ['参考解答没有通过全部测试'],
                                                             'drafts': [{'title': 't', 'tests': []}]}))
     monkeypatch.setattr(PR, 'make', lambda *a, **k: (None, {'attempts': 1, 'problems': ['没写依据段落'], 'drafts': []}))  # 换题型也没出成（U10-05）
+    monkeypatch.setattr(PR, 'pick_kinds', lambda *a, **k: {'kinds': ['code', 'choice'], 'wanted': None, 'note': '', 'source': 'model'})
     cid = new_conv(s1)['id']
     r = s1.post(f'{API}/conversations/{cid}/exercises', json={})
     assert r.status_code == 202, r.text

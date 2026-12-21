@@ -302,13 +302,13 @@ def test_request_exercise_and_retry(ready):
     with c.db.tx() as s:
         e = s.scalar(select(Exercise).where(Exercise.turn_id == tid))
         assert e is not None and e.attempts == 2
-    # 编程题两次都不通过：换成选择题再出（U10-05），出成了照常给练习，教师端记下原因
+    # 编程题两次都不通过：换成最接近的读代码题再出（U10-05、R16-01，读代码题用选择题的形式），出成了照常给练习，教师端记下原因
     tid, ev = turn(s1, cid, '【编程题坏】再来一道练习')
     got = ev[-1]['data']['exercise']
     assert got is not None and got['kind'] == 'choice'
     with c.db.tx() as s:
         agent = json.loads(s.get(Turn, tid).agent_json)
-        assert any(f.startswith('出题：先出的题没通过检验，改出选择题') for f in agent['failures']) and agent['exercise_attempts'] == 3
+        assert any(f.startswith('出题：先出的编程题没用上') and f.endswith('换成了读代码题') for f in agent['failures']) and agent['exercise_attempts'] == 3
     # 换了题型仍不通过：本轮不出题，改为讲解，记入外层失败；回复里说的是界面上真有的入口
     tid, ev = turn(s1, cid, '【全坏题】再来一道练习')
     assert ev[-1]['data']['exercise'] is None

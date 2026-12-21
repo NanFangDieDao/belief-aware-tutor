@@ -226,7 +226,7 @@ def plan_reply(user):
            'use': nums if related else []}
     if any(w in student for w in TALK_WORDS) and '```' not in student:
         out.update(kind='talk', mode='chat', covered=True, use=[])
-    elif '练习' in student and topics:
+    elif ('练习' in student or re.search(r'出道|出一道|来一道|来个', student)) and topics:
         out.update(mode='exercise', exercise={'topic': topics[0], 'difficulty': '基础'})
     elif '代码' in student or '```' in student:
         out['mode'] = 'review_code'
@@ -297,6 +297,13 @@ def practice_reply(msgs):
     paras = re.findall(r'^【(\d+)】(.+)$', lect, re.M)
     src = [] if ('【全坏题】' in first or ('【坏题】' in first and attempt == 0)) else [int(paras[0][0]) if paras else 1]
     head = (paras[0][1] if paras else '讲义内容')[:20]
+    if '判断' in req:                    # 判断题（R16-01）
+        return json.dumps({'kind': 'judge', 'title': '判一判', 'statement': f'{head}：这句话与讲义一致。',
+                           'answer': True, 'src': src, 'explain': head}, ensure_ascii=False)
+    if '读代码' in req:                  # 读代码题：选择题形式，题干带一小段代码
+        return json.dumps({'kind': 'choice', 'title': '读一读', 'statement': '下面这段代码输出什么？\n```python\nprint(1 + 1)\n```',
+                           'options': [{'key': 'A', 'text': '11'}, {'key': 'B', 'text': '2'}, {'key': 'C', 'text': '报错'}],
+                           'answer': 'B', 'src': src, 'explain': head}, ensure_ascii=False)
     if '填空' in req:
         return json.dumps({'kind': 'fill', 'title': '填一填', 'statement': '讲义里说：____ 是本节的关键词。',
                            'answers': [['关键词', '关键字']], 'blank_src': [src], 'explain': head}, ensure_ascii=False)
@@ -431,6 +438,18 @@ class H(BaseHTTPRequestHandler):
                 content += '\n\n讲义里写得很清楚【1】。'
         elif '规划模块' in system:
             content = plan_reply(user)
+        elif '命题规划助手' in system:          # 选题型（R16-01）：讲概念、特点的出选择/判断；讲写法的在有代码的课里出编程题
+            topic = user.split('## 知识点', 1)[1].split('##', 1)[0]
+            code_ok = '（code）' in user
+            if code_ok and re.search(r'循环|for|while|切片|函数|参数|返回|列表|元组|字典|集合|字符串|推导式|递归|排序|异常|类|对象|方法|变量|赋值|作用域|闭包|迭代|模块|实现|append|print|默认', topic) and not re.search(r'特点|简介|历史|概述', topic):
+                kinds = ['code', 'read']
+            else:
+                kinds = ['choice', 'judge']
+            content = json.dumps({'kinds': kinds}, ensure_ascii=False)
+        elif '审题助手' in system and '"fits"' in user:   # 对题检查（R16-01）：题目里有【不对题】时不通过
+            content = json.dumps({'fits': '【不对题】' not in user, 'why': '' if '【不对题】' not in user else '只考背讲义原词'}, ensure_ascii=False)
+        elif '审题助手' in system and '"verdict"' in user:  # 判断题判对错：讲义里有【说不清】时判为说不清
+            content = json.dumps({'verdict': 'unclear' if '【说不清】' in user else 'true'}, ensure_ascii=False)
         elif '审题助手' in system:              # 选择题逐项判真假（R10-06）：讲义里有【两个对】时多判一个
             keys = re.findall(r'^([A-E])\. ', user, re.M)
             content = json.dumps({'correct': ['B', 'C'] if '【两个对】' in user else ['B'] if 'B' in keys else keys[:1]}, ensure_ascii=False)

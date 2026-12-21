@@ -1,0 +1,90 @@
+"""第 16 轮 R16-01：练一练先按知识点选题型，出完题做对题检查，同一节换题型（TC-223 的接口部分）。"""
+import json
+
+from sqlalchemy import select
+
+from algorithms.agent import exercise as EX
+from algorithms.agent import practice as PR
+from app.db.models import Exercise, Submission, Turn
+from tests.app.test_tutor_api import API, container, new_conv, read_stream, ready, turn  # noqa: F401  夹具（container 用能真正运行判题代码的沙箱）
+
+
+def test_student_asks_for_judge_question_and_answers_with_reason(ready):  # noqa: F811
+    client, s1, _ = ready
+    cid = new_conv(s1)['id']
+    tid, ev = turn(s1, cid, '默认参数这里，出道判断题考考我')
+    ex = ev[-1]['data']['exercise']
+    assert ex and ex['kind'] == 'judge' and ex['options'] == [{'key': 'T', 'text': '对'}, {'key': 'F', 'text': '错'}]
+    assert 'answer' not in json.dumps(ex, ensure_ascii=False)
+    with client.container.db.tx() as s:
+        agent = json.loads(s.get(Turn, tid).agent_json)
+        assert agent['exercise_kinds'][0] == 'judge'
+        assert '（判断题，学生在练习卡片里判对错）' in s.get(Turn, tid).context_text
+    r = s1.post(f'{API}/exercises/{ex["id"]}/submissions', json={'answer': 'T', 'reason': '讲义里就是这么说的'})
+    assert r.status_code == 202, r.text
+    sub = r.json()
+    assert (sub['passed'], sub['total']) == (1, 1)
+    final = read_stream(s1, sub['turn_id'])[-1]['data']
+    assert final['submission']['passed'] == 1
+    with client.container.db.tx() as s:
+        row = s.scalar(select(Submission).where(Submission.exercise_id == ex['id']))
+        assert row.code == 'T\n理由：讲义里就是这么说的'
+        assert '学生写的理由：讲义里就是这么说的' in json.loads(s.get(Turn, sub['turn_id']).agent_json)['submission']['judge']
+    bad = s1.post(f'{API}/exercises/{ex["id"]}/submissions', json={'answer': 'T' * 30})
+    assert bad.status_code == 422
+
+
+def test_code_question_failing_fit_switches_kind(ready, monkeypatch):  # noqa: F811
+    client, s1, _ = ready
+    calls = []
+
+    def fit(cfg, ex, topic, paras, domain=None):
+        calls.append(ex.get('kind'))
+        return '编程题把讲义原词写死在代码里用字符串比较（“简单”），考的是背词不是理解' if ex.get('kind') == 'code' else None
+    monkeypatch.setattr(PR, 'check_fit', fit)
+    cid = new_conv(s1)['id']
+    tid, ev = turn(s1, cid, '默认参数我懂了，给我出一道练习吧')
+    ex = ev[-1]['data']['exercise']
+    assert ex and ex['kind'] == 'choice' and calls == ['code', 'choice']        # 编程题不对题：换最接近的读代码题
+    with client.container.db.tx() as s:
+        agent = json.loads(s.get(Turn, tid).agent_json)
+        assert any(f.startswith('出题：先出的编程题没用上（对题检查没通过：编程题把讲义原词写死') and f.endswith('换成了读代码题')
+                   for f in agent['failures'])
+        assert any(d.get('problem', '').startswith('对题检查没通过') for d in agent['exercise_drafts'])
+    assert '对题检查' not in json.dumps(ev[-1]['data'], ensure_ascii=False)          # 学生看不到
+
+
+def test_nothing_fits_means_no_exercise(ready, monkeypatch):  # noqa: F811
+    client, s1, _ = ready
+    monkeypatch.setattr(PR, 'check_fit', lambda *a, **k: '题目考的东西这一节讲义里没有')
+    cid = new_conv(s1)['id']
+    tid, ev = turn(s1, cid, '默认参数我懂了，给我出一道练习吧')
+    assert ev[-1]['data']['exercise'] is None and ev[-1]['data']['exercise_failed'] is not None
+    with client.container.db.tx() as s:
+        assert s.scalar(select(Exercise).where(Exercise.turn_id == tid)) is None
+
+
+def test_repeated_practice_on_one_section_changes_kind(ready, monkeypatch):  # noqa: F811
+    client, s1, _ = ready
+    seen = []
+    real = PR.pick_kinds
+
+    def spy(cfg, topic, snippets, request='', domain=None, recent=None):
+        seen.append(list(recent or []))
+        return real(cfg, topic, snippets, request, domain, recent)
+    monkeypatch.setattr(PR, 'pick_kinds', spy)
+    made = []
+    real_make = EX.make
+
+    def ex_spy(*a, **k):
+        made.append(k.get('avoid'))
+        return real_make(*a, **k)
+    monkeypatch.setattr(EX, 'make', ex_spy)
+    kinds = []
+    for _ in range(2):
+        cid = new_conv(s1)['id']
+        _tid, ev = turn(s1, cid, '默认参数我懂了，给我出一道练习吧')
+        kinds.append(ev[-1]['data']['exercise']['kind'])
+    assert seen[0] == [] and seen[1] == ['code']
+    assert kinds == ['code', 'choice']                     # 第二次不再连着出编程题（换成读代码题，选择题的形式）
+    assert made == [[]]                                    # 第二次没出编程题

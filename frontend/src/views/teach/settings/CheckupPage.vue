@@ -172,7 +172,7 @@ const printPage = () => window.print()
       <div v-if="v.profile" class="grid two mt">
         <section class="surface panel rise" style="--i: 2" data-test="checkup-bars">
           <div class="panel-head"><h2>平均改变多少<InfoTip :label="`${CHANNELS[0].name}通道`"><p>{{ CHANNELS[0].what }}</p><p class="read">下面四个数都按这个把握算，单位是百分点。</p></InfoTip></h2><span class="dim">{{ nFam }} 组的平均，单位百分点</span></div>
-          <BarRows :rows="metricBars" unit="百分点" :threshold="{ value: THRESHOLD, label: '建议线 9.8（看到证据时）', rows: ['E'] }" label="概率通道四个指标" label-width="190px">
+          <BarRows :rows="metricBars" unit="百分点" :threshold="{ value: THRESHOLD, label: '建议线 9.8', title: '建议线 9.8：看到证据时的改变高于它，建议完整核对', rows: ['E'] }" label="概率通道四个指标" label-width="190px">
             <template #label="{ row }">{{ row.label }}<InfoTip :label="row.label"><p>{{ METRICS.find((m) => m.key === row.key)!.what }}</p><p class="read">{{ METRICS.find((m) => m.key === row.key)!.read }}</p></InfoTip></template>
             <template #tip="{ row }">
               <span class="t">{{ row.label }}</span>
