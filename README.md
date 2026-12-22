@@ -4,6 +4,7 @@
 
 | 文件 | 内容 | sha256 开头 |
 | --- | --- | --- |
+| `bat-46fc631.tar.gz` | 正式版 1.0.0 候选包（在 bat-ce3aebb 之上加 R16-25：套话只删那几个字或那一个分句，冒号后的讲解保留，“随时可以来问”补进词表；无迁移、无新依赖、无新环境变量）。对应 feature/round16 上的提交 46fc631 | f9c92e362a4ee36c |
 | `bat-ce3aebb.tar.gz` | 正式版 1.0.0 候选包（在 bat-b546908 之上加复看七 R16-20～24：对话里点名出题必出卡片、回复不带题目、交卷点评按卡片；导师话术；清理不再丢换行与句号；第三种题型、读代码题实跑；逐节出题检查补沙箱自检；新增 tools/turn_timing.py 按步骤拆耗时；无迁移、无新依赖、无新环境变量）。对应 feature/round16 上的提交 ce3aebb | af8127c15b542a68 |
 | `bat-b546908.tar.gz` | 正式版 1.0.0 候选包（在 bat-2e574e5 之上加 R16-19：公网 IP 走 HTTPS，`deploy/Caddyfile.ip`、`deploy/run_caddy.sh`、supervisord 的 caddy 程序，自检加 HTTPS 提示；新增可选环境变量 BAT_CADDY、BAT_PUBLIC_HOST、BAT_CADDY_BIN，不启用时行为不变；Caddy 2.10 以上需另装到 /usr/local/bin；无迁移、无新依赖）。对应 feature/round16 上的提交 b546908 | c37b16a6d647998f |
 | `bat-2e574e5.tar.gz` | 正式版 1.0.0 候选包（第 16 轮：练一练按知识点出题型与判断题、去套话、首次使用引导与空状态、正式版门面、投产前清空工具 `tools/reset_for_production.py`、每日备份含讲义文件、开机自启脚本、静态文件压缩与缓存；无迁移、无新依赖；新增可选环境变量 BAT_SAMPLE_LECTURES，正式版保持 0）。对应 feature/round16 上的提交 2e574e5。先跑候选包检查（出题探针、对话样本、20 路压测），审查通过后再清空 | 907972d06c99a0d2 |
