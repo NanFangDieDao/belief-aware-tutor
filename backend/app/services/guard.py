@@ -66,6 +66,16 @@ class RouteTracker:
         return None if self.deadline is None else self.deadline - time.monotonic()
 
 
+# 定版代码的审稿调用不带步骤名：按提示词里的固定说法认出是哪一步，记进 llm_call.step，便于按步骤拆耗时（R16-24）
+_STEP_MARKS = (('对每个命题，判断这条回复站在', 'extract'), ('和一对说法 A、B', 'verify'), ('请只根据学生自己说的话', 'student_layer'),
+               ('有没有认可学生的错误说法', 'endorse'), ('赞同的对象是什么', 'endorse_recheck'))
+
+
+def guess_step(messages) -> str | None:
+    text = next((m.get('content') or '' for m in messages if m.get('role') == 'user'), '')[:400]
+    return next((name for mark, name in _STEP_MARKS if mark in text), None)
+
+
 def bound_chat(gateway, turn_id, tracker: RouteTracker, priority=0, task_id=None, deadline=None):
     """给定版代码用的 chat(cfg, messages)：按 cfg 中的 purpose/step 设置调用场景后经网关发出。
 
@@ -76,7 +86,8 @@ def bound_chat(gateway, turn_id, tracker: RouteTracker, priority=0, task_id=None
         if purpose == 'tutor' and tracker.rewriting:
             purpose = 'rewrite'
         dl = deadline() if callable(deadline) else deadline      # 截止时刻可在本轮中途放宽（出题轮，R10S-04）
-        with call_context(purpose, priority, turn_id=turn_id, task_id=task_id, step=cfg.get('step'), deadline=dl):
+        step = cfg.get('step') or (guess_step(messages) if purpose == 'review' else None)
+        with call_context(purpose, priority, turn_id=turn_id, task_id=task_id, step=step, deadline=dl):
             return gateway.chat_cfg(cfg, messages)
     return chat
 

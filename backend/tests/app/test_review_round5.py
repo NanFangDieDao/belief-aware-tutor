@@ -176,7 +176,7 @@ def test_r5_04_forced_exercise_failure_is_announced(ready, monkeypatch):  # noqa
     with c.db.tx() as s:
         t = s.get(Turn, r.json()['turn_id'])
         agent = json.loads(t.agent_json)
-        assert '【出题没有成功】' in t.context_text and '不要在回复里自己编练习题' in t.context_text
+        assert '【出题没有成功】' in t.context_text and '不要在回复里自己出题' in t.context_text
         assert agent['exercise_drafts'] == [{'title': 't', 'tests': []}] and json.loads(t.plan_json)['mode'] == 'chat'
 
 

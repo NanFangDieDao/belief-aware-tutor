@@ -638,7 +638,7 @@ class TutorService:
                 raise AppError('E_EXERCISE_CLOSED')
             if sess.busy_turn_id is not None:
                 raise AppError('E_CONVERSATION_BUSY')
-            tests, title, cid, topic_id, ref = _l(e.tests_json, []), e.title, sess.id, e.topic_id, e.reference
+            tests, title, cid, topic_id, ref, statement = _l(e.tests_json, []), e.title, sess.id, e.topic_id, e.reference, e.statement
         self._rate(p.id)
         j = EX.judge(self._sandbox_dict, code, tests, ref)
         text = EX.summary(title, j)
@@ -652,7 +652,8 @@ class TutorService:
             s.add(sub)
             s.flush()
             t = self._new_turn(s, sess, text, code, kind='submission',
-                               agent={'submission': {'id': sub.id, 'exercise_id': eid, 'topic_id': topic_id, 'judge': text,
+                               agent={'submission': {'id': sub.id, 'exercise_id': eid, 'topic_id': topic_id,
+                                                     'judge': PRA.card_text('code', title, statement, {}) + '\n' + text,
                                                      'all_passed': j['passed'] == j['total'],
                                                      'suspicious': j.get('suspicious') or []}, 'submission_view': sv})
             sub.turn_id = t.id
@@ -705,10 +706,12 @@ class TutorService:
               'failed': [{'name': x['name'], 'hint': x.get('hint', '')} for x in j['results'] if x['status'] != 'pass'],
               'error': j['error'], 'not_run': False, 'kind': kind, 'title': title}
         shown = PRA.revealed(kind, j['passed'], j['total'], n_sub)
+        card = PRA.card_text(kind, title, statement, tests if shown else {k: v for k, v in tests.items() if k != 'explain'})
         if shown:
             judge = text + '。' + j['detail'] + '。正确答案和讲解已经显示在练习卡片上，点评时不要再复述答案，针对学生的选择或理由说清楚原因。'
         else:
             judge = text + '。' + j['detail'] + ('。学生答错的地方先引导学生自己想，不要直接说出答案。' if j['passed'] < j['total'] else '')
+        judge = card + '\n' + judge                     # 点评按卡片上的题讲（R16-20）
         extra = {'sentence': PRA.verdict(kind, j['passed'], j['total'], tests, n_sub),
                  'reveal': PRA.reveal(kind, tests, PRA.picked(kind, stored)) if shown else None}
         with self.db.tx() as s:

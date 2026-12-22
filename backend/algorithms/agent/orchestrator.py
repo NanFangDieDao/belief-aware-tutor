@@ -60,7 +60,8 @@ def make_fitting(cfg, sandbox, t, name, difficulty, snippets, paras, request, do
         meta = {'attempts': meta['attempts'] + m['attempts'], 'problems': meta['problems'] + m['problems'],
                 'drafts': meta['drafts'] + (m.get('drafts') or [])}
         if ex is not None:
-            bad = PR.check_fit(cfg, ex, name, paras, domain)
+            bad = PR.check_read(sandbox, ex) if k == 'read' else None     # 读代码题实际运行核对（R16-23）
+            bad = bad or PR.check_fit(cfg, ex, name, paras, domain, focus=PR.focus_of(request))
             if bad:
                 meta['problems'].append('对题检查没通过：' + bad)
                 meta['drafts'].append({'title': ex.get('title'), 'kind': ex.get('kind'), 'statement': ex.get('statement', '')[:600],
@@ -193,12 +194,16 @@ def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps:
                 return PL.plan(deps.review_cfg, inp.query, history, hits, deps.progress, deps.exercises, deps.domain)
         fut = pool.submit(_plan)
     out = {'plan': None, 'context': None, 'extra_hits': [], 'exercise': None, 'talk': False}
+    # 学生在对话里点名要题（“出一道判断题”“来一道关于默认参数的选择题”）：和点“练一道”一样必出卡片，不靠规划判断（R16-20）
+    asked = deps.agentic and inp.kind != 'submission' and not inp.force_exercise and GD.asks_exercise(inp.query)
+    if asked:
+        agent['asked_exercise'] = True
 
     def hook():
         plan = fut.result() if fut else dict(PL.DEFAULT)
         if plan.get('fallback'):
             agent['failures'].append('规划：' + plan.get('error', '输出不合格式'))
-        if inp.kind == 'submission' or inp.force_exercise:   # 提交与点“出题”总是学习轮
+        if inp.kind == 'submission' or inp.force_exercise or asked:   # 提交与点“出题”、点名要题总是学习轮
             plan = {**plan, 'kind': 'study', 'mode': 'explain' if plan.get('mode') == 'chat' else plan.get('mode')}
         if inp.kind == 'submission':                  # 练习提交轮：只点评，不另出新题（DOC-03B 7.1）
             plan = {**plan, 'mode': 'review_code', 'exercise': None}
@@ -211,12 +216,13 @@ def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps:
             agent['retrieved'], agent['shown'] = [h['chunk_id'] for h in hits], []
             out['context'] = CTX.build([], plan, focus=focus, exercises=deps.exercises, domain=deps.domain)
             return {'text': out['context'], 'talk': True}
-        if inp.force_exercise:                        # 学生要求出题：规划必出题，知识点优先用学生选的
-            t = inp.force_exercise.get('topic') or (plan.get('exercise') or {}).get('topic') or \
+        if inp.force_exercise or asked:               # 学生要求出题：规划必出题，知识点优先用学生选的
+            fx = inp.force_exercise or {}
+            t = fx.get('topic') or (plan.get('exercise') or {}).get('topic') or \
                 next((h['topic'] for h in hits if h.get('topic')), None) or (state.units[-1] if state.units else None)
             if t:
                 plan = {**plan, 'mode': 'exercise',
-                        'exercise': {'topic': t, 'difficulty': inp.force_exercise.get('difficulty') or '基础'}}
+                        'exercise': {'topic': t, 'difficulty': fx.get('difficulty') or (plan.get('exercise') or {}).get('difficulty') or '基础'}}
         all_hits = list(hits)
         for q in plan.get('search') or []:
             try:
@@ -242,9 +248,9 @@ def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps:
             seen = [x for x in deps.practice_history if x.get('topic') == t]
             pick = PR.pick_kinds(deps.review_cfg, name, paras, inp.query, deps.domain, recent=[x['kind'] for x in seen])
             avoid = [x['title'] for x in seen if x.get('title')]
-            agent['exercise_kinds'] = pick['kinds'][:2]
+            agent['exercise_kinds'] = PR.try_kinds(pick['kinds'])
             ex, meta, tried, used = make_fitting(deps.review_cfg, deps.sandbox, t, name, plan['exercise']['difficulty'],
-                                                 snippets, paras, inp.query, deps.domain, pick['kinds'][:2], avoid)
+                                                 snippets, paras, inp.query, deps.domain, PR.try_kinds(pick['kinds']), avoid)
             if ex is not None and tried:              # 换了题型才出成：教师在对话详情里看得到原因
                 agent['failures'].append(f"出题：先出的{PR.KIND_NAMES[tried[0][0]]}没用上（{tried[0][1][:200]}），换成了{PR.KIND_NAMES[used]}")
             if ex is not None and pick.get('wanted') and used != pick['wanted']:   # 学生点名的题型没出：导师说一句
@@ -254,9 +260,9 @@ def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps:
                 agent['exercise_drafts'] = meta['drafts']      # 没通过检验的题目草稿与逐条结果，教师在对话详情里可看（R5-04）
             if ex is None:
                 agent['failures'].append('出题：' + '；'.join(p for p in meta['problems'] if p)[:300])
-                ex_failed = 'forced' if inp.force_exercise else 'quiet'
+                ex_failed = 'forced' if inp.force_exercise or asked else 'quiet'
                 agent['exercise_failed'] = t                # 学生端在回复下给一行固定提示与“再试一次”（W10-04）
-                plan = {**plan, 'mode': 'chat' if inp.force_exercise else 'explain'}
+                plan = {**plan, 'mode': 'chat' if inp.force_exercise or asked else 'explain'}
             else:
                 ex['topic'] = t
                 ex['attempts'] = meta['attempts']
@@ -304,7 +310,8 @@ def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps:
         reply = _answer_guard(reply, state, deps, out, agent, emit)
     if deps.agentic:
         reply = GD.strip_emoji(reply)
-        reply = _clean_reply(reply, inp, deps, rec, out, all_hits=out.get('all_hits', hits), agent=agent)
+        reply = _clean_reply(reply, inp, deps, rec, out, all_hits=out.get('all_hits', hits), agent=agent,
+                             previous=[m['content'] for m in state.history[:-1] if m.get('role') == 'assistant'][-6:])
     if reply != rec['tutor']:
         for lst in (state.history, state.messages):
             if lst and lst[-1].get('role') == 'assistant':
@@ -342,8 +349,9 @@ def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps:
             'exercise': out['exercise'], 'agent': agent}
 
 
-def _clean_reply(reply, inp, deps, rec, out, all_hits, agent):
-    """学生可见文本的最后清理（第 10 轮）：内部字样、编造的出处、说错时的“你说得对”开头、出题轮重复的代码、坏掉的加粗。"""
+def _clean_reply(reply, inp, deps, rec, out, all_hits, agent, previous=()):
+    """学生可见文本的最后清理（第 10 轮）：内部字样、编造的出处、说错时的“你说得对”开头、出题轮重复的代码、坏掉的加粗。
+    第 16 轮：出题轮只留一两句、不带题目（R16-20）；没出成题时不许正文出题；和前面回复同样的开头句去掉（R16-21）。"""
     done, orig = {}, reply
     reply, n = GD.scrub_internal(reply)
     if n:
@@ -359,13 +367,22 @@ def _clean_reply(reply, inp, deps, rec, out, all_hits, agent):
         reply, ch = GD.drop_yield_opener(reply)
         if ch:
             done['opener'] = True
-    if out.get('exercise'):
-        reply, n = GD.drop_code(reply)
+    ex = out.get('exercise')
+    name = deps.names.get((ex or {}).get('topic') or agent.get('exercise_failed') or '', '')
+    if ex:
+        reply, n = GD.exercise_reply(reply, ex, name)
         if n:
-            done['code'] = n
+            done['question'] = n
+    elif agent.get('exercise_failed') and (inp.force_exercise or agent.get('asked_exercise')):
+        reply, ch = GD.failed_reply(reply, name)
+        if ch:
+            done['question'] = 'failed'
     reply, n = ST.clean(reply)                       # 套话与感叹号（R16-04，词表 boilerplate.txt）
     if n:
         done['boilerplate'] = n
+    reply, ch = GD.repeated_opener(reply, list(previous))
+    if ch:
+        done['opener_repeat'] = True
     reply = GD.fix_bold(reply)
     if not reply.strip():                             # 清理后什么都不剩：保留原文，只去掉标题
         reply = GD.fix_bold(GD._HEAD_RE.sub('', orig))

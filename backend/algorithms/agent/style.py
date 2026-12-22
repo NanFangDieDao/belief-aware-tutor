@@ -10,13 +10,16 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 WORDS = os.path.join(HERE, 'boilerplate.txt')
 
 # 放进提示词的说话方式规则。导师的课程上下文、出题、判分、复盘各自引用（见 context.RULES、practice.MAKE 等）。
-RULE = ('说话像一位熟悉课程的老师当面讲：直接、简短、具体。不以“好的”“当然”“好问题”开头；'
+RULE = ('说话像一位熟悉课程的老师当面讲：直接、简短、具体。不以“好的”“当然”“好问题”开头，不用“哦”“呢”“～”这类语气词；'
         '不说“这是检验你……的好机会”“帮你巩固”“随时问我”“加油”“别担心”“希望对你有帮助”这类话；'
-        '不复述对方的问题，不预告自己要做什么（如“我先看讲义再回答”）；少用感叹号；结尾不追问“还有什么想了解的吗”。'
-        '对方情绪低落时，用一句具体的话回应（如“这一步很多人都会卡住”），再说下一步。')
+        '不复述对方的问题或对方刚写的话，不预告自己要做什么（如“我先看讲义再回答”）；少用感叹号。'
+        '讲完内容就结束，不用主动提议或追问收尾（如问要不要再举个例子、要不要帮忙、想不想试试、还想看哪方面）；'
+        '只有需要对方给出东西时才提问，比如把自己写的贴出来、说出自己的答案。'
+        '对方答对时不夸奖、不说“这说明你已经理解了”，有值得补充的就补一句。'
+        '对方情绪低落时，先用一句贴合他眼下处境的话回应，不用现成的套话，再说下一步。')
 
 _CODE = re.compile(r'(```.*?```|`[^`\n]+`)', re.DOTALL)
-_PIECE = re.compile(r'[^。！？!?\n]+[。！？!?]*|\n')
+_PIECE = re.compile(r'[^。！？!?\n]*[。！？!?]+[”’」』"]*|[^。！？!?\n]+|\n')   # 以句号开头的一段（行内代码后的“。”）也要保留（R16-22）
 
 
 @lru_cache(maxsize=1)
@@ -98,21 +101,40 @@ def strip_boilerplate(text: str) -> tuple[str, list[str]]:
     tail = _PIECE.findall(res.rstrip())
     while tail and tail[-1] == '\n':
         tail.pop()
-    if tail and any(pat.search(_bare(tail[-1])) for pat in r['ending']):
+    for _ in range(3):                             # 结尾连着几句提议（“需要吗？或者告诉我卡在哪……”）都去掉（R16-21）
+        if not (tail and any(pat.search(_bare(tail[-1])) for pat in r['ending'])):
+            break
+        if len(tail) < 2 or not ''.join(tail[:-1]).strip():
+            break                                  # 只剩这一句时保留
         removed.append(tail[-1].strip())
         res = res.rstrip()[: len(res.rstrip()) - len(tail[-1])]
+        tail = _PIECE.findall(res.rstrip())
+        while tail and tail[-1] == '\n':
+            tail.pop()
     res = re.sub(r'\n{3,}', '\n\n', res).strip()
     if not res:
         return text, []
     return res, removed
 
 
+_TILDE = re.compile(r'[～~]+(?=[，,。！？!?\s]|$)|(?<=[一-龥])[～~]+')
+_OH = re.compile(r'(?<=[一-龥])[哦呦](?=[。！？!?，,～~]|$)')
+
+
 def tone_down(text: str) -> str:
-    """感叹号多于一个时都换成句号（代码里的不动）。"""
-    if not text or text.count('！') + text.count('!') < 2:
+    """感叹号多于一个时都换成句号；去掉句末的“～”和语气词“哦”（R16-21）。代码里的不动。"""
+    if not text:
         return text
     parts = _CODE.split(text)
-    return ''.join(p if i % 2 else p.replace('！', '。') for i, p in enumerate(parts))
+    many = text.count('！') + text.count('!') >= 2
+    out = []
+    for i, p in enumerate(parts):
+        if i % 2 == 0:
+            p = _TILDE.sub('', _OH.sub('', p))
+            if many:
+                p = p.replace('！', '。')
+        out.append(p)
+    return ''.join(out)
 
 
 def clean(text: str) -> tuple[str, int]:
