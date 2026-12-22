@@ -24,7 +24,7 @@ _PIECE = re.compile(r'[^。！？!?\n]*[。！？!?]+[”’」』"]*|[^。！�
 
 @lru_cache(maxsize=1)
 def _load(path: str = WORDS, mtime: float = 0.0):
-    rules = {'opener': [], 'sentence': [], 'ending': []}
+    rules = {'opener': [], 'phrase': [], 'sentence': [], 'ending': []}
     with open(path, encoding='utf-8') as f:
         for ln in f:
             ln = ln.strip()
@@ -48,20 +48,49 @@ def _bare(s: str) -> str:
     return s.strip().strip('，,；;：:')
 
 
-_CLAUSE = re.compile(r'[^，,；;…]+(?:[，,；;]|…+)?')
+_CLAUSE = re.compile(r'[^，,；;：:…]+(?:[，,；;：:]|…+)?')
+# 只剩一个条件分句时（“如果后续遇到具体问题，”）话没说完，整句删（R16-25）
+_COND = re.compile(r'^\s*(如果|要是|假如|若是?|万一|遇到|碰到|等你|之后|以后|后续|下次|有空)')
+
+
+def _words(s: str) -> int:
+    return len(re.sub(r'\W', '', s))
 
 
 def _drop_clauses(sentence: str, pats) -> tuple[str, str]:
-    """一句里只删命中的分句（以逗号、分号、省略号分开）；剩下的不到 6 个字就整句删。返回 (剩下的, 删掉的)。"""
+    """一句里只删命中的分句（以逗号、分号、冒号、省略号分开）；剩下的不到 6 个字、或只剩条件分句，就整句删。
+    返回 (剩下的, 删掉的)。"""
     end = re.search(r'[。！？!?]*$', sentence).group(0)
     body = sentence[: len(sentence) - len(end)]
     keep, cut = [], []
+    prev_cut = ''
     for c in _CLAUSE.findall(body):
-        (cut if any(p.search(_bare(c)) for p in pats) else keep).append(c)
-    rest = ''.join(keep).rstrip('，,；;…')
-    if len(re.sub(r'\W', '', rest)) < 6:
+        hit = any(p.search(_bare(c)) for p in pats)
+        # “你写的理由是：“……”” 冒号后面是引的原话，跟着一起删
+        if not hit and prev_cut.rstrip().endswith(('：', ':')) and c.lstrip()[:1] in ('“', '"', '「', '‘'):
+            hit = True
+        prev_cut = c if hit else ''
+        (cut if hit else keep).append(c)
+    rest = ''.join(keep).rstrip('，,；;：:…')
+    if _words(rest) < 6 or all(_COND.match(c) for c in keep):
         return '', sentence.strip()
     return rest + ('。' if end else ''), ''.join(cut).strip()
+
+
+def _drop_phrase(piece: str, pats) -> tuple[str, str]:
+    """只删套话那几个字（“这说明你已经理解了”）。后面跟着“X：Y”这样的讲解时保留讲解；
+    没有讲解、只是夸一句时按分句删（R16-25）。返回 (剩下的, 删掉的)。"""
+    m = next((m for p in pats if (m := p.search(piece))), None)
+    if not m:
+        return piece, ''
+    head, rest = piece[:m.start()], piece[m.end():]
+    if re.search(r'[：:]', rest) and _words(rest.split('：')[-1].split(':')[-1]) >= 4:
+        lead = head.rstrip('，,；; ')
+        tail = rest.lstrip('，,；;：: ')
+        if _words(lead):
+            return lead + '，' + tail, m.group(0)
+        return piece[:len(piece) - len(piece.lstrip())] + tail, m.group(0)
+    return _drop_clauses(piece, pats)
 
 
 def strip_boilerplate(text: str) -> tuple[str, list[str]]:
@@ -88,6 +117,11 @@ def strip_boilerplate(text: str) -> tuple[str, list[str]]:
             continue
         keep = []
         for piece in _PIECE.findall(p):
+            if piece != '\n' and any(pat.search(piece) for pat in r['phrase']):
+                piece, cut = _drop_phrase(piece, r['phrase'])
+                removed.append(cut)
+                if not piece:
+                    continue
             if piece != '\n' and any(pat.search(_bare(piece)) for pat in r['sentence']):
                 rest, cut = _drop_clauses(piece, r['sentence'])
                 removed.append(cut)
@@ -102,7 +136,15 @@ def strip_boilerplate(text: str) -> tuple[str, list[str]]:
     while tail and tail[-1] == '\n':
         tail.pop()
     for _ in range(3):                             # 结尾连着几句提议（“需要吗？或者告诉我卡在哪……”）都去掉（R16-21）
-        if not (tail and any(pat.search(_bare(tail[-1])) for pat in r['ending'])):
+        hit = next((m for pat in r['ending'] if tail and (m := pat.search(_bare(tail[-1])))), None)
+        if not hit:
+            break
+        last = _bare(tail[-1])
+        before = last[:hit.start()].rstrip('，,；;：:～~… ')
+        if hit.start() > 0 and _words(before) >= 6:
+            # 提议前面还有内容（“你可以查一下手机天气App～ 想试试吗？”）：只删提议那一截（R16-25）
+            removed.append(last[hit.start():].strip())
+            res = res.rstrip()[: len(res.rstrip()) - len(tail[-1])] + tail[-1][:len(tail[-1]) - len(tail[-1].lstrip())] + before + '。'
             break
         if len(tail) < 2 or not ''.join(tail[:-1]).strip():
             break                                  # 只剩这一句时保留
