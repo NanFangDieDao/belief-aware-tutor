@@ -26,9 +26,10 @@ from algorithms.agent import inject as INJ
 from algorithms.agent import style as S
 from algorithms.fieldguard.guard import parse_json
 
-VERSION = 'ex-nc-2.2'                  # 1.1（R10-06）选择题逐项判真假；1.2（U10-05）可指定题型；2.0（R16-01）选题型、判断题、读代码题、对题检查；
+VERSION = 'ex-nc-2.3'                  # 1.1（R10-06）选择题逐项判真假；1.2（U10-05）可指定题型；2.0（R16-01）选题型、判断题、读代码题、对题检查；
 #                                        2.1（R16-20、R16-23）点名的考点、第三种题型、清掉题面里的段号、拼写和绝对化字眼不算对题、读代码题实际运行核对
 #                                        2.2（R16-27、R16-31、R16-32）点名考点为准的对题检查、对题检查与选项复核并行、第三方库小节读代码题放最后、不用否定问法
+#                                        2.3（R16-35）点名题型出不成换题型时，学生原话里的题型不再给出题模型
 KINDS = ('choice', 'judge', 'fill', 'short')
 KEYS = 'ABCDE'
 JUDGE_OPTIONS = [{'key': 'T', 'text': '对'}, {'key': 'F', 'text': '错'}]
@@ -245,6 +246,18 @@ def focus_of(request: str) -> str:
     return m.group(1).strip() if m else ''
 
 
+# 要题时的说法本身（R16-35）：去掉这些还剩不下两个字，就是只说了要题、没说考什么
+_ASK_ONLY = re.compile(r'读代码|看代码|阅读代码|代码输出什么|写代码|编程|代码|写个函数|写一个函数|写程序|动手写|判断|对错|是非|选择|单选|填空|简答|问答|论述'
+                       r'|这一?节|这部分|这里|刚才|刚刚|上面|前面|这个|现在|新的|别的|另外|一下|一些|可以|能不能|'
+                       r'[请帮给我想要再来出做练整换一1两几个道下点些题目习的吧呢啊吗呀好嗯能]')
+
+
+def generic_request(request: str) -> bool:
+    """“出一道读代码的题”“再来一道”“出道判断题”：只说了要题和题型，没说考哪个内容。"""
+    rest = _ASK_ONLY.sub('', re.sub(r'[\s，。？！?!、,.~～…]', '', request or ''))
+    return len(rest) < 2
+
+
 def try_kinds(kinds: list[str]) -> list[str]:
     """依次尝试的题型（R16-23）：前两种之外再补一种（先判断题、选择题，再按排出的顺序），三种都不成才算没出成。"""
     out = list(kinds[:2])
@@ -351,7 +364,10 @@ def make(cfg, topic: str, difficulty: str, snippets: list[str], request: str = '
         request = f'（这次请出读代码题）{request or ""}'
     else:
         want = kind or (wanted_kind(request) if wanted_kind(request) in KINDS else None)
-        if kind:
+        if kind and wanted_kind(request) not in (None, kind):   # 学生点名的题型出不成、换题型时：原话里的题型不再给出题模型（R16-35）
+            f = focus_of(request)
+            request = f'（这次请出{KIND_NAMES[kind]}）' + (f'关于{f}的题' if f else '')
+        elif kind:
             request = f'（这次请出{KIND_NAMES[kind]}）{request or ""}'
     focus = focus_of(request)
     fo = f'\n## 学生点名要考的内容\n{focus}：题目必须考这一点。\n' if focus else ''

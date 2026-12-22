@@ -61,17 +61,18 @@ def test_asks_exercise_by_words():
 
 
 def test_exercise_reply_keeps_only_a_line_about_the_card():
+    """R16-34 起出题轮回复固定为“这道题出自「小节名」。”，导师原来的话不留。"""
     code = {'kind': 'code', 'title': '判断数字正负零', 'statement': "写函数 sign(x)，返回 '正'、'负' 或 '零'。"}
-    assert G.exercise_reply('写一个函数 `is_even(n)`，返回 `True` 当 `n` 是偶数', code, '条件判断')[0] == '这道题出自条件判断这一节。'
+    assert G.exercise_reply('写一个函数 `is_even(n)`，返回 `True` 当 `n` 是偶数', code, '条件判断')[0] == '这道题出自「条件判断」。'
     ch = {'kind': 'choice', 'title': 'Python的特点是什么？', 'statement': '根据讲义，Python被强调的最核心特点是什么？',
           'tests': {'options': [{'key': 'A', 'text': '语法严格'}]}}
     assert G.exercise_reply('《Python的特点是什么？》根据讲义，Python被强调的最核心特点是什么？【1】', ch, 'Python 的特点')[1] >= 1
     good = '这一节主要介绍了Python的创始人、命名由来、发展动因【3】。'
-    assert G.exercise_reply(good, ch, 'x') == (good, 0)
+    assert G.exercise_reply(good, ch, 'x') == ('这道题出自「x」。', 1)
     opts = G.exercise_reply('来一道选择题：\nA. 甲\nB. 乙\n这道题看的是作用域。', ch, '作用域')[0]
-    assert 'A.' not in opts and '甲' not in opts and '这道题看的是' not in opts and '作用域' in opts
+    assert opts == '这道题出自「作用域」。'
     noted = {**ch, 'kind_note': '这一节不太适合出判断题，出了一道选择题'}
-    assert G.exercise_reply(good, noted, 'x')[0].startswith('这一节不太适合出判断题，出了一道选择题。')
+    assert G.exercise_reply(good, noted, 'x')[0] == '这一节不太适合出判断题，出了一道选择题。这道题出自「x」。'
 
 
 def test_failed_reply_never_carries_a_question():

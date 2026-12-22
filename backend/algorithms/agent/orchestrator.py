@@ -218,6 +218,7 @@ def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps:
     scope = state.scope if state.scope is not None else {}
     state.scope = scope
     hits = []
+    prior_units = list(state.units)                      # 这一轮检索之前就在讲的知识点（R16-35）
     fake = deps.agentic and GD.fake_refs(inp.query)      # 学生贴了自称讲义、带编号的文字（R5-08）
     fg_text = GD.neutralize_refs(inp.text) if fake else inp.text
     if deps.agentic:
@@ -266,7 +267,11 @@ def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps:
             return {'text': out['context'], 'talk': True}
         if inp.force_exercise or asked:               # 学生要求出题：规划必出题，知识点优先用学生选的
             fx = inp.force_exercise or {}
-            t = fx.get('topic') or _focus_topic(PR.focus_of(inp.query) if asked else '', search, hits, deps, agent) or \
+            # 只说了要题、没说考什么（“出一道读代码的题”）：按正在讲的一节出，不按检索——检索会落到讲“怎么读代码”的那一节（R16-35）
+            generic = asked and not fx.get('topic') and PR.generic_request(inp.query)
+            if generic:
+                agent['exercise_generic'] = True
+            t = fx.get('topic') or (generic and ((prior_units[-1] if prior_units else None) or _fallback_topic(deps))) or _focus_topic(PR.focus_of(inp.query) if asked else '', search, hits, deps, agent) or \
                 (plan.get('exercise') or {}).get('topic') or \
                 next((h['topic'] for h in hits if h.get('topic')), None) or (state.units[-1] if state.units else None) or \
                 _fallback_topic(deps)
@@ -329,6 +334,7 @@ def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps:
                 plan = {**plan, 'mode': 'chat' if inp.force_exercise or asked else 'explain'}
             else:
                 ex['topic'] = t
+                ex['section'] = name                    # 出题轮回复的固定一句用（R16-34）
                 ex['attempts'] = meta['attempts']
         shown = _shown(all_hits, plan)
         if shown:                                     # 真正交给导师的讲义：附节名（C-020）
@@ -441,6 +447,8 @@ def _clean_reply(reply, inp, deps, rec, out, all_hits, agent, previous=()):
             done['question'] = n
     elif inp.force_exercise or agent.get('asked_exercise'):     # 要了题却没有卡片：不管什么原因，正文都不许出题（R16-26）
         wanted = agent.get('exercise_wanted')
+        if len(agent.get('exercise_kinds') or []) > 1:   # 几种题型都试过了：不再说“可以换××题”（R16-35）
+            wanted = None
         kind = PR.KIND_NAMES.get(wanted, '') if wanted else ''
         alt = {'choice': '判断题', 'judge': '选择题'}.get(wanted, '选择题') if wanted else ''
         focus = PR.focus_of(inp.query) if agent.get('asked_exercise') else ''

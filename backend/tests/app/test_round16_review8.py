@@ -36,7 +36,8 @@ def test_asked_without_card_never_writes_a_question(ready, monkeypatch):  # noqa
     _tid, ev = turn(s1, cid, '出一道关于默认参数的选择题')
     final = ev[-1]['data']
     assert not final['exercise']
-    assert final['text'].startswith('关于默认参数的选择题暂时出不了，可以换判断题，或者换一节。'), final['text']
+    # R16-35：几种题型都试过了，不再说“可以换判断题”
+    assert final['text'].startswith('关于默认参数的题暂时出不了，可以换一节，或者直接说哪里不明白。'), final['text']
     assert 'A.' not in final['text'] and '这次没出好题' not in final['text']
 
 
