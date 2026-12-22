@@ -4,6 +4,7 @@
 
 | 文件 | 内容 | sha256 开头 |
 | --- | --- | --- |
+| `bat-1a625b6.tar.gz` | 正式版 1.0.0 候选包（在 bat-46fc631 之上加复看八 R16-26～32：点名要题兜底选节、没卡片时直接说结果；“关于 X”的题按 X 找节；交卷轮学生层只看学生自己写的话；不编造讲义、复习轮带目录；话术；回复限长、对题检查并行、耗时脚本加 token；无迁移、无新依赖、无新环境变量）。对应 feature/round16 上的提交 1a625b6 | 31eb0ea41fa5c560 |
 | `bat-46fc631.tar.gz` | 正式版 1.0.0 候选包（在 bat-ce3aebb 之上加 R16-25：套话只删那几个字或那一个分句，冒号后的讲解保留，“随时可以来问”补进词表；无迁移、无新依赖、无新环境变量）。对应 feature/round16 上的提交 46fc631 | f9c92e362a4ee36c |
 | `bat-ce3aebb.tar.gz` | 正式版 1.0.0 候选包（在 bat-b546908 之上加复看七 R16-20～24：对话里点名出题必出卡片、回复不带题目、交卷点评按卡片；导师话术；清理不再丢换行与句号；第三种题型、读代码题实跑；逐节出题检查补沙箱自检；新增 tools/turn_timing.py 按步骤拆耗时；无迁移、无新依赖、无新环境变量）。对应 feature/round16 上的提交 ce3aebb | af8127c15b542a68 |
 | `bat-b546908.tar.gz` | 正式版 1.0.0 候选包（在 bat-2e574e5 之上加 R16-19：公网 IP 走 HTTPS，`deploy/Caddyfile.ip`、`deploy/run_caddy.sh`、supervisord 的 caddy 程序，自检加 HTTPS 提示；新增可选环境变量 BAT_CADDY、BAT_PUBLIC_HOST、BAT_CADDY_BIN，不启用时行为不变；Caddy 2.10 以上需另装到 /usr/local/bin；无迁移、无新依赖）。对应 feature/round16 上的提交 b546908 | c37b16a6d647998f |
