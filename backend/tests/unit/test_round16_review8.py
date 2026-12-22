@@ -67,6 +67,8 @@ def test_failed_line_says_the_result():
 def test_double_full_stop_and_opener_on_every_paragraph():
     t = '先说清楚一点：「A」这个说法不对，正确的是：列表切片以元素为单位。。\n\n很好，你这次选对了 A。'
     assert S.clean(t)[0] == '先说清楚一点：「A」这个说法不对，正确的是：列表切片以元素为单位。\n\n你这次选对了 A。'
+    assert S.clean('切片左闭右开。很好，你这次选对了 A。')[0] == '切片左闭右开。你这次选对了 A。'
+    assert S.clean('这个思路不错，可以再看边界。')[0] == '这个思路不错，可以再看边界。'
 
 
 def test_lecture_claims_without_source_removed():

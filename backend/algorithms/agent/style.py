@@ -100,7 +100,7 @@ def strip_boilerplate(text: str) -> tuple[str, list[str]]:
     r = rules()
     removed: list[str] = []
     parts = _CODE.split(text)
-    # 开头的客套词：每一段（每一行）的开头都看（R16-28：“很好，”跟在更正那段后面就没删掉）
+    # 开头的客套词：每一段、每一句的开头都看（R16-28：“很好，”跟在更正那段后面就没删掉）
     for i in range(0, len(parts), 2):
         lines = parts[i].split('\n')
         for j, line in enumerate(lines):
@@ -111,8 +111,20 @@ def strip_boilerplate(text: str) -> tuple[str, list[str]]:
                 m = pat.match(stripped)
                 if m and _words(stripped[m.end():]) >= 2:
                     removed.append(m.group(0).strip())
-                    lines[j] = line[:len(line) - len(stripped)] + stripped[m.end():]
+                    line = line[:len(line) - len(stripped)] + stripped[m.end():]
                     break
+            pieces = _PIECE.findall(line) or [line]
+            for k, piece in enumerate(pieces):            # 后面每一句的开头也看（“……。很好，你这次选对了 A。”）
+                if k == 0:
+                    continue
+                stripped = piece.lstrip()
+                for pat in r['opener']:
+                    m = pat.match(stripped)
+                    if m and _words(stripped[m.end():]) >= 2:
+                        removed.append(m.group(0).strip())
+                        pieces[k] = piece[:len(piece) - len(stripped)] + stripped[m.end():]
+                        break
+            lines[j] = ''.join(pieces)
         parts[i] = '\n'.join(lines)
     out = []
     for i, p in enumerate(parts):
