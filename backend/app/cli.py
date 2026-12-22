@@ -3,14 +3,19 @@
   python -m app.cli init [--course 课程名]            建库并创建第一门课程与首位教师账号，打印其邀请码；
                                                        不写课程名时先叫“我的课程”，导入第一份讲义后按讲义起名
   python -m app.cli migrate                            把数据库升级到最新结构
-  python -m app.cli check                              部署自检：定版代码、数据库、知识库、沙箱、前端构建、模型端点与密钥变量
+  python -m app.cli check                              部署自检：定版代码、数据库、知识库、沙箱、前端构建、模型端点与密钥变量；
+                                                       启用 Caddy 时另查版本、证书剩余天数、监听地址与 Cookie
   python -m app.cli eval-accounts --name eval5-pre --count 10
                                                        建一个评估批次与若干评估脚本账号（会话记为评估会话，不进看板与导出）
 """
 import argparse
+import glob
 import json
 import os
+import re
 import shutil
+import ssl
+import subprocess
 import sys
 import time
 
@@ -46,6 +51,49 @@ def init(args, settings):
     print(f'邀请码（只显示这一次）：{code}')
 
 
+def _cert_expiry(path):
+    """证书到期时间（epoch 秒）；读不出时返回 None。"""
+    try:
+        return ssl.cert_time_to_seconds(ssl._ssl._test_decode_cert(path)['notAfter'])
+    except Exception:  # noqa: BLE001
+        try:
+            out = subprocess.run(['openssl', 'x509', '-noout', '-enddate', '-in', path],
+                                 capture_output=True, text=True, timeout=5, check=False).stdout
+            return ssl.cert_time_to_seconds(out.strip().split('=', 1)[1])
+        except Exception:  # noqa: BLE001
+            return None
+
+
+def caddy_report(env, data_dir, now=None):
+    """HTTPS 检查（R16-19）：.env 里 BAT_CADDY=1 时返回 [(名称, 是否正常, 说明)]，未启用时返回空列表。只提示，不计入是否通过。"""
+    if env.get('BAT_CADDY', '0') != '1':
+        return []
+    now = time.time() if now is None else now
+    out = []
+    caddy = env.get('BAT_CADDY_BIN') or '/usr/local/bin/caddy'
+    try:
+        ver = subprocess.run([caddy, 'version'], capture_output=True, text=True, timeout=10, check=False).stdout.strip()
+        m = re.match(r'v?(\d+)\.(\d+)', ver)
+        ok = bool(m) and (int(m.group(1)), int(m.group(2))) >= (2, 10)
+        out.append(('Caddy 版本', ok, (ver.split()[0] if ver else '读不出版本') + ('' if ok else '，IP 证书需要 2.10 以上')))
+    except (OSError, subprocess.SubprocessError):
+        out.append(('Caddy 版本', False, f'找不到 {caddy}'))
+    host = env.get('BAT_PUBLIC_HOST', '').strip()
+    if not host:
+        out.append(('HTTPS 证书', False, '没有填 BAT_PUBLIC_HOST（服务器公网 IP）'))
+    else:
+        certs = glob.glob(os.path.join(data_dir, 'caddy', 'data', 'caddy', 'certificates', '*', host, host + '.crt'))
+        ends = [e for e in (_cert_expiry(c) for c in certs) if e]
+        if not ends:
+            out.append(('HTTPS 证书', False, f'还没有 {host} 的证书；Caddy 启动后自动申请，看 deploy/run/caddy.out.log'))
+        else:
+            days = (max(ends) - now) / 86400
+            out.append(('HTTPS 证书', days >= 3, f'{host}，还剩 {days:.1f} 天' + ('' if days >= 3 else '，Caddy 没能按时续期，看 deploy/run/caddy.out.log')))
+    out.append(('应用只监听本机', env.get('BAT_HOST') == '127.0.0.1', f"BAT_HOST={env.get('BAT_HOST', '')}，启用 Caddy 时应为 127.0.0.1"))
+    out.append(('登录 Cookie 只走 HTTPS', env.get('BAT_COOKIE_SECURE') == '1', f"BAT_COOKIE_SECURE={env.get('BAT_COOKIE_SECURE', '')}，启用 Caddy 时应为 1"))
+    return out
+
+
 def _mark(ok):
     return '通过' if ok else '未通过'
 
@@ -53,8 +101,8 @@ def _mark(ok):
 def check(args, settings):
     """部署自检（DOC-11）：逐项打印结果，全部通过时退出码为 0。"""
     from algorithms.integrity import check_frozen
-    from app.core.sandbox_client import SandboxClient, make_backend
     from app import __version__ as app_version
+    from app.core.sandbox_client import SandboxClient, make_backend
     from app.core.settings import BACKEND
 
     results = []
@@ -124,6 +172,8 @@ def check(args, settings):
         warn('每日备份', age <= 26, f'最近一份 {dbs[-1]}，{age:.0f} 小时前' if age > 1 else f'最近一份 {dbs[-1]}')
     else:
         warn('每日备份', False, '还没有备份；应用与备份进程启动后会先备份一次')
+    for name, ok, note in caddy_report(os.environ, settings.data_dir):
+        warn(name, ok, note if not ok or name in ('Caddy 版本', 'HTTPS 证书') else '')
     print('全部通过' if all(results) else '有未通过的项目')
     return 0 if all(results) else 1
 

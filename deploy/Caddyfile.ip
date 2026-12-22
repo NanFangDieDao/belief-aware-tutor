@@ -1,0 +1,22 @@
+# 没有域名、用服务器公网 IP 走 HTTPS（第 16 轮 R16-19，DOC-03 第 8 节，DOC-11 第 8 节）。
+# 由 run_caddy.sh 启动，地址和端口都从 deploy/.env 读：BAT_PUBLIC_HOST（公网 IP）、BAT_PORT（应用端口）。
+# 证书向 Let's Encrypt 申请短期 IP 证书（约 6 天，Caddy 自动续期），需要 Caddy 2.10 以上，防火墙放行 80 与 443。
+# 不加 encode：静态资源已预压缩，应用自己按浏览器支持返回 br 或 gzip。
+{
+	default_sni {$BAT_PUBLIC_HOST}
+	servers {
+		protocols h1 h2
+	}
+}
+
+{$BAT_PUBLIC_HOST} {
+	tls {
+		issuer acme {
+			profile shortlived
+		}
+	}
+	reverse_proxy 127.0.0.1:{$BAT_PORT:8000} {
+		# SSE 推送不缓冲
+		flush_interval -1
+	}
+}
