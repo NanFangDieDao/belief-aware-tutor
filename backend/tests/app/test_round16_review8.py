@@ -11,17 +11,20 @@ from tests.app.test_tutor_api import API, container, new_conv, read_stream, read
 
 def test_first_message_asks_for_judge_question_makes_a_card(ready, monkeypatch):  # noqa: F811
     """R16-26：新对话第一句就是“出道判断题”，检索不到知识点也要出卡片（按学生最近学的、没练过的、课程第一节兜底）。"""
+    from app.services import tutor as TS
     client, s1, _ = ready
-    real = OR.run_turn
+    real, called = TS.run_turn, []
 
     def no_hits(state, turn_no, inp, deps, emit):
-        deps.search = lambda q, k: []                  # 检索什么都找不到
+        orig = deps.search                              # 学生这句话检索不到任何东西；按节名补检索照常
+        deps.search = lambda q, k: [] if '判断题' in q else orig(q, k)
+        called.append(1)
         return real(state, turn_no, inp, deps, emit)
-    monkeypatch.setattr(OR, 'run_turn', no_hits)
+    monkeypatch.setattr(TS, 'run_turn', no_hits)
     cid = new_conv(s1)['id']
     tid, ev = turn(s1, cid, '出道判断题')
     ex = ev[-1]['data']['exercise']
-    assert ex and ex['kind'] == 'judge'
+    assert called and ex and ex['kind'] == 'judge'
     with client.container.db.tx() as s:
         agent = json.loads(s.get(Turn, tid).agent_json)
         assert agent.get('asked_exercise') and not agent.get('exercise_failed')

@@ -451,7 +451,7 @@ class TutorService:
             lec = s.scalar(select(Lecture).join(LectureVersion, LectureVersion.lecture_id == Lecture.id).where(LectureVersion.id == vid))
             for sec in s.scalars(select(Section).where(Section.version_id == vid, Section.kind == 'body').order_by(Section.n)):
                 out.append({'lecture_id': lec.id, 'lecture': lec.title, 'sample': bool(lec.is_sample), 'section_id': sec.id,
-                            'n': sec.n, 'title': sec.title, 'topic_id': sec.topic_id})
+                            'n': sec.n, 'title': sec.title, 'topic_id': sec.topic_id, 'code': D.code_lines(sec.text) >= 3})
         return out
 
     def _suggestions(self, s, uid, cid, kv) -> list[dict]:
@@ -835,8 +835,12 @@ class TutorService:
                 ctx['allow_lv'] = self._allow_versions(s, kv, ctx['allow'])
                 ctx['progress'] = self._progress_rows(s, sess.user_id, sess.course_id, kv, ctx['allow'])
                 code_by_id = {m['id']: c for c, m in (json.loads(kv.runtime_json).get('topics') or {}).items()}
-                ctx['order'] = list(dict.fromkeys(code_by_id[x['topic_id']] for x in self._sections(s, sess.course_id, kv, ctx['allow'])
-                                                  if x.get('topic_id') in code_by_id))
+                secs = [x for x in self._sections(s, sess.course_id, kv, ctx['allow']) if x.get('topic_id') in code_by_id]
+                ctx['order'] = list(dict.fromkeys(code_by_id[x['topic_id']] for x in secs))
+                ctx['titles'] = {}                                   # 学生在学习进度、练一练上看到的小节标题（R16-34）
+                for x in secs:
+                    ctx['titles'].setdefault(code_by_id[x['topic_id']], _short(x['title']))
+                ctx['coded'] = sorted({code_by_id[x['topic_id']] for x in secs if x['code']})   # 讲义里带代码的节（R16-35）
             return ctx, tutor_m, rev_m, cfg
 
     def _recent_practice(self, s, sid, seq) -> dict[int, set]:
@@ -940,6 +944,7 @@ class TutorService:
                          names=rt.get('unit_names', {}), progress=ctx.get('progress') or [], exercises=ctx['exercises'],
                          exercise_specs=ctx.get('exercise_specs') or [],
                          practice_history=ctx.get('practice_history') or [], order=ctx.get('order') or [],
+                         titles=ctx.get('titles') or {}, coded=ctx.get('coded') or [],
                          level=ctx['level'], agentic=agentic, time_left=time_left)
         inp = StudentInput(kind=ctx['kind'], text=ctx['text'], query=ctx['query'], exercise_topic=ctx.get('exercise_topic'),
                            judge_text=sub.get('judge') if sub else None, force_exercise=req,

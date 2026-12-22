@@ -83,3 +83,15 @@ def test_offer_and_praise_words():
     assert S.clean('命名空间是名字到对象的映射。如果后续在命名空间、类有不清楚的地方，我会帮你理清楚。')[0] == '命名空间是名字到对象的映射。'
     keep = '如果切片的结束位置写成 -1，最后一个元素不会取到。'
     assert S.clean(keep)[0] == keep
+
+
+def test_coded_topic_for_read_questions():
+    from algorithms.agent.orchestrator import AgentDeps, _coded_topic
+    d = AgentDeps(fg=None, review_cfg={}, search=None, run_code=None, sandbox=None, code_of={}, names={},
+                  order=['u1', 'u2', 'u3', 'u4'], coded=['u3', 'u4'])
+    assert _coded_topic(d, 'u3') == 'u3'                 # 这一节就有代码
+    assert _coded_topic(d, 'u1') == 'u3'                 # 往后第一个带代码的
+    d.progress = [{'topic': 'u4', 'at': None}]
+    assert _coded_topic(d, 'u1') == 'u4'                 # 学生学过的带代码的节优先
+    d.coded = []
+    assert _coded_topic(d, 'u1') == 'u1'
