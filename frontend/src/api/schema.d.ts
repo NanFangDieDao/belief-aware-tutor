@@ -1079,6 +1079,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/courses/{cid}/lectures/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Order Lectures */
+        put: operations["order_lectures_api_v1_courses__cid__lectures_order_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/courses/{cid}/lectures/sample": {
         parameters: {
             query?: never;
@@ -1612,27 +1629,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/lectures/{lid}/scope": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Scope */
-        get: operations["get_scope_api_v1_lectures__lid__scope_get"];
-        /**
-         * Set Scope
-         * @description 讲义开放给谁：随课程（mode=course），或自定（全体、某几个班级与个别学生，都不选表示不开放）。改了立即生效。
-         */
-        put: operations["set_scope_api_v1_lectures__lid__scope_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2069,13 +2065,6 @@ export interface components {
              */
             ended: boolean;
         };
-        /** CourseRef */
-        CourseRef: {
-            /** Label */
-            label: string;
-            /** Closed */
-            closed: boolean;
-        };
         /**
          * CourseRename
          * @description 修改课程（U4-11；N8-01 加课程领域与有没有代码）：只改给出的字段。
@@ -2107,13 +2096,6 @@ export interface components {
             closed: boolean;
             /** Students */
             students: number;
-        };
-        /** CourseScopeRef */
-        CourseScopeRef: {
-            /** Label */
-            label: string;
-            /** Closed */
-            closed: boolean;
         };
         /** ExcerptOut */
         ExcerptOut: {
@@ -2412,22 +2394,17 @@ export interface components {
             status: string;
             /** Created At */
             created_at: string;
-            /**
-             * @default {
-             *       "mode": "course",
-             *       "all": false,
-             *       "groups": [],
-             *       "users": [],
-             *       "closed": false
-             *     }
-             */
-            scope: components["schemas"]["LectureScopeOut"];
             current?: components["schemas"]["VersionOut"] | null;
             latest?: components["schemas"]["VersionOut"] | null;
             /** Versions */
             versions: components["schemas"]["VersionOut"][];
             /** Sections */
             sections: components["schemas"]["SectionRow"][];
+        };
+        /** LectureOrderIn */
+        LectureOrderIn: {
+            /** Ids */
+            ids: number[];
         };
         /** LectureOut */
         LectureOut: {
@@ -2441,16 +2418,6 @@ export interface components {
             status: string;
             /** Created At */
             created_at: string;
-            /**
-             * @default {
-             *       "mode": "course",
-             *       "all": false,
-             *       "groups": [],
-             *       "users": [],
-             *       "closed": false
-             *     }
-             */
-            scope: components["schemas"]["LectureScopeOut"];
             current?: components["schemas"]["VersionOut"] | null;
             latest?: components["schemas"]["VersionOut"] | null;
         };
@@ -2460,39 +2427,6 @@ export interface components {
             title?: string | null;
             /** Status */
             status?: ("active" | "disabled") | null;
-        };
-        /**
-         * LectureScopeOut
-         * @description 讲义开放给谁（N8-05）：mode 为 course 时随课程（U11-03），为 custom 时按 all / groups / users，都空就是不开放。
-         */
-        LectureScopeOut: {
-            /**
-             * Mode
-             * @default course
-             * @enum {string}
-             */
-            mode: "course" | "custom";
-            /**
-             * All
-             * @default false
-             */
-            all: boolean;
-            /**
-             * Groups
-             * @default []
-             */
-            groups: components["schemas"]["ScopeRef"][];
-            /**
-             * Users
-             * @default []
-             */
-            users: components["schemas"]["ScopeUser"][];
-            /**
-             * Closed
-             * @default false
-             */
-            closed: boolean;
-            course?: components["schemas"]["CourseScopeRef"] | null;
         };
         /** LoginIn */
         LoginIn: {
@@ -2849,12 +2783,6 @@ export interface components {
         /** ScopeIn */
         ScopeIn: {
             /**
-             * Mode
-             * @default custom
-             * @enum {string}
-             */
-            mode: "course" | "custom";
-            /**
              * All
              * @default false
              */
@@ -2863,41 +2791,6 @@ export interface components {
             groups?: number[];
             /** Users */
             users?: number[];
-        };
-        /** ScopeOut */
-        ScopeOut: {
-            /**
-             * Mode
-             * @default custom
-             * @enum {string}
-             */
-            mode: "course" | "custom";
-            /** All */
-            all: boolean;
-            /** Groups */
-            groups: components["schemas"]["GroupRef"][];
-            /** Users */
-            users: components["schemas"]["StudentRef"][];
-            /**
-             * Closed
-             * @default false
-             */
-            closed: boolean;
-            course?: components["schemas"]["CourseRef"] | null;
-        };
-        /** ScopeRef */
-        ScopeRef: {
-            /** Id */
-            id: number;
-            /** Name */
-            name: string;
-        };
-        /** ScopeUser */
-        ScopeUser: {
-            /** Id */
-            id: number;
-            /** Login Name */
-            login_name: string;
         };
         /** SearchHit */
         SearchHit: {
@@ -5666,6 +5559,41 @@ export interface operations {
             };
         };
     };
+    order_lectures_api_v1_courses__cid__lectures_order_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LectureOrderIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LectureOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     enable_sample_api_v1_courses__cid__lectures_sample_post: {
         parameters: {
             query?: never;
@@ -6825,72 +6753,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CourseScopeOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_scope_api_v1_lectures__lid__scope_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                lid: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ScopeOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    set_scope_api_v1_lectures__lid__scope_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                lid: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ScopeIn"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ScopeOut"];
                 };
             };
             /** @description Validation Error */

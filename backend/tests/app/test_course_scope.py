@@ -1,25 +1,15 @@
 """课程作为独立的一层（第 11 轮 U11-03）：迁移 0012 前后逐人可见讲义一致（TC-206），课程开放范围与讲义随课程（TC-207），
 已结束的课程只读（TC-208），班级、账号与协作教师不再按课程（TC-209），学生名单与学情（TC-210）。"""
-import importlib.util
-import os
 import sqlite3
 
 from fastapi.testclient import TestClient
 from sqlalchemy import inspect, select
 
-from app.core.settings import BACKEND
 from app.db.models import CourseScope, Session, StudentGroup
 from tests.app.test_lecture_api import API, container, kb, upload, wait  # noqa: F401  container、kb 是夹具
 from tests.app.test_scope import _students
 
 T = '2026-12-01T00:00:00Z'
-
-
-def _tool():
-    spec = importlib.util.spec_from_file_location('check_scope_migration', os.path.join(BACKEND, 'tools', 'check_scope_migration.py'))
-    m = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(m)
-    return m
 
 
 def _seed(path):
@@ -58,18 +48,16 @@ def _seed(path):
 
 
 def test_migration_0012_keeps_every_students_lectures(tmp_path):
-    """TC-206：逐人比对迁移前后能用的课程与讲义完全一致；重名班级加课程名；只开放给全体的讲义改为随课程（W11-04），其余记为自定；
-    课程开放范围按班级与散户推出，已停用的散户不写（W11-05）；可回退再升回。"""
+    """TC-206：重名班级加课程名；只开放给全体的讲义改为随课程（W11-04），其余记为自定；
+    课程开放范围按班级与散户推出，已停用的散户不写（W11-05）；可回退再升回。（逐人核对工具在 0013 后退役）"""
     from app.db.database import make_engine, migrate
     path = str(tmp_path / 'd.db')
     eng = make_engine(path)
     migrate(eng, '0011')
     eng.dispose()
     _seed(path)
-    assert _tool().main(path) == 0                                        # 在副本上核对，原库不动
-    assert sqlite3.connect(path).execute('SELECT version_num FROM alembic_version').fetchone()[0] == '0011'
     eng = make_engine(path)
-    migrate(eng, 'head')
+    migrate(eng, '0012')
     with eng.connect() as c:
         x = c.exec_driver_sql
         assert x('SELECT id, name FROM student_group ORDER BY id').all() == [
@@ -89,24 +77,34 @@ def test_migration_0012_keeps_every_students_lectures(tmp_path):
     eng.dispose()
 
 
-def test_demo_db_migrates_equivalently(tmp_path):
-    """TC-206：演示环境灌出的库（0011 下生成）也逐人一致。"""
+def test_migration_0013_lectures_follow_course(tmp_path):
+    """TC-250（U17-01）：讲义不再单独设开放范围。原来“不开放”的讲义改为停用，其余随课程；表和列删掉；可回退再升回。"""
     from app.db.database import make_engine, migrate
-    path = str(tmp_path / 'demo.db')
+    path = str(tmp_path / 'd.db')
     eng = make_engine(path)
     migrate(eng, '0011')
     eng.dispose()
-    db = sqlite3.connect(path)
-    db.executescript(f"""
-        INSERT INTO course (id, name, unit_ids_json, created_at) VALUES (1, 'c', '[]', '{T}');
-        INSERT INTO user (id, login_name, display_name, role, secret_hash, disabled, created_at) VALUES (2, 'S001', 'S001', 'student', 'x', 0, '{T}');
-        INSERT INTO course_member (course_id, user_id, role, created_at) VALUES (1, 2, 'student', '{T}');
-        INSERT INTO lecture (id, course_id, title, is_sample, status, created_by, created_at) VALUES (1, 1, 'L', 1, 'active', 2, '{T}');
-        INSERT INTO lecture_scope (lecture_id, target, target_id) VALUES (1, 'all', NULL);
-    """)
-    db.commit()
-    db.close()
-    assert _tool().main(path) == 0
+    _seed(path)
+    eng = make_engine(path)
+    migrate(eng, 'head')
+    with eng.connect() as c:
+        x = c.exec_driver_sql
+        assert x('SELECT id, status FROM lecture ORDER BY id').all() == [
+            (1, 'active'), (2, 'active'), (3, 'active'), (4, 'disabled'), (5, 'disabled'), (6, 'active'), (7, 'active'), (8, 'active')]
+        # 迁移 0014（R17-01）：每门课从 1 起按原顺序编号
+        assert x('SELECT id, position FROM lecture ORDER BY id').all() == [(1, 1), (2, 2), (3, 3), (4, 4), (5, 5), (6, 1), (7, 2), (8, 1)]
+    assert 'lecture_scope' not in inspect(eng).get_table_names()
+    assert 'scope_mode' not in {col['name'] for col in inspect(eng).get_columns('lecture')}
+    from sqlalchemy.orm import Session as OrmSession
+
+    from app.services.scope import allowed_lectures
+    with OrmSession(eng) as s:
+        assert allowed_lectures(s, 13, 1) == {1, 2, 3}                    # 启用中的讲义都随课程
+    migrate(eng, '0012', True)
+    with eng.connect() as c:
+        assert c.exec_driver_sql('SELECT DISTINCT scope_mode FROM lecture').all() == [('course',)]
+    migrate(eng, 'head')
+    eng.dispose()
 
 
 def _setup(kb):  # noqa: F811
@@ -121,10 +119,12 @@ def _setup(kb):  # noqa: F811
 
 
 def test_course_scope_and_lecture_follows_course(kb):  # noqa: F811
-    """TC-207：课程不开放时学生看不到这门课；开放给班级后班级里的学生能进；新讲义随课程，改成自定后按讲义自己的范围。"""
+    """TC-207：课程不开放时学生看不到这门课；开放给班级后班级里的学生能进；讲义随课程（U17-01 起讲义不单独设开放范围），
+    课程停用一份讲义后学生就不再用它。"""
     t, cid, s, uid, lid = _setup(kb)
     c = t.container
-    assert t.get(f'{API}/lectures/{lid}/scope').json()['mode'] == 'course'          # 新导入的讲义随课程
+    assert t.get(f'{API}/lectures/{lid}/scope').status_code in (404, 405)            # 讲义一级的开放范围接口已去掉
+    assert 'scope' not in t.get(f'{API}/lectures/{lid}').json()
     r = t.put(f'{API}/courses/{cid}/scope', json={'all': False, 'groups': [], 'users': []})
     assert r.status_code == 200 and r.json()['closed'] is True
     assert cid not in [x['id'] for x in s.get(f'{API}/me').json()['courses']]
@@ -137,14 +137,13 @@ def test_course_scope_and_lecture_follows_course(kb):  # noqa: F811
     assert [x['ended'] for x in me['courses'] if x['id'] == cid] == [False]
     groups = t.get(f'{API}/groups').json()['groups']
     assert [[y['id'] for y in x['courses']] for x in groups if x['id'] == gid] == [[cid]]
-    sc = t.get(f'{API}/lectures/{lid}/scope').json()
-    assert sc['course'] == {'label': '甲班', 'closed': False}
-    r = t.put(f'{API}/lectures/{lid}/scope', json={'mode': 'custom', 'all': False}).json()
-    assert r['mode'] == 'custom' and r['closed'] is True
     from app.services.scope import allowed_lectures
     with c.db.tx() as sx:
+        assert lid in allowed_lectures(sx, uid, cid)
+    assert t.patch(f'{API}/lectures/{lid}', json={'status': 'disabled'}).status_code == 200
+    with c.db.tx() as sx:
         assert lid not in allowed_lectures(sx, uid, cid)
-    t.put(f'{API}/lectures/{lid}/scope', json={'mode': 'course'})
+    t.patch(f'{API}/lectures/{lid}', json={'status': 'active'})
     with c.db.tx() as sx:
         assert lid in allowed_lectures(sx, uid, cid)
     cards = t.get(f'{API}/courses').json()
@@ -225,9 +224,8 @@ def test_roster_marks_students_outside_scope(kb):  # noqa: F811
 
 
 def test_scope_skips_disabled_accounts(kb):  # noqa: F811
-    """TC-212（W11-05、W11-04）：开放范围里有已停用的账号时照常保存，停用的悄悄略过、不再列出；班级或学生真的不存在时说清是哪一项；
-    讲义的“全体”存为随课程。"""
-    client, cid, _sc, uid, lid = _setup(kb)
+    """TC-212（W11-05、W11-04）：开放范围里有已停用的账号时照常保存，停用的悄悄略过、不再列出；班级或学生真的不存在时说清是哪一项。"""
+    client, cid, _sc, uid, _lid = _setup(kb)
     (off,) = _students(client, cid, 'b-off', '戊班')
     off_id = off.get(f'{API}/me').json()['user']['id']
     assert client.post(f'{API}/invite-batches/b-off/revoke').json()['revoked'] == 1
@@ -238,10 +236,6 @@ def test_scope_skips_disabled_accounts(kb):  # noqa: F811
     assert r.status_code == 422 and r.json()['error']['message'] == '所选的班级已经删除，请重新选择。'
     r = client.put(f'{API}/courses/{cid}/scope', json={'users': [99999]})
     assert r.status_code == 422 and r.json()['error']['message'] == '所选的学生账号不存在，请重新选择。'
-    r = client.put(f'{API}/lectures/{lid}/scope', json={'mode': 'custom', 'users': [off_id]})
-    assert r.status_code == 200 and r.json()['closed'] is True and r.json()['users'] == []
-    r = client.put(f'{API}/lectures/{lid}/scope', json={'all': True})
-    assert r.json()['mode'] == 'course' and r.json()['all'] is False
 
 
 def test_group_filter_lists_only_this_courses_groups(kb):  # noqa: F811

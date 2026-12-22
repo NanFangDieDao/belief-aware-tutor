@@ -2,8 +2,7 @@
 
 - 班级（student_group）不属于某门课程，全部教师可见，可以改名；一个学生可以在多个班级。生成学生账号时选一个班级或新建一个。
 - 课程开放给谁（course_scope）：全部学生账号（不含测评账号与已停用的）、某几个班级、个别学生；没有记录就是不开放。
-- 讲义开放给谁：scope_mode 为 course 时随课程（新导入的默认）；为 custom 时按 lecture_scope，没有记录就是不开放，
-  其中 all 指课程开放的全部学生。
+- 讲义不单独设开放范围（第 17 轮 U17-01，迁移 0013）：课程选用哪些讲义（启用或停用），启用中的讲义随课程开放。
 - 学生能进的课程每个请求现算（student_courses）：开放给他的课程，加上已不开放、但他在里面学过的课程（只读，标“已结束”）；
   归档的课程都不算。测评账号照旧按 course_member。
 - 学生每一轮按当前范围取可用的讲义（allowed_lectures），所以改了范围立即生效；已有对话保留，之后不再用被移出的讲义。
@@ -21,7 +20,6 @@ from app.db.models import (
     CourseScope,
     Invite,
     Lecture,
-    LectureScope,
     Session,
     StudentGroup,
     StudentGroupMember,
@@ -78,14 +76,9 @@ def require_open(p, cid: int):
 
 
 def allowed_lectures(s, uid: int, cid: int) -> set[int]:
-    """学生 uid 在课程 cid 中能用的讲义编号：启用中的讲义里，随课程的，或自定范围开放给全体、他所在班级、他本人的。
+    """学生 uid 在课程 cid 中能用的讲义编号：课程里启用中的讲义（讲义不单独设开放范围，U17-01）。
     课程本身开不开放由调用方按 student_courses 判断（已结束的课程照旧能看学过的讲义）。"""
-    custom = select(LectureScope.lecture_id).where(or_(LectureScope.target == 'all',
-                                                       (LectureScope.target == 'group') & LectureScope.target_id.in_(_my_groups(uid)),
-                                                       (LectureScope.target == 'user') & (LectureScope.target_id == uid)))
-    q = select(Lecture.id).where(Lecture.course_id == cid, Lecture.status == 'active',
-                                 or_(Lecture.scope_mode == 'course', Lecture.id.in_(custom)))
-    return set(s.scalars(q))
+    return set(s.scalars(select(Lecture.id).where(Lecture.course_id == cid, Lecture.status == 'active')))
 
 
 def _students_q():
@@ -139,23 +132,6 @@ def scope_label(sc: dict) -> str:
     if sc['users']:
         parts.append(f"{len(sc['users'])} 名学生")
     return '、'.join(parts) or '不开放'
-
-
-def scope_of(s, lid: int) -> dict:
-    """讲义的开放范围：{mode, all, groups, users, closed, course}。mode 为 course 时 all/groups/users 为空，
-    course 为课程现在的开放范围（讲义页第一项写“随课程（2 个班级）”）。"""
-    lec = s.get(Lecture, lid)
-    rows = s.execute(select(LectureScope.target, LectureScope.target_id).where(LectureScope.lecture_id == lid)).all()
-    mode = lec.scope_mode
-    if mode == 'custom' and rows and all(t == 'all' for t, _ in rows):
-        mode = 'course'                  # 自定的“全体”= 课程开放的全部学生，就是随课程（W11-04）
-    out = _refs(s, rows) if mode == 'custom' else {'all': False, 'groups': [], 'users': []}
-    # closed：自定范围里一项都没选（W10-02 起明确设为不开放的讲义只写一行“不开放”）
-    out['closed'] = mode == 'custom' and not (out['groups'] or out['users'])
-    out['mode'] = mode
-    cs = course_scope_of(s, lec.course_id)
-    out['course'] = {'label': scope_label(cs), 'closed': cs['closed']}
-    return out
 
 
 class ScopeService:
@@ -263,7 +239,6 @@ class ScopeService:
         with self.db.tx() as s:
             g = self._group(s, p, gid)
             s.execute(delete(StudentGroupMember).where(StudentGroupMember.group_id == g.id))
-            s.execute(delete(LectureScope).where(LectureScope.target == 'group', LectureScope.target_id == g.id))
             s.execute(delete(CourseScope).where(CourseScope.target == 'group', CourseScope.target_id == g.id))
             self._log(s, p, 'group.delete', f'group:{g.id}', {'name': g.name})
             s.delete(g)
@@ -311,39 +286,3 @@ class ScopeService:
         if ('all', None) in rows or ('group', gid) in rows:
             return
         s.add(CourseScope(course_id=cid, target='group', target_id=gid))
-
-    # ---------------------------------------------------------------- 讲义开放范围
-    def get_scope(self, p, lid) -> dict:
-        with self.db.tx() as s:
-            lec = self._lecture(s, p, lid)
-            return scope_of(s, lec.id)
-
-    def _lecture(self, s, p, lid) -> Lecture:
-        lec = s.get(Lecture, lid)
-        if lec is None:
-            raise AppError('E_NOT_FOUND')
-        self._teacher(p, lec.course_id)
-        return lec
-
-    def set_scope(self, p, lid, all_: bool, groups: list[int], users: list[int], mode: str = 'custom') -> dict:
-        """mode=course：随课程，其余字段忽略、自定记录清空；mode=custom：全体（课程开放的全部学生）、几个班级与个别学生，都不选就是不开放。"""
-        if mode not in ('course', 'custom'):
-            raise AppError('E_VALIDATION', detail={'fields': ['mode']})
-        if mode == 'custom' and all_:
-            mode = 'course'                  # 讲义一级的“全体”就是课程开放的全部学生（W11-04）
-        with self.db.tx() as s:
-            lec = self._lecture(s, p, lid)
-            if mode == 'custom':
-                users = self._check_refs(s, groups, users)
-            s.execute(delete(LectureScope).where(LectureScope.lecture_id == lec.id))
-            lec.scope_mode = mode
-            if mode == 'custom':
-                if all_:
-                    s.add(LectureScope(lecture_id=lec.id, target='all', target_id=None))
-                else:
-                    s.add_all(LectureScope(lecture_id=lec.id, target='group', target_id=g) for g in sorted(set(groups)))
-                    s.add_all(LectureScope(lecture_id=lec.id, target='user', target_id=u) for u in sorted(set(users)))
-            self._log(s, p, 'lecture.scope', f'lecture:{lec.id}',
-                      {'mode': mode, 'all': all_, 'groups': sorted(set(groups)), 'users': len(set(users))} if mode == 'custom' else {'mode': mode})
-            s.flush()
-            return scope_of(s, lec.id)

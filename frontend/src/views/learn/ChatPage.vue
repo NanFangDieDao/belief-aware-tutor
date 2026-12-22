@@ -77,9 +77,15 @@ function startCooldown(sec: number, pending = 0) {
 const coolText = computed(() => pendingReplies.value
   ? '等这条回复完再发'
   : `${cooldown.value} 秒后可以再发`)
+// 打开或发送时对话已不在：列表里还留着它（在别的窗口删掉了）就直接去掉这一行，不再提示；课程归档照旧提示（U17-03）
+function goneNote(e: ApiError, id: number | null) {
+  if (e.message === '这门课已归档') return toastInfo(e.message)
+  if (id != null && cv.forget(id)) return
+  toastInfo('对话不存在')
+}
 async function handleSendError(e: unknown) {
   if (e instanceof ApiError && e.code === 'E_NOT_FOUND') {      // 这门课刚被归档或对话已不在（U9-10）：提示后回首页
-    toastInfo(e.message === '这门课已归档' ? e.message : '对话不存在')
+    goneNote(e, cv.view?.id ?? cid.value)
     cv.view = null
     await auth.load()
     cv.listLoaded = false
@@ -117,7 +123,7 @@ async function load() {
   } catch (e) {
     // 对话不存在或不是自己的：回到新对话，而不是留一张空白页（UX-05）
     if (e instanceof ApiError && (e.code === 'E_NOT_FOUND' || e.code === 'E_FORBIDDEN')) {
-      toastInfo(e.message === '这门课已归档' ? e.message : '对话不存在')
+      goneNote(e, cid.value)
       cv.view = null
       router.replace('/learn')
       return

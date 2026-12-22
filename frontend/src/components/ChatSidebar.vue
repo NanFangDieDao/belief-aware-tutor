@@ -71,10 +71,9 @@ async function archive(id: number) {
 async function remove(id: number) {
   menuFor.value = null
   if (!await confirmAction('删除后不能恢复。', '删除这段对话？', '删除', '取消', true)) return
-  try {
-    await cv.remove(id)
-    if (currentId.value === id) router.push('/learn')
-  } catch (e) { toastError(e) }
+  const done = cv.remove(id)                         // 行立即去掉；正在看的这段立即离开（U17-03）
+  if (currentId.value === id) router.push('/learn')
+  try { await done } catch (e) { toastError(e) }
 }
 async function toggleArchived() {
   showArchived.value = !showArchived.value

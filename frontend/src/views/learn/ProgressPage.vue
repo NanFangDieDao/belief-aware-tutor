@@ -9,6 +9,7 @@ import PageBand from '@/components/PageBand.vue'
 import ProgressRing from '@/components/ProgressRing.vue'
 import StatTile from '@/components/StatTile.vue'
 import { api } from '@/api/client'
+import { numbered } from '@/utils/title'
 import type { ProgressOut, ProgressSection } from '@/api/types'
 import { useAuth } from '@/stores/auth'
 import { useConversation } from '@/stores/conversation'
@@ -97,7 +98,7 @@ async function practice(sec: ProgressSection) {
       </div>
       <ul class="grouped">
         <li v-for="sec in lec.sections" :key="sec.section_id" class="sec">
-          <span class="n num" :class="STATE[sec.state].cls">{{ sec.n }}</span>
+          <span class="n num" :class="[STATE[sec.state].cls, { dot: numbered(sec.title) }]" :aria-hidden="numbered(sec.title) || undefined">{{ numbered(sec.title) ? '' : sec.n }}</span>
           <div class="sec-main">
             <div class="sec-t">{{ sec.title }}</div>
             <div v-if="sec.last_seen_at" class="dim">最近 {{ fmtTime(sec.last_seen_at) }}<template v-if="sec.submissions"> · 提交 {{ sec.submissions }} 次{{ sec.passed ? '，已通过' : '' }}</template></div>
@@ -139,6 +140,11 @@ async function practice(sec: ProgressSection) {
 .n.learned { background: var(--ink-soft); color: var(--ink-text); }
 .n.practiced { background: var(--ink-soft); color: var(--ink-text); }
 .n.review { background: var(--ochre-soft); color: var(--ochre-text); }
+/* 标题自带编号时不再画序号圈，只留一个表示进度的小圆点，位置不变（R17-03） */
+.n.dot { background: transparent; }
+.n.dot::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--fill-strong); }
+.n.dot.learned::before, .n.dot.practiced::before { background: var(--tint); }
+.n.dot.review::before { background: var(--ochre-text); }
 .sec-main { flex: 1; min-width: 0; }
 .sec-t { font-size: var(--fs-callout); }
 .acts { display: flex; gap: 6px; flex-shrink: 0; }

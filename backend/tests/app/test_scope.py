@@ -1,5 +1,5 @@
-"""班级与学习范围（第 8 轮 N8-05；TC-152～TC-154）：新导入的讲义默认不开放；开放给某个班级后只有这个班的学生能看到、
-检索到、练到；改了范围立即生效；学情与对话记录可以按班级、按讲义筛选。"""
+"""班级与学习范围（第 8 轮 N8-05；TC-152～TC-154；第 17 轮 U17-01 起开放范围只在课程上设）：课程开放给某个班级后
+只有这个班的学生能学；改了范围立即生效；课程停用讲义后不再用它；学情与对话记录可以按班级、按讲义筛选。"""
 from fastapi.testclient import TestClient
 
 from app.db.models import Turn
@@ -22,8 +22,12 @@ def _sections(sc, cid):
     return [x['title'] for lec in sc.get(f'{API}/progress', params={'course': cid}).json()['lectures'] for x in lec['sections']]
 
 
+def _open(sc, cid):
+    return [x['id'] for x in sc.get(f'{API}/me').json()['courses'] if not x['ended']]
+
+
 def test_scope_by_group_takes_effect_immediately(kb):  # noqa: F811
-    """TC-152：新讲义随课程；改为只开放给一班后只有一班能看到、检索到、练到；改为全体后二班立即能用；移出后已有对话保留、不再用这份讲义。"""
+    """TC-152：讲义随课程；课程改为只开放给一班后二班只能看、不能再问；改回后立即能用；课程停用讲义后不再用它，已有对话保留。"""
     client, cid, _ = kb
     (a,) = _students(client, cid, 'b-one', '一班')
     (b,) = _students(client, cid, 'b-two', '二班')
@@ -34,32 +38,28 @@ def test_scope_by_group_takes_effect_immediately(kb):  # noqa: F811
     r = upload(client, cid)
     lid, vid = r.json()['lecture_id'], r.json()['version_id']
     assert wait(client, vid)['status'] == 'ready'
-    lec = client.get(f'{API}/courses/{cid}/lectures').json()[0]
-    assert lec['scope'] == {'mode': 'course', 'all': False, 'groups': [], 'users': [], 'closed': False,   # 新导入的讲义随课程（U11-03）
-                            'course': {'label': '2 个班级', 'closed': False}}
+    assert 'scope' not in client.get(f'{API}/courses/{cid}/lectures').json()[0]      # 讲义不单独设开放范围
     assert _sections(a, cid) and _sections(b, cid)
-
-    r = client.put(f'{API}/lectures/{lid}/scope', json={'groups': [gid['一班']]})
-    assert r.status_code == 200 and r.json()['groups'] == [{'id': gid['一班'], 'name': '一班'}]
-    assert _sections(a, cid) and _sections(b, cid) == []
-
     ca, cb = new_conv(a, course_id=cid)['id'], new_conv(b, course_id=cid)['id']
-    ta, _ = turn(a, ca, '默认参数的值是什么时候求值的？')
+    turn(a, ca, '默认参数的值是什么时候求值的？')
     tb, _ = turn(b, cb, '默认参数的值是什么时候求值的？')
     with client.container.db.tx() as s:
-        assert '【课程讲义】' in s.get(Turn, ta).context_text
-        assert '【课程讲义】' not in (s.get(Turn, tb).context_text or '')
+        assert '【课程讲义】' in s.get(Turn, tb).context_text
+
+    r = client.put(f'{API}/courses/{cid}/scope', json={'groups': [gid['一班']]})
+    assert r.status_code == 200 and r.json()['groups'] == [{'id': gid['一班'], 'name': '一班'}]
+    assert cid in _open(a, cid) and cid not in _open(b, cid)                          # 二班学过：这门课对他已结束
+    assert b.post(f'{API}/conversations/{cb}/turns', json={'text': '再讲讲？'}).status_code == 403
     sec = client.get(f'{API}/lectures/{lid}').json()['sections'][0]['id']
     assert b.post(f'{API}/conversations/{cb}/exercises', json={'section_id': sec}).status_code == 403
 
-    assert client.put(f'{API}/lectures/{lid}/scope', json={'all': True}).json()['mode'] == 'course'   # 讲义的“全体”即随课程（W11-04）
-    assert _sections(b, cid)                                                           # 改了范围立即生效
+    client.put(f'{API}/courses/{cid}/scope', json={'groups': [gid['一班'], gid['二班']]})
+    assert cid in _open(b, cid)                                                        # 改了范围立即生效
     tb2, _ = turn(b, cb, '默认参数的值是什么时候求值的？')
     with client.container.db.tx() as s:
         assert '【课程讲义】' in s.get(Turn, tb2).context_text
 
-    assert client.put(f'{API}/lectures/{lid}/scope', json={}).json() == {'mode': 'custom', 'all': False, 'groups': [], 'users': [],
-                                                                          'closed': True, 'course': {'label': '2 个班级', 'closed': False}}
+    assert client.patch(f'{API}/lectures/{lid}', json={'status': 'disabled'}).status_code == 200
     ta2, _ = turn(a, ca, '再讲讲默认参数？')
     with client.container.db.tx() as s:
         assert '【课程讲义】' not in (s.get(Turn, ta2).context_text or '')
@@ -67,7 +67,7 @@ def test_scope_by_group_takes_effect_immediately(kb):  # noqa: F811
 
 
 def test_scope_single_user_and_insights_filters(kb):  # noqa: F811
-    """TC-153：开放给个别学生；学情、学生列表、对话记录按班级与讲义筛选；非本课程的班级与学生不能指定。"""
+    """TC-153：课程开放给个别学生；学情、学生列表、对话记录按班级与讲义筛选；不存在的班级与学生不能指定。"""
     client, cid, _ = kb
     (a,) = _students(client, cid, 'c-one', '甲班')
     (b,) = _students(client, cid, 'c-two', '乙班')
@@ -78,13 +78,13 @@ def test_scope_single_user_and_insights_filters(kb):  # noqa: F811
     lid = r.json()['lecture_id']
     wait(client, r.json()['version_id'])
     me_b = b.get(f'{API}/me').json()['user']['login_name']
-    assert client.put(f'{API}/lectures/{lid}/scope', json={'users': [uid[me_b]]}).status_code == 200
-    assert _sections(b, cid) and _sections(a, cid) == []
-    assert client.put(f'{API}/lectures/{lid}/scope', json={'groups': [99999]}).status_code == 422
-    assert client.put(f'{API}/lectures/{lid}/scope', json={'users': [99999]}).status_code == 422
-
     turn(a, new_conv(a, course_id=cid)['id'], '你好')
     turn(b, new_conv(b, course_id=cid)['id'], '默认参数的值是什么时候求值的？')
+    assert client.put(f'{API}/courses/{cid}/scope', json={'users': [uid[me_b]]}).status_code == 200
+    assert cid in _open(b, cid) and cid not in _open(a, cid)
+    assert client.put(f'{API}/courses/{cid}/scope', json={'groups': [99999]}).status_code == 422
+    assert client.put(f'{API}/courses/{cid}/scope', json={'users': [99999]}).status_code == 422
+
     st = client.get(f'{API}/courses/{cid}/students', params={'group': gid['乙班']}).json()
     assert [x['login_name'] for x in st] == [me_b]
     conv = client.get(f'{API}/courses/{cid}/conversations', params={'group': gid['甲班']}).json()
@@ -99,7 +99,7 @@ def test_scope_single_user_and_insights_filters(kb):  # noqa: F811
 def test_groups_crud(kb):  # noqa: F811
     """TC-154：新建、改名、调整成员、删除班级（同时去掉以它为对象的开放范围）；邀请码可放进已有班级。"""
     client, cid, _ = kb
-    (a,) = _students(client, cid, 'd-one', '丙班')
+    _students(client, cid, 'd-one', '丙班')
     g = client.post(f'{API}/courses/{cid}/groups', json={'name': '提高班'}).json()
     gid = {x['name']: x['id'] for x in g['groups']}
     assert client.post(f'{API}/courses/{cid}/groups', json={'name': '提高班'}).status_code == 422
@@ -113,10 +113,8 @@ def test_groups_crud(kb):  # noqa: F811
     row = next(x for x in client.get(f'{API}/courses/{cid}/groups').json()['groups'] if x['id'] == gid['提高班'])
     assert len(row['members']) == 3
     r = upload(client, cid)
-    lid = r.json()['lecture_id']
     wait(client, r.json()['version_id'])
-    client.put(f'{API}/lectures/{lid}/scope', json={'groups': [gid['提高班']]})
-    assert _sections(a, cid)
+    client.put(f'{API}/courses/{cid}/scope', json={'groups': [gid['提高班']]})
     g = client.delete(f'{API}/groups/{gid["提高班"]}').json()
     assert all(x['id'] != gid['提高班'] for x in g['groups'])
-    assert client.get(f'{API}/lectures/{lid}/scope').json()['groups'] == [] and _sections(a, cid) == []
+    assert client.get(f'{API}/courses/{cid}/scope').json()['groups'] == []            # 以它为对象的课程开放范围一并去掉

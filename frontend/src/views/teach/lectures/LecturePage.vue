@@ -9,7 +9,6 @@ import { ElMessageBox } from 'element-plus'
 import { useRoute, useRouter } from 'vue-router'
 import ImportProgress from '@/components/ImportProgress.vue'
 import ClaimReview from '@/components/ClaimReview.vue'
-import ScopePicker from '@/components/teach/ScopePicker.vue'
 import Icon from '@/components/Icon.vue'
 import LectureBadge from '@/components/LectureBadge.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
@@ -18,13 +17,13 @@ import PageBand from '@/components/PageBand.vue'
 import ToolbarItems from '@/components/ToolbarItems.vue'
 import TopicPanel from '@/components/TopicPanel.vue'
 import { api, upload } from '@/api/client'
-import type { CourseScopeOut, LectureDetail, LectureScope, LectureSummary, SectionOut, SectionRow, TopicOut, TopicRow, UploadOut } from '@/api/types'
+import type { LectureDetail, LectureSummary, SectionOut, SectionRow, TopicOut, TopicRow, UploadOut } from '@/api/types'
 import { useLectureImport } from '@/composables/useLectureImport'
 import { transient } from '@/composables/usePoll'
 import { stagger } from '@/composables/useMotion'
 import { useAuth } from '@/stores/auth'
 import { confirmAction, fmtTime, toastError, toastOk } from '@/ui'
-import { openTo, scopeEmpty, scopeFresh, scopeLabel } from '@/utils/scope'
+import { numbered } from '@/utils/title'
 
 const route = useRoute()
 const router = useRouter()
@@ -70,16 +69,6 @@ onBeforeUnmount(() => clearTimeout(refreshTimer))
 // 一键处理的意见打开时收起下面的待确认列表（R8-05），可以再展开
 const reviewOpen = ref(false)
 const showList = ref(false)
-
-// 开放范围（N8-05）：新讲义默认不开放，导入完成后在页首直接选；已开放的显示一句“开放给…”，点开可改
-const scopeOpen = ref(false)
-const askScope = computed(() => !!d.value?.current && !importing.value && (scopeOpen.value || scopeFresh(d.value.scope)))
-function onScope(r: LectureScope | CourseScopeOut) {
-  const s = r as LectureScope                          // 讲义的开放范围（ScopePicker 传了 lecture-id）
-  if (d.value) d.value.scope = s
-  scopeOpen.value = false
-  toastOk(s.mode === 'course' ? '已改为随课程' : scopeEmpty(s) ? '已设为不开放' : openTo(scopeLabel(s), '已开放给'))
-}
 
 async function loadPending() {
   pendingRows.value = await api.get<TopicRow[]>(`/courses/${auth.course?.id}/topics`, { lecture: lid, status: 'pending' }).catch((e) => { toastError(e); return [] })
@@ -314,9 +303,6 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
             <template v-if="d.is_sample && !(d.current || shown)?.file_name?.includes('示例')"> · 示例</template><template v-if="d.status === 'disabled'"> · 已停用</template>
           </span>
           <h1>{{ d.title }}</h1>
-          <button v-if="d.current && !scopeFresh(d.scope) && !scopeOpen" class="scope-line" type="button" data-test="scope-line" @click="scopeOpen = true">
-            <Icon name="people" :size="14" />{{ d.scope.mode === 'course' ? `开放给：${scopeLabel(d.scope)}` : scopeEmpty(d.scope) ? '不开放' : openTo(scopeLabel(d.scope)) }}<Icon name="pencil" :size="12" class="ed" />
-          </button>
         </div>
       </div></template>
     </PageBand>
@@ -329,12 +315,6 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
       </ToolbarItems>
     <input ref="picker" class="sr-only" type="file" accept=".pdf,.docx,.pptx,.md,.markdown,.txt" tabindex="-1" aria-hidden="true" @change="onPick">
 
-    <Transition name="drop-in">
-      <section v-if="askScope" class="surface panel scope-panel" :class="{ fresh: scopeFresh(d.scope) }" data-test="scope-panel">
-        <h2>{{ scopeFresh(d.scope) ? '开放给哪些学生？' : '开放给' }}</h2>
-        <ScopePicker :lecture-id="d.id" :course-id="auth.course?.id" :scope="d.scope" :cancel="!scopeFresh(d.scope)" @saved="onScope" @cancel="scopeOpen = false" />
-      </section>
-    </Transition>
     <section v-if="sending !== null || importing" class="surface panel prog rise">
       <div class="panel-head"><h2>{{ sending !== null ? '正在上传' : `正在导入第 ${importing!.version_no} 版` }}</h2>
         <button v-if="importing?.task" class="btn btn-plain btn-sm" type="button" @click="cancelImport">取消导入</button></div>
@@ -381,7 +361,7 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
               <button class="disc" type="button" :aria-expanded="!!open[`s${r.key}`]"
                       @click="toggleRow(r)">
                 <Icon name="chevron" :size="14" class="caret" :class="{ on: open[`s${r.key}`] }" />
-                <span class="num n">{{ r.kind === 'skipped' ? '' : rows.slice(0, i + 1).filter((x) => x.kind !== 'skipped').length }}</span>
+                <span class="num n" :class="{ blank: numbered(r.title) }">{{ r.kind === 'skipped' || numbered(r.title) ? '' : rows.slice(0, i + 1).filter((x) => x.kind !== 'skipped').length }}</span>
                 <span class="st-title">{{ r.title }}</span>
               </button>
               <template v-if="r.kind === 'skipped'"><span class="pill">{{ SKIP_LABEL(r.skip_reason) }}</span></template>
@@ -477,17 +457,6 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
 
 <style scoped>
 .head { display: flex; align-items: center; gap: 14px; }
-.scope-line { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; padding: 2px 8px 2px 6px; border: none; border-radius: var(--r-pill); background: transparent; color: var(--text-muted); font: inherit; font-size: var(--fs-footnote); cursor: pointer; transition: background 0.15s var(--ease), color 0.15s var(--ease); }
-.scope-line .ed { opacity: 0; transition: opacity 0.15s var(--ease); }
-.scope-line:hover, .scope-line:focus-visible { background: var(--fill); color: var(--text); }
-.scope-line:hover .ed, .scope-line:focus-visible .ed { opacity: 1; }
-.scope-panel { margin-bottom: 20px; }
-.scope-panel h2 { margin-bottom: 12px; }
-.scope-panel.fresh { border-color: color-mix(in srgb, var(--tint) 35%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--tint) 8%, transparent); }
-.drop-in-enter-active { transition: opacity 0.22s var(--ease), transform 0.5s var(--spring-soft); }
-.drop-in-leave-active { transition: opacity 0.15s var(--ease), transform 0.15s var(--ease-in); }
-.drop-in-enter-from { opacity: 0; transform: translateY(-10px) scale(0.985); }
-.drop-in-leave-to { opacity: 0; transform: translateY(-6px); }
 .prog { margin-bottom: 20px; display: grid; gap: 10px; }
 .prog .panel-head { margin-bottom: 0; }
 .note { margin: 0; }
@@ -526,6 +495,7 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
 .versions { margin-top: 16px; }
 li.skipped .st-title { font-weight: 500; color: var(--text-muted); }
 li.skipped .n { visibility: hidden; }
+.n.blank { display: none; }   /* 标题自带编号时不另加序号圈（R17-03） */
 .pill.tint { color: var(--tint); background: color-mix(in srgb, var(--tint) 12%, transparent); }
 .menu-wrap { position: relative; flex-shrink: 0; }
 .more { width: 32px; height: 32px; display: grid; place-items: center; border: none; border-radius: 9px; background: transparent; color: var(--text-dim); cursor: pointer; }

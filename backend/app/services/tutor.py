@@ -34,6 +34,7 @@ from app.core.clock import utcnow
 from app.core.errors import MESSAGES, AppError
 from app.core.llm_gateway import ModelError, call_context
 from app.db.models import (
+    LECTURE_ORDER,
     AdminLog,
     Chunk,
     Course,
@@ -440,12 +441,12 @@ class TutorService:
         return sorted(rows.values(), key=lambda r: (r['rank'], -_ts(r.get('at'))))[:10]
 
     def _sections(self, s, cid, kv, allow=None):
-        """当前知识版本所含讲义的章节目录（讲义按上传先后，示例讲义排在最后）；allow 不为 None 时只列学习范围内的讲义。"""
+        """当前知识版本所含讲义的章节目录（讲义按教师排的先后，示例讲义排在最后，R17-01）；allow 不为 None 时只列学习范围内的讲义。"""
         q = (select(LectureVersion.id).join(Lecture, Lecture.id == LectureVersion.lecture_id)
              .where(LectureVersion.id.in_(select(KbVersionLecture.lecture_version_id).where(KbVersionLecture.kb_version_id == kv.id))))
         if allow is not None:
             q = q.where(Lecture.id.in_(allow))
-        vids = [v for (v,) in s.execute(q.order_by(Lecture.is_sample, Lecture.id))]
+        vids = [v for (v,) in s.execute(q.order_by(*LECTURE_ORDER))]
         out = []
         for vid in vids:
             lec = s.scalar(select(Lecture).join(LectureVersion, LectureVersion.lecture_id == Lecture.id).where(LectureVersion.id == vid))
@@ -937,9 +938,6 @@ class TutorService:
                          search=lambda q, k: self.lectures.search_kv(ctx['course_id'], ctx['kv'], q, k, allow),
                          run_code=(lambda text: self._run_student_code(text, emit)) if ctx['domain'].has_code else _no_code,
                          sandbox=self._sandbox_dict, code_of=code_of, domain=ctx['domain'],
-                         search_outside=None if allow is None else
-                         (lambda q, k: [h for h in self.lectures.search_kv(ctx['course_id'], ctx['kv'], q, k * 3)
-                                        if h.get('lecture_id') not in allow][:k]),
                          prior_sources=ctx.get('sources') or [],
                          names=rt.get('unit_names', {}), progress=ctx.get('progress') or [], exercises=ctx['exercises'],
                          exercise_specs=ctx.get('exercise_specs') or [],

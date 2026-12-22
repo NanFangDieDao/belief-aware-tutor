@@ -61,38 +61,12 @@ class SectionRow(BaseModel):
     pending: int
 
 
-class ScopeRef(BaseModel):
-    id: int
-    name: str
-
-
-class ScopeUser(BaseModel):
-    id: int
-    login_name: str
-
-
-class CourseScopeRef(BaseModel):
-    label: str                    # 课程现在开放给谁：全体学生 / 2 个班级 / 不开放
-    closed: bool
-
-
-class LectureScopeOut(BaseModel):
-    """讲义开放给谁（N8-05）：mode 为 course 时随课程（U11-03），为 custom 时按 all / groups / users，都空就是不开放。"""
-    mode: Literal['course', 'custom'] = 'course'
-    all: bool = False
-    groups: list[ScopeRef] = []
-    users: list[ScopeUser] = []
-    closed: bool = False          # 自定范围里一项都没选
-    course: CourseScopeRef | None = None
-
-
 class LectureOut(BaseModel):
     id: int
     title: str
     is_sample: bool
     status: str
     created_at: str
-    scope: LectureScopeOut = LectureScopeOut()
     current: VersionOut | None = None
     latest: VersionOut | None = None
 
@@ -100,6 +74,10 @@ class LectureOut(BaseModel):
 class LectureDetail(LectureOut):
     versions: list[VersionOut]
     sections: list[SectionRow]
+
+
+class LectureOrderIn(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=500)   # 课程里全部讲义的编号，按想要的先后（R17-01）
 
 
 class LecturePatch(BaseModel):

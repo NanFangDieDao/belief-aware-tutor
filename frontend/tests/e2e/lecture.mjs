@@ -29,12 +29,8 @@ await page.locator('input[type=file]').setInputFiles(file)
 await page.waitForURL((u) => /\/teach\/lectures\/\d+$/.test(u.pathname), { timeout: 30000 })
 await page.screenshot({ path: `${outDir}/L1-importing.png` })
 await page.locator('.tile').first().waitFor({ timeout: 120000 })                // 导入完成后出现质量摘要
-// 新讲义默认不开放（N8-05）：导入完成后页首问开放给谁，选“全体学生”保存
-await page.locator('[data-test=scope-panel]').waitFor({ timeout: 10000 })
-await page.screenshot({ path: `${outDir}/L1b-scope.png` })
-await page.locator('[data-test=scope-save]').click()
-await page.locator('[data-test=scope-line]').waitFor({ timeout: 10000 })
-if (!(await page.locator('[data-test=scope-line]').textContent()).includes('全体学生')) errors.push('保存后没有显示开放给全体学生')
+// 讲义不单独设开放范围（第 17 轮 U17-01）：页首没有开放范围
+if (await page.locator('[data-test=scope-panel], [data-test=scope-line]').count()) errors.push('讲义页还有开放范围')
 await page.getByRole('tab', { name: /待确认/ }).click()
 const confirm = page.getByRole('button', { name: '确认', exact: true }).first()
 await confirm.waitFor({ timeout: 10000 })

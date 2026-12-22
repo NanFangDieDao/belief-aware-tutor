@@ -118,7 +118,7 @@ function onScope(s: CourseScopeOut | unknown) {
 }
 const scopeLine = computed(() => (scope.value && !scope.value.closed ? openTo(withHeadcount(scopeLabel(scope.value), scope.value.students)) : ''))
 
-// 墨带上的关键数字（第 13 轮 U13-02）：能进入的学生（墨蓝）· 近 7 天对话（青）· 已生效条目（松绿）· 待确认（赭）
+// 墨带上的关键数字（第 13 轮 U13-02；条目只算在用的讲义，讲义列表里启停、排序后跟着更新，R17-02）：能进入的学生（墨蓝）· 近 7 天对话（青）· 已生效条目（松绿）· 待确认（赭）
 const week = ref<Overview | null>(null)
 const lecs = ref<LectureOut[] | null>(null)
 async function loadKpi() {
@@ -142,7 +142,8 @@ const sums = computed(() => {
     pend += p
     if (p) pendLectures++
   }
-  return { eff, pend, pendLectures, n: lecs.value.filter((l) => l.status !== 'disabled').length }
+  const off = lecs.value.filter((l) => l.status === 'disabled').length
+  return { eff, pend, pendLectures, n: lecs.value.length - off, off }
 })
 const weekSpark = (k: 'students' | 'conversations') => week.value?.trend.map((d) => d[k])
 
@@ -210,8 +211,8 @@ watch(cid, () => { rename.open = false; resetSubject(); loadScope(); loadKpi() }
       </template>
       <StatTile tone="ink" label="学生" icon="person" :value="scope ? (scope.closed ? 0 : scope.students) : null" :hint="scope ? (scope.closed ? '不开放' : '开放中') : ''" :index="0" />
       <StatTile label="近 7 天对话" icon="bubble" :value="week?.total.conversations" :spark="weekSpark('conversations')" :hint="week ? `${week.total.students} 人参与 · ${week.total.turns} 轮` : ''" :index="1" />
-      <StatTile label="已生效条目" icon="check" :value="sums?.eff" :hint="sums ? `${sums.n} 份讲义` : ''" :index="2" />
-      <StatTile :tone="sums?.pend === 0 ? 'neutral' : 'ochre'" label="待确认" icon="question" :value="sums?.pend" :hint="sums ? `${sums.pendLectures} 份讲义` : ''" :index="3" />
+      <StatTile label="已生效条目" icon="check" :value="sums?.eff" :hint="sums ? `${sums.n} 份在用${sums.off ? ` · ${sums.off} 份已停用` : ''}` : ''" :index="2" />
+      <StatTile :tone="sums?.pend === 0 ? 'neutral' : 'ochre'" label="待确认" icon="question" :value="sums?.pend" :hint="sums ? (sums.pendLectures ? `${sums.pendLectures} / ${sums.n} 份在用` : `${sums.n} 份在用`) : ''" :index="3" />
     </PageBand>
 
     <ToolbarItems area="center">
@@ -220,7 +221,7 @@ watch(cid, () => { rename.open = false; resetSubject(); loadScope(); loadKpi() }
 
     <Transition name="tab" mode="out-in">
       <div :key="tab" class="tabpanel" role="tabpanel" :aria-label="TABS.find((t) => t.value === tab)?.label">
-        <CourseLectures v-if="tab === 'lectures'" />
+        <CourseLectures v-if="tab === 'lectures'" @changed="(x) => (lecs = x)" />
 
         <section v-else-if="tab === 'scope'" class="scope" data-test="course-scope">
           <div v-if="!scope" class="surface panel"><div class="skel-rows"><span v-for="i in 3" :key="i" class="skel" /></div></div>

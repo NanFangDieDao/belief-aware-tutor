@@ -36,7 +36,7 @@ FOLDERS = ('lectures', 'exports', 'eval', 'cache')          # 清空
 KEEP_TABLES = {'user', 'invite', 'alembic_version', 'sqlite_sequence'}
 TABLE_NAMES = {
     'user': '账号', 'invite': '邀请码', 'auth_session': '登录会话', 'course': '课程', 'course_config': '课程设置',
-    'course_member': '课程教师与成员', 'course_scope': '课程开放范围', 'lecture_scope': '讲义开放范围',
+    'course_member': '课程教师与成员', 'course_scope': '课程开放范围',
     'student_group': '班级', 'student_group_member': '班级成员', 'enrollment': '选课记录', 'model': '模型登记',
     'checkup': '体检', 'checkup_sample': '体检样本', 'eval_run': '评估批次', 'session': '对话', 'turn': '对话轮次',
     'turn_version': '轮次版本', 'session_state': '对话状态', 'stance_entry': '导师立场记录', 'student_mu': '学生误解记录',

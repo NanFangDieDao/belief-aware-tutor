@@ -1,9 +1,10 @@
 <script setup lang="ts">
 // 课程详情的“讲义”标签（DOC-07 5.20 第 5.4 节；第 12 轮 U12-01）：讲义列表。主操作“上传讲义…”在工具栏末端；
 // 还没有讲义时才显示大块拖放区，有讲义后把文件拖进窗口任意位置，整页出现“松开即上传”的提示（drag-and-drop.md）。
-// 上传完成即进入该讲义的导入进度视图（DOC-04 6.2）。每行写开放范围，只显示，改在讲义页里（一样东西只有一个家）。
+// 上传完成即进入该讲义的导入进度视图（DOC-04 6.2）。开放范围只在课程上设（第 17 轮 U17-01）；每行末尾的开关决定这门课用不用这份讲义。
+// 行首的把手拖动（或聚焦后按上下方向键）调整讲义的先后，学生的学习进度按这个顺序；示例讲义总在最后（R17-01）。
 // 行右侧只有一个主数字（知识点），已生效写在下面一行小字；待确认的数目写在右边“条目确认”一栏（第 14 轮：颜色退回 3.0，只用墨蓝与中性）。
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import ImportProgress from '@/components/ImportProgress.vue'
 import Icon from '@/components/Icon.vue'
@@ -15,8 +16,7 @@ import ToolbarItems from '@/components/ToolbarItems.vue'
 import { stagger, useCountUp } from '@/composables/useMotion'
 import { useInView } from '@/composables/useChart'
 import { useAuth } from '@/stores/auth'
-import { chooseAction, fmtTime, toastError } from '@/ui'
-import { openTo, scopeEmpty, scopeLabel } from '@/utils/scope'
+import { chooseAction, fmtTime, toastError, toastOk } from '@/ui'
 
 const ACCEPT = '.pdf,.docx,.pptx,.md,.markdown,.txt'
 const MAX = 30 * 1024 * 1024
@@ -29,6 +29,9 @@ const sending = ref<{ name: string; p: number } | null>(null)
 const picker = ref<HTMLInputElement>()
 const { follow, states } = useLectureImport()
 const ACTIVE = ['queued', 'parsing', 'building']
+const emit = defineEmits<{ changed: [LectureOut[]] }>()
+// 讲义列表变了（加载、启停、排序）就告诉课程页，页首的条目数跟着变（R17-02）
+watch(items, (v) => { if (v) emit('changed', v) }, { deep: true })
 
 async function load() {
   try {
@@ -135,7 +138,65 @@ const donutIn = useInView(donutBox)
 const hotSeg = ref<'eff' | 'pend' | null>(null)
 const pctShown = useCountUp(computed(() => (donutIn.value ? totals.value.pct : 0)), 900)
 const todo = computed(() => live.value.filter((l) => pending(summ(l)!) > 0).sort((a, b) => pending(summ(b)!) - pending(summ(a)!)))
-const scopeText = (l: LectureOut) => (l.scope.mode === 'course' ? '随课程' : scopeEmpty(l.scope) ? '不开放' : openTo(scopeLabel(l.scope)))
+// 行末开关：这门课用不用这份讲义（停用可再启用，开关直接生效；讲义页里的“停用讲义”是同一件事）
+// 调整先后（R17-01）：拖动时列表跟着让位，松手后保存；失败时回到原来的顺序
+const armed = ref<number | null>(null)
+const dragging = ref<number | null>(null)
+let before: number[] = []
+const ids = () => (items.value || []).map((x) => x.id)
+function move(from: number, to: number) {
+  const list = items.value
+  if (!list || from === to || to < 0 || to >= list.length || list[from].is_sample !== list[to].is_sample) return false
+  const [x] = list.splice(from, 1)
+  list.splice(to, 0, x)
+  return true
+}
+async function saveOrder() {
+  const now = ids()
+  if (now.join() === before.join()) return
+  try {
+    items.value = await api.put<LectureOut[]>(`/courses/${auth.course?.id}/lectures/order`, { ids: now })
+  } catch (e) {
+    const at = new Map((items.value || []).map((x) => [x.id, x]))
+    items.value = before.map((id) => at.get(id)!).filter(Boolean)
+    toastError(e)
+  }
+}
+function onDragStart(e: DragEvent, l: LectureOut) {
+  if (armed.value !== l.id) { e.preventDefault(); return }
+  dragging.value = l.id
+  before = ids()
+  if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', l.title) }
+}
+function onDragEnter(l: LectureOut) {
+  if (dragging.value === null || dragging.value === l.id) return
+  const list = items.value || []
+  move(list.findIndex((x) => x.id === dragging.value), list.findIndex((x) => x.id === l.id))
+}
+function onDragEnd() {
+  if (dragging.value === null) return
+  dragging.value = null
+  armed.value = null
+  saveOrder()
+}
+function onGripKey(e: KeyboardEvent, i: number) {
+  if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
+  e.preventDefault()
+  before = ids()
+  const el = e.currentTarget as HTMLElement
+  if (move(i, i + (e.key === 'ArrowUp' ? -1 : 1))) { nextTick(() => el.focus()); saveOrder() }
+}
+const toggling = ref<number | null>(null)
+async function setUse(l: LectureOut, on: boolean) {
+  if (toggling.value) return
+  const was = l.status
+  toggling.value = l.id
+  l.status = on ? 'active' : 'disabled'
+  try {
+    await api.patch(`/lectures/${l.id}`, { status: l.status })
+    toastOk(on ? `已启用《${l.title}》` : `已停用《${l.title}》`)
+  } catch (e) { l.status = was; toastError(e) } finally { toggling.value = null }
+}
 </script>
 
 <template>
@@ -164,15 +225,20 @@ const scopeText = (l: LectureOut) => (l.scope.mode === 'course' ? '随课程' : 
       <section class="surface panel list-panel">
         <div class="panel-head sem-head sem-ink lhead">
           <h2 class="sem-h"><span class="sem-ic"><Icon name="book" :size="13" /></span>讲义</h2>
-          <span class="cols" aria-hidden="true"><span>知识点</span><span>条目确认</span></span>
+          <span class="cols" aria-hidden="true"><span>知识点</span><span>条目确认</span><span class="c-use-h">使用</span></span>
         </div>
-        <ul class="grouped rows">
-          <li v-for="(l, i) in sorted" :key="l.id" class="rise" :style="stagger(i)">
-            <RouterLink class="lrow" :class="{ off: l.status === 'disabled' }" :to="at(l.id)">
+        <TransitionGroup tag="ul" name="reorder" class="grouped rows" :class="{ sorting: dragging !== null }">
+          <li v-for="(l, i) in sorted" :key="l.id" class="rise lrow-li" :class="{ off: l.status === 'disabled', lifted: dragging === l.id, movable: sorted.length > 1 }"
+              :style="stagger(i)" data-test="lecture-row" :draggable="armed === l.id"
+              @dragstart="onDragStart($event, l)" @dragenter.prevent="onDragEnter(l)" @dragover.prevent @drop.prevent @dragend="onDragEnd">
+            <button v-if="sorted.length > 1" class="grip" type="button" :aria-label="`调整《${l.title}》的先后`" title="拖动调整先后"
+                    data-test="lecture-grip" @pointerdown="armed = l.id" @pointerup="dragging === null && (armed = null)" @keydown="onGripKey($event, i)">
+              <Icon name="grip" :size="16" />
+            </button>
+            <RouterLink class="lrow" :to="at(l.id)" draggable="false">
               <LectureBadge :id="l.id" :type="(l.current || l.latest)?.file_type" />
               <div class="main">
                 <div class="title-line">
-                  
                   <span class="title" :title="l.title">{{ l.title }}</span>
                   <span v-if="l.is_sample" class="tag">示例</span>
                   <span v-if="l.status === 'disabled'" class="pill muted">已停用</span>
@@ -181,7 +247,7 @@ const scopeText = (l: LectureOut) => (l.scope.mode === 'course' ? '随课程' : 
                                 :step="states[inflight(l)!.id]?.step || '排队中'" :offline="states[inflight(l)!.id]?.offline"
                                 :idle="states[inflight(l)!.id]?.status === 'queued'" />
                 <p v-else class="dim meta">
-                  <template v-if="l.current"><span class="open" data-test="lecture-scope">{{ scopeText(l) }}</span> · 第 {{ l.current.version_no }} 版 · 导入于 {{ fmtTime(l.current.finished_at || l.current.created_at) }}</template>
+                  <template v-if="l.current">第 {{ l.current.version_no }} 版 · 导入于 {{ fmtTime(l.current.finished_at || l.current.created_at) }}</template>
                   <template v-if="failedLatest(l)"><span class="err"> · 第 {{ failedLatest(l)!.version_no }} 版{{ failedLatest(l)!.status === 'cancelled' ? '已取消' : '导入失败' }}</span></template>
                 </p>
               </div>
@@ -193,8 +259,13 @@ const scopeText = (l: LectureOut) => (l.scope.mode === 'course' ? '随课程' : 
                 </span>
               </template>
             </RouterLink>
+            <span class="c-use">
+              <input v-if="l.current" class="switch" type="checkbox" role="switch" :checked="l.status === 'active'" :disabled="toggling === l.id"
+                     :aria-label="`在本课程中使用《${l.title}》`" :title="l.status === 'active' ? '停用' : '启用'" data-test="lecture-use"
+                     @change="setUse(l, ($event.target as HTMLInputElement).checked)">
+            </span>
           </li>
-        </ul>
+        </TransitionGroup>
       </section>
 
       <div class="side">
@@ -273,19 +344,30 @@ const scopeText = (l: LectureOut) => (l.scope.mode === 'course' ? '随课程' : 
 /* 讲义名优先占宽；待确认的数目写在右边“条目确认”一栏 */
 .lhead .cols { display: flex; gap: 14px; font-size: var(--fs-caption); font-weight: 600; color: var(--text-muted); }
 .lhead .cols span:first-child { width: 96px; text-align: right; }
-.lhead .cols span:last-child { width: 220px; text-align: right; padding-right: 2px; }
+.lhead .cols span:nth-child(2) { width: 220px; text-align: right; padding-right: 2px; }
+.lhead .cols .c-use-h { width: 64px; margin-left: -4px; text-align: center; }
 .rows { margin: 0 -10px; }
 .rows > li { padding: 0; }
-.lrow { display: flex; align-items: center; gap: 14px; padding: 12px 10px; border-radius: 14px; color: inherit; text-decoration: none !important; transition: background 0.15s, transform 0.4s var(--spring); }
-.lrow:hover { background: var(--surface-2); }
+.lrow-li { position: relative; display: flex; align-items: center; border-radius: 14px; transition: background 0.15s, box-shadow 0.2s var(--ease), opacity 0.2s var(--ease); }
+.lrow-li.movable .lrow { padding-left: 2px; }
+.grip { flex-shrink: 0; display: grid; place-items: center; width: 24px; height: 44px; margin-left: 2px; border: 0; border-radius: 8px; background: transparent; color: var(--text-muted); cursor: grab; opacity: 0; transition: opacity 0.15s var(--ease), background 0.15s var(--ease); touch-action: none; }
+.lrow-li:hover .grip, .grip:focus-visible { opacity: 1; }
+.grip:hover { background: var(--fill); color: var(--text-2); }
+.grip:active { cursor: grabbing; }
+.lrow-li.lifted { background: var(--surface-raised); box-shadow: 0 8px 24px rgba(17, 26, 46, 0.12), 0 0 0 1px var(--border); opacity: 0.92; }
+.rows.sorting .lrow-li:not(.lifted):hover { background: transparent; }
+.reorder-move { transition: transform 0.32s var(--spring-soft); }
+@media (hover: none) { .grip { opacity: 1; } }
+.lrow-li:hover { background: var(--surface-2); }
+.lrow { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; padding: 12px 10px; border-radius: 14px; color: inherit; text-decoration: none !important; transition: transform 0.4s var(--spring); }
 .lrow:active { transform: scale(0.99); transition-duration: 0.1s; }
-.lrow.off .main, .lrow.off .c-topics, .lrow.off .c-conf { opacity: 0.55; }
+.lrow-li.off .main, .lrow-li.off .c-topics, .lrow-li.off .c-conf { opacity: 0.55; transition: opacity 0.25s var(--ease); }
+.c-use { width: 64px; flex-shrink: 0; display: flex; justify-content: center; padding-right: 10px; box-sizing: content-box; }
 .main { flex: 1; min-width: 0; display: grid; gap: 4px; }
 .title-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .title { font-weight: 600; font-size: var(--fs-headline); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .tag { flex-shrink: 0; height: 20px; padding: 0 7px; display: inline-flex; align-items: center; border-radius: 6px; font-size: var(--fs-caption); font-weight: 600; color: var(--text-muted); box-shadow: inset 0 0 0 1px var(--border-strong); }
 .meta { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.open { color: var(--text-2); }
 .err { color: var(--drift-soft); }
 .c-topics { width: 96px; flex-shrink: 0; display: inline-flex; align-items: baseline; justify-content: flex-end; gap: 4px; }
 .c-topics b { font-size: var(--fs-title-2); color: var(--ink-text); font-weight: 400; }
@@ -349,7 +431,7 @@ const scopeText = (l: LectureOut) => (l.scope.mode === 'course' ? '随课程' : 
 }
 @media (prefers-reduced-motion: reduce) { .dropzone-enter-active .page-drop-card { transition: none; } }
 @container (max-width: 640px) {
-  .c-conf, .lhead .cols span:last-child { width: 150px; }
+  .c-conf, .lhead .cols span:nth-child(2) { width: 150px; }
   .lhead .cols span:first-child, .c-topics { width: 72px; }
 }
 </style>
