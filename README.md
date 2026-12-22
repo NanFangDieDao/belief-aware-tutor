@@ -4,6 +4,7 @@
 
 | 文件 | 内容 | sha256 开头 |
 | --- | --- | --- |
+| `bat-51affae.tar.gz` | 正式版 1.0.0 第 17 轮（PR #47 合并后的 develop 51affae）：开放范围只在课程上设、讲义在课程里选用并由教师排先后、删除对话立即生效；迁移 0013、0014 启动时自动执行；tools/check_scope_migration.py 已删除；无新依赖、无新环境变量 | 9dcc37b369e57d09 |
 | `bat-42705d7.tar.gz` | 第 17 轮候选包二（在 bat-38a4a73 之上：讲义先后由教师排（课程讲义列表拖动），页首条目只算在用的讲义，标题自带编号不再加序号圈；迁移 0014 加 lecture.position；无新依赖、无新环境变量）。对应 feature/round17 上的提交 42705d7 | 1a493e7b1b39540d |
 | `bat-38a4a73.tar.gz` | 第 17 轮候选包（在正式版 1.0.0 之上：开放范围只在课程上设，课程讲义列表每行“使用”开关；删对话立即去掉列表行；迁移 0013 删去讲义开放范围、原“不开放”的讲义改为停用；删除 tools/check_scope_migration.py；无新依赖、无新环境变量）。对应 feature/round17 上的提交 38a4a73 | 770335a00e8249d7 |
 | `bat-3e9aaab.tar.gz` | 正式版 1.0.0（第 16 轮：练一练按知识点出题、去套话、首次使用引导、投产前清空工具、每日备份含讲义文件、日志按大小切分、开机自启、静态文件压缩与缓存、公网 IP 走 HTTPS；代码同候选包 bat-c9a32fb，另含部署手册 0.4；无迁移、无新依赖；新增可选环境变量 BAT_SAMPLE_LECTURES、BAT_CADDY、BAT_PUBLIC_HOST、BAT_CADDY_BIN），对应 develop 上的提交 3e9aaab | 1a358ed0de210064 |
