@@ -694,6 +694,11 @@ M3（12 月 30 日）要求三个端功能走通、回归检查通过、部署�
 
 ## 2026-12-21
 
+**第 16 轮复看六的两处（DOC-02 2.18、DOC-09 3.32）**
+
+- NFR-PERF-02 按审查意见改写：发出后 1 秒内界面出现等待状态；第一个步骤在规划完成后出现（通常 2–3 秒）。不加通用的“收到”事件。`loadtest.py` 改为按服务器收下消息的时间判定，第一个步骤的时间只报告；用第六批的 20 路记录重算：满足。
+- R16-18：清空工具文件头和第三批说明里停启应用写成了 `stop bat`/`start bat`，supervisord 里的程序名是 `app`，已改正。
+
 **第 16 轮第六批 R16-09、R16-10：运维与性能（DOC-04 3.24、DOC-07 5.34、DOC-09 3.31；DOC-11 由部署线程按 `R16-09_运维说明.md` 修改）**
 
 - R16-09：发布包的 `RELEASE` 写版本号、提交号、打包时间，前后端版本号不一致时拒绝打包，`app.cli check` 显示版本并提示最近一次备份；每日备份加上讲义文件（与前一天相同的用硬链接，留 14 天），可整目录恢复；应用日志改为按大小切分（20 MB × 10）；`autostart.sh` + `install_autostart.sh`（cron `@reboot`）。本地用 supervisord 模拟强杀后残留 pid 与 socket，能重新拉起。
@@ -764,3 +769,14 @@ M3（12 月 30 日）要求三个端功能走通、回归检查通过、部署�
 - R15-11 体检对比：中文与英文之间加空格（`spaced`）；刻度右端至少到建议线的 1.12 倍。
 - 另：提示框离视口顶部不到 260px 时放到指针下方（原来 200px，顶部一行的提示会被吸顶工具栏盖住）。
 - 测试：TC-220 加对应断言（建议线只在一行、施压图无线、数值不压线、刻度与日期标签不相撞不出框、对比结论空格与右侧留白）；TC-221 改为两句结论并加 `spaced`。前端单元 76 项、第 15 轮走查与第 11～13 轮回归全部通过。
+
+## 2026-12-22
+
+**第 16 轮 R16-19：公网 IP 走 HTTPS（DOC-03 2.3、DOC-04 3.25、DOC-09 3.33；DOC-11 第 8 节由部署线程修改）**
+
+- 项目负责人在审查线程的决定卡上选了“换成 HTTPS”：Caddy 加 Let's Encrypt 短期 IP 证书，防火墙放行 80 与 443。部署线程列了要求，这里落到发布包里。
+- 新增 `deploy/Caddyfile.ip`：站点地址和 `default_sni` 取 `BAT_PUBLIC_HOST`，只开 h1/h2（不开 UDP 443），`issuer acme { profile shortlived }`，反向代理到 `127.0.0.1:BAT_PORT`，`flush_interval -1`，不加 `encode`（静态资源已预压缩，HTTPS 下浏览器会拿到 br），不留邮箱。原来的 `Caddyfile.example`（有域名时用）保留。
+- 新增 `deploy/run_caddy.sh` 与 supervisord 的 `[program:caddy]`：`BAT_CADDY` 不是 1 时脚本 5 秒后以 0 退出，状态 EXITED、不重启；缺公网 IP 或找不到 Caddy 时以 2 退出，几次重试后 FATAL；启用时证书与 Caddy 配置放 `$BAT_DATA_DIR/caddy/`，换发布目录不丢证书（同一 IP 每 7 天最多签 5 张）。开机由 cron 拉起 supervisord 时一并启动。清空工具不碰这个目录。
+- `env.example` 加 `BAT_CADDY=0`、`BAT_PUBLIC_HOST=`、`BAT_CADDY_BIN=/usr/local/bin/caddy`；Caddy 本身不随发布包提供。
+- `app.cli check`：`BAT_CADDY=1` 时另提示 Caddy 版本（≥ 2.10）、证书剩余天数（< 3 天警告）、`BAT_HOST=127.0.0.1`、`BAT_COOKIE_SECURE=1`；只提示，不计入是否通过。
+- 验证：用 Caddy 2.10.2 `adapt`、`validate` 通过；本地 supervisord 下三种状态（未启用 EXITED、缺公网 IP FATAL、启用后 80 端口 308 跳 HTTPS，证书目录建在数据目录下）都看过。新增 TC-235（`test_round16_https.py`，6 条）。

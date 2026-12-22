@@ -174,6 +174,7 @@ def summarize(by_level):
                      f'{fmt(pct(light, .5))} / {fmt(pct(light, .95))} | {fmt(pct(full, .5))} / {fmt(pct(full, .95))} | '
                      f'{fmt(pct(tot, .5))} / {fmt(pct(tot, .95))} |')
         verdict[lv] = {'success': len(ok) == len(recs), 'first_event_p95': pct(fe, .95),
+                       'accept_p95': pct([r['accept_s'] for r in recs if 'accept_s' in r], .95),
                        'light_median': statistics.median(light) if light else None,
                        'full_median': statistics.median(full) if full else None}
     model = [r for recs in by_level.values() for r in recs if 'model_ms_sum' in r and r['ok']]
@@ -190,8 +191,11 @@ def summarize(by_level):
         lines.append(f'- NFR-PERF-03（10 路全部成功）：{"满足" if v10["success"] else "不满足"}')
     else:
         lines.append('- NFR-PERF-01、03：本次没有 10 路档位')
-    allfe = all(v['first_event_p95'] is not None and v['first_event_p95'] <= 1.0 for v in verdict.values())
-    lines.append(f'- NFR-PERF-02（各档首事件 95% 在 1 秒内）：{"满足" if allfe else "不满足"}')
+    # NFR-PERF-02（第 16 轮改写）：发出后 1 秒内界面出现等待状态（以服务器收下消息计）；第一个步骤在规划完成后出现，只报告不判定
+    acc = all(v['accept_p95'] is not None and v['accept_p95'] <= 1.0 for v in verdict.values())
+    fe95 = '、'.join(f'{lv} 路 {fmt(v["first_event_p95"])}' for lv, v in verdict.items())
+    lines.append(f'- NFR-PERF-02（各档 95% 的消息在 1 秒内被收下、界面出现等待状态）：{"满足" if acc else "不满足"}；'
+                 f'第一个步骤出现的 p95（秒）：{fe95}')
     return '\n'.join(lines)
 
 
