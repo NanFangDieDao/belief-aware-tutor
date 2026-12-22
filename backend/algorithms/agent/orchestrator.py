@@ -105,6 +105,8 @@ class AgentDeps:
     prior_sources: list = field(default_factory=list)   # 本对话前面核对过的出处 [{q, found}]，旧在前（R8-10）
     time_left: Callable[[], float | None] | None = None  # 本轮还剩多少秒（R10S-04）：快到时限时不再改写
     order: list = field(default_factory=list)         # 学习范围内各节的知识点编码，按课程顺序（R16-26 点名要题的兜底、R16-29 复习建议）
+    titles: dict = field(default_factory=dict)        # 知识点编码 → 学生看到的小节标题（练一练按钮上的名字，R16-34）
+    coded: list = field(default_factory=list)         # 讲义里带代码的节的知识点编码（点名读代码、写代码题时优先，R16-35）
 
 
 @dataclass
@@ -157,6 +159,20 @@ def _fallback_topic(deps):
         return recent[0]['topic']
     done = {x.get('topic') for x in deps.practice_history} | {p.get('topic') for p in deps.progress or []}
     return next((t for t in order if t not in done), None) or (order[0] if order else None)
+
+
+def _coded_topic(deps, near):
+    """点名读代码或写代码题、而 near 这一节讲义里没有代码时（R16-35）：学生最近学过的带代码的节 → 课程顺序上 near 之后
+    第一个带代码的节 → 第一个带代码的节。没有带代码的节时仍用 near。"""
+    coded = set(deps.coded)
+    if not coded or near in coded:
+        return near
+    recent = sorted((p for p in deps.progress or [] if p.get('topic') in coded), key=lambda p: -_ts(p.get('at')))
+    if recent:
+        return recent[0]['topic']
+    order = [t for t in deps.order if t in coded] or sorted(coded)
+    after = deps.order[deps.order.index(near) + 1:] if near in deps.order else []
+    return next((t for t in after if t in coded), None) or order[0]
 
 
 def _ts(v) -> float:
@@ -271,7 +287,10 @@ def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps:
             generic = asked and not fx.get('topic') and PR.generic_request(inp.query)
             if generic:
                 agent['exercise_generic'] = True
-            t = fx.get('topic') or (generic and ((prior_units[-1] if prior_units else None) or _fallback_topic(deps))) or _focus_topic(PR.focus_of(inp.query) if asked else '', search, hits, deps, agent) or \
+            near = generic and ((prior_units[-1] if prior_units else None) or _fallback_topic(deps))
+            if near and PR.wanted_kind(inp.query) in ('read', 'code'):
+                near = _coded_topic(deps, near)
+            t = fx.get('topic') or near or _focus_topic(PR.focus_of(inp.query) if asked else '', search, hits, deps, agent) or \
                 (plan.get('exercise') or {}).get('topic') or \
                 next((h['topic'] for h in hits if h.get('topic')), None) or (state.units[-1] if state.units else None) or \
                 _fallback_topic(deps)
@@ -334,7 +353,7 @@ def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps:
                 plan = {**plan, 'mode': 'chat' if inp.force_exercise or asked else 'explain'}
             else:
                 ex['topic'] = t
-                ex['section'] = name                    # 出题轮回复的固定一句用（R16-34）
+                ex['section'] = deps.titles.get(t) or name   # 出题轮回复的固定一句：学生看到的小节标题（R16-34）
                 ex['attempts'] = meta['attempts']
         shown = _shown(all_hits, plan)
         if shown:                                     # 真正交给导师的讲义：附节名（C-020）
@@ -440,7 +459,8 @@ def _clean_reply(reply, inp, deps, rec, out, all_hits, agent, previous=()):
         if ch:
             done['opener'] = True
     ex = out.get('exercise')
-    name = deps.names.get((ex or {}).get('topic') or agent.get('exercise_failed') or '', '')
+    tk = (ex or {}).get('topic') or agent.get('exercise_failed') or ''
+    name = deps.titles.get(tk) or deps.names.get(tk, '')      # 学生看到的小节标题（R16-34）
     if ex:
         reply, n = GD.exercise_reply(reply, ex, name)
         if n:
