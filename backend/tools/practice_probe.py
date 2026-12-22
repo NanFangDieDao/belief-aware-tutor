@@ -26,7 +26,7 @@ from algorithms import llm_shim as llm                          # noqa: E402
 from algorithms.agent import practice as PR                     # noqa: E402
 from algorithms.agent.orchestrator import make_fitting          # noqa: E402
 from app.core.sandbox_client import SandboxClient, make_backend  # noqa: E402
-from app.core.settings import Settings                          # noqa: E402
+from app.core.settings import BACKEND, Settings                 # noqa: E402
 from app.db.database import Database                            # noqa: E402
 from app.db.models import Chunk, Course, CourseConfig, Lecture, Model, Section  # noqa: E402
 from app.services.domain import domain_of                       # noqa: E402
@@ -67,9 +67,9 @@ def probe(cfg, sandbox, domain, sec, request='来一道练习'):
     paras = sec['paras']
     snippets = '\n\n'.join(paras)[:3000]
     pick = PR.pick_kinds(cfg, name, paras, request, domain, recent=[])
-    ex, meta, tried, used = make_fitting(cfg, sandbox, name, name, '基础', snippets, paras, request, domain,
-                                         pick['kinds'][:2], [])
-    return {'pick': pick['kinds'][:2], 'source': pick.get('source'), 'ex': ex, 'used': used, 'tried': tried, 'meta': meta}
+    kinds = PR.try_kinds(pick['kinds'])
+    ex, meta, tried, used = make_fitting(cfg, sandbox, name, name, '基础', snippets, paras, request, domain, kinds, [])
+    return {'pick': kinds, 'source': pick.get('source'), 'ex': ex, 'used': used, 'tried': tried, 'meta': meta}
 
 
 def one_line(ex):
@@ -123,6 +123,9 @@ def main(argv=None):
         sections = sections[:a.limit]
     sandbox_client = SandboxClient(make_backend(settings.sandbox_backend), 1, settings.sandbox_queue_timeout_s,
                                    settings.sandbox_timeout_s)
+    # 应用启动时会先做沙箱自检、通过后才放行运行代码；探针原来漏了这一步，编程题全都“暂时不能运行代码”（R16-23）
+    rep = sandbox_client.self_test(BACKEND)
+    print(f'沙箱自检（{rep.backend}）：{"通过" if rep.ok else "未通过"}', file=sys.stderr, flush=True)
 
     def sandbox(code, timeout_s):
         r = sandbox_client.run(code, timeout_s)
@@ -167,7 +170,7 @@ def main(argv=None):
 
     out = [f'# 逐节出题检查：{cname}', '',
            f'- 模型：{cfg["model"]}（课程配置的审稿模型）',
-           f'- 课程有代码：{"是" if domain.has_code else "否"}',
+           f'- 课程有代码：{"是" if domain.has_code else "否"}；沙箱自检：{"通过" if rep.ok else "未通过"}（{rep.backend}）',
            f'- 节数：{len(rows)}，用时 {int(time.monotonic() - t0)} 秒',
            '- 题型分布：' + '，'.join(f'{k} {v}' for k, v in sorted(counts.items(), key=lambda x: -x[1])),
            *timing(cost), '',

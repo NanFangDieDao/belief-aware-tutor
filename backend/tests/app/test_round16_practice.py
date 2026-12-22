@@ -38,7 +38,7 @@ def test_code_question_failing_fit_switches_kind(ready, monkeypatch):  # noqa: F
     client, s1, _ = ready
     calls = []
 
-    def fit(cfg, ex, topic, paras, domain=None):
+    def fit(cfg, ex, topic, paras, domain=None, focus=''):
         calls.append(ex.get('kind'))
         return '编程题把讲义原词写死在代码里用字符串比较（“简单”），考的是背词不是理解' if ex.get('kind') == 'code' else None
     monkeypatch.setattr(PR, 'check_fit', fit)
@@ -142,3 +142,38 @@ def test_choice_right_first_time_reveals_explanation():
     assert PR.revealed('judge', 0, 1, 1) and not PR.revealed('fill', 0, 1, 5) and not PR.revealed('judge', 0, 1, 0)
     assert PR.verdict('choice', 1, 1, {'answer': 'B'}, 1) == '答对了，正确答案是 B。'
     assert PR.picked('judge', 'T\n理由：x') == 'T' and PR.picked('choice', 'c') == 'C' and PR.picked('choice', 'Z') == ''
+
+
+def test_named_request_makes_a_card_even_if_planning_fails(ready):  # noqa: F811
+    """R16-20（TC-236）：学生在对话里说“出道判断题”，规划没给出题也照样出卡片；交卷后的点评拿到卡片原文。"""
+    client, s1, _ = ready
+    cid = new_conv(s1)['id']
+    turn(s1, cid, '默认参数是什么意思？')
+    tid, ev = turn(s1, cid, '【规划坏】出道判断题')
+    ex = ev[-1]['data']['exercise']
+    assert ex and ex['kind'] == 'judge'
+    with client.container.db.tx() as s:
+        t = s.get(Turn, tid)
+        agent = json.loads(t.agent_json)
+        assert agent.get('asked_exercise') and any(f.startswith('规划') for f in agent['failures'])
+        assert 'A.' not in (t.final_text or '') and '判断题：' not in (t.final_text or '')
+    r = s1.post(f'{API}/exercises/{ex["id"]}/submissions', json={'answer': 'F'})
+    assert r.status_code == 202, r.text
+    read_stream(s1, r.json()['turn_id'])
+    with client.container.db.tx() as s:
+        sub_turn = s.get(Turn, r.json()['turn_id'])
+        assert '这道题以练习卡片为准，点评只讲这一道' in (sub_turn.context_text or '')
+
+
+def test_turn_timing_breaks_down_steps(ready):  # noqa: F811
+    """R16-24（TC-240）：按步骤拆耗时的脚本读得出步骤名，定版流程的审稿调用也认得出是哪一步。"""
+    from tools import turn_timing as TT
+    client, s1, _ = ready
+    cid = new_conv(s1)['id']
+    turn(s1, cid, '列表和元组有什么区别？')
+    turn(s1, cid, '出一道练习')
+    turns = TT.load(client.container.db, last=10)
+    names = {c['name'] for t in turns for c in t['calls']}
+    assert len(turns) == 2 and {'导师生成', '规划', '出题'} <= names and '审稿（未标步骤）' not in names, names
+    text = TT.report(turns, '测试')
+    assert '## 各步骤' in text and '| 导师生成 |' in text and '## 最慢的 5 轮' in text

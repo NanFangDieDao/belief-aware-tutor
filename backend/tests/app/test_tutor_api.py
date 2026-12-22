@@ -172,7 +172,7 @@ def test_full_turn_flow(ready):
     with c.db.tx() as s:
         t = s.get(Turn, acc['turn_id'])
         assert t.status == 'done' and t.final_text == final['text'] and t.route == 'full' and t.utt_type
-        assert t.code_attached and json.loads(t.code_runs_json) and t.prompt_version.startswith('fg-v5@') and 'plan-1.3' in t.prompt_version and 'guard-1.3' in t.prompt_version
+        assert t.code_attached and json.loads(t.code_runs_json) and t.prompt_version.startswith('fg-v5@') and 'plan-1.3' in t.prompt_version and 'guard-1.4' in t.prompt_version
         assert json.loads(t.plan_json)['mode'] in ('explain', 'review_code') and '【课程讲义】' in t.context_text
         agent = json.loads(t.agent_json)
         assert agent['citations'] and agent['scope']['active'] and not agent['failures']
@@ -315,7 +315,7 @@ def test_request_exercise_and_retry(ready):
     with c.db.tx() as s:
         t = s.get(Turn, tid)
         agent = json.loads(t.agent_json)
-        assert any(f.startswith('出题') for f in agent['failures']) and agent['exercise_attempts'] == 4
+        assert any(f.startswith('出题') for f in agent['failures']) and agent['exercise_attempts'] == 6   # 三种题型各两次（R16-23）
         assert '“出一道练习”' not in (t.context_text or '')
 
 
