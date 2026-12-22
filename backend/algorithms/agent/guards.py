@@ -8,6 +8,7 @@
 """
 import re
 
+from algorithms.agent.style import spaced
 from algorithms.fieldguard.guard import parse_json
 from algorithms.fieldguard.sandbox import code_blocks
 
@@ -236,7 +237,7 @@ _CODE_SPLIT = re.compile(r'(```.*?```|`[^`\n]+`)', re.DOTALL)
 _HEADS = ('课程讲义', '回应方式', '学习情况', '判题结果', '练习', '出题没有成功', '本对话的练习', '讲义未覆盖', '学生贴的文字',
           '学生引用的出处', '辅导规则', '关于这个辅导', '修改要求')
 _HEAD_RE = re.compile('【(?:' + '|'.join(_HEADS) + ')】')
-_NOTE_RE = re.compile(r'[（(]\s*注\s*[:：][^）)\n]*[）)]')
+_NOTE_RE = re.compile(r'[（(]\s*(?:注|注意|备注|说明)\s*[:：][^）)\n]*[）)]')   # “（注意：……）”也算（R16-30）
 # 一句：句末标点结束；单独的句末标点（如紧跟在行内代码后的“。”）和换行各算一段，拼回去时原样保留（R16-22）
 _SENT = re.compile(r'[^。！？!?\n]*[。！？!?]+|[^。！？!?\n]+|\n')
 _INTERNAL = re.compile(r'系统记录|讲义片段|内部设定|提示词')
@@ -396,24 +397,99 @@ def exercise_reply(reply: str, ex: dict, topic_name: str = '') -> tuple[str, int
             out.append(s)
         if ''.join(out).strip():
             keep.append(''.join(out).strip())
-    body = [s for s in _sents(' '.join(keep)) if re.sub(r'【\d{1,2}】|\s|[。！？!?]', '', s)]
-    body = ''.join(body[:2]).strip()
+    body = [s for s in _sents(' '.join(keep)) if re.sub(r'【\d{1,2}】|\s|[。！？!?]', '', s) and not _ABOUT_EX.search(s)]
+    body = _PAREN_EX.sub('', ''.join(body[:2])).strip()
     if len(re.sub(r'【\d{1,2}】|\W', '', body)) < 4:
-        body = f'这道题看的是{topic_name}。' if topic_name else ''
+        body = spaced(f'这道题出自{topic_name}这一节。') if topic_name else ''
     note = (ex.get('kind_note') or '').strip().rstrip('。')
     if note and note[:6] not in body:
         body = f'{note}。{body}'
     return body.strip(), dropped
 
 
-def failed_reply(reply: str, topic_name: str = '') -> tuple[str, bool]:
-    """出题没成功的一轮（R16-20）：导师不能在正文里自己出题。回复里有题目的样子或超过两句，就换成一句说明。"""
+_FAIL_TALK = re.compile(r'没出好|没出成|出不了|没能(生成|出)|出题|这道题|题目')
+
+
+def failed_line(topic_name: str = '', focus: str = '', kind: str = '', alt: str = '') -> str:
+    """没出成题时开头的一句（R16-27）：直接说结果和能换的做法。"""
+    what = f'关于{focus}的{kind or "题"}' if focus else (f'{topic_name}这一节' if topic_name else '这一节')
+    head = f'{what}暂时出不了' if focus else f'{what}暂时出不了{kind or "题"}'
+    if kind and alt:
+        return spaced(f'{head}，可以换{alt}，或者换一节。')
+    return spaced(f'{head}，可以换一节，或者直接说哪里不明白。')
+
+
+def failed_reply(reply: str, topic_name: str = '', focus: str = '', kind: str = '', alt: str = '') -> tuple[str, bool]:
+    """出题没成功的一轮（R16-20、R16-26、R16-27）：开头一句直接说结果（“关于默认参数的选择题暂时出不了，可以换判断题，或者换一节。”）。
+    导师的话里有题目的样子、代码块或超过两句就不要；否则留下其中不提出题的一两句讲解。"""
     text = reply or ''
+    line = failed_line(topic_name, focus, kind, alt)
     sents = [s for s in _sents(text.replace('\n', ' ')) if s.strip()]
-    if '```' not in text and not any(_questiony(s, None) for s in sents) and len(sents) <= 2:
-        return text, False
-    tail = f'想先把{topic_name}弄清楚，可以直接说哪里不明白。' if topic_name else '也可以先问讲义里不明白的地方。'
-    return '这次没出好题。' + tail, True
+    keep = ''
+    if '```' not in text and not any(_questiony(s, None) for s in sents) and len(sents) <= 3:
+        keep = ''.join(s for s in sents if not _FAIL_TALK.search(s)).strip()
+    out = line + keep
+    return out, out != text
+
+
+# 出题轮回复里讲考点的话（R16-30）：“这道题考察……”“（该题考查对……的理解【3】）”，等于提示答案
+_ABOUT_EX = re.compile(r'(该|这道|这个|本|此)(练习|题)(目)?(主要|重点)?(考查|考察|看的是|考的是|练的是|重点|关键)')
+_PAREN_EX = re.compile(r'[（(][^）)\n]*(考查|考察|考的是)[^）)\n]*[）)]')
+# 讲义里没有的章节和例子（R16-29）
+_LECTURE_CLAIM = re.compile(r'(讲义|课本|教材|书)(里|中|上)?(的)?\s*第\s*[0-9一二三四五六七八九十]+\s*[节章]|翻到\s*第\s*[0-9一二三四五六七八九十]+\s*[节章]'
+                            r'|(讲义|课本|教材)(里|中|上)(的)?(这个|这段|那个|这道)?(例子|示例|代码)')
+_SECTION_NAMED = re.compile(r'第\s*[0-9一二三四五六七八九十]+\s*[节章]\s*[（(]([^）)\n]{1,20})[）)]')
+
+
+def drop_lecture_claims(text: str, sections: list[str], has_lecture: bool) -> tuple[str, int]:
+    """去掉说讲义里有什么、却没有出处的句子（R16-29）：本轮没带讲义时，“讲义第 3 节”“讲义里的这个例子”都去掉；
+    带了讲义时，只去掉“第 N 节（某某）”里的某某不是本轮任何一节的句子。"""
+    def bad(s):
+        if not has_lecture:
+            return bool(_LECTURE_CLAIM.search(s) or _SECTION_NAMED.search(s))
+        for m in _SECTION_NAMED.finditer(s):
+            name = m.group(1).strip()
+            if not any(name in x or (x and x in name) for x in sections if x):
+                return True
+        return False
+    n = 0
+
+    def fix(p):
+        nonlocal n
+        out, k = _drop_sentences(p, bad)
+        n += k
+        return out
+    return _prose(text or '', fix), n
+
+
+# 讲义外的说明写成免责声明（R16-30）
+_NOT_IN = r'讲义(里|中|上)?(并)?(没有?|未)(讲|提到|涉及|介绍|展开|说)'
+_PAREN_NOT_IN = re.compile(r'[（(][^）)\n]*' + _NOT_IN + r'[^）)\n]*[）)]')
+_NOT_IN_BUT = re.compile(r'^(\s*)(其实|不过|另外)?[，,]?\s*' + _NOT_IN + r'[^，,。！？\n]{0,30}[，,]\s*(但|不过)(它|这|这一点|这部分|这些)?(是|属于)?\s*')
+_DEFENSE = re.compile(r'^[^。！？\n]{0,40}(确定|常用|基础|标准|重要|核心|必备|实际)[^。！？\n]{0,12}(行为|特性|知识|用法|内容|概念|规则|写法)[。！？]?\s*$')
+
+
+def trim_disclaimers(text: str) -> tuple[str, int]:
+    """括号里的“讲义里没讲……”整段去掉；“讲义里没讲这部分，但它是……很常用的基础特性。”这类辩解整句去掉；
+    “讲义里没讲 X，但 a is b 比较的是……”只留半句“讲义没讲到这里，”再接后面的内容。"""
+    n = 0
+
+    def fix(p):
+        nonlocal n
+        p2 = _PAREN_NOT_IN.sub('', p)
+        n += p2 != p
+        out = []
+        for sent in _SENT.findall(p2):
+            m = _NOT_IN_BUT.match(sent)
+            if m:
+                rest = sent[m.end():]
+                n += 1
+                if not rest.strip() or _DEFENSE.match(rest):
+                    continue
+                sent = m.group(1) + '讲义没讲到这里，' + rest
+            out.append(sent)
+        return ''.join(out)
+    return _prose(text or '', fix), n
 
 
 def repeated_opener(reply: str, previous: list[str]) -> tuple[str, bool]:

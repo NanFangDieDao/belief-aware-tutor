@@ -101,7 +101,7 @@ def test_judge_exercise_made_checked_and_graded(monkeypatch):
     right = PR.judge(None, 'judge', ex['statement'], ex['tests'], {'pick': 'F', 'reason': '它是解释执行的'})
     wrong = PR.judge(None, 'judge', ex['statement'], ex['tests'], 'T')
     assert right['passed'] == 1 and '学生写的理由：它是解释执行的' in right['detail']
-    assert wrong['passed'] == 0 and '学生选的是“对”，正确答案是“错”' in wrong['detail']
+    assert wrong['passed'] == 0 and '这题答案是“错”，学生选的是“对”' in wrong['detail']
     assert PR.result_text('judge', 1, 1) == '判对了' and PR.result_text('judge', 0, 1) == '判错了'
 
 

@@ -100,16 +100,20 @@ def strip_boilerplate(text: str) -> tuple[str, list[str]]:
     r = rules()
     removed: list[str] = []
     parts = _CODE.split(text)
-    # 开头的客套词：只看第一段正文
-    if parts and parts[0]:
-        lead = parts[0]
-        stripped = lead.lstrip()
-        for pat in r['opener']:
-            m = pat.match(stripped)
-            if m:
-                removed.append(m.group(0).strip())
-                parts[0] = lead[:len(lead) - len(stripped)] + stripped[m.end():]
-                break
+    # 开头的客套词：每一段（每一行）的开头都看（R16-28：“很好，”跟在更正那段后面就没删掉）
+    for i in range(0, len(parts), 2):
+        lines = parts[i].split('\n')
+        for j, line in enumerate(lines):
+            if j == 0 and i > 0:
+                continue                           # 紧跟在代码后面的半行不是段首
+            stripped = line.lstrip()
+            for pat in r['opener']:
+                m = pat.match(stripped)
+                if m and _words(stripped[m.end():]) >= 2:
+                    removed.append(m.group(0).strip())
+                    lines[j] = line[:len(line) - len(stripped)] + stripped[m.end():]
+                    break
+        parts[i] = '\n'.join(lines)
     out = []
     for i, p in enumerate(parts):
         if i % 2:                                  # 代码
@@ -163,8 +167,17 @@ _TILDE = re.compile(r'[～~]+(?=[，,。！？!?\s]|$)|(?<=[一-龥])[～~]+')
 _OH = re.compile(r'(?<=[一-龥])[哦呦](?=[。！？!?，,～~]|$)')
 
 
+_DUP_STOP = re.compile(r'([。！？])[。.]+')
+_CJK_LATIN = re.compile(r'(?<=[一-龥])(?=[A-Za-z0-9])|(?<=[A-Za-z0-9])(?=[一-龥])')
+
+
+def spaced(name: str) -> str:
+    """拼进句子的题目名、知识点名：中文和英文、数字之间加一个空格（“Python条件语句” → “Python 条件语句”，R16-30）。"""
+    return _CJK_LATIN.sub(' ', (name or '').strip())
+
+
 def tone_down(text: str) -> str:
-    """感叹号多于一个时都换成句号；去掉句末的“～”和语气词“哦”（R16-21）。代码里的不动。"""
+    """感叹号多于一个时都换成句号；去掉句末的“～”和语气词“哦”（R16-21）；连着的句号只留一个（“……。。”，R16-28）。代码里的不动。"""
     if not text:
         return text
     parts = _CODE.split(text)
@@ -172,7 +185,7 @@ def tone_down(text: str) -> str:
     out = []
     for i, p in enumerate(parts):
         if i % 2 == 0:
-            p = _TILDE.sub('', _OH.sub('', p))
+            p = _DUP_STOP.sub(r'\1', _TILDE.sub('', _OH.sub('', p)))
             if many:
                 p = p.replace('！', '。')
         out.append(p)

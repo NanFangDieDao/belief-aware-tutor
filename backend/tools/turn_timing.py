@@ -67,7 +67,8 @@ def load(db, batch=None, since=None, last=50):
         for i in range(0, len(ids), 500):
             for c in s.scalars(select(LLMCall).where(LLMCall.turn_id.in_(ids[i:i + 500])).order_by(LLMCall.id)):
                 calls.setdefault(c.turn_id, []).append({'name': label(c.purpose, c.step), 'start': c.created_at,
-                                                         'queued': c.queued_ms or 0, 'ms': c.latency_ms or 0, 'ok': c.ok})
+                                                         'queued': c.queued_ms or 0, 'ms': c.latency_ms or 0, 'ok': c.ok,
+                                                         'pt': c.prompt_tokens, 'ct': c.completion_tokens, 'retries': c.retries or 0})
         return [{'id': t.id, 'kind': t.kind, 'route': t.route or '-', 'ms': t.latency_ms, 'model_ms': t.model_latency_ms,
                  'created': t.created_at, 'calls': calls.get(t.id, [])} for t in turns]
 
@@ -103,8 +104,8 @@ def report(turns, title):
         out.append(f'- 路线 {route}：{len(ts)} 轮；总用时中位 {statistics.median(tot):.1f} 秒、p95 {pct(tot, .95):.1f} 秒；'
                    f'模型调用每轮 {statistics.median(n):g} 次，逐次相加中位 {statistics.median(serial):.1f} 秒，'
                    f'按时间段并起来中位 {statistics.median(wall):.1f} 秒（并行省下 {statistics.median(serial) - statistics.median(wall):.1f} 秒）')
-    out += ['', '## 各步骤', '', '| 步骤 | 出现在几成轮次 | 每轮调用（中位） | 每次用时 中位/p90（秒） | 排队 中位（秒） | 占模型时间 | 失败 |',
-            '|---|---|---|---|---|---|---|']
+    out += ['', '## 各步骤', '', '| 步骤 | 出现在几成轮次 | 每轮调用（中位） | 每次用时 中位/p90（秒） | 排队 中位（秒） | 输入/输出 token 中位 | 输出 token p90 | 占模型时间 | 失败 | 重试 |',
+            '|---|---|---|---|---|---|---|---|---|---|']
     total_ms = sum(c['ms'] for t in turns for c in t['calls']) or 1
     names = {}
     for t in turns:
@@ -116,17 +117,22 @@ def report(turns, title):
             per_turn[tid] = per_turn.get(tid, 0) + 1
         ms = [c['ms'] / 1000 for _, c in rows]
         qs = [c['queued'] / 1000 for _, c in rows]
+        pts = [c['pt'] for _, c in rows if c.get('pt')]
+        cts = [c['ct'] for _, c in rows if c.get('ct')]
+        tok = f'{statistics.median(pts):.0f} / {statistics.median(cts):.0f}' if pts and cts else '-'
         out.append(f'| {name} | {len(per_turn) / len(turns):.0%} | {statistics.median(per_turn.values()):g} | '
-                   f'{statistics.median(ms):.1f} / {pct(ms, .9):.1f} | {statistics.median(qs):.1f} | '
-                   f'{sum(c["ms"] for _, c in rows) / total_ms:.0%} | {sum(1 for _, c in rows if not c["ok"])} |')
+                   f'{statistics.median(ms):.1f} / {pct(ms, .9):.1f} | {statistics.median(qs):.1f} | {tok} | {pct(cts, .9) if cts else "-"} | '
+                   f'{sum(c["ms"] for _, c in rows) / total_ms:.0%} | {sum(1 for _, c in rows if not c["ok"])} | '
+                   f'{sum(c.get("retries") or 0 for _, c in rows)} |')
     out += ['', '## 最慢的 5 轮', '']
     for t in sorted(turns, key=lambda x: -x['ms'])[:5]:
         t0 = min((_t(c['start']) for c in t['calls']), default=None)
         out.append(f'- 轮次 {t["id"]}（{t["kind"]}，路线 {t["route"]}）：总用时 {t["ms"] / 1000:.1f} 秒，模型调用 {len(t["calls"])} 次')
         for c in t['calls']:
             off = (_t(c['start']) - t0).total_seconds() if t0 else 0
+            tok = f'，token {c["pt"]}/{c["ct"]}' if c.get('pt') and c.get('ct') else ''
             out.append(f'  - +{off:.0f} 秒 {c["name"]}：{c["ms"] / 1000:.1f} 秒' + (f'（排队 {c["queued"] / 1000:.1f} 秒）' if c['queued'] else '')
-                       + ('' if c['ok'] else '，失败'))
+                       + tok + (f'，重试 {c["retries"]} 次' if c.get('retries') else '') + ('' if c['ok'] else '，失败'))
     return '\n'.join(out) + '\n'
 
 
