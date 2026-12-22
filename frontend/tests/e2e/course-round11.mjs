@@ -53,14 +53,13 @@ check(ctabs.join(' ') === '讲义 开放给 导师设置 协作教师', `课程�
 await t.locator('.tabpanel a[href*="/lectures/"]').first().waitFor({ timeout: 10000 }).catch(() => errors.push('讲义标签里没有讲义'))
 await t.screenshot({ path: `${outDir}/C2-course-detail.png`, fullPage: true })
 
-// 讲义：从课程进入，返回回到课程；讲义的开放范围默认“随课程”
+// 讲义：从课程进入，返回回到课程；讲义页没有单独的开放范围（第 17 轮 U17-01）
 const lecLink = t.locator('.tabpanel a[href*="/lectures/"]').first()
 await lecLink.click()
 await t.waitForURL(/\/teach\/courses\/\d+\/lectures\/\d+$/)
 const lid = Number(new URL(t.url()).pathname.split('/').pop())
-await t.locator('[data-test=scope-line]').waitFor({ timeout: 10000 }).catch(() => errors.push('讲义页没有开放范围那一行'))
-const line = (await t.locator('[data-test=scope-line]').textContent().catch(() => '')) || ''
-console.log('讲义开放范围：', line.trim())
+await t.locator('h1').first().waitFor({ timeout: 10000 })
+if (await t.locator('[data-test=scope-line]').count()) errors.push('讲义页还有开放范围')
 await t.getByRole('button', { name: /返回|课程/ }).first().click().catch(() => {})
 await t.goto(demo.base + `/teach/lectures/${lid}`)
 await t.waitForURL((u) => u.pathname === `/teach/courses/${cid}/lectures/${lid}`, { timeout: 10000 }).catch(() => errors.push(`旧讲义地址没有转到课程下：${t.url()}`))

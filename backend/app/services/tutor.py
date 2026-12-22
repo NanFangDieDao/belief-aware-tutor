@@ -937,9 +937,6 @@ class TutorService:
                          search=lambda q, k: self.lectures.search_kv(ctx['course_id'], ctx['kv'], q, k, allow),
                          run_code=(lambda text: self._run_student_code(text, emit)) if ctx['domain'].has_code else _no_code,
                          sandbox=self._sandbox_dict, code_of=code_of, domain=ctx['domain'],
-                         search_outside=None if allow is None else
-                         (lambda q, k: [h for h in self.lectures.search_kv(ctx['course_id'], ctx['kv'], q, k * 3)
-                                        if h.get('lecture_id') not in allow][:k]),
                          prior_sources=ctx.get('sources') or [],
                          names=rt.get('unit_names', {}), progress=ctx.get('progress') or [], exercises=ctx['exercises'],
                          exercise_specs=ctx.get('exercise_specs') or [],

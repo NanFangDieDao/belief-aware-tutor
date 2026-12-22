@@ -1,6 +1,6 @@
 // 学生端对话（DOC-04 6.2、6.4，变更 C-017）：对话列表、当前对话的消息与处理状态、代码面板与练习作答。
 import { defineStore } from 'pinia'
-import { api } from '@/api/client'
+import { api, ApiError } from '@/api/client'
 import type {
   ChunkOut, ConversationPage, ConversationRow, ConversationView, ExerciseView, RunOut, SubmissionAccepted, Suggestion,
   TurnAccepted, TurnView,
@@ -276,18 +276,37 @@ export const useConversation = defineStore('conversation', {
         if (r) { this.list.push(r); this.list.sort((a, b) => b.last_active_at.localeCompare(a.last_active_at)) }
       }
     },
-    /** 删除对话（N8-03）：服务端一并删除这段对话的数据；本地去掉列表行与草稿，正在看的就停止跟随。 */
+    /** 删除对话（N8-03）：服务端一并删除这段对话的数据。列表行先去掉、正在看的先停止跟随（第 17 轮 U17-03：删除要等服务端重算进度，
+     *  不再让行留在列表里等）；服务端说对话已经不在，就当删掉了；别的失败把行放回去。 */
     async remove(cid: number) {
-      await api.del<void>(`/conversations/${cid}`)
-      this.list = this.list.filter((x) => x.id !== cid)
-      this.archived = this.archived.filter((x) => x.id !== cid)
-      try { localStorage.removeItem(DRAFT_KEY(cid)) } catch { /* 存储不可用时没有草稿 */ }
+      const row = this.list.find((x) => x.id === cid)
+      const arow = this.archived.find((x) => x.id === cid)
+      this.forget(cid)
       if (this.view?.id === cid) {
         this.stop()
         this.error = null
         this.view = null
         this.resetPanel()
       }
+      try {
+        await api.del<void>(`/conversations/${cid}`)
+      } catch (e) {
+        if (e instanceof ApiError && e.code === 'E_NOT_FOUND') return
+        if (row && !this.list.some((x) => x.id === cid)) {
+          this.list.push(row)
+          this.list.sort((a, b) => b.last_active_at.localeCompare(a.last_active_at))
+        }
+        if (arow && !this.archived.some((x) => x.id === cid)) this.archived.push(arow)
+        throw e
+      }
+      try { localStorage.removeItem(DRAFT_KEY(cid)) } catch { /* 存储不可用时没有草稿 */ }
+    },
+    /** 从列表里去掉一段对话（已删除或已不在）；返回它原先是否在列表里。 */
+    forget(cid: number): boolean {
+      const had = this.list.some((x) => x.id === cid) || this.archived.some((x) => x.id === cid)
+      this.list = this.list.filter((x) => x.id !== cid)
+      this.archived = this.archived.filter((x) => x.id !== cid)
+      return had
     },
     async chunk(id: number): Promise<ChunkOut> {
       if (!this.chunks[id]) this.chunks[id] = await api.get<ChunkOut>(`/chunks/${id}`)

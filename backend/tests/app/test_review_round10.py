@@ -46,7 +46,6 @@ def test_empty_conversation_follows_new_kb(kb):  # noqa: F811
     r = upload(client, cid)
     lid, vid = r.json()['lecture_id'], r.json()['version_id']
     assert wait(client, vid)['status'] == 'ready'
-    assert client.put(f'{API}/lectures/{lid}/scope', json={'all': True}).status_code == 200
     conv = new_conv(a, course_id=cid)
     assert any('默认参数' in x['label'] for x in conv['suggestions'])
     _new_version(client, lid)
@@ -66,7 +65,6 @@ def test_conversation_continues_after_lecture_update(kb):  # noqa: F811
     r = upload(client, cid)
     lid, vid = r.json()['lecture_id'], r.json()['version_id']
     assert wait(client, vid)['status'] == 'ready'
-    assert client.put(f'{API}/lectures/{lid}/scope', json={'all': True}).status_code == 200
     conv = new_conv(a, course_id=cid)['id']
     kv1, _ = _current_kv(c, cid)
     t1, ev1 = turn(a, conv, '默认参数的值是什么时候求值的？')

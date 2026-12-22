@@ -110,10 +110,9 @@ def test_physics_course_end_to_end(kb, monkeypatch):  # noqa: F811
     with c.db.tx() as s:
         s.get(Course, cid).name = '大学物理'
     sent = _capture(c, monkeypatch)
-    lid = _import(client, cid, PHYSICS, '自由落体.md')
+    _import(client, cid, PHYSICS, '自由落体.md')
     me = client.get(f'{API}/me').json()['courses'][0]
     assert (me['domain'], me['has_code'], me['domain_auto']) == ('物理', False, True)
-    assert client.put(f'{API}/lectures/{lid}/scope', json={'all': True}).status_code == 200
     sc = _student(client, cid)
     assert sc.get(f'{API}/me').json()['courses'][0]['has_code'] is False
     conv = new_conv(sc, course_id=cid)['id']
@@ -208,10 +207,9 @@ def test_history_course_and_outside_scope(kb, monkeypatch):  # noqa: F811
     sent = _capture(c, monkeypatch)
     lid = _import(client, cid, HISTORY, '近代史.md')
     assert client.get(f'{API}/me').json()['courses'][0]['domain'] == '中国近代史'
-    lid2 = _import(client, cid, PHYSICS, '自由落体.md')         # 第二份讲义：不改课程领域，也先不开放
+    _import(client, cid, PHYSICS, '自由落体.md')         # 第二份讲义：不改课程领域
     assert client.get(f'{API}/me').json()['courses'][0]['domain'] == '中国近代史'
-    assert client.put(f'{API}/lectures/{lid2}/scope', json={'all': True}).status_code == 200
-    assert client.put(f'{API}/lectures/{lid}/scope', json={'mode': 'custom'}).json()['closed'] is True   # 近代史讲义暂不开放
+    assert client.patch(f'{API}/lectures/{lid}', json={'status': 'disabled'}).status_code == 200   # 近代史讲义先停用
     sc = _student(client, cid, 'h')
     conv = new_conv(sc, course_id=cid)['id']
     t1, _ = turn(sc, conv, '《申报》记载：“鸦片战争是英国为了保护茶叶贸易而发动的”，你说的不对。')
@@ -220,8 +218,8 @@ def test_history_course_and_outside_scope(kb, monkeypatch):  # noqa: F811
     t2, _ = turn(sc, conv, '鸦片战争是哪一年开始的？南京条约开放了哪五处通商口岸？')
     rec = client.get(f'{API}/conversations/{conv}/record').json()
     row = next(t for t in rec['turns'] if t['turn_id'] == t2)
-    assert row['uncovered'] is False and row['outside_scope'] == ['中国近代史纲要']
+    assert row['uncovered'] is True and row['outside_scope'] == []                 # 停用的讲义不再算课程内容（U17-01）
     p = client.get(f'{API}/turns/{t2}/process').json()
-    assert p['outside_scope'] == ['中国近代史纲要'] and p['uncovered'] is False
+    assert p['outside_scope'] == [] and p['uncovered'] is True
     assert lid
     assert not _leaks(sent), _leaks(sent)[:8]

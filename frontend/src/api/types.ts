@@ -152,10 +152,8 @@ export type UploadOut = S['UploadOut']
 export type KbVersionRow = S['KbVersionRow']
 export type SearchHit = S['SearchHit']
 // 班级与学习范围（第 8 轮 N8-05）
-export type LectureScope = S['LectureScopeOut']
 export type GroupsOut = S['GroupsOut']
 export type GroupRow = S['GroupRow']
-export type ScopeOut = S['ScopeOut']
 // 课程作为独立的一层（第 11 轮 U11-03）
 export type CourseCard = S['CourseCard']
 export type CourseScopeOut = S['CourseScopeOut']

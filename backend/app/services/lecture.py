@@ -49,7 +49,6 @@ from app.db.models import (
     KbVersion,
     KbVersionLecture,
     Lecture,
-    LectureScope,
     LectureVersion,
     Misconception,
     Model,
@@ -60,7 +59,6 @@ from app.db.models import (
 )
 from app.services.domain import domain_of, infer_from_lecture, name_from_lectures
 from app.services.guard import review_cfg, spec_of
-from app.services.scope import scope_of
 
 META_WHY = '说法里混进了核对说明'          # 与 kb_builder.review.META_WHY 相同（R10S-01）
 log = logging.getLogger('app.lecture')
@@ -747,7 +745,6 @@ class LectureService:
             lec = Lecture(course_id=cid, title=SAMPLE_TITLE, is_sample=1, created_by=owner, created_at=now)
             s.add(lec)
             s.flush()
-            s.add(LectureScope(lecture_id=lec.id, target='all', target_id=None))     # 示例讲义是教师选择启用的，开放给全体
             v = LectureVersion(lecture_id=lec.id, version_no=1, file_name='示例讲义', file_type='sample', status='ready',
                                builder_version='sample', note='示例讲义', created_by=owner, created_at=now, finished_at=now)
             s.add(v)
@@ -800,7 +797,6 @@ class LectureService:
         cur = s.get(LectureVersion, lec.current_version_id) if lec.current_version_id else None
         latest = s.scalar(select(LectureVersion).where(LectureVersion.lecture_id == lec.id).order_by(LectureVersion.version_no.desc()).limit(1))
         return {'id': lec.id, 'title': lec.title, 'is_sample': bool(lec.is_sample), 'status': lec.status, 'created_at': lec.created_at,
-                'scope': scope_of(s, lec.id),
                 'current': self._version_view(s, cur) if cur else None,
                 'latest': self._version_view(s, latest) if latest and (cur is None or latest.id != cur.id) else None}
 
@@ -1011,7 +1007,6 @@ class LectureService:
             lec.current_version_id = None
             s.flush()
             s.execute(delete(LectureVersion).where(LectureVersion.lecture_id == lid))
-            s.execute(delete(LectureScope).where(LectureScope.lecture_id == lid))
             s.execute(delete(Lecture).where(Lecture.id == lid))
             self._log(s, p, 'lecture.delete', f'lecture:{lid}', {'title': title, 'versions': len(vids), 'turns': n_turns})
         self.index.invalidate()

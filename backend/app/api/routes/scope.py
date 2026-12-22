@@ -1,8 +1,8 @@
-"""班级、课程与讲义的开放范围（DOC-05 3.4；第 8 轮 N8-05，第 11 轮 U11-03）。班级全部教师可见，开放范围限本课程教师。"""
+"""班级与课程的开放范围（DOC-05 3.4；第 8 轮 N8-05，第 11 轮 U11-03；第 17 轮 U17-01 起讲义不单独设开放范围）。班级全部教师可见，开放范围限本课程教师。"""
 from fastapi import APIRouter, Depends
 
 from app.api.deps import container, require_course_teacher, require_role
-from app.schemas.scope import CourseScopeOut, GroupIn, GroupPatch, GroupsOut, ScopeIn, ScopeOut
+from app.schemas.scope import CourseScopeOut, GroupIn, GroupPatch, GroupsOut, ScopeIn
 from app.services.auth import Principal
 
 router = APIRouter()
@@ -49,14 +49,3 @@ def get_course_scope(cid: int, p: Principal = Depends(require_course_teacher), c
 def set_course_scope(cid: int, body: ScopeIn, p: Principal = Depends(require_course_teacher), c=Depends(container)):
     """课程开放给谁：全部学生账号（all 为真），或某几个班级与个别学生；都不选就是不开放。改了立即生效。"""
     return c.scope.set_course_scope(p, cid, body.all, body.groups, body.users)
-
-
-@router.get('/lectures/{lid}/scope', response_model=ScopeOut)
-def get_scope(lid: int, p: Principal = Depends(teacher), c=Depends(container)):
-    return c.scope.get_scope(p, lid)
-
-
-@router.put('/lectures/{lid}/scope', response_model=ScopeOut)
-def set_scope(lid: int, body: ScopeIn, p: Principal = Depends(teacher), c=Depends(container)):
-    """讲义开放给谁：随课程（mode=course），或自定（全体、某几个班级与个别学生，都不选表示不开放）。改了立即生效。"""
-    return c.scope.set_scope(p, lid, body.all, body.groups, body.users, body.mode)

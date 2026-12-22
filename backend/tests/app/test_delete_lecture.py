@@ -10,7 +10,7 @@ import re
 
 from sqlalchemy import func, select, text
 
-from app.db.models import AdminLog, Chunk, KbVersion, Lecture, LectureScope, LectureVersion, ProgressTopic, Section, Topic, Turn
+from app.db.models import AdminLog, Chunk, KbVersion, Lecture, LectureVersion, ProgressTopic, Section, Topic, Turn
 from tests.app.test_lecture_api import API, container, kb, upload, wait  # noqa: F401  container、kb 是夹具
 from tests.app.test_scope import _sections, _students
 from tests.app.test_tutor_api import new_conv, turn
@@ -29,7 +29,6 @@ def test_delete_lecture(kb):  # noqa: F811
     r = upload(client, cid)
     lid, vid = r.json()['lecture_id'], r.json()['version_id']
     assert wait(client, vid)['status'] == 'ready'
-    assert client.put(f'{API}/lectures/{lid}/scope', json={'all': True}).status_code == 200
     assert _sections(a, cid)
     conv = new_conv(a, course_id=cid)['id']
     tid, ev = turn(a, conv, '默认参数的值是什么时候求值的？')
@@ -47,7 +46,7 @@ def test_delete_lecture(kb):  # noqa: F811
     assert all(x['id'] != lid for x in client.get(f'{API}/courses/{cid}/lectures').json())
     assert client.get(f'{API}/chunks/{chunk_id}').status_code == 404
     for model, cond in ((Lecture, Lecture.id == lid), (LectureVersion, LectureVersion.lecture_id == lid),
-                        (Section, Section.version_id == vid), (Chunk, Chunk.version_id == vid), (LectureScope, LectureScope.lecture_id == lid)):
+                        (Section, Section.version_id == vid), (Chunk, Chunk.version_id == vid)):
         assert _count(c, model, cond) == 0, model
     with c.db.tx() as s:
         assert s.execute(text('PRAGMA foreign_key_check')).fetchall() == []
