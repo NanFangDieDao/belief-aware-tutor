@@ -380,31 +380,29 @@ def _questiony(s: str, ex: dict | None) -> bool:
     return False
 
 
+def section_line(title: str) -> str:
+    """出题轮回复的固定一句（R16-34）：卡片所属小节的真实名字，不让模型写（模型写过不存在的节名、漏出“›”路径和【n】）。"""
+    t = re.sub(r'【\d{1,2}】', '', (title or '').split(' › ')[-1]).strip().strip('「」《》')
+    return f'这道题出自「{spaced(t)}」。' if t else '这道题在下面的卡片里。'
+
+
 def exercise_reply(reply: str, ex: dict, topic_name: str = '') -> tuple[str, int]:
-    """出题轮的回复（R16-20）：卡片已经出好，回复只留一两句和这道题有关的话。题干、选项、“题目：”、
-    卡片上没有的函数和自编的题一律去掉；点名的题型没出成时补上 kind_note。返回 (回复, 去掉的句数)。"""
+    """出题轮的回复（R16-20、R16-33、R16-34）：卡片已经出好，回复固定为“这道题出自「小节名」。”，点名的题型没出成时
+    kind_note 放在前面。导师原来的话一律不留：曾在里面另出一道题（“《另一个标题》……主要原因是什么？”）、写错节名。
+    返回 (回复, 去掉的句数)。"""
     text, _n = drop_code(reply)
-    keep, dropped = [], 0
-    for line in text.split('\n'):
-        if re.match(r'\s*[A-DＡ-Ｄ][.．、)）]\s*\S', line):
-            dropped += 1
-            continue
-        out = []
-        for s in _sents(line):
-            if _questiony(s, ex):
-                dropped += 1
-                continue
-            out.append(s)
-        if ''.join(out).strip():
-            keep.append(''.join(out).strip())
-    body = [s for s in _sents(' '.join(keep)) if re.sub(r'【\d{1,2}】|\s|[。！？!?]', '', s) and not _ABOUT_EX.search(s)]
-    body = _PAREN_EX.sub('', ''.join(body[:2])).strip()
-    if len(re.sub(r'【\d{1,2}】|\W', '', body)) < 4:
-        body = spaced(f'这道题出自{topic_name}这一节。') if topic_name else ''
+    dropped = len([s for s in _sents(text.replace('\n', ' ')) if re.sub(r'【\d{1,2}】|\s|[。！？!?]', '', s)])
+    body = section_line(ex.get('section') or topic_name)
     note = (ex.get('kind_note') or '').strip().rstrip('。')
-    if note and note[:6] not in body:
+    if note:
         body = f'{note}。{body}'
-    return body.strip(), dropped
+    return body, dropped
+
+
+def ask_sentence(s: str, ex: dict | None = None) -> bool:
+    """要学生回答的句子或另一道题（R16-33）：问号结尾、带《标题》、或像题目。"""
+    bare = re.sub(r'【\d{1,2}】|\s', '', s)
+    return bool(bare) and (bare[-1:] in '？?' or bool(re.search(r'《[^》]{1,30}》', bare)) or _questiony(s, ex))
 
 
 _FAIL_TALK = re.compile(r'没出好|没出成|出不了|没能(生成|出)|出题|这道题|题目')
@@ -414,7 +412,7 @@ def failed_line(topic_name: str = '', focus: str = '', kind: str = '', alt: str 
     """没出成题时开头的一句（R16-27）：直接说结果和能换的做法。"""
     what = f'关于{focus}的{kind or "题"}' if focus else (f'{topic_name}这一节' if topic_name else '这一节')
     head = f'{what}暂时出不了' if focus else f'{what}暂时出不了{kind or "题"}'
-    if kind and alt:
+    if kind and alt:                                     # 只在没换过题型时说“可以换××题”（R16-35：几种都试过就不再点题型）
         return spaced(f'{head}，可以换{alt}，或者换一节。')
     return spaced(f'{head}，可以换一节，或者直接说哪里不明白。')
 
@@ -426,15 +424,12 @@ def failed_reply(reply: str, topic_name: str = '', focus: str = '', kind: str = 
     line = failed_line(topic_name, focus, kind, alt)
     sents = [s for s in _sents(text.replace('\n', ' ')) if s.strip()]
     keep = ''
-    if '```' not in text and not any(_questiony(s, None) for s in sents) and len(sents) <= 3:
+    if '```' not in text and not any(ask_sentence(s) for s in sents) and len(sents) <= 3:
         keep = ''.join(s for s in sents if not _FAIL_TALK.search(s)).strip()
     out = line + keep
     return out, out != text
 
 
-# 出题轮回复里讲考点的话（R16-30）：“这道题考察……”“（该题考查对……的理解【3】）”，等于提示答案
-_ABOUT_EX = re.compile(r'(该|这道|这个|本|此)(练习|题)(目)?(主要|重点)?(考查|考察|看的是|考的是|练的是|重点|关键)')
-_PAREN_EX = re.compile(r'[（(][^）)\n]*(考查|考察|考的是)[^）)\n]*[）)]')
 # 讲义里没有的章节和例子（R16-29）
 _LECTURE_CLAIM = re.compile(r'(讲义|课本|教材|书)(里|中|上)?(的)?\s*第\s*[0-9一二三四五六七八九十]+\s*[节章]|翻到\s*第\s*[0-9一二三四五六七八九十]+\s*[节章]'
                             r'|(讲义|课本|教材)(里|中|上)(的)?(这个|这段|那个|这道)?(例子|示例|代码)')

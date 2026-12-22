@@ -88,8 +88,8 @@ def test_disclaimers_trimmed():
 def test_exercise_turn_does_not_tell_the_point():
     ch = {'kind': 'choice', 'title': '列表切片结果判断', 'statement': '执行后输出是什么？', 'tests': {'options': []}}
     out = G.exercise_reply('这道题考察列表切片中负索引与范围方向的理解，重点是左边界必须小于右边界【1】。', ch, 'Python列表')[0]
-    assert out == '这道题出自 Python 列表这一节。'
-    assert G.exercise_reply('（该题考查对讲义中原始动机表述的理解【3】）', ch, '')[0] == ''
+    assert out == '这道题出自「Python 列表」。'
+    assert G.exercise_reply('（该题考查对讲义中原始动机表述的理解【3】）', ch, '')[0] == '这道题在下面的卡片里。'
 
 
 def test_system_judged_and_keep_asking_words():

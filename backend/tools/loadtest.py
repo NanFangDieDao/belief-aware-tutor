@@ -30,7 +30,7 @@ import yaml
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_SCRIPTS = os.path.join(os.path.dirname(HERE), 'tests', 'fixtures', 'sessions')
 TERMINAL = ('final', 'error')
-
+EXERCISE_LIMIT_S = 150.0                 # 出题轮的时限（app.core.settings.exercise_turn_limit_s），普通轮为 90 秒，超时的轮次本就算失败
 
 def load_scripts(path):
     files = sorted(os.path.join(path, f) for f in os.listdir(path) if f.endswith('.yaml')) if os.path.isdir(path) else [path]
@@ -176,7 +176,8 @@ def summarize(by_level):
         verdict[lv] = {'success': len(ok) == len(recs), 'first_event_p95': pct(fe, .95),
                        'accept_p95': pct([r['accept_s'] for r in recs if 'accept_s' in r], .95),
                        'light_median': statistics.median(light) if light else None,
-                       'full_median': statistics.median(full) if full else None}
+                       'full_median': statistics.median(full) if full else None,
+                       'max_total': max(tot) if tot else None}
     model = [r for recs in by_level.values() for r in recs if 'model_ms_sum' in r and r['ok']]
     if model:
         lines += ['', (f'模型调用耗时（每轮各次调用之和）中位数 {statistics.median(r["model_ms_sum"] for r in model) / 1000:.2f} 秒；'
@@ -186,15 +187,17 @@ def summarize(by_level):
     v10 = verdict.get(10)
     if v10:
         lm, fm = v10['light_median'], v10['full_median']
-        lines.append(f'- NFR-PERF-01（10 路：轻量 ≤ 8 秒，完整 ≤ 25 秒）：轻量 {fmt(lm)}，完整 {fmt(fm)} → '
-                     f'{"满足" if (lm is None or lm <= 8) and (fm is None or fm <= 25) else "不满足"}')
-        lines.append(f'- NFR-PERF-03（10 路全部成功）：{"满足" if v10["success"] else "不满足"}')
+        # 第 16 轮按用户决定改写：回复不限长短、耗时长一点可以接受；只要求全部完成、都在一轮的时限内（普通 90 秒、出题 150 秒）
+        within = v10['success'] and (v10.get('max_total') is None or v10['max_total'] <= EXERCISE_LIMIT_S)
+        lines.append(f'- NFR-PERF-01（10 路全部完成，且每轮都在时限内）：{"满足" if within else "未达到"}；'
+                     f'最长一轮 {fmt(v10.get("max_total"))}，轻量中位 {fmt(lm)}，完整核对中位 {fmt(fm)}（只报告）')
+        lines.append(f'- NFR-PERF-03（10 路全部成功）：{"满足" if v10["success"] else "未达到"}')
     else:
         lines.append('- NFR-PERF-01、03：本次没有 10 路档位')
     # NFR-PERF-02（第 16 轮改写）：发出后 1 秒内界面出现等待状态（以服务器收下消息计）；第一个步骤在规划完成后出现，只报告不判定
     acc = all(v['accept_p95'] is not None and v['accept_p95'] <= 1.0 for v in verdict.values())
     fe95 = '、'.join(f'{lv} 路 {fmt(v["first_event_p95"])}' for lv, v in verdict.items())
-    lines.append(f'- NFR-PERF-02（各档 95% 的消息在 1 秒内被收下、界面出现等待状态）：{"满足" if acc else "不满足"}；'
+    lines.append(f'- NFR-PERF-02（各档 95% 的消息在 1 秒内被收下、界面出现等待状态）：{"满足" if acc else "未达到"}；'
                  f'第一个步骤出现的 p95（秒）：{fe95}')
     return '\n'.join(lines)
 
