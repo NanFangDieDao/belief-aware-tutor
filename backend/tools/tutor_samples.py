@@ -157,7 +157,7 @@ def run(cl, n, cat, title, steps):
             lines.append(f"**提交记录**：《{ex.get('title', '')}》 作答 `{json.dumps(body, ensure_ascii=False)}`，结果 {word}")
         lines.append('')
         if t.get('text'):
-            lines.append('**导师**：' + t['text'].replace('\n', '\n\n'))
+            lines.append('**导师**：' + t['text'])
         else:
             lines.append(f"**导师**：（这一轮没有回复：{t.get('error') or '未知'}）")
         lines.append('')

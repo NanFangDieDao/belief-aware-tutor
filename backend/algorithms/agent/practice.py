@@ -26,8 +26,9 @@ from algorithms.agent import inject as INJ
 from algorithms.agent import style as S
 from algorithms.fieldguard.guard import parse_json
 
-VERSION = 'ex-nc-2.1'                  # 1.1（R10-06）选择题逐项判真假；1.2（U10-05）可指定题型；2.0（R16-01）选题型、判断题、读代码题、对题检查；
+VERSION = 'ex-nc-2.2'                  # 1.1（R10-06）选择题逐项判真假；1.2（U10-05）可指定题型；2.0（R16-01）选题型、判断题、读代码题、对题检查；
 #                                        2.1（R16-20、R16-23）点名的考点、第三种题型、清掉题面里的段号、拼写和绝对化字眼不算对题、读代码题实际运行核对
+#                                        2.2（R16-27、R16-31、R16-32）点名考点为准的对题检查、对题检查与选项复核并行、第三方库小节读代码题放最后、不用否定问法
 KINDS = ('choice', 'judge', 'fill', 'short')
 KEYS = 'ABCDE'
 JUDGE_OPTIONS = [{'key': 'T', 'text': '对'}, {'key': 'F', 'text': '错'}]
@@ -61,7 +62,7 @@ MAKE = """为学生出一道练习，考查下面这个知识点。题型从选�
 - 考的是对这个知识点的理解，不是背讲义原句：不要把讲义里的句子挖空让学生原样填回，不要问“讲义里列了哪几条”。
 - 不考名字怎么拼写、含不含某个字母、命令怎么敲（如 apt-get install 后面填什么）；安装、配置类的内容考它是做什么用的、为什么要这样做。
 - 题面、选项和讲解里不写段号（如 [1]、【2】、[src: 1]），段号只写在 src 里。
-- 题目短小，学生几分钟能完成；题目要能区分正确理解与常见误解。{avoid}
+- 题目短小，学生几分钟能完成；题目要能区分正确理解与常见误解。题干不用否定问法（如“不是为了什么”“不属于哪一项”），正面问。{avoid}
 - 选择题：3–5 个选项，只有一个正确；错误选项写成学生常见的误解；answer 为正确选项的字母。
 - 判断题：statement 是一句完整的陈述，对错要明确，不用“唯一”“一定”“总是”“只有”“从不”之类的字眼凑错；answer 为 true 或 false。{readcode}
 - 填空题：statement 里用 ____ 表示要填的空，1–3 个空；answers 每空给出所有可以接受的写法。
@@ -335,10 +336,12 @@ def wanted_kind(request: str) -> str | None:
 
 
 def make(cfg, topic: str, difficulty: str, snippets: list[str], request: str = '', domain: D.Domain | None = None,
-         kind: str | None = None, avoid: list[str] | None = None) -> tuple[dict | None, dict]:
+         kind: str | None = None, avoid: list[str] | None = None, fit=None) -> tuple[dict | None, dict]:
     """返回 (练习或 None, 元数据 {attempts, problems, drafts})。练习附 cites：依据段落的原文（教师在对话详情里可看）。
     kind：指定题型（选题型或换题型重出时），优先于学生原话里的题型；read 为读代码题，用选择题的形式出。
-    avoid：这一节前面出过的题目，新题不要和它们重复（R16-01）。"""
+    avoid：这一节前面出过的题目，新题不要和它们重复（R16-01）。
+    fit：对题检查 fit(练习) -> 问题或 None（R16-31）。给出时和选项复核同时发出；选项复核没过照旧重出一次，
+         对题检查没过就不再重出，元数据里记 unfit，由调用方换题型。"""
     d = domain or D.current()
     paras = [t for t in snippets if (t or '').strip()][:8]
     style = ''
@@ -373,14 +376,18 @@ def make(cfg, topic: str, difficulty: str, snippets: list[str], request: str = '
             ex, why = None, '读代码题要用选择题或填空题的形式出'
         if ex is not None and kind == 'read' and '```' not in ex['statement'] and '\n' not in ex['statement']:
             ex, why = None, '读代码题的题干里要有一小段代码'
-        if ex is not None and ex['kind'] == 'choice':
-            why = check_choice(cfg, ex, paras, d)
+        if ex is not None:
+            opt = {'choice': check_choice, 'judge': check_judge}.get(ex['kind'])
+            got = _together([(lambda e=ex, f=opt: f(cfg, e, paras, d)) if opt else (lambda: None),
+                             (lambda e=ex: fit(e)) if fit else (lambda: None)])
+            why = got[0]
             if why:
                 ex = None
-        if ex is not None and ex['kind'] == 'judge':
-            why = check_judge(cfg, ex, paras, d)
-            if why:
-                ex = None
+            elif got[1]:
+                meta['unfit'] = got[1]
+                meta['drafts'].append({'title': ex.get('title'), 'kind': ex.get('kind'), 'statement': ex.get('statement', '')[:600],
+                                       'problem': '对题检查没通过：' + got[1]})
+                return None, meta
         if ex is not None:
             used = sorted({k for k in _all_src(ex['tests'])})
             ex['tests']['cites'] = {str(k): paras[k - 1][:600] for k in used}
@@ -390,6 +397,23 @@ def make(cfg, topic: str, difficulty: str, snippets: list[str], request: str = '
         msgs = msgs + [{'role': 'assistant', 'content': raw[:4000]},
                        {'role': 'user', 'content': f'上面的题目不符合要求：{why}。请修正后重新输出完整的 JSON 对象。'}]
     return None, meta
+
+
+def _together(fns):
+    """几个互不依赖的检查同时发出（R16-31），按顺序返回结果；只有一个要做时就在当前线程做。"""
+    import concurrent.futures as cf
+    todo = [f for f in fns]
+    if len(todo) < 2:
+        return [f() for f in todo]
+    impl = llm.current()
+
+    def run(f):
+        with llm.use(impl):
+            return f()
+    with cf.ThreadPoolExecutor(len(todo)) as ex:
+        futs = [ex.submit(run, f) for f in todo[1:]]
+        first = todo[0]()
+        return [first] + [x.result() for x in futs]
 
 
 def check_choice(cfg, ex: dict, paras: list[str], d: D.Domain) -> str | None:
@@ -484,7 +508,22 @@ def pick_kinds(cfg, topic: str, snippets: list[str], request: str = '', domain: 
         kinds, source = guess_kinds(topic, d), 'guess'
     if recent and len(kinds) > 1 and kinds[0] == recent[-1]:   # 同一节不连着出同一种题型
         kinds = kinds[1:] + kinds[:1]
-    return {'kinds': _dedupe([*kinds, *NEAREST.get(kinds[0], ())], ok), 'wanted': None, 'note': note, 'source': source}
+    out = _dedupe([*kinds, *NEAREST.get(kinds[0], ())], ok)
+    if 'read' in out and outside_modules(paras):       # 小节代码用了标准库以外的模块：读代码题在沙箱里跑不起来，放到最后（R16-32）
+        out = [k for k in out if k != 'read'] + ['read']
+    return {'kinds': out, 'wanted': None, 'note': note, 'source': source}
+
+
+_IMPORT = re.compile(r'^\s*(?:import|from)\s+([A-Za-z_][A-Za-z0-9_]*)', re.MULTILINE)
+
+
+def outside_modules(paras: list[str]) -> list[str]:
+    """讲义代码里 import 的标准库以外的模块（tornado、pymongo、pandas，以及 Python 2 才有的 urllib2 之类）。"""
+    import sys
+    std = set(getattr(sys, 'stdlib_module_names', ())) | {'__future__'}
+    if not std:
+        return []
+    return list(dict.fromkeys(m for t in paras for m in _IMPORT.findall(t or '') if m not in std))
 
 
 def _dedupe(ks, ok) -> list[str]:
@@ -617,8 +656,10 @@ def check_fit(cfg, ex: dict, topic: str, snippets: list[str], domain: D.Domain |
     try:
         data, _lat = llm.chat({**cfg, 'step': 'exercise_fit'}, [
             {'role': 'system', 'content': FIT_SYSTEM.format(label=d.label)},
-            {'role': 'user', 'content': FIT.format(extra=FIT_CODE if d.has_code else '', topic=topic, exercise=describe(ex), snippets=numbered(paras)[:3000] or '（无）',
-                                                    focus=f'\n- 学生点名要考“{focus}”，题目考的却不是它。' if focus else '',
+            {'role': 'user', 'content': FIT.format(extra=FIT_CODE if d.has_code else '', snippets=numbered(paras)[:3000] or '（无）',
+                                                    topic=f'{topic}（学生点名要考其中的“{focus}”）' if focus else topic, exercise=describe(ex),
+                                                    focus=(f'\n- 学生点名要考“{focus}”，题目考的却不是它。题目考的是“{focus}”、讲义里讲到了它，'
+                                                           '就算对题，不要求同时考到这一节的其他内容。') if focus else '',
                                                     readfit=READ_FIT if d.has_code else '')}])
         obj = parse_json((data.get('choices') or [{}])[0].get('message', {}).get('content') or '')
     except Exception:  # noqa: BLE001
@@ -713,7 +754,7 @@ def judge(cfg, kind: str, statement: str, tests: dict, answer, domain: D.Domain 
         ok = got == tests['answer']
         res = [{'name': '你的判断', 'status': 'pass' if ok else 'fail', 'hint': '' if ok else '再对照一下讲义里的说法。'}]
         word = {'T': '对', 'F': '错'}
-        detail = f"学生选的是“{word.get(got, '（未选）')}”，正确答案是“{word[tests['answer']]}”" + \
+        detail = f"这题答案是“{word[tests['answer']]}”，学生选的是“{word.get(got, '（未选）')}”（提到结果时就这样说，不说“系统判……”）" + \
             (f"；学生写的理由：{_s(INJ.mask(str(reason)), 200)}" if str(reason or '').strip() else '')
         return {'passed': int(ok), 'total': 1, 'results': res, 'error': None, 'detail': detail}
     if kind == 'fill':

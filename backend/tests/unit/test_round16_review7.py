@@ -62,22 +62,21 @@ def test_asks_exercise_by_words():
 
 def test_exercise_reply_keeps_only_a_line_about_the_card():
     code = {'kind': 'code', 'title': '判断数字正负零', 'statement': "写函数 sign(x)，返回 '正'、'负' 或 '零'。"}
-    assert G.exercise_reply('写一个函数 `is_even(n)`，返回 `True` 当 `n` 是偶数', code, '条件判断')[0] == '这道题看的是条件判断。'
+    assert G.exercise_reply('写一个函数 `is_even(n)`，返回 `True` 当 `n` 是偶数', code, '条件判断')[0] == '这道题出自条件判断这一节。'
     ch = {'kind': 'choice', 'title': 'Python的特点是什么？', 'statement': '根据讲义，Python被强调的最核心特点是什么？',
           'tests': {'options': [{'key': 'A', 'text': '语法严格'}]}}
     assert G.exercise_reply('《Python的特点是什么？》根据讲义，Python被强调的最核心特点是什么？【1】', ch, 'Python 的特点')[1] >= 1
     good = '这一节主要介绍了Python的创始人、命名由来、发展动因【3】。'
     assert G.exercise_reply(good, ch, 'x') == (good, 0)
     opts = G.exercise_reply('来一道选择题：\nA. 甲\nB. 乙\n这道题看的是作用域。', ch, '作用域')[0]
-    assert 'A.' not in opts and '甲' not in opts and '作用域' in opts
+    assert 'A.' not in opts and '甲' not in opts and '这道题看的是' not in opts and '作用域' in opts
     noted = {**ch, 'kind_note': '这一节不太适合出判断题，出了一道选择题'}
     assert G.exercise_reply(good, noted, 'x')[0].startswith('这一节不太适合出判断题，出了一道选择题。')
 
 
 def test_failed_reply_never_carries_a_question():
     out, ch = G.failed_reply('这里是一道读代码题：\n```python\nn = 5\n```\n1. 循环开始前 n 是多少？', '循环')
-    assert ch and '```' not in out and out.startswith('这次没出好题')
-    assert G.failed_reply('这次没出好题，可以再点一次。', '循环') == ('这次没出好题，可以再点一次。', False)
+    assert ch and '```' not in out and out == '循环这一节暂时出不了题，可以换一节，或者直接说哪里不明白。'
 
 
 def test_card_text_and_judge_wording():

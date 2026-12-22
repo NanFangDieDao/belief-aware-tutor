@@ -654,6 +654,7 @@ class TutorService:
             t = self._new_turn(s, sess, text, code, kind='submission',
                                agent={'submission': {'id': sub.id, 'exercise_id': eid, 'topic_id': topic_id,
                                                      'judge': PRA.card_text('code', title, statement, {}) + '\n' + text,
+                                                     'own': with_code('', code),
                                                      'all_passed': j['passed'] == j['total'],
                                                      'suspicious': j.get('suspicious') or []}, 'submission_view': sv})
             sub.turn_id = t.id
@@ -712,6 +713,8 @@ class TutorService:
         else:
             judge = text + '。' + j['detail'] + ('。学生答错的地方先引导学生自己想，不要直接说出答案。' if j['passed'] < j['total'] else '')
         judge = card + '\n' + judge                     # 点评按卡片上的题讲（R16-20）
+        # 学生层只看学生自己写的（R16-28）：判断题的理由、简答；选择、判断、填空本身不是学生的说法
+        own = (vals.get('reason') or '') if kind == 'judge' else (vals if kind == 'short' else '')
         extra = {'sentence': PRA.verdict(kind, j['passed'], j['total'], tests, n_sub),
                  'reveal': PRA.reveal(kind, tests, PRA.picked(kind, stored)) if shown else None}
         with self.db.tx() as s:
@@ -722,6 +725,7 @@ class TutorService:
             s.flush()
             t = self._new_turn(s, sess, text, None, kind='submission',
                                agent={'submission': {'id': sub.id, 'exercise_id': eid, 'topic_id': topic_id, 'judge': judge,
+                                                     'own': own,
                                                      'all_passed': j['passed'] == j['total'], 'suspicious': []},
                                       'submission_view': sv})
             sub.turn_id = t.id
@@ -830,6 +834,9 @@ class TutorService:
                 ctx['allow'] = allowed_lectures(s, sess.user_id, sess.course_id)
                 ctx['allow_lv'] = self._allow_versions(s, kv, ctx['allow'])
                 ctx['progress'] = self._progress_rows(s, sess.user_id, sess.course_id, kv, ctx['allow'])
+                code_by_id = {m['id']: c for c, m in (json.loads(kv.runtime_json).get('topics') or {}).items()}
+                ctx['order'] = list(dict.fromkeys(code_by_id[x['topic_id']] for x in self._sections(s, sess.course_id, kv, ctx['allow'])
+                                                  if x.get('topic_id') in code_by_id))
             return ctx, tutor_m, rev_m, cfg
 
     def _recent_practice(self, s, sid, seq) -> dict[int, set]:
@@ -932,10 +939,11 @@ class TutorService:
                          prior_sources=ctx.get('sources') or [],
                          names=rt.get('unit_names', {}), progress=ctx.get('progress') or [], exercises=ctx['exercises'],
                          exercise_specs=ctx.get('exercise_specs') or [],
-                         practice_history=ctx.get('practice_history') or [],
+                         practice_history=ctx.get('practice_history') or [], order=ctx.get('order') or [],
                          level=ctx['level'], agentic=agentic, time_left=time_left)
         inp = StudentInput(kind=ctx['kind'], text=ctx['text'], query=ctx['query'], exercise_topic=ctx.get('exercise_topic'),
-                           judge_text=sub.get('judge') if sub else None, force_exercise=req)
+                           judge_text=sub.get('judge') if sub else None, force_exercise=req,
+                           own=sub.get('own') if sub else None)
         return run_turn(state, ctx['turn_no'], inp, deps, emit)
 
     def _make_title(self, tid, ctx, rev_m):

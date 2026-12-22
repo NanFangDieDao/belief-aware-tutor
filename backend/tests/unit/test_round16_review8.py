@@ -50,3 +50,89 @@ def test_content_sentences_untouched():
 def test_offer_after_content_cut_only_the_offer():
     assert S.clean('先看缩进。运行之前先检查缩进，需要的话把报错贴出来。')[0] == '先看缩进。运行之前先检查缩进。'
     assert S.clean('想试试吗？')[0] == '想试试吗？'
+
+
+# ---------------------------------------------------------------- 复看八（R16-27～R16-32，TC-242～TC-245）
+from algorithms.agent import guards as G
+from algorithms.agent import practice as P
+
+
+def test_failed_line_says_the_result():
+    assert G.failed_line('Python参数收集机制', '默认参数', '选择题', '判断题') == '关于默认参数的选择题暂时出不了，可以换判断题，或者换一节。'
+    assert G.failed_line('Python条件语句') == 'Python 条件语句这一节暂时出不了题，可以换一节，或者直接说哪里不明白。'
+    out, _ = G.failed_reply('这次没出好题。函数定义时，带默认值的参数必须放在普通参数之后【1】。', '参数', '默认参数', '判断题', '选择题')
+    assert out == '关于默认参数的判断题暂时出不了，可以换选择题，或者换一节。函数定义时，带默认值的参数必须放在普通参数之后【1】。'
+
+
+def test_double_full_stop_and_opener_on_every_paragraph():
+    t = '先说清楚一点：「A」这个说法不对，正确的是：列表切片以元素为单位。。\n\n很好，你这次选对了 A。'
+    assert S.clean(t)[0] == '先说清楚一点：「A」这个说法不对，正确的是：列表切片以元素为单位。\n\n你这次选对了 A。'
+
+
+def test_lecture_claims_without_source_removed():
+    t = '先别慌。翻到第 3 节（变量与输入输出）和第 5 节（条件语句）再看一遍。今晚早点睡。'
+    assert G.drop_lecture_claims(t, [], False) == ('先别慌。今晚早点睡。', 1)
+    t2 = '第 2 节（列表）讲了切片【1】。第 9 节（网络编程）也有类似写法。'
+    assert G.drop_lecture_claims(t2, ['2.1 列表'], True) == ('第 2 节（列表）讲了切片【1】。', 1)
+
+
+def test_disclaimers_trimmed():
+    assert G.trim_disclaimers('集合是无序的（注意：讲义里没讲集合是否有序，但这是 Python 的确定行为。）。')[0] == '集合是无序的。'
+    assert G.trim_disclaimers('讲义里没讲这部分，但它是 Python 函数定义中很常用的基础特性。默认参数让调用更灵活。')[0] == '默认参数让调用更灵活。'
+    assert G.trim_disclaimers('讲义里没讲变量引用这部分，但 a is b 比较的是对象身份。')[0] == '讲义没讲到这里，a is b 比较的是对象身份。'
+    assert G.scrub_internal('列表可变（注意：讲义写的是 Python 2）。')[0] == '列表可变。'
+
+
+def test_exercise_turn_does_not_tell_the_point():
+    ch = {'kind': 'choice', 'title': '列表切片结果判断', 'statement': '执行后输出是什么？', 'tests': {'options': []}}
+    out = G.exercise_reply('这道题考察列表切片中负索引与范围方向的理解，重点是左边界必须小于右边界【1】。', ch, 'Python列表')[0]
+    assert out == '这道题出自 Python 列表这一节。'
+    assert G.exercise_reply('（该题考查对讲义中原始动机表述的理解【3】）', ch, '')[0] == ''
+
+
+def test_system_judged_and_keep_asking_words():
+    assert S.clean('你判的是“对”，但系统判错了。关键在“只”字。')[0] == '关键在“只”字。'
+    assert S.clean('列表可变。之后还有疑问，随时可以继续问。')[0] == '列表可变。'
+
+
+def test_spaced_names():
+    assert S.spaced('Python条件语句') == 'Python 条件语句'
+    assert S.spaced('第3节range用法') == '第 3 节 range 用法'
+
+
+def test_third_party_code_puts_read_last():
+    assert P.outside_modules(['```python\nimport tornado.web\nimport os\nfrom pymongo import MongoClient\n```']) == ['tornado', 'pymongo']
+    assert P.outside_modules(['import os, sys\nfrom collections import deque']) == []
+    assert '不用否定问法' in P.MAKE
+
+
+def test_fit_check_and_option_check_run_together(monkeypatch):
+    import threading
+    import time
+
+    from algorithms import llm_shim as llm
+    seen = []
+
+    def chat(cfg, messages):
+        seen.append((cfg.get('step'), threading.get_ident(), time.time()))
+        if cfg.get('step') == 'exercise':
+            body = {'kind': 'choice', 'title': '切片', 'statement': '输出是什么？', 'answer': 'A', 'src': [1],
+                    'options': [{'key': 'A', 'text': '[1, 2]'}, {'key': 'B', 'text': '[2, 3]'}, {'key': 'C', 'text': '[]'}],
+                    'explain': '左闭右开。'}
+        else:
+            time.sleep(0.2)
+            body = {'correct': ['A']}
+        import json
+        return {'choices': [{'message': {'content': json.dumps(body, ensure_ascii=False)}}]}, 0.1
+
+    def fit(e):
+        seen.append(('fit', threading.get_ident(), time.time()))
+        time.sleep(0.2)
+    with llm.use(chat):
+        t0 = time.time()
+        ex, meta = P.make({}, '切片', '基础', ['列表切片左闭右开。'], kind='choice', fit=fit)
+        took = time.time() - t0
+    assert ex is not None and took < 0.38, took
+    with llm.use(chat):
+        ex, meta = P.make({}, '切片', '基础', ['列表切片左闭右开。'], kind='choice', fit=lambda e: '没考到切片')
+    assert ex is None and meta['unfit'] == '没考到切片' and meta['attempts'] == 1
