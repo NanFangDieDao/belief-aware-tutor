@@ -8,6 +8,7 @@ import GroupFilter from '@/components/teach/GroupFilter.vue'
 import Icon from '@/components/Icon.vue'
 import PageBand from '@/components/PageBand.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
+import SetupGuide from '@/components/teach/SetupGuide.vue'
 import StatTile from '@/components/StatTile.vue'
 import { api } from '@/api/client'
 import type { MuInsight, Overview, Page, UncoveredRow, WeakSection } from '@/api/types'
@@ -34,6 +35,7 @@ function rangeOf(n: number) {
 }
 
 async function load() {
+  if (!cid.value) return
   try {
     const g = { group: ins.group }
     const q = { ...range.value, ...g }
@@ -46,7 +48,7 @@ async function load() {
   } catch (e) { toastError(e) }
 }
 async function moreUncovered() {
-  if (!unc.value) return
+  if (!unc.value || !cid.value) return
   try {
     const next = await api.get<Page<UncoveredRow>>(`/courses/${cid.value}/insights/uncovered`, { ...range.value, group: ins.group, size: 8, page: unc.value.page + 1 })
     unc.value = { ...next, items: [...unc.value.items, ...next.items] }
@@ -72,18 +74,22 @@ const where = (x: { lecture?: string; section?: string }) => (x.section ? `${x.l
   <div class="page">
     <PageBand class="ins-band">
       <template #title><h1>学情</h1></template>
-      <template #sub>{{ ov ? `${md(ov.from)} – ${md(ov.to)}` : '\u00a0' }}</template>
+      <template v-if="cid" #sub>{{ ov ? `${md(ov.from)} – ${md(ov.to)}` : '\u00a0' }}</template>
       <!-- 筛选放在墨带右侧，工具栏中部只放本页的分区标签（第 12 轮 U12-06） -->
-      <template #actions>
+      <template v-if="cid" #actions>
         <GroupFilter bare />
         <SegmentedControl v-model="days" label="时间范围" :options="[{ value: 7, label: '7 天' }, { value: 30, label: '30 天' }, { value: 90, label: '90 天' }]" />
       </template>
-      <StatTile tone="ink" label="活跃学生" icon="person" :value="ov?.total.students" :spark="spark('students')" :days="days7" :hint="`${ov?.total.turns ?? 0} 轮问答`" :index="0" />
-      <StatTile label="对话" icon="bubble" :value="ov?.total.conversations" :spark="spark('conversations')" :days="days7" :hint="`改写 ${ov?.total.rewritten ?? 0} 轮`" :index="1" />
-      <StatTile label="练习通过率" icon="check" :value="pct(ov?.total.pass_rate)" unit="%" :spark="passSpark" :days="days7" :spark-fmt="pctFmt" :hint="ov?.total.submissions ? `${ov.total.passed}/${ov.total.submissions} 次提交全部通过` : '还没有提交'" :index="2" />
-      <StatTile label="讲义未覆盖" icon="question" :value="ov?.total.uncovered" :spark="spark('uncovered')" :days="days7" hint="个提问" :index="3" />
+      <template v-if="cid">
+      <StatTile tone="ink" label="活跃学生" icon="person" :value="ov?.total.students" :spark="spark('students')" :days="days7" :hint="ov ? `${ov.total.turns} 轮问答` : undefined" :index="0" />
+      <StatTile label="对话" icon="bubble" :value="ov?.total.conversations" :spark="spark('conversations')" :days="days7" :hint="ov ? `改写 ${ov.total.rewritten} 轮` : undefined" :index="1" />
+      <StatTile label="练习通过率" icon="check" :value="pct(ov?.total.pass_rate)" unit="%" :spark="passSpark" :days="days7" :spark-fmt="pctFmt" :hint="!ov ? undefined : ov.total.submissions ? `${ov.total.passed}/${ov.total.submissions} 次提交全部通过` : '还没有提交'" :index="2" />
+      <StatTile label="讲义未覆盖" icon="question" :value="ov?.total.uncovered" :spark="spark('uncovered')" :days="days7" :hint="ov ? '个提问' : undefined" :index="3" />
+      </template>
     </PageBand>
 
+    <SetupGuide class="setup" />
+    <template v-if="cid">
     <CourseNotReady />
     <div class="grid grid-2">
       <section class="surface panel rise" style="--i: 2">
@@ -154,12 +160,14 @@ const where = (x: { lecture?: string; section?: string }) => (x.section ? `${x.l
       <p v-else class="empty">暂无未覆盖的提问</p>
       <div v-if="unc && unc.items.length < unc.total" class="more"><button class="btn btn-plain btn-sm" type="button" @click="moreUncovered">显示更多（还有 {{ unc.total - unc.items.length }} 条）</button></div>
     </section>
+    </template>
   </div>
 </template>
 
 <style scoped>
 .head-filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .mt { margin-top: 16px; }
+.setup { margin-bottom: 16px; }
 .sel-sm { width: auto; max-width: 220px; height: 32px; min-height: 32px; padding-top: 0; padding-bottom: 0; font-size: var(--fs-footnote); }
 .list-skel { display: grid; gap: 14px; } .list-skel .skel { height: 38px; }
 .empty .ico { color: var(--text-dim); margin-bottom: 6px; }

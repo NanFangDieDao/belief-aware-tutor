@@ -17,7 +17,7 @@ export const useAuth = defineStore('auth', {
   actions: {
     async load() {
       try {
-        this.me = await api.get<Me>('/me')
+        this.me = await api.get<Me | null>('/session')   // 没登录时是 null，不是 401（R16-16）
       } catch {
         this.me = null
       }

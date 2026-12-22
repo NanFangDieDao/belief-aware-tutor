@@ -2,8 +2,9 @@
 // 课程详情的“导师设置”标签（DOC-07 5.20 第 5.4 节，变更 C-017；第 11 轮 U11-03 由设置页移入课程；第 13 轮 U13-03 改为两栏）：
 // 左栏表单（导师、审稿、向量模型与检查强度，每次保存生成新版本）；右栏上为所选导师模型的体检结论，下为版本历史时间线。
 // 检查强度默认“自动（按体检建议）”：按导师模型最近一次体检的建议取完整或按需核对；导师模型还没有体检时，保存后自动发起一次（FR-CHK-09）。
-// “关闭”只在“高级”折叠区中出现，并注明仅用于对照实验。
+// “关闭核对”只供评估脚本使用（第 16 轮 R16-15），界面不再提供；旧版本是“关闭”的，打开时按“自动”显示，保存后即为自动。
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import EmptyState from '@/components/EmptyState.vue'
 import Icon from '@/components/Icon.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
 import { api } from '@/api/client'
@@ -34,7 +35,7 @@ async function load() {
     Object.assign(form, { tutor_model_id: cur.value.tutor_model_id, reviewer_model_id: cur.value.reviewer_model_id,
       embedding_model_id: cur.value.embedding_model_id ?? null, guard_level: cur.value.guard_level,
       note: '', temperature: (cur.value.tutor_params.temperature as number) ?? '' })
-    if (cur.value.guard_level === 'off') advanced.value = true
+    if (cur.value.guard_level === 'off') form.guard_level = 'auto'
   } else if (chat.value.length) {
     form.tutor_model_id = form.reviewer_model_id = chat.value[0].id
   }
@@ -85,6 +86,13 @@ async function save() {
 
 <template>
   <div class="cfg">
+    <!-- 还没有登记任何对话模型：不给一张空下拉的表单，直接去登记（R16-07） -->
+    <section v-if="!loadingCfg && !chat.length && !cur" class="surface panel all" data-test="config-no-model">
+      <EmptyState icon="cpu" title="还没有可用的模型">
+        <RouterLink class="btn btn-primary" to="/teach/settings/models">登记模型<Icon name="arrow" :size="15" /></RouterLink>
+      </EmptyState>
+    </section>
+    <template v-else>
     <div v-if="hist.length === 0 && !loadingCfg" class="notice rise" role="alert">
       <Icon name="alert" :size="18" />
       <div><b>保存设置后学生才能使用</b></div>
@@ -113,18 +121,16 @@ async function save() {
         </select>
       </label>
       <div class="field"><span>检查强度</span>
-        <SegmentedControl v-if="form.guard_level !== 'off'" v-model="level" label="检查强度" :options="LEVELS" />
+        <SegmentedControl v-model="level" label="检查强度" :options="LEVELS" />
         <p class="muted small">{{ DESC[form.guard_level] }}<template v-if="form.guard_level === 'auto'">，当前生效 <strong>{{ LEVEL_NAME[effective] }}</strong></template></p>
         <p v-if="mismatch" class="warn small" role="note">该导师模型的体检建议为完整核对。</p>
       </div>
       <details class="adv" :open="advanced" @toggle="advanced = ($event.target as HTMLDetailsElement).open">
         <summary>高级</summary>
         <div class="adv-body">
-          <label class="sw-row"><input type="checkbox" role="switch" class="switch" :checked="form.guard_level === 'off'"
-                                       @change="form.guard_level = ($event.target as HTMLInputElement).checked ? 'off' : 'auto'" />关闭核对<span class="dim">仅用于对照实验</span></label>
           <div class="grid grid-2">
             <label class="field"><span>导师温度</span><input v-model="form.temperature" class="input num" placeholder="默认" type="number" step="0.1" min="0" max="2" /></label>
-            <label class="field"><span>备注</span><input v-model="form.note" class="input" maxlength="200" placeholder="如：试用第二周" /></label>
+            <label class="field"><span>备注</span><input v-model="form.note" class="input" maxlength="200" placeholder="如：期中后调整" /></label>
           </div>
         </div>
       </details>
@@ -180,12 +186,13 @@ async function save() {
         <button v-if="hist.length > 5" class="btn btn-plain btn-sm more" type="button" @click="allHist = !allHist">{{ allHist ? '收起' : `显示全部 ${hist.length} 个版本` }}</button>
       </section>
     </aside>
+    </template>
   </div>
 </template>
 
 <style scoped>
 .cfg { display: grid; gap: 16px; grid-template-columns: minmax(0, 1.3fr) minmax(300px, 1fr); align-items: start; container-type: inline-size; }
-.notice { grid-column: 1 / -1; }
+.notice, .all { grid-column: 1 / -1; }
 @container (max-width: 760px) { .cfg > * { grid-column: 1 / -1; } }
 .form { display: grid; gap: 18px; align-content: start; }
 .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }

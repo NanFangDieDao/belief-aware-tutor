@@ -175,8 +175,8 @@ export const useConversation = defineStore('conversation', {
       e.best = { passed: Math.max(best?.passed ?? 0, r.passed), total: r.total, submissions: (best?.submissions ?? 0) + 1 }
       this.follow(r.turn_id, `提交了练习《${e.title}》`, this.code, 'submission')
     },
-    /** 选择、填空、简答（N8-01）：在练习卡片里作答，提交后和编程题一样由导师点评。 */
-    async submitAnswer(e: ExerciseView, body: { answer?: string; blanks?: string[] }) {
+    /** 选择、判断、填空、简答（N8-01、R16-01）：在练习卡片里作答，提交后和编程题一样由导师点评。 */
+    async submitAnswer(e: ExerciseView, body: { answer?: string; blanks?: string[]; reason?: string }) {
       if (this.pending) return null
       this.error = null
       const r = await api.post<SubmissionAccepted>(`/exercises/${e.id}/submissions`, body)

@@ -114,7 +114,8 @@ class Container:
         if not rep.ok:
             log.error('沙箱自检未通过：%s', rep.checks)
         await loop.run_in_executor(self.executor, self.kb.warm_up)
-        await loop.run_in_executor(self.executor, self.lectures.ensure_samples)
+        if self.settings.sample_lectures:                  # 正式版不导入示例讲义（R16-15）
+            await loop.run_in_executor(self.executor, self.lectures.ensure_samples)
         await loop.run_in_executor(self.executor, self.lectures.scrub_meta)     # 混进核对说明的说法改回待确认（R10S-01）
         await loop.run_in_executor(self.executor, self.tutor.backfill)          # 1.x 会话关联到示例讲义的知识版本
         self.recover()

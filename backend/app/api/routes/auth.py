@@ -52,6 +52,13 @@ def me(p: Principal = Depends(current_user), c=Depends(container)):
     return _me(c, p)
 
 
+@router.get('/session', response_model=MeOut | None)
+def session(request: Request, c=Depends(container)):
+    """打开页面时用：没登录返回 null（200），不让浏览器控制台出现 401（第 16 轮 R16-16）。"""
+    p = optional_user(request)
+    return _me(c, p) if p else None
+
+
 @router.get('/health', response_model=HealthOut, response_model_exclude_none=True)
 def health(request: Request, c=Depends(container)):
     r = c.health.check()
@@ -70,7 +77,7 @@ def my_courses(archived: bool = False, p: Principal = Depends(require_role('T'))
 def create_course(body: CourseIn, p: Principal = Depends(require_role('T')), c=Depends(container)):
     src = body.copy_config_from if body.copy_config_from in p.course_ids else None
     out = c.auth.create_course(p, body.name, list(c.kb.unit_ids))
-    if body.with_sample:                                 # 示例讲义按需启用（FR-LEC-08，U4-02）
+    if body.with_sample and c.settings.sample_lectures:  # 示例讲义按需启用（FR-LEC-08，U4-02）；正式版不提供（R16-15）
         c.lectures.import_sample(out['id'])
     configured = False
     if src is not None:                                  # 沿用当前课程的设置作为 v1，建完即可用（U4-01）
@@ -83,7 +90,16 @@ def create_course(body: CourseIn, p: Principal = Depends(require_role('T')), c=D
                 configured = True
             except AppError:
                 configured = False                       # 模型已停用或连接失败：新课程留待教师手动设置
-    return {**out, 'configured': configured, 'with_sample': body.with_sample}
+    if not configured:                                   # 已有能用的对话模型：导师与审稿都用它、检查强度自动，建完即可导入讲义（R16-17）
+        mid = c.admin.default_model()
+        if mid is not None:
+            try:
+                c.admin.put_config(p, out['id'], {'tutor_model_id': mid, 'reviewer_model_id': mid, 'embedding_model_id': None,
+                                                  'guard_level': 'auto', 'tutor_params': {}, 'note': '新建课程时的默认设置'})
+                configured = True
+            except AppError:
+                configured = False
+    return {**out, 'configured': configured, 'with_sample': body.with_sample and c.settings.sample_lectures}
 
 
 @router.patch('/courses/{cid}', response_model=CourseOut)

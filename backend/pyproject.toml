@@ -1,6 +1,6 @@
 [project]
 name = "belief-aware-tutor-backend"
-version = "0.1.0"
+version = "1.0.0"
 description = "信念感知编程辅导原型系统 后端"
 requires-python = ">=3.11"
 dependencies = [

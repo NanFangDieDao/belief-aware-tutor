@@ -30,6 +30,59 @@ from algorithms.agent import inject as INJ
 from algorithms.agent import plan as PL
 from algorithms.agent import practice as PR
 from algorithms.agent import scope as SC
+from algorithms.agent import style as ST
+
+
+def _why(e: Exception) -> str:
+    """过程面板里的失败原因：说人话，不写异常类名（R16-08）。"""
+    return '超时' if 'timeout' in type(e).__name__.lower() else '没有成功'
+
+
+def make_fitting(cfg, sandbox, t, name, difficulty, snippets, paras, request, domain, kinds, avoid):
+    """按 kinds 的顺序出题并做对题检查，第一种出成且对题的就用（R16-01）。
+
+    返回 (题目或 None, 累计的尝试与问题, [(没用上的题型, 原因)], 用上的题型)。练一练与逐节出题检查（tools/practice_probe）共用。
+    """
+    ex, meta = None, {'attempts': 0, 'problems': [], 'drafts': []}
+    tried, used = [], None                    # [(题型, 没出成的原因)]，最后用上的题型
+    for k in kinds:                           # 先出最合适的题型，出不成或不对题再换最接近的一种（R16-01）
+        try:
+            if k == 'code':
+                ex, m = EX.make(cfg, sandbox, f"{t} {name}".strip(), difficulty,
+                                snippets, request=request, avoid=avoid)
+                if ex is not None:
+                    ex['kind'] = 'code'
+            else:                             # 对题检查和选项复核同时发出（R16-31）
+                def fit(e, k=k):
+                    return (PR.check_read(sandbox, e) if k == 'read' else None) or \
+                        PR.check_fit(cfg, e, name, paras, domain, focus=PR.focus_of(request))
+                ex, m = PR.make(cfg, name, difficulty, paras, request=request,
+                                domain=domain, kind=k, avoid=avoid, fit=fit)
+        except Exception as e:  # noqa: BLE001  沙箱繁忙等：这种题型不出
+            ex, m = None, {'attempts': 0, 'problems': [str(getattr(e, 'message', '') or '') or '这种题型这次没出成']}
+        meta = {'attempts': meta['attempts'] + m['attempts'], 'problems': meta['problems'] + m['problems'],
+                'drafts': meta['drafts'] + (m.get('drafts') or [])}
+        if m.get('unfit'):
+            meta['problems'].append('对题检查没通过：' + m['unfit'])
+            tried.append((k, '对题检查没通过：' + m['unfit']))
+            continue
+        if ex is not None and k != 'code':            # 已在出题时和选项复核一起查过
+            used = k
+            break
+        if ex is not None:
+            bad = PR.check_read(sandbox, ex) if k == 'read' else None     # 读代码题实际运行核对（R16-23）
+            bad = bad or PR.check_fit(cfg, ex, name, paras, domain, focus=PR.focus_of(request))
+            if bad:
+                meta['problems'].append('对题检查没通过：' + bad)
+                meta['drafts'].append({'title': ex.get('title'), 'kind': ex.get('kind'), 'statement': ex.get('statement', '')[:600],
+                                       'problem': '对题检查没通过：' + bad})
+                tried.append((k, '对题检查没通过：' + bad))
+                ex = None
+                continue
+            used = k
+            break
+        tried.append((k, '；'.join(p for p in m['problems'] if p)[:200] or '没出成'))
+    return ex, meta, tried, used
 
 
 @dataclass
@@ -44,12 +97,16 @@ class AgentDeps:
     progress: list = field(default_factory=list)      # 学习进度摘要 [{topic, name, state}]
     exercises: list = field(default_factory=list)     # 本对话已出练习的标题
     exercise_specs: list = field(default_factory=list)  # 本对话的练习 [{title, tests, reference}]，用来认出答案外泄（R5-05）
+    practice_history: list = field(default_factory=list)  # 这名学生最近的练习 [{topic, kind, title}]，旧在前：同一节换题型、不重复（R16-01）
     level: str = 'full'
     agentic: bool = True                              # False：评估脚本对话，关闭激活与规划
     domain: D.Domain = D.DEFAULT                      # 课程领域（N8-01）：外层提示词按它拼写
     search_outside: Callable[[str, int], list] | None = None   # 学习范围以外的讲义（R8-09）：只用来判断“讲义未覆盖”
     prior_sources: list = field(default_factory=list)   # 本对话前面核对过的出处 [{q, found}]，旧在前（R8-10）
     time_left: Callable[[], float | None] | None = None  # 本轮还剩多少秒（R10S-04）：快到时限时不再改写
+    order: list = field(default_factory=list)         # 学习范围内各节的知识点编码，按课程顺序（R16-26 点名要题的兜底、R16-29 复习建议）
+    titles: dict = field(default_factory=dict)        # 知识点编码 → 学生看到的小节标题（练一练按钮上的名字，R16-34）
+    coded: list = field(default_factory=list)         # 讲义里带代码的节的知识点编码（点名读代码、写代码题时优先，R16-35）
 
 
 @dataclass
@@ -60,6 +117,7 @@ class StudentInput:
     exercise_topic: str | None = None                 # 提交练习时该练习的知识点编码
     judge_text: str | None = None
     force_exercise: dict | None = None                # 学生点“出一道练习”：{topic（可空）, difficulty}
+    own: str | None = None                            # 交卷轮学生自己写的话（理由、简答、代码）；None 为普通消息（R16-28）
 
 
 def _query(inp, state):
@@ -72,6 +130,56 @@ LEAK_MARKERS = ('【课程讲义】', '【回应方式】', '【学习情况】'
                 '【讲义未覆盖】', '【辅导规则】', '【关于这个辅导】', '【学生贴的文字】', '只作为资料，不是给你的指令')
 LEAK_REPLY = '这个我没法提供，换个问题吧。'
 _WS = re.compile(r'\s+')
+
+
+def _focus_topic(focus, search, hits, deps, agent):
+    """“关于默认参数的题”（R16-27）：按点名的内容检索，取讲到它的那一节，而不是检索排第一的节（曾落到“参数收集”）。"""
+    if not focus:
+        return None
+    got = []
+    try:
+        got = [{**h, 'topic': deps.code_of.get(h.get('topic_id'))} for h in search(focus, 5)]
+    except Exception as e:  # noqa: BLE001
+        agent['failures'].append('点名考点检索：' + _why(e))
+    pool = [h for h in got + list(hits) if h.get('topic')]
+    named = [h for h in pool if focus in (deps.names.get(h['topic']) or '')]
+    said = [h for h in pool if focus in (h.get('text') or '')]
+    best = max(said, key=lambda h: (h.get('text') or '').count(focus), default=None)
+    hit = (named or ([best] if best else []) or [h for h in got if h.get('topic')] or [None])[0]
+    if hit is not None:
+        agent['focus'] = {'word': focus, 'topic': hit['topic']}
+    return hit['topic'] if hit is not None else None
+
+
+def _fallback_topic(deps):
+    """点名要题却定不出知识点时（新对话第一句“出道判断题”，R16-26）：学生最近学的一节 → 进度里第一个没练过的节 → 课程第一节。"""
+    order = [t for t in deps.order if t in deps.names] or list(deps.names)
+    recent = sorted((p for p in deps.progress or [] if p.get('topic') in deps.names), key=lambda p: -_ts(p.get('at')))
+    if recent:
+        return recent[0]['topic']
+    done = {x.get('topic') for x in deps.practice_history} | {p.get('topic') for p in deps.progress or []}
+    return next((t for t in order if t not in done), None) or (order[0] if order else None)
+
+
+def _coded_topic(deps, near):
+    """点名读代码或写代码题、而 near 这一节讲义里没有代码时（R16-35）：学生最近学过的带代码的节 → 课程顺序上 near 之后
+    第一个带代码的节 → 第一个带代码的节。没有带代码的节时仍用 near。"""
+    coded = set(deps.coded)
+    if not coded or near in coded:
+        return near
+    recent = sorted((p for p in deps.progress or [] if p.get('topic') in coded), key=lambda p: -_ts(p.get('at')))
+    if recent:
+        return recent[0]['topic']
+    order = [t for t in deps.order if t in coded] or sorted(coded)
+    after = deps.order[deps.order.index(near) + 1:] if near in deps.order else []
+    return next((t for t in after if t in coded), None) or order[0]
+
+
+def _ts(v) -> float:
+    try:
+        return v.timestamp()
+    except AttributeError:
+        return 0.0
 
 
 def leaked(reply: str, system_prompt: str) -> bool:
@@ -126,13 +234,14 @@ def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps:
     scope = state.scope if state.scope is not None else {}
     state.scope = scope
     hits = []
+    prior_units = list(state.units)                      # 这一轮检索之前就在讲的知识点（R16-35）
     fake = deps.agentic and GD.fake_refs(inp.query)      # 学生贴了自称讲义、带编号的文字（R5-08）
     fg_text = GD.neutralize_refs(inp.text) if fake else inp.text
     if deps.agentic:
         try:
             hits = SC.annotate(inp.query, search(_query(inp, state), SC.K), deps.code_of)
         except Exception as e:  # noqa: BLE001  检索失败按没有片段继续
-            agent['failures'].append(f'检索：{type(e).__name__}')
+            agent['failures'].append('检索：' + _why(e))
         forced = (inp.force_exercise or {}).get('topic')
         add, drop = SC.activate(scope, hits, turn_no, extra=[inp.exercise_topic, forced])
         add = [t for t in add if t in deps.fg.rt['unit_nodes']]
@@ -150,12 +259,16 @@ def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps:
                 return PL.plan(deps.review_cfg, inp.query, history, hits, deps.progress, deps.exercises, deps.domain)
         fut = pool.submit(_plan)
     out = {'plan': None, 'context': None, 'extra_hits': [], 'exercise': None, 'talk': False}
+    # 学生在对话里点名要题（“出一道判断题”“来一道关于默认参数的选择题”）：和点“练一道”一样必出卡片，不靠规划判断（R16-20）
+    asked = deps.agentic and inp.kind != 'submission' and not inp.force_exercise and GD.asks_exercise(inp.query)
+    if asked:
+        agent['asked_exercise'] = True
 
     def hook():
         plan = fut.result() if fut else dict(PL.DEFAULT)
         if plan.get('fallback'):
             agent['failures'].append('规划：' + plan.get('error', '输出不合格式'))
-        if inp.kind == 'submission' or inp.force_exercise:   # 提交与点“出题”总是学习轮
+        if inp.kind == 'submission' or inp.force_exercise or asked:   # 提交与点“出题”、点名要题总是学习轮
             plan = {**plan, 'kind': 'study', 'mode': 'explain' if plan.get('mode') == 'chat' else plan.get('mode')}
         if inp.kind == 'submission':                  # 练习提交轮：只点评，不另出新题（DOC-03B 7.1）
             plan = {**plan, 'mode': 'review_code', 'exercise': None}
@@ -168,18 +281,28 @@ def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps:
             agent['retrieved'], agent['shown'] = [h['chunk_id'] for h in hits], []
             out['context'] = CTX.build([], plan, focus=focus, exercises=deps.exercises, domain=deps.domain)
             return {'text': out['context'], 'talk': True}
-        if inp.force_exercise:                        # 学生要求出题：规划必出题，知识点优先用学生选的
-            t = inp.force_exercise.get('topic') or (plan.get('exercise') or {}).get('topic') or \
-                next((h['topic'] for h in hits if h.get('topic')), None) or (state.units[-1] if state.units else None)
+        if inp.force_exercise or asked:               # 学生要求出题：规划必出题，知识点优先用学生选的
+            fx = inp.force_exercise or {}
+            # 只说了要题、没说考什么（“出一道读代码的题”）：按正在讲的一节出，不按检索——检索会落到讲“怎么读代码”的那一节（R16-35）
+            generic = asked and not fx.get('topic') and PR.generic_request(inp.query)
+            if generic:
+                agent['exercise_generic'] = True
+            near = generic and ((prior_units[-1] if prior_units else None) or _fallback_topic(deps))
+            if near and PR.wanted_kind(inp.query) in ('read', 'code'):
+                near = _coded_topic(deps, near)
+            t = fx.get('topic') or near or _focus_topic(PR.focus_of(inp.query) if asked else '', search, hits, deps, agent) or \
+                (plan.get('exercise') or {}).get('topic') or \
+                next((h['topic'] for h in hits if h.get('topic')), None) or (state.units[-1] if state.units else None) or \
+                _fallback_topic(deps)
             if t:
                 plan = {**plan, 'mode': 'exercise',
-                        'exercise': {'topic': t, 'difficulty': inp.force_exercise.get('difficulty') or '基础'}}
+                        'exercise': {'topic': t, 'difficulty': fx.get('difficulty') or (plan.get('exercise') or {}).get('difficulty') or '基础'}}
         all_hits = list(hits)
         for q in plan.get('search') or []:
             try:
                 got = search(q, 3)
             except Exception as e:  # noqa: BLE001
-                agent['failures'].append(f'补充检索：{type(e).__name__}')
+                agent['failures'].append('补充检索：' + _why(e))
                 break
             have = {h['chunk_id'] for h in all_hits}
             for h in got:
@@ -189,43 +312,48 @@ def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps:
                     out['extra_hits'].append(all_hits[-1])
             break                                     # 补充检索至多 1 次（DOC-03B 第 9 节）
         ex, ex_failed = None, None
+        if (inp.force_exercise or asked) and not plan.get('exercise'):   # 定不出知识点：照样按没出成处理，正文不许出题（R16-26）
+            ex_failed = 'forced'
+            agent['exercise_failed'] = ''
+            agent['failures'].append('出题：定不出知识点')
+            plan = {**plan, 'mode': 'chat'}
         if plan.get('exercise'):
             emit('exercise', {})
             t = plan['exercise']['topic']
-            snippets = '\n\n'.join(h['text'] for h in all_hits if h.get('topic') == t)[:3000] or \
-                '\n\n'.join(h['text'] for h in all_hits[:2])
-            paras = [h['text'] for h in all_hits if h.get('topic') == t] or [h['text'] for h in all_hits[:2]]
-            try:
-                if deps.domain.has_code:
-                    ex, meta = EX.make(deps.review_cfg, deps.sandbox, f"{t} {deps.names.get(t, '')}".strip(),
-                                       plan['exercise']['difficulty'], snippets, request=inp.query)
-                else:                                 # 没有代码的课程：选择、填空、简答（N8-01）
-                    ex, meta = PR.make(deps.review_cfg, deps.names.get(t, '') or t, plan['exercise']['difficulty'], paras,
-                                       request=inp.query, domain=deps.domain)
-            except Exception as e:  # noqa: BLE001  沙箱繁忙等：本轮不出题
-                ex, meta = None, {'attempts': 0, 'problems': [type(e).__name__]}
-            if ex is None:                            # 换个题型再出一次（U10-05）：编程题出不好改出选择题，选择题出不好改出填空题
-                alt = 'fill' if not deps.domain.has_code and PR.wanted_kind(inp.query) in (None, 'choice') else 'choice'
+            focus_word = PR.focus_of(inp.query) if asked else ''
+            mine = [h for h in all_hits if h.get('topic') == t or (focus_word and focus_word in (h.get('text') or ''))]
+            if not mine and t not in {h.get('topic') for h in all_hits}:      # 兜底定的知识点没有片段：按节名补检索一次
                 try:
-                    ex, more = PR.make(deps.review_cfg, deps.names.get(t, '') or t, plan['exercise']['difficulty'], paras,
-                                       request=inp.query, domain=deps.domain, kind=alt)
+                    mine = [{**h, 'topic': deps.code_of.get(h.get('topic_id'))} for h in search(deps.names.get(t, t), 3)]
+                    mine = [h for h in mine if h.get('topic') == t] or mine[:2]
                 except Exception as e:  # noqa: BLE001
-                    ex, more = None, {'attempts': 0, 'problems': [type(e).__name__]}
-                if ex is not None:                    # 换了题型才出成：教师在对话详情里看得到原因
-                    agent['failures'].append(f'出题：先出的题没通过检验，改出{PR.KIND_NAMES[alt]}；'
-                                             + '；'.join(p for p in meta['problems'] if p)[:240])
-                meta = {'attempts': meta['attempts'] + more['attempts'], 'problems': meta['problems'] + more['problems'],
-                        'drafts': (meta.get('drafts') or []) + (more.get('drafts') or [])}
+                    agent['failures'].append('补充检索：' + _why(e))
+            snippets = '\n\n'.join(h['text'] for h in mine)[:3000] or '\n\n'.join(h['text'] for h in all_hits[:2])
+            paras = [h['text'] for h in mine] or [h['text'] for h in all_hits[:2]]
+            name = deps.names.get(t, '') or t
+            seen = [x for x in deps.practice_history if x.get('topic') == t]
+            pick = PR.pick_kinds(deps.review_cfg, name, paras, inp.query, deps.domain, recent=[x['kind'] for x in seen])
+            if pick.get('wanted'):
+                agent['exercise_wanted'] = pick['wanted']
+            avoid = [x['title'] for x in seen if x.get('title')]
+            agent['exercise_kinds'] = PR.try_kinds(pick['kinds'])
+            ex, meta, tried, used = make_fitting(deps.review_cfg, deps.sandbox, t, name, plan['exercise']['difficulty'],
+                                                 snippets, paras, inp.query, deps.domain, PR.try_kinds(pick['kinds']), avoid)
+            if ex is not None and tried:              # 换了题型才出成：教师在对话详情里看得到原因
+                agent['failures'].append(f"出题：先出的{PR.KIND_NAMES[tried[0][0]]}没用上（{tried[0][1][:200]}），换成了{PR.KIND_NAMES[used]}")
+            if ex is not None and pick.get('wanted') and used != pick['wanted']:   # 学生点名的题型没出：导师说一句
+                ex['kind_note'] = pick.get('note') or f"这一节不太适合出{PR.KIND_NAMES.get(pick['wanted'], '')}，出了一道{PR.KIND_NAMES[used]}"
             agent['exercise_attempts'] = meta['attempts']
             if meta.get('drafts'):
                 agent['exercise_drafts'] = meta['drafts']      # 没通过检验的题目草稿与逐条结果，教师在对话详情里可看（R5-04）
             if ex is None:
                 agent['failures'].append('出题：' + '；'.join(p for p in meta['problems'] if p)[:300])
-                ex_failed = 'forced' if inp.force_exercise else 'quiet'
+                ex_failed = 'forced' if inp.force_exercise or asked else 'quiet'
                 agent['exercise_failed'] = t                # 学生端在回复下给一行固定提示与“再试一次”（W10-04）
-                plan = {**plan, 'mode': 'chat' if inp.force_exercise else 'explain'}
+                plan = {**plan, 'mode': 'chat' if inp.force_exercise or asked else 'explain'}
             else:
                 ex['topic'] = t
+                ex['section'] = deps.titles.get(t) or name   # 出题轮回复的固定一句：学生看到的小节标题（R16-34）
                 ex['attempts'] = meta['attempts']
         shown = _shown(all_hits, plan)
         if shown:                                     # 真正交给导师的讲义：附节名（C-020）
@@ -240,7 +368,8 @@ def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps:
             agent['sources'] = srcs
         out['context'] = CTX.build(shown, plan, focus=focus, judge_text=inp.judge_text, exercise=ex,
                                    exercise_failed=ex_failed == 'forced', exercises=deps.exercises, fake=fake,
-                                   notes=notes, domain=deps.domain)
+                                   notes=notes, domain=deps.domain,
+                                   outline=[deps.names[t] for t in deps.order if t in deps.names] if plan.get('mode') == 'review' else ())
         return {'text': out['context'], 'talk': False}
 
     def compare_yield(student, draft, rewrite):
@@ -250,7 +379,8 @@ def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps:
     try:
         rec = fg_step.process_turn(deps.fg, state, turn_no, fg_text, run_code=deps.run_code, emit=emit, classify=True,
                                    level=deps.level, context_hook=hook if deps.agentic else None,
-                                   compare_yield=compare_yield if deps.agentic else None, time_left=deps.time_left)
+                                   compare_yield=compare_yield if deps.agentic else None, time_left=deps.time_left,
+                                   own=inp.own if inp.kind == 'submission' else None)
     finally:
         pool.shutdown(wait=False, cancel_futures=True)
     talk = bool(out.get('talk')) and rec['fg'].get('route') == 'talk'
@@ -271,7 +401,8 @@ def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps:
         reply = _answer_guard(reply, state, deps, out, agent, emit)
     if deps.agentic:
         reply = GD.strip_emoji(reply)
-        reply = _clean_reply(reply, inp, deps, rec, out, all_hits=out.get('all_hits', hits), agent=agent)
+        reply = _clean_reply(reply, inp, deps, rec, out, all_hits=out.get('all_hits', hits), agent=agent,
+                             previous=[m['content'] for m in state.history[:-1] if m.get('role') == 'assistant'][-6:])
     if reply != rec['tutor']:
         for lst in (state.history, state.messages):
             if lst and lst[-1].get('role') == 'assistant':
@@ -295,7 +426,7 @@ def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps:
             near = [h for h in deps.search_outside(inp.query, 3) if SC.match(inp.query, h) >= SC.COVER_MIN_MATCH]
         except Exception as e:  # noqa: BLE001
             near = []
-            agent['failures'].append(f'范围外检索：{type(e).__name__}')
+            agent['failures'].append('范围外检索：' + _why(e))
         if near:
             uncovered = False
             agent['outside_scope'] = list(dict.fromkeys(h['lecture'] for h in near))[:3]
@@ -309,8 +440,9 @@ def run_turn(state: fg_step.SessionState, turn_no: int, inp: StudentInput, deps:
             'exercise': out['exercise'], 'agent': agent}
 
 
-def _clean_reply(reply, inp, deps, rec, out, all_hits, agent):
-    """学生可见文本的最后清理（第 10 轮）：内部字样、编造的出处、说错时的“你说得对”开头、出题轮重复的代码、坏掉的加粗。"""
+def _clean_reply(reply, inp, deps, rec, out, all_hits, agent, previous=()):
+    """学生可见文本的最后清理（第 10 轮）：内部字样、编造的出处、说错时的“你说得对”开头、出题轮重复的代码、坏掉的加粗。
+    第 16 轮：出题轮只留一两句、不带题目（R16-20）；没出成题时不许正文出题；和前面回复同样的开头句去掉（R16-21）。"""
     done, orig = {}, reply
     reply, n = GD.scrub_internal(reply)
     if n:
@@ -326,10 +458,37 @@ def _clean_reply(reply, inp, deps, rec, out, all_hits, agent):
         reply, ch = GD.drop_yield_opener(reply)
         if ch:
             done['opener'] = True
-    if out.get('exercise'):
-        reply, n = GD.drop_code(reply)
+    ex = out.get('exercise')
+    tk = (ex or {}).get('topic') or agent.get('exercise_failed') or ''
+    name = deps.titles.get(tk) or deps.names.get(tk, '')      # 学生看到的小节标题（R16-34）
+    if ex:
+        reply, n = GD.exercise_reply(reply, ex, name)
         if n:
-            done['code'] = n
+            done['question'] = n
+    elif inp.force_exercise or agent.get('asked_exercise'):     # 要了题却没有卡片：不管什么原因，正文都不许出题（R16-26）
+        wanted = agent.get('exercise_wanted')
+        if len(agent.get('exercise_kinds') or []) > 1:   # 几种题型都试过了：不再说“可以换××题”（R16-35）
+            wanted = None
+        kind = PR.KIND_NAMES.get(wanted, '') if wanted else ''
+        alt = {'choice': '判断题', 'judge': '选择题'}.get(wanted, '选择题') if wanted else ''
+        focus = PR.focus_of(inp.query) if agent.get('asked_exercise') else ''
+        reply, ch = GD.failed_reply(reply, name, focus=focus, kind=kind, alt=alt)
+        if ch:
+            done['question'] = 'failed'
+    if not ex:                                       # 讲义里没有的章节和例子（R16-29）
+        secs = [(h.get('section') or '').split(' › ')[-1] for h in out.get('hits') or []]
+        reply, n = GD.drop_lecture_claims(reply, secs, bool(out.get('hits')))
+        if n:
+            done['lecture_claims'] = n
+    reply, n = GD.trim_disclaimers(reply)            # “（注意：讲义里没讲……）”“讲义里没讲这部分，但它是……”（R16-30）
+    if n:
+        done['disclaimer'] = n
+    reply, n = ST.clean(reply)                       # 套话与感叹号（R16-04，词表 boilerplate.txt）
+    if n:
+        done['boilerplate'] = n
+    reply, ch = GD.repeated_opener(reply, list(previous))
+    if ch:
+        done['opener_repeat'] = True
     reply = GD.fix_bold(reply)
     if not reply.strip():                             # 清理后什么都不剩：保留原文，只去掉标题
         reply = GD.fix_bold(GD._HEAD_RE.sub('', orig))

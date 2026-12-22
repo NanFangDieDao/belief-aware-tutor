@@ -9,13 +9,14 @@ import { useRoute } from 'vue-router'
 import AuditPanel from '@/components/AuditPanel.vue'
 import Icon from '@/components/Icon.vue'
 import CitePopover from '@/components/chat/CitePopover.vue'
+import SubmissionRecord from '@/components/chat/SubmissionRecord.vue'
 import RichReply from '@/components/chat/RichReply.vue'
 import ProcessPanel from '@/components/teach/ProcessPanel.vue'
 import { api } from '@/api/client'
 import type { ConvRecord, RecordTurn } from '@/api/types'
 import { openCite } from '@/composables/useCitePopover'
 import { fmtTime, toastError } from '@/ui'
-import { resultWord } from '@/utils/practice'
+import { resultLabel, resultWord } from '@/utils/practice'
 import type { Cite } from '@/utils/cite'
 
 const route = useRoute()
@@ -71,8 +72,11 @@ function closeInspector() { inspector.value = null; load().catch(() => undefined
 function showRef(c: Cite, e: MouseEvent) { openCite(c, e.currentTarget as HTMLElement, true) }
 
 const LEVEL: Record<string, string> = { full: '完整核对', scheduled: '按需核对', off: '不核对' }
-const KIND: Record<string, string> = { code: '编程', choice: '选择', fill: '填空', short: '简答' }
+const KIND: Record<string, string> = { code: '编程', choice: '选择', judge: '判断', fill: '填空', short: '简答' }
 const isCode = (e: { kind?: string | null }) => !e.kind || e.kind === 'code'
+// 没完成的轮次只写原因，不露原始错误码或状态值（R16-15）
+const STATUS: Record<string, string> = { running: '还在回复', queued: '还在排队', cancelled: '已停止', failed: '处理出错' }
+const failText = (t: { failure?: string | null; status: string }) => t.failure || STATUS[t.status] || '处理出错'
 const c = computed(() => r.value?.conversation)
 const rewritten = computed(() => r.value?.turns.filter((t) => t.n_rewrites > 0).length || 0)
 // 默认选中：第一轮改写过的，没有就是最后一轮
@@ -100,9 +104,9 @@ const word = (t: RecordTurn) => (t.n_rewrites > 0 ? '改写过' : t.status !== '
     <ol class="turns">
       <li v-for="t in r.turns" :id="`t${t.seq}`" :key="t.turn_id" class="turn" :class="[tone(t), { on: wide && cur?.turn_id === t.turn_id }]">
         <button class="seq num" type="button" :aria-label="`第 ${t.seq} 轮${word(t) ? '，' + word(t) : ''}`" :aria-pressed="wide && cur?.turn_id === t.turn_id" data-test="turn-seq" @click="detail(t)">{{ t.seq }}</button>
-        <p v-if="t.kb_switch" class="kv-switch">这一轮起使用新版讲义（课程知识 v{{ t.kb_switch }}）</p>
+        <p v-if="t.kb_switch" class="kv-switch">这一轮起用的是更新后的讲义</p>
         <div v-if="t.kind === 'submission'" class="msg me">
-          <div class="sub-chip"><Icon :name="isCode(t.submission ?? {}) ? 'code' : 'pencil'" :size="14" /><span>提交了练习<template v-if="t.submission?.not_run">：代码没能运行</template><template v-else-if="t.submission">：{{ resultWord(t.submission.kind, t.submission.passed, t.submission.total).word }}<template v-if="resultWord(t.submission.kind, t.submission.passed, t.submission.total).frac"> <b class="num">{{ t.submission.passed }}/{{ t.submission.total }}</b></template></template></span></div>
+          <SubmissionRecord :submission="t.submission" :code="isCode(t.submission ?? {})" />
           <p v-if="t.suspicious?.length" class="sus" :title="'代码里出现：' + t.suspicious.join('、')">
             <Icon name="shield" :size="13" />这次提交可能绕过了判题，建议查看代码
           </p>
@@ -131,7 +135,7 @@ const word = (t: RecordTurn) => (t.n_rewrites > 0 ? '改写过' : t.status !== '
             class="ref" type="button" aria-haspopup="dialog" @click="showRef(x, $event)">《{{ x.lecture }}》{{ x.section }}</button></template></p>
           <div v-if="t.exercise" class="ex surface">
             <div class="ex-head"><span class="ex-ico"><Icon :name="isCode(t.exercise) ? 'code' : 'pencil'" :size="16" /></span><b>{{ t.exercise.title }}</b><span class="chip">{{ KIND[t.exercise.kind || 'code'] }} · {{ t.exercise.difficulty }}</span>
-              <span class="dim num"><template v-if="isCode(t.exercise)">{{ t.exercise.tests }} 个隐藏测试</template><template v-else>{{ t.exercise.tests }} 个得分点</template><template v-if="t.exercise.best"> · 最好 {{ t.exercise.best.passed }}/{{ t.exercise.best.total }}，提交 {{ t.exercise.best.submissions }} 次</template></span></div>
+              <span class="dim num"><template v-if="isCode(t.exercise)">{{ t.exercise.tests }} 个判分测试<template v-if="t.exercise.best"> · 最好 {{ t.exercise.best.passed }}/{{ t.exercise.best.total }}，提交 {{ t.exercise.best.submissions }} 次</template></template><template v-else-if="t.exercise.best">{{ resultLabel(t.exercise.kind, t.exercise.best.passed, t.exercise.best.total) }} · 交 {{ t.exercise.best.submissions }} 次</template><template v-else>还没作答</template></span></div>
             <p class="ex-stmt">{{ t.exercise.statement }}</p>
             <ol v-if="t.exercise.options?.length" class="ex-opts"><li v-for="o in t.exercise.options" :key="o.key"><b>{{ o.key }}</b> {{ o.text }}</li></ol>
             <details class="code-d"><summary>{{ isCode(t.exercise) ? '参考解答' : '答案' }}</summary><pre>{{ t.exercise.reference }}</pre></details>
@@ -150,7 +154,7 @@ const word = (t: RecordTurn) => (t.n_rewrites > 0 ? '改写过' : t.status !== '
           </div>
           <ProcessPanel v-if="!wide && open.has(t.turn_id)" :turn-id="t.turn_id" class="rise" @audit="showAudit" />
         </div>
-        <div v-else class="msg tutor"><div class="bubble failed">这一轮没有完成：{{ t.failure || t.error_code || t.status }}</div></div>
+        <div v-else class="msg tutor"><div class="bubble failed">这一轮没有完成：{{ failText(t) }}</div></div>
       </li>
     </ol>
 
@@ -163,7 +167,7 @@ const word = (t: RecordTurn) => (t.n_rewrites > 0 ? '改写过' : t.status !== '
           <button class="icon-round" type="button" aria-label="下一轮" :disabled="cur.seq === r.turns[r.turns.length - 1].seq" @click="step(1)"><Icon name="chevron-down" :size="14" /></button>
         </span>
       </div>
-      <p v-if="cur.status !== 'done'" class="s-fail">这一轮没有完成：{{ cur.failure || cur.error_code || cur.status }}</p>
+      <p v-if="cur.status !== 'done'" class="s-fail">这一轮没有完成：{{ failText(cur) }}</p>
       <ProcessPanel side :key="cur.turn_id" :turn-id="cur.turn_id" @audit="showAudit">
         <section v-if="cur.exercise || cur.submission" class="g-ex sem-mute" data-test="side-exercise">
           <h4><Icon :name="isCode(cur.exercise ?? cur.submission ?? {}) ? 'code' : 'pencil'" :size="14" />练习结果</h4>
@@ -239,7 +243,6 @@ const word = (t: RecordTurn) => (t.n_rewrites > 0 ? '改写过' : t.status !== '
 .me .bubble { background: var(--bubble-me); color: var(--on-bubble-me); border-radius: 20px 20px 6px 20px; box-shadow: var(--shadow-ink); }
 .tutor .bubble { padding: 14px 18px; background: var(--surface); color: var(--text); border-radius: 20px; box-shadow: var(--shadow-card), var(--shadow-sm); white-space: normal; }
 .tutor .bubble.failed { color: var(--drift-soft); background: var(--seal-soft); box-shadow: none; }
-.sub-chip { display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; border-radius: var(--r-pill); font-size: var(--fs-subhead); font-weight: 600; color: var(--on-tint); background: var(--tint); box-shadow: var(--shadow-ink); }
 .attached { margin-top: 8px; font-size: var(--fs-footnote); }
 .attached summary { cursor: pointer; color: var(--bubble-me-2); }
 .attached pre { background: rgba(245, 247, 252, 0.12); color: var(--on-bubble-me); border-radius: 8px; padding: 8px 10px; margin: 6px 0 0; max-height: 180px; overflow: auto; white-space: pre-wrap; font-family: var(--font-mono); }

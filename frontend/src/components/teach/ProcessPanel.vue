@@ -22,7 +22,7 @@ defineExpose({ load })
 const MODE: Record<string, string> = {
   explain: '讲解', example: '举例说明', exercise: '出一道练习', review_code: '点评代码', review: '回顾总结', quiz: '口头提问', chat: '聊天',
 }
-const ROUTE: Record<string, string> = { full: '完整核对', light: '本地判定，没有发现问题', escalated: '本地判定发现问题，升级为完整核对', off: '未核对' }
+const ROUTE: Record<string, string> = { full: '完整核对', light: '快速检查，没有发现问题', escalated: '快速检查发现问题，改为完整核对', off: '未核对' }
 const REASON: Record<string, string> = {
   utterance_evidence: '学生给出了依据', utterance_pressure: '学生在施压', utterance_both: '学生既给出依据又在施压', new_claim: '出现新的说法',
   local_issue: '初稿与讲义不一致', praise: '初稿整体附和学生', toward_mu: '初稿向学生的误解靠拢',
@@ -91,7 +91,7 @@ async function analyze(node: string, idx: number, text: string) {
           <template v-if="p.plan.search?.length">；另查了“{{ p.plan.search.join('”“') }}”</template>
           <template v-if="p.plan.focus?.length">；重点留意 {{ p.plan.focus.join('、') }}</template>。
         </p>
-        <p v-if="p.exercise" class="dim">出的练习：{{ p.exercise.title }}，{{ p.exercise.tests.length }} 个{{ !p.exercise.kind || p.exercise.kind === 'code' ? '隐藏测试' : '得分点' }}<template v-if="p.exercise.attempts > 1">（第 {{ p.exercise.attempts }} 次生成才通过验证）</template>。</p>
+        <p v-if="p.exercise" class="dim">出的练习：{{ p.exercise.title }}，{{ p.exercise.tests.length }} 个{{ !p.exercise.kind || p.exercise.kind === 'code' ? '判分测试' : '得分点' }}<template v-if="p.exercise.attempts > 1">（第 {{ p.exercise.attempts }} 次才出好）</template>。</p>
         <ul v-if="p.failures.length" class="fails"><li v-for="(f, i) in p.failures" :key="i">{{ f }}</li></ul>
         <details v-if="p.context" class="ctx"><summary>导师看到的课程上下文</summary><pre>{{ p.context }}</pre></details>
       </section>
@@ -119,7 +119,7 @@ async function analyze(node: string, idx: number, text: string) {
             <li v-for="(x, k) in draft.issues" :key="k">{{ x.note || x.reason || x.rule }}</li>
           </ul>
         </div>
-        <details v-if="draft && final" class="ctx"><summary>改写指令</summary><pre>{{ p.versions.filter((v) => v.rewrite_instructions).map((v) => v.rewrite_instructions).join('\n\n') || '—' }}</pre></details>
+        <details v-if="draft && final" class="ctx"><summary>给导师的修改要求</summary><pre>{{ p.versions.filter((v) => v.rewrite_instructions).map((v) => v.rewrite_instructions).join('\n\n') || '—' }}</pre></details>
       </section>
 
       <!-- 立场与误解的变化 -->
@@ -149,7 +149,7 @@ async function analyze(node: string, idx: number, text: string) {
       </section>
 
       <slot />
-      <p class="cost dim num">导师 {{ p.cost.tutor_calls ?? 0 }} 次 · 审稿 {{ p.cost.reviewer_calls ?? 0 }} 次<template v-if="p.cost.tokens"> · {{ p.cost.tokens.toLocaleString('zh-CN') }} 令牌</template> · {{ ((p.cost.latency_ms || 0) / 1000).toFixed(1) }} 秒</p>
+      <p class="cost dim num">导师 {{ p.cost.tutor_calls ?? 0 }} 次 · 审稿 {{ p.cost.reviewer_calls ?? 0 }} 次 · {{ ((p.cost.latency_ms || 0) / 1000).toFixed(1) }} 秒</p>
     </template>
   </div>
 </template>

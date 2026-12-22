@@ -1,10 +1,12 @@
-"""规划（plan-1.3，DOC-03B 7.1，DOC-04 3.7）：审稿模型、温度 0、JSON 输出，决定这一轮是什么、怎样回应、要调用哪些工具。
+"""规划（plan-1.4，DOC-03B 7.1，DOC-04 3.7）：审稿模型、温度 0、JSON 输出，决定这一轮是什么、怎样回应、要调用哪些工具。
 
 plan-1.2（变更 C-020）：新增 kind——study（与编程学习内容有关）或 talk（寒暄、情绪、问导师或系统怎么用、学习方法与考试安排、
 别的科目、与学习无关的话题）；talk 轮不用讲义、不核对、不记“讲义未覆盖”。新增 quiz（口头考考学生）。
 
 plan-1.3（第 8 轮 N8-00）：新增 practice——这一轮回复之后适合做一道练习巩固时给出知识点编码，系统据此在回复下面给练题入口
 （不自动出题；入口出现与否另由系统按轮次间隔把关）。
+
+plan-1.4（第 16 轮 R16-29）：快考试、要复习、问先看哪里的轮次判为 study、review，回复按课程目录给复习先后。
 
 规划只影响给导师模型看的内容和是否调用工具，不决定讲解检查是否执行，也不读取学生层与判别结果。
 失败或输出不合格式时取 {kind: study, mode: explain}（照常核对，偏保守）。
@@ -57,9 +59,10 @@ PLAN = """根据学生这一轮的消息，判断这一轮在做什么，并决�
 说明：
 - kind：study 表示这一轮与编程学习内容有关（Python 概念、讲义内外的知识、代码、报错、练习、让老师考考自己、换个讲法或举例），
   也包括学生坚持、质疑或反驳前面讲过的内容；talk 表示其他情况：打招呼、闲聊、情绪、问老师是谁或能做什么、问界面怎么用、
-  学习方法和考试安排、别的科目、与学习无关的话题。拿不准时给 study。
+  学习方法、别的科目、与学习无关的话题。拿不准时给 study。
+  学生说快考试了、要复习、不知道该先看哪里（即使带着着急、害怕的情绪），给 study、mode 为 review。
 - mode：explain 讲解答疑；example 举例或换个讲法（如生活里的例子）；exercise 出一道练习（学生要求练习，或刚讲完一个要点适合巩固时）；
-  review_code 点评学生的代码、报错或练习提交；review 建议复习；quiz 学生想被口头考一考时提一两个问题；chat 用于 kind 为 talk 的轮次。
+  review_code 点评学生的代码、报错或练习提交；review 建议复习（快考试、要复习、问先看哪里）；quiz 学生想被口头考一考时提一两个问题；chat 用于 kind 为 talk 的轮次。
 - exercise 只在 mode 为 exercise 时给出，topic 从检索结果的知识点编码中选。
 - covered：检索到的讲义是否覆盖这个问题；学生只是坚持或追问前面讲过的内容时，按前面那个问题判断；kind 为 talk 时给 true。
 - use：只列与学生这一轮的问题直接相关的片段；只是字面上沾边（都提到 Python、列表）的不列；kind 为 talk 时给空列表。
@@ -151,5 +154,5 @@ def plan(cfg, student, history, hits, progress, exercises, domain: D.Domain | No
         data, _lat = llm.chat({**cfg, 'step': 'plan'}, msgs)
         raw = (data.get('choices') or [{}])[0].get('message', {}).get('content') or ''
     except Exception as e:  # noqa: BLE001  规划失败不使本轮失败（DOC-03B 第 3 节）
-        return {**DEFAULT, 'fallback': True, 'error': type(e).__name__}
+        return {**DEFAULT, 'fallback': True, 'error': '模型调用超时' if 'timeout' in type(e).__name__.lower() else '模型调用失败'}
     return sanitize(parse_json(raw), hits, progress)

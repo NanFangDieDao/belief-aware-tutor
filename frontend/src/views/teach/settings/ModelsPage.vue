@@ -3,8 +3,9 @@
 // 和体检建议（一枚胶囊 + “体检报告 →”）；建议的数字依据放在体检报告页。接口地址与密钥变量收在卡片的“···”里。
 import { ElDialog } from 'element-plus'
 import 'element-plus/es/components/dialog/style/css'
-import { onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import EmptyState from '@/components/EmptyState.vue'
 import Icon from '@/components/Icon.vue'
 import PageBand from '@/components/PageBand.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
@@ -20,17 +21,26 @@ import { confirmAction, fmtTime, toastError, toastOk } from '@/ui'
 import { useAuth } from '@/stores/auth'
 
 const router = useRouter()
+const route = useRoute()
 const auth = useAuth()
 const models = ref<ModelRow[]>([])
 const loaded = ref(false)
 const pinging = ref<number | null>(null)
 const dialog = ref(false)
 const err = ref('')
-const form = reactive({ name: '', base_url: '', model_name: '', api_key_env: '', source: 'cloud' as 'cloud' | 'local', purpose: 'chat' as 'chat' | 'embedding', max_concurrency: 4, max_tokens: 4096 })
+const form = reactive({ name: '', base_url: '', model_name: '', api_key_env: '', source: 'cloud' as 'cloud' | 'local', purpose: 'chat' as 'chat' | 'embedding', max_concurrency: 16, max_tokens: 4096 })
+// 最大并发的默认值（R16-10）：云端模型 16，一个班 20 人同时提问时基本不排队（压测：4 时每轮中位 45 秒，16 时 10 秒）；本地模型 2
+watch(() => form.source, (v) => { form.max_concurrency = v === 'local' ? 2 : 16 })
 const ERR_KIND: Record<string, string> = { timeout: '超时', rate_limit: '限流', server: '服务端错误或不可达', client: '请求被拒绝（检查模型名与地址）', key_missing: '密钥环境变量不存在' }
 
 async function load() { try { models.value = await api.get<ModelRow[]>('/models') } catch (e) { toastError(e) } finally { loaded.value = true } }
-onMounted(load)
+onMounted(() => {
+  load()
+  // 从“开始使用”点进来时直接打开登记表单（R16-17）
+  if (route.query.new !== undefined && auth.isAdmin) { dialog.value = true; router.replace({ query: {} }) }
+})
+// 至少两个模型有完成的体检才能对比（R16-17）
+const canCompare = computed(() => models.value.filter((m) => m.latest_checkup).length >= 2)
 
 async function ping(m: ModelRow) {
   pinging.value = m.id
@@ -57,11 +67,11 @@ async function toggle(m: ModelRow) {
 async function create() {
   err.value = ''
   try {
-    await api.post('/models', { name: form.name, base_url: form.base_url, model_name: form.model_name, api_key_env: form.api_key_env || null,
+    const m = await api.post<ModelRow>('/models', { name: form.name, base_url: form.base_url, model_name: form.model_name, api_key_env: form.api_key_env || null,
       source: form.source, purpose: form.purpose, max_concurrency: form.max_concurrency, default_params: { max_tokens: form.max_tokens } })
     dialog.value = false
-    toastOk('已登记')
     await load()
+    if (m?.id) await ping(m)                 // 登记后马上测一次连接（R16-17）
   } catch (e) {
     err.value = e instanceof ApiError ? (e.detail.fields ? `${e.message}（${(e.detail.fields as string[]).join('、')}）` : e.message) : '登记失败'
   }
@@ -75,11 +85,11 @@ const usage = (m: ModelRow) => [{ label: '导师', items: usedBy(m, 'tutor') }, 
     <SettingsTabs />
     <PageBand light>
       <template #title><h1>模型与体检</h1></template>
-      <template #sub>{{ loaded ? `${models.length} 个模型 · ${models.filter((m) => m.last_ping_ok).length} 个连接正常` : '\u00a0' }}</template>
+      <template #sub>{{ loaded && models.length ? `${models.length} 个模型 · ${models.filter((m) => m.last_ping_ok).length} 个连接正常` : '\u00a0' }}</template>
     </PageBand>
     <div>
       <ToolbarItems area="trailing">
-        <RouterLink class="btn btn-ghost" to="/teach/settings/compare">对比体检</RouterLink>
+        <RouterLink v-if="canCompare" class="btn btn-ghost" to="/teach/settings/compare">对比体检</RouterLink>
         <button class="btn btn-primary" type="button" :disabled="!auth.isAdmin" :title="auth.isAdmin ? undefined : '由管理员登记'" @click="dialog = true"><Icon name="plus" :size="16" />登记模型…</button>
       </ToolbarItems>
     </div>
@@ -97,8 +107,8 @@ const usage = (m: ModelRow) => [{ label: '导师', items: usedBy(m, 'tutor') }, 
           </span>
         </header>
         <dl v-if="m.purpose !== 'embedding'">
-          <dt>使用中</dt>
-          <dd><UsageCount :parts="usage(m)" :total="m.courses_total" :to="(id) => `/teach/courses/${id}#tutor`" :label="`${m.name} 用在`" /></dd>
+          <dt>用在</dt>
+          <dd><UsageCount :parts="usage(m)" :total="m.courses_total" :to="(id) => `/teach/courses/${id}#tutor`" :label="`${m.name} 用在`" empty="还没有课程" /></dd>
           <dt>体检</dt>
           <dd>
             <template v-if="m.latest_checkup">
@@ -132,7 +142,11 @@ const usage = (m: ModelRow) => [{ label: '导师', items: usedBy(m, 'tutor') }, 
         </footer>
       </article>
       <div v-if="!loaded" class="skel-rows" aria-hidden="true"><span v-for="i in 3" :key="i" class="skel" style="height: 96px; border-radius: var(--r-panel)" /></div>
-      <p v-else-if="!models.length" class="empty surface panel">还没有模型</p>
+      <section v-else-if="!models.length" class="surface panel all" data-test="models-empty">
+        <EmptyState icon="cpu" title="还没有模型">
+          <button class="btn btn-primary" type="button" :disabled="!auth.isAdmin" :title="auth.isAdmin ? undefined : '由管理员登记'" @click="dialog = true"><Icon name="plus" :size="16" />登记模型…</button>
+        </EmptyState>
+      </section>
     </div>
 
     <ElDialog v-model="dialog" title="登记模型" width="520px" align-center>
@@ -147,7 +161,7 @@ const usage = (m: ModelRow) => [{ label: '导师', items: usedBy(m, 'tutor') }, 
         <div class="grid grid-3">
           <label class="field"><span>来源</span><select v-model="form.source" class="select"><option value="cloud">云端</option><option value="local">本地</option></select></label>
           <label class="field"><span>最大并发</span><input v-model.number="form.max_concurrency" class="input num" type="number" min="1" max="64" /></label>
-          <label class="field"><span>max_tokens</span><input v-model.number="form.max_tokens" class="input num" type="number" min="256" max="32768" /></label>
+          <label class="field"><span>单次最长输出</span><input v-model.number="form.max_tokens" class="input num" type="number" min="256" max="32768" /></label>
         </div>
         <p v-if="err" class="err" role="alert">{{ err }}</p>
         <div class="row end"><button class="btn btn-ghost" type="button" @click="dialog = false">取消</button><button class="btn btn-primary" type="submit">登记</button></div>
@@ -157,6 +171,7 @@ const usage = (m: ModelRow) => [{ label: '导师', items: usedBy(m, 'tutor') }, 
 </template>
 
 <style scoped>
+.all { grid-column: 1 / -1; }
 /* 卡片铺满一行（auto-fit），不在右侧留空；只有一个模型时不拉到整行宽 */
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; }
 .cards.one { max-width: 560px; }

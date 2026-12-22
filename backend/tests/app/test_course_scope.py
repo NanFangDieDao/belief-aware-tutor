@@ -259,9 +259,9 @@ def test_models_all_courses_and_teacher_archived(kb):  # noqa: F811
     rows = t.get(f'{API}/models').json()
     tutor = next(m for m in rows if any(u['role'] == 'tutor' for u in m['used_by']))
     assert tutor['courses_total'] == 1 and len([u for u in tutor['used_by'] if u['role'] == 'tutor']) == 1
-    new = t.post(f'{API}/courses', json={'name': '没设导师的课'}).json()['id']         # 没保存导师设置的课程也算在总数里
+    new = t.post(f'{API}/courses', json={'name': '第二门课'}).json()['id']             # 新课程按默认设置（R16-17），总数是全部未归档课程
     tutor = next(m for m in t.get(f'{API}/models').json() if m['id'] == tutor['id'])
-    assert tutor['courses_total'] == 2 and [u['course_id'] for u in tutor['used_by'] if u['role'] == 'tutor'] == [cid]
+    assert tutor['courses_total'] == 2 and cid in [u['course_id'] for u in tutor['used_by'] if u['role'] == 'tutor']
     assert t.patch(f'{API}/courses/{cid}', json={'archived': True}).status_code == 200
     me = next(x for x in t.get(f'{API}/teachers').json() if cid in [c['id'] for c in x['courses']])
     assert [(c['id'], c['archived']) for c in me['courses']] == [(new, False), (cid, True)]

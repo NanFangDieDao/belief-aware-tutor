@@ -7,7 +7,8 @@
 // 为 0 写“—”，R13-12）、开放给、最后更新；余下宽度分给走势和开放给（R13-15）。
 // 列表变窄时依次收起最后更新、讲义与开放给；很窄时每门课排成两行。
 import { computed, onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import EmptyState from '@/components/EmptyState.vue'
 import Icon from '@/components/Icon.vue'
 import PageBand from '@/components/PageBand.vue'
 import StatTile from '@/components/StatTile.vue'
@@ -20,13 +21,18 @@ import { fmtDay, toastError, toastInfo, toastOk } from '@/ui'
 
 const auth = useAuth()
 const router = useRouter()
+const route = useRoute()
 const cards = ref<CourseCard[] | null>(null)
 const showArchived = ref(false)
 const q = ref('')
 async function load() {
   try { cards.value = await api.get<CourseCard[]>('/courses', { archived: 1 }) } catch (e) { toastError(e) }
 }
-onMounted(load)
+onMounted(() => {
+  load()
+  // 从“开始使用”点进来时直接展开新建表单（R16-17）
+  if (route.query.new !== undefined) { nc.open = true; router.replace({ query: {} }) }
+})
 const live = computed(() => (cards.value || []).filter((c) => !c.archived))
 const shelved = computed(() => (cards.value || []).filter((c) => c.archived))
 const match = (c: CourseCard) => !q.value.trim() || `${c.name} ${c.domain || ''}`.toLowerCase().includes(q.value.trim().toLowerCase())
@@ -56,17 +62,17 @@ function spark(v: number[] | undefined) {
 }
 
 // 新建课程（U4-01、U4-02）：默认沿用当前课程的设置，建完即可给学生用；示例讲义按需勾选
-const nc = reactive({ open: false, name: '', busy: false, copy: true, sample: false })
+const nc = reactive({ open: false, name: '', busy: false, copy: true })
 const from = computed(() => (cards.value || []).find((c) => c.id === auth.course?.id && c.configured) ?? null)
 async function create() {
   nc.busy = true
   try {
-    const c = await api.post<CourseCreated>('/courses', { name: nc.name.trim(), with_sample: nc.sample, copy_config_from: from.value && nc.copy ? from.value.id : null })
+    const c = await api.post<CourseCreated>('/courses', { name: nc.name.trim(), copy_config_from: from.value && nc.copy ? from.value.id : null })
     await auth.load()
     auth.selectCourse(c.id)
     if (c.configured) toastOk('已创建')
     else toastInfo('已创建，保存导师设置后学生才能使用')
-    Object.assign(nc, { open: false, name: '', copy: true, sample: false })
+    Object.assign(nc, { open: false, name: '', copy: true })
     router.push(`/teach/courses/${c.id}`)
   } catch (e) { toastError(e) } finally { nc.busy = false }
 }
@@ -100,12 +106,16 @@ async function create() {
           <button class="btn btn-plain" type="button" @click="nc.open = false">取消</button>
         </div>
         <label v-if="from" class="sw-row"><input v-model="nc.copy" type="checkbox" class="switch" role="switch" />沿用《{{ from.name }}》的导师设置</label>
-        <label class="sw-row"><input v-model="nc.sample" type="checkbox" class="switch" role="switch" />启用示例讲义</label>
       </form>
     </Transition>
 
     <div v-if="!cards" class="surface list"><div class="skel-rows panel"><span v-for="i in 3" :key="i" class="skel" /></div></div>
-    <p v-else-if="!live.length && !shelved.length" class="empty">还没有课程</p>
+    <section v-else-if="!live.length && !shelved.length && !nc.open" class="surface panel" data-test="courses-empty">
+      <EmptyState icon="book" title="还没有课程">
+        <button class="btn btn-primary" type="button" @click="nc.open = true"><Icon name="plus" :size="16" />新建课程</button>
+      </EmptyState>
+    </section>
+    <template v-else-if="!live.length && !shelved.length" />
     <p v-else-if="q && !groups.length && !shelvedShown.length" class="empty">没有找到“{{ q }}”</p>
     <template v-else>
       <section v-for="(g, gi) in groups" :key="g.key" class="grp">

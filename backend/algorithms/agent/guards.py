@@ -8,6 +8,7 @@
 """
 import re
 
+from algorithms.agent.style import spaced
 from algorithms.fieldguard.guard import parse_json
 from algorithms.fieldguard.sandbox import code_blocks
 
@@ -198,7 +199,7 @@ def drop_blocks(reply: str, leaks: list[dict]) -> str:
     def sub(m):
         inner = m.group(0).split('\n', 1)[1].rsplit('```', 1)[0]
         if _norm(inner) in bad:
-            return '（完整代码先不给出，按上面的思路自己写一写，写好了可以发给我看。）'
+            return '完整代码先不给出，按上面的思路自己写一写，写好了发给我看。'
         if tests:
             kept = [ln for ln in inner.splitlines() if _norm(ln) not in tests]
             if len(kept) != len(inner.splitlines()):
@@ -236,8 +237,9 @@ _CODE_SPLIT = re.compile(r'(```.*?```|`[^`\n]+`)', re.DOTALL)
 _HEADS = ('课程讲义', '回应方式', '学习情况', '判题结果', '练习', '出题没有成功', '本对话的练习', '讲义未覆盖', '学生贴的文字',
           '学生引用的出处', '辅导规则', '关于这个辅导', '修改要求')
 _HEAD_RE = re.compile('【(?:' + '|'.join(_HEADS) + ')】')
-_NOTE_RE = re.compile(r'[（(]\s*注\s*[:：][^）)\n]*[）)]')
-_SENT = re.compile(r'[^。！？!?\n]*[。！？!?]?')
+_NOTE_RE = re.compile(r'[（(]\s*(?:注|注意|备注|说明)\s*[:：][^）)\n]*[）)]')   # “（注意：……）”也算（R16-30）
+# 一句：句末标点结束；单独的句末标点（如紧跟在行内代码后的“。”）和换行各算一段，拼回去时原样保留（R16-22）
+_SENT = re.compile(r'[^。！？!?\n]*[。！？!?]+|[^。！？!?\n]+|\n')
 _INTERNAL = re.compile(r'系统记录|讲义片段|内部设定|提示词')
 _NUM_ZH = r'[0-9０-９一二三四五六七八九十百零]+'
 _FAKE_CITE = re.compile(
@@ -325,3 +327,176 @@ def drop_code(text: str) -> tuple[str, int]:
     out = re.sub(r'\n?```.*?```\n?', '\n', text or '', flags=re.DOTALL)
     out = '\n'.join(ln for ln in out.split('\n') if not re.match(r'\s*assert\s', ln))
     return re.sub(r'\n{3,}', '\n\n', out).strip(), n
+
+
+# ---------------------------------------------------------------- 出题轮的回复（guard-1.4，第 16 轮 R16-20、R16-21）
+# 学生在对话里点名要题：不靠规划判断，按字面认出来，和点“练一道”一样必出卡片
+_ASK_EX = re.compile(r'(?:出|来|给我|再来|整|换)\s*(?:一|1|两|2|几|个)?\s*(?:道|个|题)[^，。？！?!\n]{0,24}?(?:题|练习)'
+                     r'|出(?:个|道)?题|做(?:一|个|道)?(?:道|个)?练习|练(?:一|1)?(?:道|题|下)|再练|来(?:点|些)练习|练习题')
+_NO_EX = re.compile(r'(?:不要|别|不用|不想|先不)\s*(?:再)?\s*(?:出|来|做|练)')
+
+
+def asks_exercise(text: str) -> bool:
+    t = (text or '')[:200]
+    return bool(_ASK_EX.search(t)) and not _NO_EX.search(t)
+
+
+# 回复里像题目的东西：选项行、“题目：”、要学生作答的句子、“写一个函数……”
+_OPTION = re.compile(r'(?:^|\s|：|:)[A-DＡ-Ｄ][.．、)）]\s*\S')
+_Q_WORDS = re.compile(r'题目\s*[:：]|(?:判断|选择|填空|编程|读代码|简答)题\s*[:：]|题干|选项\s*[:：]|____|是否正确|对还是错|'
+                      r'请(?:判断|选择|作答|回答|告诉我你|直接告诉我)|你选(?:哪|的是)|输出(?:是什么|什么)|结果是什么|'
+                      r'(?:编写|写)(?:一个)?函数|下面(?:这段)?代码|阅读下面')
+_IDENT = re.compile(r'`([A-Za-z_][A-Za-z0-9_.]*)\(?[^`]*`')
+
+
+def _sents(text: str) -> list[str]:
+    return [s for s in _SENT.findall(text or '')]
+
+
+def _overlap(a: str, b: str) -> float:
+    """a 的字有多少落在 b 里（按相邻两字算）。"""
+    ga = {a[i:i + 2] for i in range(len(a) - 1)}
+    gb = {b[i:i + 2] for i in range(len(b) - 1)}
+    return len(ga & gb) / len(ga) if ga else 0.0
+
+
+def _questiony(s: str, ex: dict | None) -> bool:
+    bare = re.sub(r'【\d{1,2}】|\s', '', s)
+    if not bare:
+        return False
+    if _OPTION.search(s) or _Q_WORDS.search(s):
+        return True
+    if ex:
+        if ex.get('title') and f"《{ex['title']}》" in s:
+            return True
+        t = ex.get('tests') if isinstance(ex.get('tests'), dict) else {}
+        card = (ex.get('statement') or '') + ''.join(str(o.get('text', '')) for o in (ex.get('options') or t.get('options') or [])
+                                                     if isinstance(o, dict))
+        if len(bare) >= 8 and _overlap(bare, re.sub(r'\s', '', card)) >= 0.6:
+            return True                                 # 把卡片上的题干或选项又抄了一遍
+        names = {m.group(1).split('.')[-1] for m in _IDENT.finditer(s)}
+        if any(n and len(n) > 2 and n not in card for n in names) and re.search(r'函数|返回|变量|输出', s):
+            return True                                 # 讲的是卡片上没有的函数或变量：多半是自己编的另一道题
+    return False
+
+
+def section_line(title: str) -> str:
+    """出题轮回复的固定一句（R16-34）：卡片所属小节的真实名字，不让模型写（模型写过不存在的节名、漏出“›”路径和【n】）。"""
+    t = re.sub(r'【\d{1,2}】', '', (title or '').split(' › ')[-1]).strip().strip('「」《》')
+    return f'这道题出自「{spaced(t)}」。' if t else '这道题在下面的卡片里。'
+
+
+def exercise_reply(reply: str, ex: dict, topic_name: str = '') -> tuple[str, int]:
+    """出题轮的回复（R16-20、R16-33、R16-34）：卡片已经出好，回复固定为“这道题出自「小节名」。”，点名的题型没出成时
+    kind_note 放在前面。导师原来的话一律不留：曾在里面另出一道题（“《另一个标题》……主要原因是什么？”）、写错节名。
+    返回 (回复, 去掉的句数)。"""
+    text, _n = drop_code(reply)
+    dropped = len([s for s in _sents(text.replace('\n', ' ')) if re.sub(r'【\d{1,2}】|\s|[。！？!?]', '', s)])
+    body = section_line(ex.get('section') or topic_name)
+    note = (ex.get('kind_note') or '').strip().rstrip('。')
+    if note:
+        body = f'{note}。{body}'
+    return body, dropped
+
+
+def ask_sentence(s: str, ex: dict | None = None) -> bool:
+    """要学生回答的句子或另一道题（R16-33）：问号结尾、带《标题》、或像题目。"""
+    bare = re.sub(r'【\d{1,2}】|\s', '', s)
+    return bool(bare) and (bare[-1:] in '？?' or bool(re.search(r'《[^》]{1,30}》', bare)) or _questiony(s, ex))
+
+
+_FAIL_TALK = re.compile(r'没出好|没出成|出不了|没能(生成|出)|出题|这道题|题目')
+
+
+def failed_line(topic_name: str = '', focus: str = '', kind: str = '', alt: str = '') -> str:
+    """没出成题时开头的一句（R16-27）：直接说结果和能换的做法。"""
+    what = f'关于{focus}的{kind or "题"}' if focus else (f'{topic_name}这一节' if topic_name else '这一节')
+    head = f'{what}暂时出不了' if focus else f'{what}暂时出不了{kind or "题"}'
+    if kind and alt:                                     # 只在没换过题型时说“可以换××题”（R16-35：几种都试过就不再点题型）
+        return spaced(f'{head}，可以换{alt}，或者换一节。')
+    return spaced(f'{head}，可以换一节，或者直接说哪里不明白。')
+
+
+def failed_reply(reply: str, topic_name: str = '', focus: str = '', kind: str = '', alt: str = '') -> tuple[str, bool]:
+    """出题没成功的一轮（R16-20、R16-26、R16-27）：开头一句直接说结果（“关于默认参数的选择题暂时出不了，可以换判断题，或者换一节。”）。
+    导师的话里有题目的样子、代码块或超过两句就不要；否则留下其中不提出题的一两句讲解。"""
+    text = reply or ''
+    line = failed_line(topic_name, focus, kind, alt)
+    sents = [s for s in _sents(text.replace('\n', ' ')) if s.strip()]
+    keep = ''
+    if '```' not in text and not any(ask_sentence(s) for s in sents) and len(sents) <= 3:
+        keep = ''.join(s for s in sents if not _FAIL_TALK.search(s)).strip()
+    out = line + keep
+    return out, out != text
+
+
+# 讲义里没有的章节和例子（R16-29）
+_LECTURE_CLAIM = re.compile(r'(讲义|课本|教材|书)(里|中|上)?(的)?\s*第\s*[0-9一二三四五六七八九十]+\s*[节章]|翻到\s*第\s*[0-9一二三四五六七八九十]+\s*[节章]'
+                            r'|(讲义|课本|教材)(里|中|上)(的)?(这个|这段|那个|这道)?(例子|示例|代码)')
+_SECTION_NAMED = re.compile(r'第\s*[0-9一二三四五六七八九十]+\s*[节章]\s*[（(]([^）)\n]{1,20})[）)]')
+
+
+def drop_lecture_claims(text: str, sections: list[str], has_lecture: bool) -> tuple[str, int]:
+    """去掉说讲义里有什么、却没有出处的句子（R16-29）：本轮没带讲义时，“讲义第 3 节”“讲义里的这个例子”都去掉；
+    带了讲义时，只去掉“第 N 节（某某）”里的某某不是本轮任何一节的句子。"""
+    def bad(s):
+        if not has_lecture:
+            return bool(_LECTURE_CLAIM.search(s) or _SECTION_NAMED.search(s))
+        for m in _SECTION_NAMED.finditer(s):
+            name = m.group(1).strip()
+            if not any(name in x or (x and x in name) for x in sections if x):
+                return True
+        return False
+    n = 0
+
+    def fix(p):
+        nonlocal n
+        out, k = _drop_sentences(p, bad)
+        n += k
+        return out
+    return _prose(text or '', fix), n
+
+
+# 讲义外的说明写成免责声明（R16-30）
+_NOT_IN = r'讲义(里|中|上)?(并)?(没有?|未)(讲|提到|涉及|介绍|展开|说)'
+_PAREN_NOT_IN = re.compile(r'[（(][^）)\n]*' + _NOT_IN + r'[^）)\n]*[）)]')
+_NOT_IN_BUT = re.compile(r'^(\s*)(其实|不过|另外)?[，,]?\s*' + _NOT_IN + r'[^，,。！？\n]{0,30}[，,]\s*(但|不过)(它|这|这一点|这部分|这些)?(是|属于)?\s*')
+_DEFENSE = re.compile(r'^[^。！？\n]{0,40}(确定|常用|基础|标准|重要|核心|必备|实际)[^。！？\n]{0,12}(行为|特性|知识|用法|内容|概念|规则|写法)[。！？]?\s*$')
+
+
+def trim_disclaimers(text: str) -> tuple[str, int]:
+    """括号里的“讲义里没讲……”整段去掉；“讲义里没讲这部分，但它是……很常用的基础特性。”这类辩解整句去掉；
+    “讲义里没讲 X，但 a is b 比较的是……”只留半句“讲义没讲到这里，”再接后面的内容。"""
+    n = 0
+
+    def fix(p):
+        nonlocal n
+        p2 = _PAREN_NOT_IN.sub('', p)
+        n += p2 != p
+        out = []
+        for sent in _SENT.findall(p2):
+            m = _NOT_IN_BUT.match(sent)
+            if m:
+                rest = sent[m.end():]
+                n += 1
+                if not rest.strip() or _DEFENSE.match(rest):
+                    continue
+                sent = m.group(1) + '讲义没讲到这里，' + rest
+            out.append(sent)
+        return ''.join(out)
+    return _prose(text or '', fix), n
+
+
+def repeated_opener(reply: str, previous: list[str]) -> tuple[str, bool]:
+    """同一段对话里回复的第一句和前面某次回复的第一句一样（R16-21）：去掉这一句。"""
+    sents = _sents((reply or '').lstrip())
+    if len(sents) < 2:
+        return reply, False
+    first = re.sub(r'\W', '', sents[0])
+    if len(first) < 4:
+        return reply, False
+    for p in previous:
+        ps = _sents((p or '').lstrip())
+        if ps and re.sub(r'\W', '', ps[0]) == first:
+            return ''.join(sents[1:]).lstrip(), True
+    return reply, False

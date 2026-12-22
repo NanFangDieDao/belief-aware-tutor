@@ -3,7 +3,8 @@ from fastapi import APIRouter, Depends, Query, Request
 
 from app.api.deps import container, require_role
 from app.core.sse import resume_after, sse_response, with_pings
-from app.schemas.teacher import AuditIn
+
+from app.schemas.teacher import AuditIn, SetupView
 from app.services.auth import Principal
 
 router = APIRouter()
@@ -12,6 +13,13 @@ DATE = r'^\d{4}-\d{2}-\d{2}$'
 FROM = Query(None, alias='from', pattern=DATE, description='北京时间的日期，如 2026-12-10')
 TO = Query(None, pattern=DATE)
 PAGE, SIZE = Query(1, ge=1), Query(20, ge=1, le=100)
+
+
+# ---------------------------------------------------------------- 首次使用（R16-07）
+@router.get('/setup', response_model=SetupView)
+def setup(p: Principal = Depends(staff), c=Depends(container)):
+    """首次使用引导用的计数：每一步做到了没有（R16-07）。"""
+    return c.admin.setup(p)
 
 
 # ---------------------------------------------------------------- 学情（FR-DSH-01~04）

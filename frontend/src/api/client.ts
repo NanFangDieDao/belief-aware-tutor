@@ -24,6 +24,14 @@ type Query = Record<string, string | number | undefined | null>
 let onAuthLost: (() => void) | null = null
 export function setAuthLostHandler(fn: () => void) { onAuthLost = fn }
 
+// 接口没有给出结构化错误时（网关超时、服务重启中、返回了网页）按状态码给一句话
+function fallback(status: number): ApiErrorBody {
+  if (status === 413) return { code: 'E_TOO_LARGE', message: '文件太大，换一个小一点的' }
+  if (status === 404) return { code: 'E_NOT_FOUND', message: '找不到这项内容，可能已被删除' }
+  if (status >= 502 && status <= 504) return { code: 'E_UNAVAILABLE', message: '服务暂时不可用，稍后再试' }
+  return { code: 'E_INTERNAL', message: '出错了，可以重试' }
+}
+
 function url(path: string, query?: Query) {
   const q = query ? Object.entries(query).filter(([, v]) => v !== undefined && v !== null && v !== '') : []
   return API + path + (q.length ? '?' + new URLSearchParams(q.map(([k, v]) => [k, String(v)])).toString() : '')
@@ -45,7 +53,7 @@ export async function request<T>(method: string, path: string, body?: unknown, q
   const type = res.headers.get('content-type') || ''
   const data = type.includes('json') ? await res.json() : await res.text()
   if (!res.ok) {
-    const err = new ApiError(res.status, (data && data.error) || { code: 'E_INTERNAL', message: '出错了，可以重试' })
+    const err = new ApiError(res.status, (data && typeof data === 'object' && data.error) || fallback(res.status))
     if (err.code === 'E_AUTH_REQUIRED' && onAuthLost) onAuthLost()
     throw err
   }
@@ -65,7 +73,7 @@ export function upload<T>(path: string, form: FormData, onProgress?: (p: number)
     xhr.onload = () => {
       const data = xhr.response
       if (xhr.status >= 200 && xhr.status < 300) return resolve(data as T)
-      const err = new ApiError(xhr.status, (data && data.error) || { code: 'E_INTERNAL', message: '出错了，可以重试' })
+      const err = new ApiError(xhr.status, (data && typeof data === 'object' && data.error) || fallback(xhr.status))
       if (err.code === 'E_AUTH_REQUIRED' && onAuthLost) onAuthLost()
       reject(err)
     }

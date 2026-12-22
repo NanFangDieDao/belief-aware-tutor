@@ -90,10 +90,8 @@ def report(kid: int, format: str = 'md', p: Principal = Depends(teacher), c=Depe
 # ---------------------------------------------------------------- 课程配置
 @router.get('/courses/{cid}/config')
 def get_config(cid: int, p: Principal = Depends(require_course_teacher), c=Depends(container)):
-    v = c.admin.get_config(p, cid)
-    if v is None:
-        raise AppError('E_NOT_FOUND', '该课程还没有配置。')
-    return v
+    # 还没有保存过设置时返回 null（R16-16：首次进入导师设置不再出现 404）
+    return c.admin.get_config(p, cid)
 
 
 @router.put('/courses/{cid}/config')

@@ -185,7 +185,7 @@ watch(cid, () => { rename.open = false; resetSubject(); loadScope(); loadKpi() }
               </form>
             </template>
           </PopOver>
-          <span class="dot" aria-hidden="true">·</span>
+          <span v-if="scope && !scope.closed" class="dot" aria-hidden="true">·</span>
           <button class="desc-btn" type="button" data-test="course-scope-line" @click="setTab('scope')">
             <span v-if="!scope" class="skel s-skel" />
             <span v-else-if="scope.closed" class="pill muted">不开放</span>

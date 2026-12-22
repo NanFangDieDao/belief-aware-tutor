@@ -18,8 +18,8 @@ const routes: RouteRecordRaw[] = [
   { path: '/learn/session/:sid', redirect: (to) => `/learn/c/${to.params.sid}` },
   // 教师端（DOC-04 6.1，U11-03）：学情、对话记录、学生、课程、设置
   { path: '/teach', component: () => import('@/views/teach/InsightsPage.vue'), meta: { roles: ['teacher'] } },
-  { path: '/teach/students', component: () => import('@/views/teach/StudentsPage.vue'), meta: { roles: ['teacher'] } },
-  { path: '/teach/conversations', component: () => import('@/views/teach/ConversationsPage.vue'), meta: { roles: ['teacher'] } },
+  { path: '/teach/students', component: () => import('@/views/teach/StudentsPage.vue'), meta: { roles: ['teacher'], course: { title: '学生', icon: 'people' } } },
+  { path: '/teach/conversations', component: () => import('@/views/teach/ConversationsPage.vue'), meta: { roles: ['teacher'], course: { title: '对话记录', icon: 'bubble' } } },
   { path: '/teach/conversations/:cid', component: () => import('@/views/teach/ConversationPage.vue'), meta: { roles: ['teacher'], back: { to: '/teach/conversations', label: '对话记录' } } },
   // 1.x 教学页面地址重定向到新位置
   { path: '/teach/events', redirect: { path: '/teach/conversations', query: { rewritten: '1' } } },
@@ -37,14 +37,14 @@ const routes: RouteRecordRaw[] = [
   // 学生：名单、班级、账号
   { path: '/teach/students/groups', component: () => import('@/views/teach/students/GroupsPage.vue'), meta: { roles: ['teacher'] } },
   { path: '/teach/students/accounts', component: () => import('@/views/teach/students/AccountsPage.vue'), meta: { roles: ['teacher'] } },
-  { path: '/teach/students/:uid', component: () => import('@/views/teach/StudentPage.vue'), meta: { roles: ['teacher'], back: { to: '/teach/students', label: '学生' } } },
+  { path: '/teach/students/:uid', component: () => import('@/views/teach/StudentPage.vue'), meta: { roles: ['teacher'], back: { to: '/teach/students', label: '学生' }, course: { title: '学生', icon: 'people' } } },
   // 设置：模型与体检、数据导出、教师账号
   { path: '/teach/settings', redirect: '/teach/settings/models' },
   { path: '/teach/settings/models', component: () => import('@/views/teach/settings/ModelsPage.vue'), meta: { roles: ['teacher'] } },
   { path: '/teach/settings/checkups/:kid', component: () => import('@/views/teach/settings/CheckupPage.vue'), meta: { roles: ['teacher'], back: { to: '/teach/settings/models', label: '模型与体检' } } },
   { path: '/teach/settings/compare', component: () => import('@/views/teach/settings/ComparePage.vue'), meta: { roles: ['teacher'], back: { to: '/teach/settings/models', label: '模型与体检' } } },
   { path: '/teach/settings/teachers', component: () => import('@/views/teach/settings/TeachersPage.vue'), meta: { roles: ['teacher'] } },
-  { path: '/teach/settings/export', component: () => import('@/views/teach/settings/ExportPage.vue'), meta: { roles: ['teacher'] } },
+  { path: '/teach/settings/export', component: () => import('@/views/teach/settings/ExportPage.vue'), meta: { roles: ['teacher'], course: { title: '数据导出', icon: 'download' } } },
   { path: '/teach/settings/people', redirect: '/teach/students/accounts' },
   // 1.x 管理端地址重定向到新位置
   { path: '/admin', redirect: '/teach/settings/models' },
@@ -76,4 +76,28 @@ router.beforeEach(async (to) => {
   const cid = to.path.startsWith('/teach/courses/') ? Number(to.params.cid) : NaN
   if (cid && cid !== auth.course?.id && auth.me.courses.some((c) => c.id === cid)) auth.selectCourse(cid)
   return true
+})
+
+// 网页标题（R16-08）：按所在页面给出“页面 · 课程辅导”，与侧栏名称一致
+const TITLES: [RegExp, string][] = [
+  [/^\/login/, '登录'],
+  [/^\/learn\/progress/, '学习进度'],
+  [/^\/learn/, '对话'],
+  [/^\/teach\/students\/groups/, '班级'],
+  [/^\/teach\/students\/accounts/, '学生账号'],
+  [/^\/teach\/students/, '学生'],
+  [/^\/teach\/conversations/, '对话记录'],
+  [/^\/teach\/courses\/\d+\/lectures/, '讲义'],
+  [/^\/teach\/courses/, '课程'],
+  [/^\/teach\/settings\/checkups/, '体检报告'],
+  [/^\/teach\/settings\/compare/, '对比体检'],
+  [/^\/teach\/settings\/models/, '模型与体检'],
+  [/^\/teach\/settings\/teachers/, '教师账号'],
+  [/^\/teach\/settings\/export/, '数据导出'],
+  [/^\/teach$/, '学情'],
+]
+router.afterEach((to) => {
+  const notFound = to.matched.some((r) => r.path === '/:pathMatch(.*)*')
+  const hit = notFound ? '页面不存在' : TITLES.find(([re]) => re.test(to.path))?.[1]
+  document.title = hit ? `${hit} · 课程辅导` : '课程辅导'
 })

@@ -156,7 +156,7 @@ def test_practice_judge_choice_and_fill():
     assert (j['passed'], j['total']) == (2, 2)
     j = PR.judge(None, 'fill', ex['statement'], ex['tests'], ['重量', ''])
     assert (j['passed'], j['total']) == (0, 2) and '应为“质量”' in j['detail'] and j['results'][0]['name'] == '第 1 空'
-    assert PR.summary('填一填', 'fill', j) == '（我提交了练习《填一填》：填对 0/2）'
+    assert PR.summary('填一填', 'fill', j) == '提交了练习《填一填》：填对 0/2'
     # TC-169（R8-11）：结果用词
     assert PR.result_text('choice', 1, 1) == '答对了' and PR.result_text('choice', 0, 1) == '没选对'
     assert PR.result_text('fill', 1, 1) == '填对了' and PR.result_text('fill', 0, 1) == '没填对'

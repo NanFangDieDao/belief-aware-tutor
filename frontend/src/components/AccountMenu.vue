@@ -31,7 +31,7 @@ async function logout() {
   close()
   await auth.logout(() => router.push('/login'))
 }
-// 版本号（构建时的 git 短哈希，或部署时的 BAT_VERSION）放在账号菜单最下面（W12-07）
+// 版本号（package.json 的产品版本，或部署时的 BAT_VERSION）放在账号菜单最下面（W12-07、R16-08）
 const VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : ''
 </script>
 

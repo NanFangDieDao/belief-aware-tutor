@@ -40,7 +40,7 @@ def test_once_prune_restore(st, tmp_path):
     with gzip.open(f) as g, open(tmp_path / 'x.db', 'wb') as h:
         h.write(g.read())
     assert rows(tmp_path / 'x.db') == 1000
-    left = sorted(os.listdir(old))
+    left = sorted(f for f in os.listdir(old) if f.endswith('.db.gz'))
     assert len(left) == 3 and B.has_today(st)          # 20 天与 14 天前的被删，13 天前的保留
     with sqlite3.connect(st.db_path) as c:
         c.execute('DELETE FROM t')
@@ -64,3 +64,27 @@ def test_next_run():
     now = dt.datetime(2026, 12, 3, 3, 0, tzinfo=B.BJ)
     assert B.next_run('04:00', now) == dt.datetime(2026, 12, 3, 4, 0, tzinfo=B.BJ)
     assert B.next_run('04:00', now.replace(hour=5)) == dt.datetime(2026, 12, 4, 4, 0, tzinfo=B.BJ)
+
+
+def test_files_backup_links_unchanged(st, tmp_path):
+    """R16-09：讲义文件每天备份；没变的文件用硬链接，超过保留天数的文件备份一起清掉，可以整目录恢复。"""
+    lec = tmp_path / 'lectures' / '3'
+    lec.mkdir(parents=True)
+    (lec / '1.pdf').write_bytes(b'%PDF-1 a')
+    B.once(st, stamp='20991230-040000')
+    (lec / '2.md').write_text('# 第二版')
+    B.once(st, stamp='20991231-040000')
+    d = os.path.join(st.backup_dir, 'daily')
+    a, b = os.path.join(d, 'files-20991230-040000'), os.path.join(d, 'files-20991231-040000')
+    assert os.path.isfile(os.path.join(b, 'lectures', '3', '2.md'))
+    assert os.stat(os.path.join(a, 'lectures', '3', '1.pdf')).st_ino == os.stat(os.path.join(b, 'lectures', '3', '1.pdf')).st_ino
+    old = os.path.join(d, 'files-20200101-040000')
+    os.makedirs(old)
+    B.prune(st)
+    assert not os.path.exists(old) and os.path.isdir(b)
+    (lec / '1.pdf').write_bytes(b'broken')
+    with pytest.raises(SystemExit):
+        B.restore_files(st, b, yes=False)
+    B.restore_files(st, b, yes=True)
+    assert (lec / '1.pdf').read_bytes() == b'%PDF-1 a'
+    assert any(n.startswith('lectures.before-restore-') for n in os.listdir(st.data_dir))

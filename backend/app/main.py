@@ -4,6 +4,7 @@
 """
 import contextlib
 import logging
+import mimetypes
 import os
 import time
 import uuid
@@ -11,9 +12,9 @@ import uuid
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
-from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app import __version__
 from app.api.routes import admin, auth, lecture, scope, tasks, teacher, tutor
 from app.container import Container
 from app.core.errors import AppError
@@ -41,7 +42,7 @@ def create_app(settings: Settings | None = None, container: Container | None = N
 
     # 接口文档默认关闭，开发时设 BAT_API_DOCS=1 打开（ADV-07）
     docs = settings.api_docs
-    app = FastAPI(title='信念感知编程辅导智能体', version='0.1.0', lifespan=lifespan,
+    app = FastAPI(title='课程辅导', version=__version__, lifespan=lifespan,
                   docs_url=f'{API}/docs' if docs else None, openapi_url=f'{API}/openapi.json' if docs else None, redoc_url=None)
 
     @app.middleware('http')
@@ -88,23 +89,50 @@ def create_app(settings: Settings | None = None, container: Container | None = N
     return app
 
 
+for _ext, _type in (('.js', 'text/javascript'), ('.mjs', 'text/javascript'), ('.css', 'text/css'), ('.svg', 'image/svg+xml'),
+                    ('.woff2', 'font/woff2'), ('.woff', 'font/woff'), ('.ttf', 'font/ttf'), ('.json', 'application/json')):
+    mimetypes.add_type(_type, _ext)
+
+
 def _mount_frontend(app, dist):
-    """托管前端构建结果；前端路由（/learn、/teach、/admin 等）一律返回 index.html。"""
+    """托管前端构建结果；前端路由（/learn、/teach、/admin 等）一律返回 index.html。
+
+    第 16 轮 R16-10：/assets 下的文件名带内容哈希，按一年缓存；构建时已生成 .br 与 .gz，
+    浏览器支持时直接发压缩好的文件（HTTP 下浏览器只接受 gzip，HTTPS 下优先 br）。index.html 每次都向服务器确认。
+    """
     index = os.path.join(dist, 'index.html')
     if not os.path.isfile(index):
         return
-    if os.path.isdir(os.path.join(dist, 'assets')):
-        app.mount('/assets', StaticFiles(directory=os.path.join(dist, 'assets')), name='assets')
+    root = os.path.realpath(dist)
+    assets = os.path.join(root, 'assets')
+
+    def send(f, request, cache):
+        accept = request.headers.get('accept-encoding', '')
+        headers = {'Cache-Control': cache, 'Vary': 'Accept-Encoding'}
+        media = mimetypes.guess_type(f)[0] or 'application/octet-stream'
+        for enc, ext in (('br', '.br'), ('gzip', '.gz')):
+            if enc in accept and os.path.isfile(f + ext):
+                return FileResponse(f + ext, media_type=media, headers={**headers, 'Content-Encoding': enc})
+        return FileResponse(f, media_type=media, headers=headers)
+
+    def inside(f, base):
+        return os.path.isfile(f) and os.path.commonpath([base, os.path.realpath(f)]) == base   # ADV-09
+
+    @app.get('/assets/{path:path}', include_in_schema=False)
+    async def asset(path: str, request: Request):
+        f = os.path.join(assets, path)
+        if not inside(f, os.path.realpath(assets)):
+            raise StarletteHTTPException(404)
+        return send(f, request, 'public, max-age=31536000, immutable')
 
     @app.get('/{path:path}', include_in_schema=False)
-    async def spa(path: str):
+    async def spa(path: str, request: Request):
         if path.startswith('api/'):
             raise AppError('E_NOT_FOUND')
         f = os.path.join(dist, path)
-        root = os.path.realpath(dist)
-        if path and os.path.isfile(f) and os.path.commonpath([root, os.path.realpath(f)]) == root:   # ADV-09
-            return FileResponse(f)
-        return FileResponse(index)
+        if path and inside(f, root):
+            return send(f, request, 'public, max-age=3600')
+        return send(index, request, 'no-cache')
 
 
 def __getattr__(name):

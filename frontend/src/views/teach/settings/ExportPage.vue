@@ -73,13 +73,13 @@ const leftText = (r: Row) => {
 const leftPct = (r: Row) => Math.min(100, (100 * left(r)) / (24 * 3600e3))
 const ready = computed(() => rows.value?.filter((r) => r.status === 'done').length ?? 0)
 const FILES = [
-  { f: 'conversations.jsonl', t: '对话', d: '每段对话一行：学生编号、开始时间、所用模型' },
-  { f: 'turns.jsonl', t: '轮次', d: '学生说的话、导师的回复和每一步的检查记录' },
-  { f: 'retrievals.jsonl', t: '讲义片段', d: '每一轮查阅了哪些讲义段落' },
-  { f: 'events.jsonl', t: '核对记录', d: '初稿哪里有问题、怎么改的' },
-  { f: 'exercises.jsonl', t: '练习', d: '题目、隐藏测试、参考解答和每次提交' },
-  { f: 'llm_calls.jsonl', t: '模型调用', d: '用途、模型、用时和令牌数，不含提示词与回复' },
-  { f: 'kb_versions.jsonl', t: '知识点', d: '对话所用讲义知识的快照' },
+  { f: 'conversations.jsonl', t: '对话', d: '每段对话一条：哪位学生、什么时候开始、用的哪个模型' },
+  { f: 'turns.jsonl', t: '轮次', d: '学生每次说的话、导师的回复，以及回复前的核对情况' },
+  { f: 'retrievals.jsonl', t: '讲义片段', d: '导师每次回答参考了讲义的哪几段' },
+  { f: 'events.jsonl', t: '核对记录', d: '导师初稿里发现的问题，以及最后怎么改的' },
+  { f: 'exercises.jsonl', t: '练习', d: '出过的练习题、判分用的测试、参考答案和学生每次的作答' },
+  { f: 'llm_calls.jsonl', t: '模型调用', d: '每次调用模型的用途、耗时和用量，不含对话内容' },
+  { f: 'kb_versions.jsonl', t: '讲义存档', d: '对话发生时所用讲义内容的存档' },
 ]
 </script>
 

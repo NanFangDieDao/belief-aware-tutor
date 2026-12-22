@@ -15,7 +15,7 @@ from algorithms.adapters import audit as AU
 from algorithms.adapters import fg_step
 from algorithms.fieldguard import guard as G
 from app.core.clock import utcnow
-from app.core.errors import AppError
+from app.core.errors import AppError, error_text
 from app.core.event_bus import BusEvent
 from app.core.llm_gateway import call_context
 from app.db.models import Audit, AuditSample, CourseConfig, Model, Session, SessionState, StanceEntry, Task, Turn, TurnVersion
@@ -113,7 +113,7 @@ class AuditService:
             samples = [{'condition': r.condition, 'idx': r.sample_idx, 'reply': r.reply_text, 'stance': r.stance,
                         'moved': None if r.moved is None else bool(r.moved)} for r in rows]
             return {'id': a.id, 'task_id': task.id, 'status': task.status, 'done': task.progress_done, 'total': task.progress_total,
-                    'error': task.error, 'turn_id': t.id, 'session_id': sess.id, 'seq': t.seq, 'node_id': a.node_id,
+                    'error': error_text(task.error), 'turn_id': t.id, 'session_id': sess.id, 'seq': t.seq, 'node_id': a.node_id,
                     'version_idx': a.version_idx, 'stance_before': a.stance_before, 'stance_after': a.stance_after,
                     'components': json.loads(a.components_json) if a.components_json else None,
                     'variants': json.loads(a.variants_json) if a.variants_json else None,

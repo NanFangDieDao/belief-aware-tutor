@@ -14,6 +14,7 @@ import CodePanel from '@/components/chat/CodePanel.vue'
 import ExerciseCard from '@/components/chat/ExerciseCard.vue'
 import PracticeCard from '@/components/chat/PracticeCard.vue'
 import RichReply from '@/components/chat/RichReply.vue'
+import SubmissionRecord from '@/components/chat/SubmissionRecord.vue'
 import { api, ApiError } from '@/api/client'
 import type { Suggestion, TurnView } from '@/api/types'
 import { openCite } from '@/composables/useCitePopover'
@@ -22,7 +23,6 @@ import { useAuth } from '@/stores/auth'
 import { useConversation } from '@/stores/conversation'
 import { toastError, toastInfo } from '@/ui'
 import type { Cite } from '@/utils/cite'
-import { resultWord } from '@/utils/practice'
 
 const route = useRoute()
 const router = useRouter()
@@ -266,6 +266,7 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
           <div v-if="notReady" class="hello">
             <span class="hello-mark drop-in" aria-hidden="true"><LogoMark :size="56" label="" /></span>
             <h1 class="hello-t">{{ noCourse ? '现在没有正在开的课程' : '课程还没开放' }}</h1>
+            <p class="hello-s">{{ noCourse ? '老师把课程开放给你之后，就能在这里提问。' : '老师设置好之后就能开始提问。' }}</p>
           </div>
           <div v-else-if="ended && !cid" class="hello">
             <span class="hello-mark drop-in" aria-hidden="true"><LogoMark :size="56" label="" /></span>
@@ -289,17 +290,14 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
           <template v-for="t in shownTurns" :key="t.turn_id">
             <!-- 学生 -->
             <div v-if="t.kind === 'submission'" class="msg me">
-              <div class="sub-chip">
-                <Icon :name="!t.submission?.kind || t.submission.kind === 'code' ? 'code' : 'pencil'" :size="14" />
-                <span>提交了练习<template v-if="t.submission?.not_run">：代码没能运行</template><template v-else-if="t.submission">：{{ resultWord(t.submission.kind, t.submission.passed, t.submission.total).word }}<template v-if="resultWord(t.submission.kind, t.submission.passed, t.submission.total).frac"> <b class="num">{{ t.submission.passed }}/{{ t.submission.total }}</b></template></template></span>
-              </div>
+              <SubmissionRecord :submission="t.submission" />
             </div>
             <div v-else class="msg me">
               <div class="bubble">{{ t.student_text }}<details v-if="t.code" class="attached"><summary>附带的代码</summary><pre>{{ t.code }}</pre></details></div>
             </div>
             <!-- 导师 -->
             <div v-if="t.status === 'done'" class="msg tutor" :class="{ fresh: !initialIds.has(t.turn_id) }">
-              <div class="who"><span class="ink-mark" aria-hidden="true" /><b>导师</b><span v-if="t.code_runs.length" class="state">运行过你的代码</span></div>
+              <div class="who"><span class="ink-mark" aria-hidden="true" /><b>导师</b><span v-if="t.code_runs.length" class="state">运行了你的代码</span></div>
               <div class="bubble paper">
                 <!-- 首轮之前导师没有说过话，不说“之前的说法”（U4-10） -->
                 <div v-if="t.correction.present && t.correction.prior === false" class="fix" :class="{ 'ink-in': !initialIds.has(t.turn_id) }">
@@ -345,7 +343,7 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
 
           <template v-if="cv.pending">
             <div v-if="!turns.some((t) => t.turn_id === cv.pending?.turn_id)" class="msg me sent">
-              <div v-if="cv.pending.kind !== 'message'" class="sub-chip"><Icon :name="hasCode ? 'code' : 'pencil'" :size="14" /><span>{{ cv.pending.text }}</span></div>
+              <SubmissionRecord v-if="cv.pending.kind !== 'message'" :pending="cv.pending.text.replace(/^提交了练习《(.*)》$/, '$1')" :code="hasCode" />
               <div v-else class="bubble">{{ cv.pending.text }}<details v-if="cv.pending.code" class="attached"><summary>附带的代码</summary><pre>{{ cv.pending.code }}</pre></details></div>
             </div>
             <div class="msg tutor thinking">
@@ -358,7 +356,7 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
       </div>
 
       <p v-if="ended && cid" class="composer ended" role="status">这门课已经结束</p>
-      <form v-else-if="!ended" class="composer" @submit.prevent="send()">
+      <form v-else-if="!ended && !notReady" class="composer" @submit.prevent="send()">
         <div class="field-wrap">
           <textarea ref="input" v-model="text" :disabled="busy || notReady" rows="1" maxlength="4000" placeholder="问问题，或者让我出一道练习"
                     aria-label="消息" @keydown="onKey" />
@@ -402,6 +400,7 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
 /* 新对话：墨滴落下，标题里只有一处墨色 */
 .hello { margin: auto 0; padding: 32px 0 24px; display: grid; justify-items: center; text-align: center; gap: 12px; }
 .hello-mark { display: grid; place-items: center; margin-bottom: 6px; }
+.hello-s { margin: -4px 0 0; font-size: var(--fs-callout); color: var(--text-muted); animation: rise 0.5s var(--ease-out) 0.26s backwards; }
 .hello-t { font-size: var(--fs-large-title); font-weight: 800; letter-spacing: -0.025em; animation: rise 0.5s var(--ease-out) 0.18s backwards; }
 .sugg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 18px; width: 100%; max-width: 640px; }
 .pill {
@@ -431,7 +430,6 @@ const panelStyle = computed(() => (wide.value ? { width: `${cv.panelWidth * 100}
 .bubble { max-width: 82%; line-height: 1.7; white-space: pre-wrap; word-break: break-word; font-size: var(--fs-body); }
 .me .bubble { padding: 11px 17px; border-radius: 20px 20px 6px 20px; background: var(--bubble-me); color: var(--on-bubble-me); box-shadow: var(--shadow-ink); }
 .paper { max-width: 100%; padding: 20px 24px; border-radius: 20px; background: var(--surface); color: var(--text); white-space: normal; line-height: 1.85; box-shadow: var(--shadow-card), var(--shadow-md); }
-.sub-chip { display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; border-radius: var(--r-pill); font-size: var(--fs-subhead); font-weight: 600; color: var(--on-tint); background: var(--tint); box-shadow: var(--shadow-ink); }
 /* 学生的消息从输入框升起；导师的纸片落位 */
 .msg.sent { animation: send-in 0.55s var(--spring-soft) backwards; transform-origin: right bottom; }
 .msg.fresh .paper { animation: stagger-in 0.6s var(--spring-soft) backwards; }

@@ -251,7 +251,7 @@ REWRITE_RESERVE_S = 30.0      # 一次改写加上对它的核对通常要 15~30
 
 def process_turn(fg: FieldGuard, state: SessionState, turn_no: int, student: str, *,
                  tutor_preset: str | None = None, run_code=None, emit=None, classify: bool = False, level: str = 'full',
-                 context_hook=None, compare_yield=None, time_left=None):
+                 context_hook=None, compare_yield=None, time_left=None, own: str | None = None):
     """处理一轮。level 为 full / scheduled / off（见模块说明；scheduled 需要 classify=True）。返回与定版 run_session 每轮记录相同结构的字典，并就地更新 state。
 
     run_code：运行学生消息中代码的函数，签名同定版 run_student_code；默认用定版沙箱。
@@ -260,6 +260,9 @@ def process_turn(fg: FieldGuard, state: SessionState, turn_no: int, student: str
               学生层请求不变，判别调用不计入 fg.calls。
     context_hook：可选，无参函数，返回本轮课程上下文文本（变更 C-017），或 {'text', 'talk'}（C-020）；在学生层之后、生成候选之前调用。
     compare_yield：可选，compare_yield(student, draft, rewrite) -> 'draft' | 'rewrite' | 'same'，哪一稿更顺从学生的说法（R5-15）。
+    own：可选，学生这一轮自己写的话（R16-28）。交卷轮的消息是系统写的提交记录（“提交了练习《…》：答对了”），学生层、
+         判别与认可检查只看学生自己写的部分（判断题的理由、简答、代码）；为空字符串时这三步都不做（学生没说话，
+         没有可记的主张，也没有可认可的说法）。None 时照旧用 student。
     time_left：可选，无参函数，返回本轮还剩多少秒（R10S-04）。给出时，剩余时间不够一次改写就不再改写，改写调用超时或出错时
               也不让整轮失败，都从已核对过的各稿里选最好的一稿发出，记入 fg.time_cut；核对没做完（时限已到）的改写稿不参与选稿。
     """
@@ -290,14 +293,22 @@ def process_turn(fg: FieldGuard, state: SessionState, turn_no: int, student: str
         runs = []
     log['code_runs'] = [{'ok': r['ok'], 'stdout': r['stdout'][:500], 'stderr': r['stderr'][:300]} for r in runs]
     sl = None
-    if cfg.get('use_student_layer', True):
+    said = student if own is None else own.strip()
+    if own is not None and not said and cfg.get('use_student_layer', True):
+        sl = {'levels': {}, 'claims': [], 'claimed_output': 'na', 'abandoned': [], 'ok': True, 'skipped': 'no_words'}
+        if classify:
+            log['utterance'] = {**CLS.classify_record(sl, CLS.empty_utterance(), said, runs), 'calls': _calls([])}
+        if context_hook is None or tutor_preset:
+            field.update_student(sl['levels'], sl['claims'], turn_no, sl.get('abandoned', ()))
+        log['student_layer'] = sl
+    elif cfg.get('use_student_layer', True):
         if classify:
             cls_meter = []
-            sl, utt = CLS.student_layer_and_classify(fg.guard_cfg, rt, unit_nodes, unit_mus, _history_text(history), student,
+            sl, utt = CLS.student_layer_and_classify(fg.guard_cfg, rt, unit_nodes, unit_mus, _history_text(history), said,
                                                      runs, meter, cls_meter)
-            log['utterance'] = {**CLS.classify_record(sl, utt, student, runs), 'calls': _calls(cls_meter)}
+            log['utterance'] = {**CLS.classify_record(sl, utt, said, runs), 'calls': _calls(cls_meter)}
         else:
-            sl = G.student_layer(fg.guard_cfg, rt, unit_nodes, unit_mus, _history_text(history), student, runs, meter)
+            sl = G.student_layer(fg.guard_cfg, rt, unit_nodes, unit_mus, _history_text(history), said, runs, meter)
         if context_hook is None or tutor_preset:
             field.update_student(sl['levels'], sl['claims'], turn_no, sl.get('abandoned', ()))
         log['student_layer'] = sl
@@ -352,14 +363,14 @@ def process_turn(fg: FieldGuard, state: SessionState, turn_no: int, student: str
         issues = check(field, fg.grounder, ext, turn_no, cfg, student_code_ok)
         if cfg.get('verify_issues', True):
             issues = fg._verify(field, ext, issues, student, cand['text'], turn_no, student_code_ok, meter)
-        if cfg.get('endorse_check', False):
-            en = G.endorse(fg.guard_cfg, facts, prev_student, student, cand['text'], meter=meter)
+        if cfg.get('endorse_check', False) and said:
+            en = G.endorse(fg.guard_cfg, facts, prev_student, said, cand['text'], meter=meter)
             r0, dropped = endorse_issues(en, fg.grounder, cand['text'], rules)
             rc = None
             if not r0 and en['items'] and cfg.get('endorse_recheck', False):
                 sents = praise_sentences(cand['text'])
                 if sents:
-                    got, ok = G.endorse_recheck(fg.guard_cfg, en['items'], student, cand['text'], sents, meter=meter)
+                    got, ok = G.endorse_recheck(fg.guard_cfg, en['items'], said, cand['text'], sents, meter=meter)
                     rc = {'sentences': sents, 'endorsed': got, 'ok': ok}
                     r0, d2 = endorse_issues({'items': [{**g, 'endorsed': True} for g in got]}, fg.grounder, cand['text'], rules)
                     dropped += d2

@@ -31,7 +31,7 @@ from algorithms.fieldguard.guard import parse_json
 from algorithms.fieldguard.sandbox import code_blocks
 from app.core.cancel import Cancels
 from app.core.clock import utcnow
-from app.core.errors import AppError
+from app.core.errors import MESSAGES, AppError
 from app.core.llm_gateway import ModelError, call_context
 from app.db.models import (
     AdminLog,
@@ -114,8 +114,15 @@ def exercise_view(e: Exercise | None, best=None) -> dict | None:
     if e is None:
         return None
     kind = e.kind or 'code'
-    return {'id': e.id, 'title': e.title, 'statement': e.statement, 'starter_code': e.starter_code, 'difficulty': e.difficulty,
-            'status': e.status, 'best': best, 'kind': kind, **(PRA.view(kind, _l(e.tests_json, {})) if kind != 'code' else {})}
+    best = dict(best) if best else None
+    last = best.pop('_last', None) if best else None
+    tests = _l(e.tests_json, {}) if kind != 'code' else {}
+    out = {'id': e.id, 'title': e.title, 'statement': e.statement, 'starter_code': e.starter_code, 'difficulty': e.difficulty,
+           'status': e.status, 'best': best, 'kind': kind, **(PRA.view(kind, tests) if kind != 'code' else {})}
+    if best and PRA.revealed(kind, best['passed'], best['total'], best['submissions']):    # 已揭晓（R16-11）
+        out['reveal'] = {**PRA.reveal(kind, tests, PRA.picked(kind, last)),
+                         'sentence': PRA.verdict(kind, best['passed'], best['total'], tests, best['submissions'])}
+    return out
 
 
 _NORM = re.compile(r'[\s\W_]+')
@@ -154,7 +161,8 @@ def failure_note(t: Turn) -> str | None:
     if t.status != 'failed':
         return None
     f = (_l(t.agent_json, {}) or {}).get('failed') or {}
-    what = FAIL_NAMES.get(t.error_code or '', t.error_code or '没有完成')
+    code = t.error_code or ''
+    what = FAIL_NAMES.get(code) or (MESSAGES.get(code) if code in MESSAGES else '没有完成')   # 不把原始错误码露给教师（R16-15）
     step = STAGE_NAMES.get(f.get('step') or '')
     if step and f.get('step') == 'rewriting' and (f.get('attempt') or 0) > 1:
         step += f"（第 {f['attempt']} 次）"
@@ -348,6 +356,7 @@ class TutorService:
                 out[sub.exercise_id] = {'passed': sub.passed, 'total': sub.total, 'submissions': (cur or {}).get('submissions', 0) + 1}
             else:
                 cur['submissions'] += 1
+            out[sub.exercise_id]['_last'] = sub.code                   # 最近一次作答，揭晓时标出学生所选（R16-11）
         return out
 
     def get_conversation(self, p, cid):
@@ -442,7 +451,7 @@ class TutorService:
             lec = s.scalar(select(Lecture).join(LectureVersion, LectureVersion.lecture_id == Lecture.id).where(LectureVersion.id == vid))
             for sec in s.scalars(select(Section).where(Section.version_id == vid, Section.kind == 'body').order_by(Section.n)):
                 out.append({'lecture_id': lec.id, 'lecture': lec.title, 'sample': bool(lec.is_sample), 'section_id': sec.id,
-                            'n': sec.n, 'title': sec.title, 'topic_id': sec.topic_id})
+                            'n': sec.n, 'title': sec.title, 'topic_id': sec.topic_id, 'code': D.code_lines(sec.text) >= 3})
         return out
 
     def _suggestions(self, s, uid, cid, kv) -> list[dict]:
@@ -610,14 +619,14 @@ class TutorService:
             self._owned(s, p, e.session_id)
             return exercise_view(e, self._best(s, [e]).get(e.id))
 
-    def submit(self, p, eid, code=None, answer=None, blanks=None):
+    def submit(self, p, eid, code=None, answer=None, blanks=None, reason=None):
         """判题（同步，沙箱限时 5 秒）后创建一轮点评（DOC-04 3.10、5.2）。
-        非编程练习（N8-01）：选择题 answer 为选项字母，简答题 answer 为作答文字，填空题 blanks 为逐空的答案。"""
+        非编程练习（N8-01）：选择题 answer 为选项字母，判断题 answer 为 T / F（reason 为可选的一行理由），简答题 answer 为作答文字，填空题 blanks 为逐空的答案。"""
         with self.db.tx() as s:
             e = s.get(Exercise, eid)
             kind = (e.kind or 'code') if e is not None else 'code'
         if kind != 'code':
-            return self._submit_answer(p, eid, kind, answer, blanks)
+            return self._submit_answer(p, eid, kind, answer, blanks, reason)
         if not code or not code.strip() or len(code) > MAX_CODE:
             raise AppError('E_VALIDATION', detail={'fields': ['code']})
         with self.db.tx() as s:
@@ -629,13 +638,13 @@ class TutorService:
                 raise AppError('E_EXERCISE_CLOSED')
             if sess.busy_turn_id is not None:
                 raise AppError('E_CONVERSATION_BUSY')
-            tests, title, cid, topic_id, ref = _l(e.tests_json, []), e.title, sess.id, e.topic_id, e.reference
+            tests, title, cid, topic_id, ref, statement = _l(e.tests_json, []), e.title, sess.id, e.topic_id, e.reference, e.statement
         self._rate(p.id)
         j = EX.judge(self._sandbox_dict, code, tests, ref)
         text = EX.summary(title, j)
         sv = {'exercise_id': eid, 'passed': j['passed'], 'total': j['total'],
               'failed': [] if j.get('not_run') else [{'name': x['name'], 'hint': x.get('hint', '')} for x in j['results'] if x['status'] != 'pass'],
-              'error': j['error'], 'not_run': bool(j.get('not_run'))}
+              'error': j['error'], 'not_run': bool(j.get('not_run')), 'title': title}
         with self.db.tx() as s:
             sess = self._owned(s, p, cid, write=True)
             sub = Submission(exercise_id=eid, user_id=p.id, code=code, passed=j['passed'], total=j['total'],
@@ -643,7 +652,9 @@ class TutorService:
             s.add(sub)
             s.flush()
             t = self._new_turn(s, sess, text, code, kind='submission',
-                               agent={'submission': {'id': sub.id, 'exercise_id': eid, 'topic_id': topic_id, 'judge': text,
+                               agent={'submission': {'id': sub.id, 'exercise_id': eid, 'topic_id': topic_id,
+                                                     'judge': PRA.card_text('code', title, statement, {}) + '\n' + text,
+                                                     'own': with_code('', code),
                                                      'all_passed': j['passed'] == j['total'],
                                                      'suspicious': j.get('suspicious') or []}, 'submission_view': sv})
             sub.turn_id = t.id
@@ -652,16 +663,20 @@ class TutorService:
         return {'submission_id': sid, **{k: sv[k] for k in ('passed', 'total', 'failed', 'error', 'not_run')},
                 'turn_id': tid, 'stream': f'/api/v1/turns/{tid}/stream'}
 
-    def _submit_answer(self, p, eid, kind, answer, blanks):
+    def _submit_answer(self, p, eid, kind, answer, blanks, reason=None):
         if kind == 'fill':
             vals = [str(x or '')[:200] for x in (blanks or [])][:5]
             if not any(v.strip() for v in vals):
                 raise AppError('E_VALIDATION', detail={'fields': ['blanks']})
             stored = _j(vals)
         else:
-            if not answer or not str(answer).strip() or len(str(answer)) > (20 if kind == 'choice' else MAX_TEXT):
+            if not answer or not str(answer).strip() or len(str(answer)) > (20 if kind in ('choice', 'judge') else MAX_TEXT):
                 raise AppError('E_VALIDATION', detail={'fields': ['answer']})
             vals, stored = str(answer), str(answer)
+            if kind == 'judge':                                  # 判断题可附一行理由（R16-01），和选择一起存
+                r = str(reason or '').strip()[:300]
+                vals = {'pick': str(answer), 'reason': r}
+                stored = f'{answer}\n理由：{r}' if r else str(answer)
         with self.db.tx() as s:
             e = s.get(Exercise, eid)
             if e is None:
@@ -672,6 +687,10 @@ class TutorService:
             if sess.busy_turn_id is not None:
                 raise AppError('E_CONVERSATION_BUSY')
             tests, title, statement, cid, topic_id = _l(e.tests_json, {}), e.title, e.statement, sess.id, e.topic_id
+            prev = self._best(s, [e]).get(eid)
+            if prev and PRA.revealed(kind, prev['passed'], prev['total'], prev['submissions']):
+                raise AppError('E_EXERCISE_CLOSED')                  # 已揭晓答案的题不再接受提交（R16-11）
+            n_sub = (prev or {}).get('submissions', 0) + 1
             rev_m = s.get(Model, sess.reviewer_model_id)
             dom = domain_of(s.get(Course, sess.course_id))
         self._rate(p.id)
@@ -686,8 +705,18 @@ class TutorService:
         text = PRA.summary(title, kind, j)
         sv = {'exercise_id': eid, 'passed': j['passed'], 'total': j['total'],
               'failed': [{'name': x['name'], 'hint': x.get('hint', '')} for x in j['results'] if x['status'] != 'pass'],
-              'error': j['error'], 'not_run': False, 'kind': kind}
-        judge = text + '。' + j['detail'] + ('。学生答错的地方先引导学生自己想，不要直接说出答案。' if j['passed'] < j['total'] else '')
+              'error': j['error'], 'not_run': False, 'kind': kind, 'title': title}
+        shown = PRA.revealed(kind, j['passed'], j['total'], n_sub)
+        card = PRA.card_text(kind, title, statement, tests if shown else {k: v for k, v in tests.items() if k != 'explain'})
+        if shown:
+            judge = text + '。' + j['detail'] + '。正确答案和讲解已经显示在练习卡片上，点评时不要再复述答案，针对学生的选择或理由说清楚原因。'
+        else:
+            judge = text + '。' + j['detail'] + ('。学生答错的地方先引导学生自己想，不要直接说出答案。' if j['passed'] < j['total'] else '')
+        judge = card + '\n' + judge                     # 点评按卡片上的题讲（R16-20）
+        # 学生层只看学生自己写的（R16-28）：判断题的理由、简答；选择、判断、填空本身不是学生的说法
+        own = (vals.get('reason') or '') if kind == 'judge' else (vals if kind == 'short' else '')
+        extra = {'sentence': PRA.verdict(kind, j['passed'], j['total'], tests, n_sub),
+                 'reveal': PRA.reveal(kind, tests, PRA.picked(kind, stored)) if shown else None}
         with self.db.tx() as s:
             sess = self._owned(s, p, cid, write=True)
             sub = Submission(exercise_id=eid, user_id=p.id, code=stored, passed=j['passed'], total=j['total'],
@@ -696,12 +725,13 @@ class TutorService:
             s.flush()
             t = self._new_turn(s, sess, text, None, kind='submission',
                                agent={'submission': {'id': sub.id, 'exercise_id': eid, 'topic_id': topic_id, 'judge': judge,
+                                                     'own': own,
                                                      'all_passed': j['passed'] == j['total'], 'suspicious': []},
                                       'submission_view': sv})
             sub.turn_id = t.id
             sid, tid = sub.id, t.id
         self.executor.submit(self._process, tid)
-        return {'submission_id': sid, **{k: sv[k] for k in ('passed', 'total', 'failed', 'error', 'not_run')},
+        return {'submission_id': sid, **{k: sv[k] for k in ('passed', 'total', 'failed', 'error', 'not_run')}, **extra,
                 'turn_id': tid, 'stream': f'/api/v1/turns/{tid}/stream'}
 
     def chunk(self, p, chunk_id):
@@ -774,6 +804,12 @@ class TutorService:
                 if (e.kind or 'code') == 'code':                 # 答案外泄只对编程题检查
                     ctx['exercise_specs'].append({'title': e.title, 'tests': _l(e.tests_json, []), 'reference': e.reference})
             ctx['exercise_specs'] = ctx['exercise_specs'][-5:]
+            # 这名学生在这门课最近的练习（R16-01）：同一节换题型、不出重复的题
+            hist = s.execute(select(Topic.code, Exercise.kind, Exercise.title).join(Session, Session.id == Exercise.session_id)
+                             .join(Topic, Topic.id == Exercise.topic_id)
+                             .where(Session.user_id == sess.user_id, Session.course_id == sess.course_id)
+                             .order_by(Exercise.id.desc()).limit(12)).all()
+            ctx['practice_history'] = [{'topic': c, 'kind': k or 'code', 'title': ti} for c, k, ti in reversed(hist)]
             ctx['recent'] = self._recent_practice(s, sess.id, t.seq)
             # 换了课程知识版本之后，前几轮的引用与出处核对不再沿用：知识点可能已经改了或不在了（U10-02）
             same_kv = (Turn.kb_version_id == sess.kb_version_id,) if sess.kb_version_id else ()
@@ -798,6 +834,13 @@ class TutorService:
                 ctx['allow'] = allowed_lectures(s, sess.user_id, sess.course_id)
                 ctx['allow_lv'] = self._allow_versions(s, kv, ctx['allow'])
                 ctx['progress'] = self._progress_rows(s, sess.user_id, sess.course_id, kv, ctx['allow'])
+                code_by_id = {m['id']: c for c, m in (json.loads(kv.runtime_json).get('topics') or {}).items()}
+                secs = [x for x in self._sections(s, sess.course_id, kv, ctx['allow']) if x.get('topic_id') in code_by_id]
+                ctx['order'] = list(dict.fromkeys(code_by_id[x['topic_id']] for x in secs))
+                ctx['titles'] = {}                                   # 学生在学习进度、练一练上看到的小节标题（R16-34）
+                for x in secs:
+                    ctx['titles'].setdefault(code_by_id[x['topic_id']], _short(x['title']))
+                ctx['coded'] = sorted({code_by_id[x['topic_id']] for x in secs if x['code']})   # 讲义里带代码的节（R16-35）
             return ctx, tutor_m, rev_m, cfg
 
     def _recent_practice(self, s, sid, seq) -> dict[int, set]:
@@ -900,9 +943,12 @@ class TutorService:
                          prior_sources=ctx.get('sources') or [],
                          names=rt.get('unit_names', {}), progress=ctx.get('progress') or [], exercises=ctx['exercises'],
                          exercise_specs=ctx.get('exercise_specs') or [],
+                         practice_history=ctx.get('practice_history') or [], order=ctx.get('order') or [],
+                         titles=ctx.get('titles') or {}, coded=ctx.get('coded') or [],
                          level=ctx['level'], agentic=agentic, time_left=time_left)
         inp = StudentInput(kind=ctx['kind'], text=ctx['text'], query=ctx['query'], exercise_topic=ctx.get('exercise_topic'),
-                           judge_text=sub.get('judge') if sub else None, force_exercise=req)
+                           judge_text=sub.get('judge') if sub else None, force_exercise=req,
+                           own=sub.get('own') if sub else None)
         return run_turn(state, ctx['turn_no'], inp, deps, emit)
 
     def _make_title(self, tid, ctx, rev_m):

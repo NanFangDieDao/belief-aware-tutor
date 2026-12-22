@@ -32,7 +32,7 @@ from algorithms.kb_builder import structure as ST
 from algorithms.kb_builder import verify as VF
 from app.core import doc_parser
 from app.core.clock import utcnow
-from app.core.errors import AppError
+from app.core.errors import AppError, error_text
 from app.core.event_bus import BusEvent
 from app.core.llm_gateway import ModelError, call_context
 from app.core.retrieval_index import to_blob
@@ -203,7 +203,7 @@ class LectureService:
         cfg = self._config(s, cid)
         m = s.get(Model, cfg.reviewer_model_id) if cfg else None
         if m is None or m.disabled:
-            raise AppError('E_CONFIG_INVALID', '课程还没有设置可用的审稿模型。')
+            raise AppError('E_CONFIG_INVALID', '这门课还没有可用的模型，在导师设置里选好后再继续。')
         self.gateway.register(spec_of(m))
         return review_cfg(m)
 
@@ -749,7 +749,7 @@ class LectureService:
             s.flush()
             s.add(LectureScope(lecture_id=lec.id, target='all', target_id=None))     # 示例讲义是教师选择启用的，开放给全体
             v = LectureVersion(lecture_id=lec.id, version_no=1, file_name='示例讲义', file_type='sample', status='ready',
-                               builder_version='sample', note='研究点二的 12 个单元', created_by=owner, created_at=now, finished_at=now)
+                               builder_version='sample', note='示例讲义', created_by=owner, created_at=now, finished_at=now)
             s.add(v)
             s.flush()
             g = self.kb.grounder
@@ -790,7 +790,8 @@ class LectureService:
         if t is not None and status not in TERMINAL and t.status in ('failed', 'cancelled', 'paused'):
             status = {'paused': 'building'}.get(t.status, t.status)          # 任务失败或取消时版本随之
         return {'id': v.id, 'version_no': v.version_no, 'file_name': v.file_name, 'file_type': v.file_type, 'size_bytes': v.size_bytes,
-                'note': v.note, 'status': status, 'error_code': v.error_code, 'error': v.error, 'summary': _l(v.summary_json),
+                'note': v.note, 'status': status, 'error_code': v.error_code,
+                'error': error_text(v.error or (t.error if t is not None and status == 'failed' else None)), 'summary': _l(v.summary_json),
                 'task': {'id': t.id, 'status': t.status, 'done': t.progress_done, 'total': t.progress_total} if t else None,
                 'queue_ahead': self.runner.queue_ahead(s, t) if self.runner and t is not None else None,
                 'created_at': v.created_at, 'finished_at': v.finished_at, 'stream': f'/api/v1/lecture-versions/{v.id}/stream'}

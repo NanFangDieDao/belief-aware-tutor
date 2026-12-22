@@ -8,7 +8,7 @@ import { at, fmtNum, niceScale, useHoverTip, useInView } from '@/composables/use
 
 export interface BarRow { key: string; label: string; value: number | null; lo?: number | null; hi?: number | null; shade?: number; warn?: boolean }
 const props = withDefaults(defineProps<{
-  rows: BarRow[]; unit?: string; digits?: number; threshold?: { value: number; label: string; rows?: string[] } | null
+  rows: BarRow[]; unit?: string; digits?: number; threshold?: { value: number; label: string; title?: string; rows?: string[] } | null
   label: string; labelWidth?: string; rowHeight?: number; showRange?: boolean
 }>(), { unit: '', digits: 1, threshold: null, labelWidth: '132px', rowHeight: 34, showRange: false })
 
@@ -25,6 +25,9 @@ const scale = computed(() => {
     if (props.showRange && r.hi != null) vals.push(r.hi)
   }
   if (props.threshold) vals.push(props.threshold.value)
+  // 右端留出一个数值标签的余量，最长的条末端的数字不出卡片（R16-03）
+  const max = Math.max(0, ...vals)
+  if (!props.showRange && max > 0) vals.push(max * 1.15)
   return niceScale(vals, 5)
 })
 const X = (v: number) => at(v, scale.value.lo, scale.value.hi)
@@ -47,6 +50,12 @@ const valLeft = (r: BarRow) => {
   const t = X(props.threshold.value)
   return t - x >= 0 && t - x < 11 ? t : x
 }
+// 建议线标签不出卡片（R16-03）：线靠右时标签右对齐、写在线的左边；靠左时写在线的右边；其余居中
+const thrAnchor = computed(() => {
+  if (!props.threshold) return 'mid'
+  const t = X(props.threshold.value)
+  return t > 62 ? 'end' : t < 14 ? 'start' : 'mid'
+})
 const current = computed(() => props.rows.find((r) => r.key === hover.value) || null)
 const aria = computed(() => `${props.label}：` + props.rows.map((r) => `${r.label} ${fmtNum(r.value, props.digits)}${props.unit}`).join('，'))
 </script>
@@ -56,7 +65,7 @@ const aria = computed(() => `${props.label}：` + props.rows.map((r) => `${r.lab
     <div class="plot">
       <div class="over" aria-hidden="true">
         <i v-for="t in scale.ticks" :key="t" class="grid" :class="{ z: t === 0 }" :style="{ left: `${X(t)}%` }" />
-        <i v-if="threshold" class="thr" :class="{ part: threshold.rows }" :style="{ left: `${X(threshold.value)}%` }"><span>{{ threshold.label }}</span></i>
+        <i v-if="threshold" class="thr" :class="[thrAnchor, { part: threshold.rows }]" :style="{ left: `${X(threshold.value)}%` }"><span :title="threshold.title">{{ threshold.label }}</span></i>
       </div>
       <div v-for="(r, i) in rows" :key="r.key" class="row" :class="{ on: hover === r.key }" :style="{ '--i': i }"
            tabindex="0" @pointermove="move($event, r.key)" @focus="focusAt($event.target as HTMLElement, r.key)" @blur="leave">
@@ -102,7 +111,9 @@ const aria = computed(() => `${props.label}：` + props.rows.map((r) => `${r.lab
 .thr.part { bottom: auto; height: 6px; border-left-style: solid; border-left-color: transparent; }
 .rthr { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1.5px dashed var(--text-muted); transform-origin: top; }
 .row:first-of-type .rthr { top: -6px; }
-.thr span { position: absolute; top: -16px; font-style: normal; left: 0; transform: translateX(-50%); white-space: nowrap; font-size: var(--fs-caption); color: var(--text-muted); }
+.thr span { position: absolute; top: -16px; font-style: normal; left: 0; transform: translateX(-50%); white-space: nowrap; font-size: var(--fs-caption); color: var(--text-muted); pointer-events: auto; }
+.thr.end span { transform: translateX(calc(-100% - 6px)); }
+.thr.start span { transform: translateX(6px); }
 .row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; border-radius: 8px; }
 .row > .lab, .row > .track { transition: opacity 0.18s var(--ease); }
 .focus .row:not(.on) > .lab, .focus .row:not(.on) > .track { opacity: 0.3; }
