@@ -91,6 +91,8 @@ def test_migration_0013_lectures_follow_course(tmp_path):
         x = c.exec_driver_sql
         assert x('SELECT id, status FROM lecture ORDER BY id').all() == [
             (1, 'active'), (2, 'active'), (3, 'active'), (4, 'disabled'), (5, 'disabled'), (6, 'active'), (7, 'active'), (8, 'active')]
+        # 迁移 0014（R17-01）：每门课从 1 起按原顺序编号
+        assert x('SELECT id, position FROM lecture ORDER BY id').all() == [(1, 1), (2, 2), (3, 3), (4, 4), (5, 5), (6, 1), (7, 2), (8, 1)]
     assert 'lecture_scope' not in inspect(eng).get_table_names()
     assert 'scope_mode' not in {col['name'] for col in inspect(eng).get_columns('lecture')}
     from sqlalchemy.orm import Session as OrmSession

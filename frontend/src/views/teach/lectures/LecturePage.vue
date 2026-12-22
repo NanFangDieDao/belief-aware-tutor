@@ -23,6 +23,7 @@ import { transient } from '@/composables/usePoll'
 import { stagger } from '@/composables/useMotion'
 import { useAuth } from '@/stores/auth'
 import { confirmAction, fmtTime, toastError, toastOk } from '@/ui'
+import { numbered } from '@/utils/title'
 
 const route = useRoute()
 const router = useRouter()
@@ -360,7 +361,7 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
               <button class="disc" type="button" :aria-expanded="!!open[`s${r.key}`]"
                       @click="toggleRow(r)">
                 <Icon name="chevron" :size="14" class="caret" :class="{ on: open[`s${r.key}`] }" />
-                <span class="num n">{{ r.kind === 'skipped' ? '' : rows.slice(0, i + 1).filter((x) => x.kind !== 'skipped').length }}</span>
+                <span class="num n" :class="{ blank: numbered(r.title) }">{{ r.kind === 'skipped' || numbered(r.title) ? '' : rows.slice(0, i + 1).filter((x) => x.kind !== 'skipped').length }}</span>
                 <span class="st-title">{{ r.title }}</span>
               </button>
               <template v-if="r.kind === 'skipped'"><span class="pill">{{ SKIP_LABEL(r.skip_reason) }}</span></template>
@@ -494,6 +495,7 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
 .versions { margin-top: 16px; }
 li.skipped .st-title { font-weight: 500; color: var(--text-muted); }
 li.skipped .n { visibility: hidden; }
+.n.blank { display: none; }   /* 标题自带编号时不另加序号圈（R17-03） */
 .pill.tint { color: var(--tint); background: color-mix(in srgb, var(--tint) 12%, transparent); }
 .menu-wrap { position: relative; flex-shrink: 0; }
 .more { width: 32px; height: 32px; display: grid; place-items: center; border: none; border-radius: 9px; background: transparent; color: var(--text-dim); cursor: pointer; }

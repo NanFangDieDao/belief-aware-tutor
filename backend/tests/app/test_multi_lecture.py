@@ -1,4 +1,4 @@
-"""一门课挂多份讲义（第 17 轮 U17-02；TC-252）：学习进度按讲义分组、按上传先后排列；导师从各份讲义检索；
+"""一门课挂多份讲义（第 17 轮 U17-02；TC-252；R17-01 教师排先后，TC-254）：学习进度按讲义分组、按上传先后排列；导师从各份讲义检索；
 课程停用一份讲义后，学习进度、开场建议与检索都不再有它，再启用立即回来；同名小节分属两份讲义时各自列出。"""
 from app.db.models import Turn
 from tests.app.test_lecture_api import API, LECTURE, container, kb, upload, wait  # noqa: F401  container、kb 是夹具
@@ -55,3 +55,32 @@ def test_two_lectures_in_one_course(kb):  # noqa: F811
     assert client.patch(f'{API}/lectures/{l2}', json={'status': 'active'}).status_code == 200
     assert [t for t, _ in _progress(a, cid)] == ['Python 程序设计', '字典与集合']
     assert l1 != l2
+
+
+def test_teacher_orders_lectures(kb):  # noqa: F811
+    """TC-254（R17-01）：教师列表与学生进度同一个顺序；教师调换后两边都变，新导入的放最后；讲义不全或有别的课的讲义时拒绝。"""
+    client, cid, _ = kb
+    (a,) = _students(client, cid, 'm-ord', '一班')
+    ids = []
+    for text, name, title in ((LECTURE, '讲义.md', 'Python 程序设计'), (SECOND, '字典与集合.md', '字典与集合')):
+        r = upload(client, cid, text=text, name=name, title=title)
+        assert wait(client, r.json()['version_id'])['status'] == 'ready'
+        ids.append(r.json()['lecture_id'])
+    titles = lambda: [x['title'] for x in client.get(f'{API}/courses/{cid}/lectures').json()]
+    assert titles() == ['Python 程序设计', '字典与集合'] == [t for t, _ in _progress(a, cid)]
+
+    r = client.put(f'{API}/courses/{cid}/lectures/order', json={'ids': ids[::-1]})
+    assert r.status_code == 200 and [x['title'] for x in r.json()] == ['字典与集合', 'Python 程序设计']
+    assert [t for t, _ in _progress(a, cid)] == ['字典与集合', 'Python 程序设计']
+    tutor = client.container.tutor
+    with client.container.db.tx() as s:                     # 导师用的课程顺序（ctx['order'] 的来源）也跟着变
+        secs = tutor._sections(s, cid, tutor._current_kv(s, cid))
+    assert secs[0]['lecture'] == '字典与集合'
+
+    r3 = upload(client, cid, text=SECOND.replace('字典与集合', '文件读写'), name='文件读写.md', title='文件读写')
+    assert wait(client, r3.json()['version_id'])['status'] == 'ready'
+    assert titles() == ['字典与集合', 'Python 程序设计', '文件读写']             # 新导入的放最后
+
+    assert client.put(f'{API}/courses/{cid}/lectures/order', json={'ids': ids}).status_code == 422          # 少一份
+    assert client.put(f'{API}/courses/{cid}/lectures/order', json={'ids': [*ids, ids[0]]}).status_code == 422
+    assert a.put(f'{API}/courses/{cid}/lectures/order', json={'ids': ids}).status_code in (401, 403)

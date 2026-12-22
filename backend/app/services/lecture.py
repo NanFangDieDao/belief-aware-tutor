@@ -39,6 +39,7 @@ from app.core.retrieval_index import to_blob
 from app.db.models import (
     EFFECTIVE_CLAIM,
     EFFECTIVE_MU,
+    LECTURE_ORDER,
     AdminLog,
     Chunk,
     Claim,
@@ -249,7 +250,8 @@ class LectureService:
                         why = '内容相同' if same is not None else '同名'
                         raise AppError('E_LECTURE_DUPLICATE', f'这门课已有{why}的讲义《{dup.title}》。',
                                        {'lecture_id': dup.id, 'title': dup.title, 'same_content': same is not None})
-                lec = Lecture(course_id=cid, title=name, created_by=p.id, created_at=now)
+                last = s.scalar(select(func.max(Lecture.position)).where(Lecture.course_id == cid)) or 0
+                lec = Lecture(course_id=cid, title=name, position=last + 1, created_by=p.id, created_at=now)   # 新导入的放在最后
                 s.add(lec)
                 s.flush()
             else:
@@ -803,8 +805,24 @@ class LectureService:
     def list(self, p, cid):
         self._teacher(p, cid)
         with self.db.tx() as s:
-            lecs = s.scalars(select(Lecture).where(Lecture.course_id == cid).order_by(Lecture.is_sample, Lecture.id.desc())).all()
+            lecs = s.scalars(select(Lecture).where(Lecture.course_id == cid).order_by(*LECTURE_ORDER)).all()
             return [self._lecture_view(s, x) for x in lecs]
+
+    def reorder(self, p, cid, ids):
+        """调整讲义在课程里的先后（R17-01）：ids 须恰好是这门课的全部讲义；示例讲义不论放在哪里都排在最后。
+        只改先后，不出新的课程知识版本；学习进度与导师用的课程顺序下一次读取时即按新顺序。"""
+        self._teacher(p, cid)
+        with self.db.tx() as s:
+            lecs = {x.id: x for x in s.scalars(select(Lecture).where(Lecture.course_id == cid))}
+            if len(ids) != len(set(ids)) or set(ids) != set(lecs):
+                raise AppError('E_VALIDATION', '讲义列表已经变了，请刷新后再排。', {'fields': ['ids']})
+            before = [x.id for x in sorted(lecs.values(), key=lambda x: (x.is_sample, x.position, x.id))]
+            for n, lid in enumerate(ids, 1):
+                lecs[lid].position = n
+            after = [x.id for x in sorted(lecs.values(), key=lambda x: (x.is_sample, x.position, x.id))]
+            if after != before:
+                self._log(s, p, 'lecture.reorder', f'course:{cid}', {'order': after})
+        return self.list(p, cid)
 
     def detail(self, p, lid):
         with self.db.tx() as s:
@@ -877,7 +895,7 @@ class LectureService:
             if lecture_id:
                 q = q.where(Lecture.id == lecture_id)
             out = []
-            for t, sec, lec in s.execute(q.order_by(Lecture.is_sample, Lecture.id, Section.n)).all():
+            for t, sec, lec in s.execute(q.order_by(*LECTURE_ORDER, Section.n)).all():
                 cs = dict(s.execute(select(Claim.status, func.count()).where(Claim.topic_id == t.id).group_by(Claim.status)).all())
                 ms = dict(s.execute(select(Misconception.status, func.count()).where(Misconception.topic_id == t.id)
                                     .group_by(Misconception.status)).all())

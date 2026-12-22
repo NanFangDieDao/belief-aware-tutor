@@ -503,8 +503,12 @@ class Lecture(Base):
     current_version_id: Mapped[int | None] = mapped_column(Integer, ForeignKey('lecture_version.id', use_alter=True))
     created_by: Mapped[int] = fk('user.id', nullable=False)
     created_at: Mapped[str] = nn()
+    position: Mapped[int] = nn(Integer, default=0, server_default='0')   # 课程里的先后，从 1 起；示例讲义总在最后（迁移 0014，R17-01）
     # 讲义不单独设开放范围（迁移 0013，U17-01）：启用中的讲义随课程开放给课程的学生
 
+
+# 学生看到的讲义先后：示例讲义在后，其余按教师排的先后（R17-01）
+LECTURE_ORDER = (Lecture.is_sample, Lecture.position, Lecture.id)
 
 class LectureVersion(Base):
     __tablename__ = 'lecture_version'

@@ -13,6 +13,7 @@ from app.schemas.lecture import (
     KbVersionRow,
     LayoutIn,
     LectureDetail,
+    LectureOrderIn,
     LectureOut,
     LecturePatch,
     MisconceptionPatch,
@@ -44,6 +45,11 @@ async def _read(file: UploadFile) -> bytes:
 @router.get('/courses/{cid}/lectures', response_model=list[LectureOut])
 def list_lectures(cid: int, p: Principal = Depends(require_course_teacher), c=Depends(container)):
     return c.lectures.list(p, cid)
+
+
+@router.put('/courses/{cid}/lectures/order', response_model=list[LectureOut])
+def order_lectures(cid: int, body: LectureOrderIn, p: Principal = Depends(require_course_teacher), c=Depends(container)):
+    return c.lectures.reorder(p, cid, body.ids)
 
 
 @router.post('/courses/{cid}/lectures', response_model=UploadOut, status_code=202)

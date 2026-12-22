@@ -76,6 +76,10 @@ class LectureDetail(LectureOut):
     sections: list[SectionRow]
 
 
+class LectureOrderIn(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=500)   # 课程里全部讲义的编号，按想要的先后（R17-01）
+
+
 class LecturePatch(BaseModel):
     title: str | None = Field(None, max_length=80)
     status: Literal['active', 'disabled'] | None = None

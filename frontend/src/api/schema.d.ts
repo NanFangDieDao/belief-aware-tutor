@@ -1079,6 +1079,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/courses/{cid}/lectures/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Order Lectures */
+        put: operations["order_lectures_api_v1_courses__cid__lectures_order_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/courses/{cid}/lectures/sample": {
         parameters: {
             query?: never;
@@ -2383,6 +2400,11 @@ export interface components {
             versions: components["schemas"]["VersionOut"][];
             /** Sections */
             sections: components["schemas"]["SectionRow"][];
+        };
+        /** LectureOrderIn */
+        LectureOrderIn: {
+            /** Ids */
+            ids: number[];
         };
         /** LectureOut */
         LectureOut: {
@@ -5524,6 +5546,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UploadOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    order_lectures_api_v1_courses__cid__lectures_order_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LectureOrderIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LectureOut"][];
                 };
             };
             /** @description Validation Error */
