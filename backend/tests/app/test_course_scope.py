@@ -260,3 +260,23 @@ def test_models_all_courses_and_teacher_archived(kb):  # noqa: F811
     me = next(x for x in t.get(f'{API}/teachers').json() if cid in [c['id'] for c in x['courses']])
     assert [(c['id'], c['archived']) for c in me['courses']] == [(new, False), (cid, True)]
     assert next(m for m in t.get(f'{API}/models').json() if m['id'] == tutor['id'])['courses_total'] == 1
+
+
+def test_migration_0015_keeps_order(tmp_path):
+    """TC-257（R18-01）：排序键去掉“示例在后”之前，按旧顺序重新编号；0014 之后新建、position 为 0 的示例讲义不会跳到最前。"""
+    from app.db.database import make_engine, migrate
+    path = str(tmp_path / 'd.db')
+    eng = make_engine(path)
+    migrate(eng, '0011')
+    eng.dispose()
+    _seed(path)
+    eng = make_engine(path)
+    migrate(eng, '0014')
+    with eng.begin() as c:
+        c.exec_driver_sql('UPDATE lecture SET is_sample = 1, position = 0 WHERE id = 1')   # 0014 之后新建的示例讲义
+    migrate(eng, 'head')
+    with eng.connect() as c:
+        x = c.exec_driver_sql
+        assert x('SELECT id FROM lecture WHERE course_id = 1 ORDER BY position, id').all() == [(2,), (3,), (4,), (5,), (1,)]
+        assert x('SELECT id, position FROM lecture WHERE course_id = 1 ORDER BY id').all() == [(1, 5), (2, 1), (3, 2), (4, 3), (5, 4)]
+    eng.dispose()

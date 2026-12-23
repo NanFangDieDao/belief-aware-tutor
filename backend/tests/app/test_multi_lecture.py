@@ -84,3 +84,20 @@ def test_teacher_orders_lectures(kb):  # noqa: F811
     assert client.put(f'{API}/courses/{cid}/lectures/order', json={'ids': ids}).status_code == 422          # 少一份
     assert client.put(f'{API}/courses/{cid}/lectures/order', json={'ids': [*ids, ids[0]]}).status_code == 422
     assert a.put(f'{API}/courses/{cid}/lectures/order', json={'ids': ids}).status_code in (401, 403)
+
+
+def test_sample_lecture_moves_freely(kb):  # noqa: F811
+    """TC-257（R18-01）：示例讲义也能排到前面；启用示例讲义时它放在最后；学生的学习进度跟着教师的顺序。"""
+    client, cid, _ = kb
+    (a,) = _students(client, cid, 'm-smp', '一班')
+    r = upload(client, cid, title='Python 程序设计')
+    assert wait(client, r.json()['version_id'])['status'] == 'ready'
+    lid = r.json()['lecture_id']
+    client.container.lectures.import_sample(cid)                                   # 正式版默认不开示例讲义，直接导入
+    rows = client.get(f'{API}/courses/{cid}/lectures').json()
+    assert [x['is_sample'] for x in rows] == [False, True]                          # 新启用的示例讲义在最后
+    sid = rows[1]['id']
+    r = client.put(f'{API}/courses/{cid}/lectures/order', json={'ids': [sid, lid]})
+    assert r.status_code == 200 and [x['id'] for x in r.json()] == [sid, lid]
+    assert [x['id'] for x in client.get(f'{API}/courses/{cid}/lectures').json()] == [sid, lid]
+    assert _progress(a, cid)[0][0] == rows[1]['title'] and _progress(a, cid)[1][0] == 'Python 程序设计'

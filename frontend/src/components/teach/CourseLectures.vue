@@ -2,7 +2,7 @@
 // 课程详情的“讲义”标签（DOC-07 5.20 第 5.4 节；第 12 轮 U12-01）：讲义列表。主操作“上传讲义…”在工具栏末端；
 // 还没有讲义时才显示大块拖放区，有讲义后把文件拖进窗口任意位置，整页出现“松开即上传”的提示（drag-and-drop.md）。
 // 上传完成即进入该讲义的导入进度视图（DOC-04 6.2）。开放范围只在课程上设（第 17 轮 U17-01）；每行末尾的开关决定这门课用不用这份讲义。
-// 行首的把手拖动（或聚焦后按上下方向键）调整讲义的先后，学生的学习进度按这个顺序；示例讲义总在最后（R17-01）。
+// 行首的把手拖动（或聚焦后按上下方向键）调整讲义的先后，学生的学习进度按这个顺序（R17-01）；拖动时其余各行让位，示例讲义也能排到前面（R18-01）。
 // 行右侧只有一个主数字（知识点），已生效写在下面一行小字；待确认的数目写在右边“条目确认”一栏（第 14 轮：颜色退回 3.0，只用墨蓝与中性）。
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -139,14 +139,19 @@ const hotSeg = ref<'eff' | 'pend' | null>(null)
 const pctShown = useCountUp(computed(() => (donutIn.value ? totals.value.pct : 0)), 900)
 const todo = computed(() => live.value.filter((l) => pending(summ(l)!) > 0).sort((a, b) => pending(summ(b)!) - pending(summ(a)!)))
 // 行末开关：这门课用不用这份讲义（停用可再启用，开关直接生效；讲义页里的“停用讲义”是同一件事）
-// 调整先后（R17-01）：拖动时列表跟着让位，松手后保存；失败时回到原来的顺序
-const armed = ref<number | null>(null)
-const dragging = ref<number | null>(null)
+// 调整先后（R17-01；第 18 轮 R18-01 改为跟手拖动）：按住行首把手上下拖，这一行 1:1 跟着指针走，
+// 其余各行平滑让出位置；松手后落到让出的空位再保存，失败时回到原来的顺序。Esc 或系统打断时回到原位。
+// 示例讲义和自建讲义一样可以排到任何位置。把手聚焦后按上下方向键也能调整。
+type Drag = { id: number; pid: number; from: number; to: number; y0: number; dy: number; tops: number[]; hs: number[]; gap: number; live: boolean; settling: boolean }
+const drag = ref<Drag | null>(null)
+const rowEls = new Map<number, HTMLElement>()
+const rowRef = (id: number) => (el: unknown) => { if (el) rowEls.set(id, el as HTMLElement); else rowEls.delete(id) }
+const REDUCE = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 let before: number[] = []
 const ids = () => (items.value || []).map((x) => x.id)
 function move(from: number, to: number) {
   const list = items.value
-  if (!list || from === to || to < 0 || to >= list.length || list[from].is_sample !== list[to].is_sample) return false
+  if (!list || from === to || to < 0 || to >= list.length) return false
   const [x] = list.splice(from, 1)
   list.splice(to, 0, x)
   return true
@@ -162,26 +167,76 @@ async function saveOrder() {
     toastError(e)
   }
 }
-function onDragStart(e: DragEvent, l: LectureOut) {
-  if (armed.value !== l.id) { e.preventDefault(); return }
-  dragging.value = l.id
-  before = ids()
-  if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', l.title) }
+function gripDown(e: PointerEvent, i: number, l: LectureOut) {
+  if (e.button !== 0 || drag.value) return
+  const rects = sorted.value.map((x) => rowEls.get(x.id)?.getBoundingClientRect())
+  if (rects.some((r) => !r)) return
+  const rs = rects as DOMRect[]
+  ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
+  drag.value = { id: l.id, pid: e.pointerId, from: i, to: i, y0: e.clientY, dy: 0, tops: rs.map((r) => r.top), hs: rs.map((r) => r.height),
+                 gap: rs.length > 1 ? Math.max(0, rs[1].top - rs[0].bottom) : 0, live: false, settling: false }
 }
-function onDragEnter(l: LectureOut) {
-  if (dragging.value === null || dragging.value === l.id) return
-  const list = items.value || []
-  move(list.findIndex((x) => x.id === dragging.value), list.findIndex((x) => x.id === l.id))
+function gripMove(e: PointerEvent) {
+  const d = drag.value
+  if (!d || d.settling || e.pointerId !== d.pid) return
+  let dy = e.clientY - d.y0
+  if (!d.live) {
+    if (Math.abs(dy) < 4) return                                       // 4px 以内算点按，不算拖动
+    d.live = true
+    before = ids()
+  }
+  e.preventDefault()
+  const n = d.tops.length
+  const min = d.tops[0] - d.tops[d.from], max = d.tops[n - 1] + d.hs[n - 1] - d.hs[d.from] - d.tops[d.from]
+  if (dy < min) dy = min + (dy - min) * 0.3                             // 拖出列表时变沉，不硬停
+  else if (dy > max) dy = max + (dy - max) * 0.3
+  d.dy = dy
+  // 被拖一行的上沿越过上面某行的中线、或下沿越过下面某行的中线，那一行就让位（拖过半行即换）
+  const top = d.tops[d.from] + dy, bottom = top + d.hs[d.from]
+  let to = 0
+  for (let k = 0; k < n; k++) {
+    const mid = d.tops[k] + d.hs[k] / 2
+    if ((k < d.from && top >= mid) || (k > d.from && bottom > mid)) to++
+  }
+  d.to = to
 }
-function onDragEnd() {
-  if (dragging.value === null) return
-  dragging.value = null
-  armed.value = null
-  saveOrder()
+function settle(d: Drag, to: number) {
+  d.to = to
+  d.settling = true
+  const top = to > d.from ? d.tops[to] + d.hs[to] - d.hs[d.from] : d.tops[to]
+  d.dy = top - d.tops[d.from]
+  window.setTimeout(() => {
+    if (drag.value !== d) return
+    drag.value = null                                                   // 去掉位移与重排在同一次更新里，画面不跳
+    if (move(d.from, d.to)) saveOrder()
+  }, REDUCE ? 0 : 220)
+}
+function gripUp(e: PointerEvent) {
+  const d = drag.value
+  if (!d || d.settling || e.pointerId !== d.pid) return
+  if (!d.live) { drag.value = null; return }
+  settle(d, d.to)
+}
+function gripCancel(e: PointerEvent) {
+  const d = drag.value
+  if (!d || d.settling || e.pointerId !== d.pid) return
+  if (!d.live) { drag.value = null; return }
+  settle(d, d.from)
+}
+function rowStyle(i: number, l: LectureOut) {
+  const d = drag.value
+  if (!d || !d.live) return undefined
+  if (l.id === d.id) return { transform: `translateY(${d.dy}px)` }
+  const step = d.hs[d.from] + d.gap
+  if (d.from < d.to && i > d.from && i <= d.to) return { transform: `translateY(${-step}px)` }
+  if (d.to < d.from && i >= d.to && i < d.from) return { transform: `translateY(${step}px)` }
+  return { transform: 'translateY(0)' }
 }
 function onGripKey(e: KeyboardEvent, i: number) {
+  if (e.key === 'Escape' && drag.value?.live && !drag.value.settling) { e.preventDefault(); settle(drag.value, drag.value.from); return }
   if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
   e.preventDefault()
+  if (drag.value) return
   before = ids()
   const el = e.currentTarget as HTMLElement
   if (move(i, i + (e.key === 'ArrowUp' ? -1 : 1))) { nextTick(() => el.focus()); saveOrder() }
@@ -227,12 +282,13 @@ async function setUse(l: LectureOut, on: boolean) {
           <h2 class="sem-h"><span class="sem-ic"><Icon name="book" :size="13" /></span>讲义</h2>
           <span class="cols" aria-hidden="true"><span>知识点</span><span>条目确认</span><span class="c-use-h">使用</span></span>
         </div>
-        <TransitionGroup tag="ul" name="reorder" class="grouped rows" :class="{ sorting: dragging !== null }">
-          <li v-for="(l, i) in sorted" :key="l.id" class="rise lrow-li" :class="{ off: l.status === 'disabled', lifted: dragging === l.id, movable: sorted.length > 1 }"
-              :style="stagger(i)" data-test="lecture-row" :draggable="armed === l.id"
-              @dragstart="onDragStart($event, l)" @dragenter.prevent="onDragEnter(l)" @dragover.prevent @drop.prevent @dragend="onDragEnd">
+        <TransitionGroup tag="ul" name="reorder" class="grouped rows" :class="{ sorting: drag?.live, settling: drag?.settling }">
+          <li v-for="(l, i) in sorted" :key="l.id" :ref="rowRef(l.id)" class="rise lrow-li"
+              :class="{ off: l.status === 'disabled', lifted: drag?.live && drag.id === l.id, movable: sorted.length > 1 }"
+              :style="[stagger(i), rowStyle(i, l)]" data-test="lecture-row">
             <button v-if="sorted.length > 1" class="grip" type="button" :aria-label="`调整《${l.title}》的先后`" title="拖动调整先后"
-                    data-test="lecture-grip" @pointerdown="armed = l.id" @pointerup="dragging === null && (armed = null)" @keydown="onGripKey($event, i)">
+                    data-test="lecture-grip" @pointerdown="gripDown($event, i, l)" @pointermove="gripMove" @pointerup="gripUp"
+                    @pointercancel="gripCancel" @lostpointercapture="gripCancel" @keydown="onGripKey($event, i)">
               <Icon name="grip" :size="16" />
             </button>
             <RouterLink class="lrow" :to="at(l.id)" draggable="false">
@@ -354,9 +410,16 @@ async function setUse(l: LectureOut, on: boolean) {
 .lrow-li:hover .grip, .grip:focus-visible { opacity: 1; }
 .grip:hover { background: var(--fill); color: var(--text-2); }
 .grip:active { cursor: grabbing; }
-.lrow-li.lifted { background: var(--surface-raised); box-shadow: 0 8px 24px rgba(17, 26, 46, 0.12), 0 0 0 1px var(--border); opacity: 0.92; }
+/* 拖动（R18-01）：被拖的一行抬起、1:1 跟手（不加过渡）；其余各行带弹簧过渡让位；松手后被拖的一行滑进空位 */
+.rows.sorting .lrow-li { transition: transform 0.28s var(--spring-soft), background 0.15s, box-shadow 0.2s var(--ease); }
+.rows.sorting .lrow-li.lifted { z-index: 2; transition: box-shadow 0.2s var(--ease), background 0.15s; background: var(--surface-raised);
+  box-shadow: 0 10px 28px rgba(17, 26, 46, 0.14), 0 0 0 1px var(--border); cursor: grabbing; }
+.rows.sorting.settling .lrow-li.lifted { transition: transform 0.22s var(--ease-out), box-shadow 0.22s var(--ease); box-shadow: 0 2px 8px rgba(17, 26, 46, 0.08), 0 0 0 1px var(--border); }
+.rows.sorting .lrow-li.lifted .grip { opacity: 1; cursor: grabbing; }
 .rows.sorting .lrow-li:not(.lifted):hover { background: transparent; }
+.rows.sorting .lrow { pointer-events: none; }
 .reorder-move { transition: transform 0.32s var(--spring-soft); }
+@media (prefers-reduced-motion: reduce) { .rows.sorting .lrow-li, .rows.sorting.settling .lrow-li.lifted, .reorder-move { transition: none; } }
 @media (hover: none) { .grip { opacity: 1; } }
 .lrow-li:hover { background: var(--surface-2); }
 .lrow { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; padding: 12px 10px; border-radius: 14px; color: inherit; text-decoration: none !important; transition: transform 0.4s var(--spring); }

@@ -832,3 +832,12 @@ M3（12 月 30 日）要求三个端功能走通、回归检查通过、部署�
 - `env.example` 加 `BAT_CADDY=0`、`BAT_PUBLIC_HOST=`、`BAT_CADDY_BIN=/usr/local/bin/caddy`；Caddy 本身不随发布包提供。
 - `app.cli check`：`BAT_CADDY=1` 时另提示 Caddy 版本（≥ 2.10）、证书剩余天数（< 3 天警告）、`BAT_HOST=127.0.0.1`、`BAT_COOKIE_SECURE=1`；只提示，不计入是否通过。
 - 验证：用 Caddy 2.10.2 `adapt`、`validate` 通过；本地 supervisord 下三种状态（未启用 EXITED、缺公网 IP FATAL、启用后 80 端口 308 跳 HTTPS，证书目录建在数据目录下）都看过。新增 TC-235（`test_round16_https.py`，6 条）。
+
+## 2026-12-23
+
+**第 18 轮 R18-01：讲义拖动排序不起作用（项目负责人 12-23 截图；DOC-02 2.22、DOC-04 3.32、DOC-05 3.22、DOC-06 2.16、DOC-07 5.37、DOC-09 3.40）**
+
+- 原因：R17-01 规定示例讲义总在最后，前端 `move()` 不让讲义越过示例与自建的分界。负责人的课只有一份自建讲义和一份示例讲义，唯一能做的调换正好被拦下，所以怎么拖顺序都不变。审查的演示课是两份自建讲义，没碰到。
+- 改法：示例讲义和其他讲义一样排。`LECTURE_ORDER` 改为 (position, id)；迁移 `0015` 按旧键重新编号，升级前后顺序不变；启用示例讲义时取本课最大值加 1。
+- 拖动改为指针事件跟手（不再用浏览器原生拖放）：被拖的行 1:1 跟着指针，拖出列表时变沉；拖过半行其他行弹簧让位；松手滑进空位后再重排、保存；Esc、`pointercancel` 回到原位；4px 以内算点按。减少动态效果时不做过渡。
+- 测试：TC-257（`test_multi_lecture.py`、`test_course_scope.py`），TC-258（`frontend/tests/e2e/order-round18.mjs`，照负责人截图的情形：一份自建讲义加示例讲义，示例讲义拖到最前）。后端全量 589 通过、1 跳过；vitest 78 通过；order-round17.mjs 仍通过。
