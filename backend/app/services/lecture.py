@@ -744,7 +744,8 @@ class LectureService:
             c = s.get(Course, cid)
             if c is not None and not c.domain and c.domain_auto:              # 示例讲义是 Python 的：领域还没定时定为 Python
                 c.domain, c.has_code = 'Python', 1
-            lec = Lecture(course_id=cid, title=SAMPLE_TITLE, is_sample=1, created_by=owner, created_at=now)
+            last = s.scalar(select(func.max(Lecture.position)).where(Lecture.course_id == cid)) or 0
+            lec = Lecture(course_id=cid, title=SAMPLE_TITLE, is_sample=1, position=last + 1, created_by=owner, created_at=now)
             s.add(lec)
             s.flush()
             v = LectureVersion(lecture_id=lec.id, version_no=1, file_name='示例讲义', file_type='sample', status='ready',
@@ -809,17 +810,17 @@ class LectureService:
             return [self._lecture_view(s, x) for x in lecs]
 
     def reorder(self, p, cid, ids):
-        """调整讲义在课程里的先后（R17-01）：ids 须恰好是这门课的全部讲义；示例讲义不论放在哪里都排在最后。
+        """调整讲义在课程里的先后（R17-01）：ids 须恰好是这门课的全部讲义；示例讲义也可以排在任何位置（R18-01）。
         只改先后，不出新的课程知识版本；学习进度与导师用的课程顺序下一次读取时即按新顺序。"""
         self._teacher(p, cid)
         with self.db.tx() as s:
             lecs = {x.id: x for x in s.scalars(select(Lecture).where(Lecture.course_id == cid))}
             if len(ids) != len(set(ids)) or set(ids) != set(lecs):
                 raise AppError('E_VALIDATION', '讲义列表已经变了，请刷新后再排。', {'fields': ['ids']})
-            before = [x.id for x in sorted(lecs.values(), key=lambda x: (x.is_sample, x.position, x.id))]
+            before = [x.id for x in sorted(lecs.values(), key=lambda x: (x.position, x.id))]
             for n, lid in enumerate(ids, 1):
                 lecs[lid].position = n
-            after = [x.id for x in sorted(lecs.values(), key=lambda x: (x.is_sample, x.position, x.id))]
+            after = [x.id for x in sorted(lecs.values(), key=lambda x: (x.position, x.id))]
             if after != before:
                 self._log(s, p, 'lecture.reorder', f'course:{cid}', {'order': after})
         return self.list(p, cid)
