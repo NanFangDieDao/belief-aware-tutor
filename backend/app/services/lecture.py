@@ -723,12 +723,17 @@ class LectureService:
 
     # ================================================================ 示例讲义
     def ensure_samples(self):
-        """启动时调用：系统里的第一门课程还没有示例讲义时导入（首次启动）。其他课程的示例讲义在新建课程时
+        """启动时调用：系统里的第一门课程还没有示例讲义、教师也没删过时导入（首次启动）。其他课程的示例讲义在新建课程时
         或在讲义页按需启用（FR-LEC-08，U4-02），不再在启动时自动补上。"""
         with self.db.tx() as s:
             first = s.scalar(select(func.min(Course.id)))
             has = first is not None and s.scalar(select(func.count()).select_from(Lecture)
                                                  .where(Lecture.course_id == first, Lecture.is_sample == 1))
+            # 教师删过这门课的示例讲义（R18-02），就不再补回
+            if first is not None and not has:
+                has = s.scalar(select(func.count()).select_from(AdminLog).where(
+                    AdminLog.action == 'lecture.delete', AdminLog.detail_json.like('%"sample": true%'),
+                    AdminLog.detail_json.like(f'%"course": {first}}}%')))
         if first is not None and not has:
             self.import_sample(first)
 
@@ -970,18 +975,17 @@ class LectureService:
 
     def delete_lecture(self, p, lid) -> dict:
         """删除讲义（第 9 轮 U9-06）：讲义的各版本、章节、片段、知识点与条目一并删除，课程知识出新版本；
-        学生的对话保留，去掉对这份讲义的引用、练一道入口与学习进度里对应的节。示例讲义只能停用；导入或一键处理进行中不能删。"""
+        学生的对话保留，去掉对这份讲义的引用、练一道入口与学习进度里对应的节。导入或一键处理进行中不能删。
+        示例讲义也可以删除（第 18 轮 R18-02）；删除后启动时不再自动补回。"""
         from app.db.models import ClaimProposal, Exercise, ProgressTopic, StudentMuCurrent, Turn, TurnRetrieval
         with self.db.tx() as s:
             lec = self._lecture(s, p, lid)
-            if lec.is_sample:
-                raise AppError('E_TASK_STATE', '示例讲义只能停用。')
             vers = s.scalars(select(LectureVersion).where(LectureVersion.lecture_id == lid)).all()
             vids = [v.id for v in vers]
             busy_tasks = [t for v in vers for t in (v.task_id, v.review_task_id, v.accept_task_id) if t]
             if s.scalar(select(func.count()).select_from(Task).where(Task.id.in_(busy_tasks or [-1]), Task.status.in_(ACTIVE))):
                 raise AppError('E_TASK_STATE', '讲义还在处理，结束后再删除。')
-            cid, title, was_active = lec.course_id, lec.title, lec.status == 'active'
+            cid, title, was_active, sample = lec.course_id, lec.title, lec.status == 'active', bool(lec.is_sample)
             files = [v.file_path for v in vers if v.file_path]
             sec_ids = list(s.scalars(select(Section.id).where(Section.version_id.in_(vids or [-1]))))
             chunk_ids = set(s.scalars(select(Chunk.id).where(Chunk.version_id.in_(vids or [-1]))))
@@ -1027,7 +1031,8 @@ class LectureService:
             s.flush()
             s.execute(delete(LectureVersion).where(LectureVersion.lecture_id == lid))
             s.execute(delete(Lecture).where(Lecture.id == lid))
-            self._log(s, p, 'lecture.delete', f'lecture:{lid}', {'title': title, 'versions': len(vids), 'turns': n_turns})
+            self._log(s, p, 'lecture.delete', f'lecture:{lid}', {'title': title, 'versions': len(vids), 'turns': n_turns,
+                                                               **({'sample': True, 'course': cid} if sample else {})})
         self.index.invalidate()
         for rel in files:
             try:
