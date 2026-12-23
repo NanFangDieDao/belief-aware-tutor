@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 代码编辑器（ADR-010 Monaco）：夜航配色；Ctrl+Enter 运行，Ctrl+Shift+Enter 附代码发送（DOC-04 6.4）
+// 代码编辑器（ADR-010 Monaco）：单一配色；Ctrl+Enter 运行，Ctrl+Shift+Enter 附代码发送（DOC-04 6.4）
 import 'monaco-editor/esm/vs/basic-languages/python/python.contribution'
 import 'monaco-editor/esm/vs/editor/contrib/find/browser/findController'
 import * as monaco from 'monaco-editor/esm/vs/editor/editor.api'
@@ -12,25 +12,27 @@ const el = ref<HTMLDivElement>()
 let ed: monaco.editor.IStandaloneCodeEditor | null = null
 
 ;(self as unknown as { MonacoEnvironment: unknown }).MonacoEnvironment = { getWorker: () => new EditorWorker() }
-monaco.editor.defineTheme('night-voyage', {
-  base: 'vs-dark', inherit: true,
+// 单一主题（DOC-07 5.0 第 9 节）：关键字墨蓝、字符串松绿、数字赭石、注释冷灰，与界面同一套颜色
+monaco.editor.defineTheme('bat', {
+  base: 'vs', inherit: true,
   rules: [
-    { token: 'keyword', foreground: 'A78BFA' }, { token: 'string', foreground: '86EFAC' }, { token: 'number', foreground: 'FBBF24' },
-    { token: 'comment', foreground: '6B7590', fontStyle: 'italic' }, { token: 'identifier', foreground: 'E8EBF4' },
-    { token: 'type', foreground: '7DD3FC' }, { token: 'delimiter', foreground: '9AA4BA' },
+    { token: 'keyword', foreground: '1F3A93', fontStyle: 'bold' }, { token: 'string', foreground: '1E6B46' },
+    { token: 'number', foreground: '9A4A0C' }, { token: 'comment', foreground: '6E788C', fontStyle: 'italic' },
+    { token: 'identifier', foreground: '111A2E' }, { token: 'type', foreground: '1D5F8F' },
+    { token: 'delimiter', foreground: '5A6579' },
   ],
   colors: {
-    'editor.background': '#060a16', 'editor.foreground': '#E8EBF4', 'editorLineNumber.foreground': '#3c4560',
-    'editorLineNumber.activeForeground': '#9AA4BA', 'editor.lineHighlightBackground': '#ffffff08', 'editorCursor.foreground': '#5EEAD4',
-    'editor.selectionBackground': '#5EEAD433', 'editorIndentGuide.background1': '#ffffff0d', 'scrollbarSlider.background': '#ffffff14',
-    'editorWidget.background': '#111729',
+    'editor.background': '#F3F5F9', 'editor.foreground': '#111A2E', 'editorLineNumber.foreground': '#A9B1BF',
+    'editorLineNumber.activeForeground': '#1F3A93', 'editor.lineHighlightBackground': '#1F3A930A', 'editor.lineHighlightBorder': '#00000000',
+    'editorCursor.foreground': '#1F3A93', 'editor.selectionBackground': '#1F3A9326', 'editorIndentGuide.background1': '#111A2E12',
+    'scrollbarSlider.background': '#111A2E18', 'editorWidget.background': '#FBFCFD',
   },
 })
 
 onMounted(() => {
   ed = monaco.editor.create(el.value!, {
-    value: props.modelValue, language: 'python', theme: 'night-voyage', readOnly: props.readonly,
-    fontFamily: "'JetBrains Mono', monospace", fontSize: 14, lineHeight: 24, minimap: { enabled: false },
+    value: props.modelValue, language: 'python', theme: 'bat', readOnly: props.readonly,
+    fontFamily: "'SF Mono', ui-monospace, 'JetBrains Mono', Menlo, monospace", fontSize: 14, lineHeight: 24, minimap: { enabled: false },
     scrollBeyondLastLine: false, automaticLayout: true, padding: { top: 14, bottom: 14 }, tabSize: 4,
     renderLineHighlight: 'line', smoothScrolling: true, cursorSmoothCaretAnimation: 'on', roundedSelection: true,
     ariaLabel: '代码编辑器，Ctrl+Enter 运行，Ctrl+Shift+Enter 附代码发送',

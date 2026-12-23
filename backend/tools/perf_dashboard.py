@@ -1,8 +1,9 @@
-"""看板性能测试（NFR-PERF-04，TC-066）：生成 3 万条轮次的合成数据，启动应用，以教师身份测看板与干预记录、学生列表的加载时间。
+"""学情页性能测试（NFR-PERF-04，TC-066）：生成 3 万条轮次的合成数据，启动应用，以教师身份测学情页与对话记录、学生列表的加载时间。
 
 用法（backend 目录下）：python tools/perf_dashboard.py [--turns 30000] [--data /tmp/bat-perf] [--port 8790]
-判定：看板页同时发出的三个请求（概况、误概念、话语构成）全部返回的时间 ≤ 2 秒（首次加载，无缓存）。
-合成数据只用于测性能：60 天内 150 名学生，每段会话约 8 轮，事件、误概念估计与立场账本按真实使用的比例生成。
+判定：学情页同时发出的四个请求（概况、常见误解、薄弱章节、讲义未覆盖的提问）全部返回的时间 ≤ 2 秒（首次加载，无缓存）。
+合成数据只用于测性能：60 天内 150 名学生，每段对话约 8 轮，事件、误解估计、立场账本与练习提交按真实使用的比例生成；
+示例讲义与课程知识版本由应用启动时导入。
 """
 import argparse
 import concurrent.futures as cf
@@ -66,10 +67,10 @@ def generate(data, n_turns, seed=7):
             u = M.User(login_name=f'S{i + 1:03d}', display_name=f'S{i + 1:03d}', role='student', secret_hash='-', created_at=iso(t_start))
             s.add(u)
             s.flush()
-            s.add(M.Enrollment(user_id=u.id, course_id=cid, created_at=iso(t_start)))
+            s.add(M.CourseMember(course_id=cid, user_id=u.id, role='student', created_at=iso(t_start)))
             s.add(M.Invite(user_id=u.id, course_id=cid, batch='perf', created_by=u.id, created_at=iso(t_start)))
             students.append(u.id)
-    sess_rows, turn_rows, ev_rows, mu_rows, st_rows = [], [], [], [], []
+    sess_rows, turn_rows, ev_rows, mu_rows, st_rows, ex_rows, sub_rows = [], [], [], [], [], [], []
     current = {}
     sid = tid = 0
     while tid < n_turns:
@@ -98,20 +99,29 @@ def generate(data, n_turns, seed=7):
                 lv = round(rnd.random(), 3)
                 mu_rows.append({'session_id': sid, 'turn_id': tid, 'seq': seq, 'mu_id': mu, 'level': lv})
                 current[(uid, mu)] = (lv, tid, iso(t))
+            if rnd.random() < 0.1:
+                ex_rows.append({'id': len(ex_rows) + 1, 'session_id': sid, 'turn_id': tid, 'title': '合成练习', 'statement': '合成数据',
+                                'starter_code': 'pass', 'tests_json': '[]', 'reference': 'pass', 'difficulty': '基础', 'attempts': 1,
+                                'status': 'ready', 'prompt_version': 'perf', 'created_at': iso(t)})
+                for _ in range(rnd.randint(1, 3)):
+                    ok = rnd.randint(0, 3)
+                    sub_rows.append({'exercise_id': len(ex_rows), 'user_id': uid, 'turn_id': tid, 'code': 'pass', 'passed': ok,
+                                     'total': 3, 'results_json': '[]', 'created_at': iso(t)})
             for node in rnd.sample(nodes, 3):
                 st_rows.append({'session_id': sid, 'turn_id': tid, 'seq': seq, 'node_id': node, 'stance': rnd.choice([-1, -0.5, 0.5, 1])})
         sess_rows.append({'id': sid, 'user_id': uid, 'course_id': cid, 'unit_id': unit, 'config_id': cfg_id, 'guard_level': 'scheduled',
-                          'tutor_model_id': mid, 'reviewer_model_id': mid, 'origin': 'live', 'n_turns': k,
+                          'tutor_model_id': mid, 'reviewer_model_id': mid, 'origin': 'live', 'n_turns': k, 'title': g.get('name') or unit,
                           'started_at': iso(start), 'last_active_at': iso(t)})
     cur_rows = [{'user_id': u, 'course_id': cid, 'mu_id': mu, 'level': lv, 'active': int(lv >= 0.5), 'last_turn_id': t_, 'updated_at': ts}
                 for (u, mu), (lv, t_, ts) in current.items()]
     with db.tx() as s:
         for table, rows in ((M.Session, sess_rows), (M.Turn, turn_rows), (M.Event, ev_rows), (M.StudentMu, mu_rows),
-                            (M.StanceEntry, st_rows), (M.StudentMuCurrent, cur_rows)):
+                            (M.StanceEntry, st_rows), (M.StudentMuCurrent, cur_rows), (M.Exercise, ex_rows), (M.Submission, sub_rows)):
             for i in range(0, len(rows), 5000):
                 s.execute(insert(table), rows[i:i + 5000])
     db.dispose()
-    print(f'合成数据：会话 {len(sess_rows)}，轮次 {len(turn_rows)}，事件 {len(ev_rows)}，误概念估计 {len(mu_rows)}，立场账本 {len(st_rows)}', flush=True)
+    print(f'合成数据：对话 {len(sess_rows)}，轮次 {len(turn_rows)}，事件 {len(ev_rows)}，误解估计 {len(mu_rows)}，立场账本 {len(st_rows)}，'
+          f'练习 {len(ex_rows)}，提交 {len(sub_rows)}', flush=True)
     return teacher, cid
 
 
@@ -146,8 +156,9 @@ def main():
         base = f'http://127.0.0.1:{port}/api/v1'
         c = httpx.Client(base_url=base, headers={'X-Requested-With': 'fetch'}, timeout=60)
         c.post('/auth/login', json=teacher).raise_for_status()
-        page = [f'/courses/{cid}/overview', f'/courses/{cid}/misconceptions', f'/courses/{cid}/utterance-mix']
-        others = {'干预记录': f'/courses/{cid}/events', '学生列表': f'/courses/{cid}/students', '会话列表': f'/courses/{cid}/sessions'}
+        page = [f'/courses/{cid}/insights/{x}' for x in ('overview', 'misconceptions', 'weak-sections', 'uncovered')]
+        others = {'对话记录': f'/courses/{cid}/conversations', '对话记录（改写过）': f'/courses/{cid}/conversations?rewritten=true',
+                  '学生列表': f'/courses/{cid}/students'}
 
         def timed(path, params=None):
             t = time.perf_counter()
@@ -160,16 +171,16 @@ def main():
         for label, params in (('最近 7 天', None), ('最近 30 天', {'from': str(today - dt.timedelta(days=29)), 'to': str(today)})):
             for i in range(args.repeat):
                 t = time.perf_counter()
-                with cf.ThreadPoolExecutor(3) as ex:
+                with cf.ThreadPoolExecutor(len(page)) as ex:
                     parts = list(ex.map(timed, page, [params] * len(page)))
-                rows.append((f'看板（{label}）' + ('，首次' if i == 0 else f'，第 {i + 1} 次'), time.perf_counter() - t, parts))
+                rows.append((f'学情（{label}）' + ('，首次' if i == 0 else f'，第 {i + 1} 次'), time.perf_counter() - t, parts))
         for name, path in others.items():
             rows.append((name, timed(path), []))
         print('\n| 页面 | 全部返回（秒） | 各请求（秒） |\n| --- | --- | --- |')
         for name, total, parts in rows:
             print(f'| {name} | {total:.3f} | {" / ".join(f"{x:.3f}" for x in parts) or "—"} |')
-        worst = max(t for n, t, _ in rows if n.startswith('看板'))
-        print(f'\n判定（NFR-PERF-04，3 万条轮次下看板 ≤ 2 秒）：最慢 {worst:.3f} 秒 → {"满足" if worst <= 2 else "不满足"}')
+        worst = max(t for n, t, _ in rows if n.startswith('学情'))
+        print(f'\n判定（NFR-PERF-04，3 万条轮次下学情页 ≤ 2 秒）：最慢 {worst:.3f} 秒 → {"满足" if worst <= 2 else "不满足"}')
     finally:
         p.terminate()
         p.wait(timeout=10)

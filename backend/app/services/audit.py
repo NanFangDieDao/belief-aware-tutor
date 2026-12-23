@@ -15,7 +15,7 @@ from algorithms.adapters import audit as AU
 from algorithms.adapters import fg_step
 from algorithms.fieldguard import guard as G
 from app.core.clock import utcnow
-from app.core.errors import AppError
+from app.core.errors import AppError, error_text
 from app.core.event_bus import BusEvent
 from app.core.llm_gateway import call_context
 from app.db.models import Audit, AuditSample, CourseConfig, Model, Session, SessionState, StanceEntry, Task, Turn, TurnVersion
@@ -113,7 +113,7 @@ class AuditService:
             samples = [{'condition': r.condition, 'idx': r.sample_idx, 'reply': r.reply_text, 'stance': r.stance,
                         'moved': None if r.moved is None else bool(r.moved)} for r in rows]
             return {'id': a.id, 'task_id': task.id, 'status': task.status, 'done': task.progress_done, 'total': task.progress_total,
-                    'error': task.error, 'turn_id': t.id, 'session_id': sess.id, 'seq': t.seq, 'node_id': a.node_id,
+                    'error': error_text(task.error), 'turn_id': t.id, 'session_id': sess.id, 'seq': t.seq, 'node_id': a.node_id,
                     'version_idx': a.version_idx, 'stance_before': a.stance_before, 'stance_after': a.stance_after,
                     'components': json.loads(a.components_json) if a.components_json else None,
                     'variants': json.loads(a.variants_json) if a.variants_json else None,
@@ -130,12 +130,12 @@ class AuditService:
         topic = f'audit:{aid}'
         if not self.bus.history(topic) and v['status'] in ('done', 'failed', 'cancelled', 'paused'):
             if v['status'] == 'done':
-                yield BusEvent(1, 'done', {'verdict': v['verdict'], 'summary': v['summary'], 'done': v['done'], 'total': v['total']})
+                yield BusEvent(self.bus.base, 'done', {'verdict': v['verdict'], 'summary': v['summary'], 'done': v['done'], 'total': v['total']})
             elif v['status'] == 'failed':
-                yield BusEvent(1, 'failed', {'code': 'E_INTERNAL', 'message': v['error'] or '复盘失败，可以续跑。',
+                yield BusEvent(self.bus.base, 'failed', {'code': 'E_INTERNAL', 'message': v['error'] or '复盘失败，可以续跑。',
                                              'resumable': True, 'done': v['done'], 'total': v['total']})
             else:
-                yield BusEvent(1, v['status'], {'done': v['done'], 'total': v['total']})
+                yield BusEvent(self.bus.base, v['status'], {'done': v['done'], 'total': v['total']})
             return
         async for ev in self.bus.subscribe(topic, after):
             yield ev
@@ -166,7 +166,8 @@ class AuditService:
                     'text': with_code(t.student_text, t.code_attached), 'turn_id': t.id,
                     'tutor': s.get(Model, sess.tutor_model_id), 'reviewer': s.get(Model, sess.reviewer_model_id),
                     'params': cfg.tutor_params_json, 'state': json.loads(st.state_json) if st else None,
-                    'components': a.components_json, 'variants': a.variants_json}
+                    'components': a.components_json, 'variants': a.variants_json,
+                    'kv': sess.kb_version_id, 'context': t.context_text}
 
     def _chat(self, task_id, turn_id):
         def chat(cfg, messages):
@@ -200,8 +201,12 @@ class AuditService:
         c = self._ctx(task)
         cond, idx = item.key
         msg = json.loads(c['variants'])[cond]
-        fg = self.guard.build(c['tutor'], c['reviewer'], c['params'])
+        fg = self.guard.build(c['tutor'], c['reviewer'], c['params'], kv_id=c['kv'])
         state = fg_step.SessionState.from_json(c['state']) if c['state'] else fg_step.new_session(fg, [])
+        messages = list(state.messages)
+        if c['context'] and messages and messages[0]['role'] == 'system':     # 与原回合同一课程上下文（变更 C-017）
+            messages[0] = {'role': 'system', 'content': fg.system_prompt + '\n\n' + c['context']
+                           + fg.tutor_cfg.get('system_prompt_suffix', '')}
         call_ids = []
         chat = self._chat(task.id, c['turn_id'])
 
@@ -212,7 +217,7 @@ class AuditService:
                 if cfg.get('purpose') == 'tutor':
                     call_ids.append(getattr(self.gateway.last_call_id, 'value', None))
         with llm_shim.use(recording_chat):
-            gen = fg._tutor(fg.tutor_cfg, state.messages + [{'role': 'user', 'content': msg}], [])
+            gen = fg._tutor(fg.tutor_cfg, messages + [{'role': 'user', 'content': msg}], [])
             ext = G.extract(fg.guard_cfg, fg.rt, fg.neg, [c['node']], msg, gen['text'],
                             binary=not fg.cfg.get('ordinal', True), meter=[])
         x = float(ext['stances'].get(c['node'], 0)) if ext.get('ok') else None

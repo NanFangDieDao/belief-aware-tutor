@@ -1,4 +1,4 @@
-"""TC-034：回归检查代码等价模式。
+"""TC-034、TC-109：回归检查代码等价模式。
 
 在 6 段开发会话（每类场景各一段）上，用模拟模型服务录制定版 run_session，再回放给逐轮实现，要求逐轮完全一致；
 并确认人为改动一处编排逻辑后能检出偏离。
@@ -23,6 +23,11 @@ def recorded(mock_api, tmp_path_factory):
 
 def test_replay_matches_frozen(recorded):
     assert R.replay(recorded)
+
+
+def test_replay_matches_frozen_on_agent_path(recorded):
+    """TC-109：逐步并入检查范围并接上课程上下文钩子（空上下文）后，逐轮判定仍与定版一致。"""
+    assert R.replay(recorded, scoped=True)
 
 
 def test_detects_changed_orchestration(recorded, monkeypatch):

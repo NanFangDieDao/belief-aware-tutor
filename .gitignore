@@ -28,3 +28,6 @@ deploy/.env
 .idea/
 .vscode/
 dist-release/
+
+# 设计技能的本地记录（不入库）
+.finesse/

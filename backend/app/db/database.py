@@ -24,15 +24,26 @@ def make_engine(db_path):
     return eng
 
 
-def migrate(engine):
-    """把数据库升级到最新迁移版本。"""
+def migrate(engine, revision='head', downgrade=False):
+    """把数据库升级到最新迁移版本（测试与回退时可指定版本与方向）。"""
     from alembic import command
     from alembic.config import Config
     cfg = Config()
     cfg.set_main_option('script_location', MIGRATIONS)
-    with engine.begin() as conn:
-        cfg.attributes['connection'] = conn
-        command.upgrade(cfg, 'head')
+    with engine.connect() as conn:
+        # 修改检查约束须重建被引用的表（迁移 0003 起）：迁移期间关闭外键检查（只能在事务外设置），完成后整体核对再打开
+        conn.exec_driver_sql('PRAGMA foreign_keys=OFF')
+        conn.commit()
+        try:
+            with conn.begin():
+                cfg.attributes['connection'] = conn
+                (command.downgrade if downgrade else command.upgrade)(cfg, revision)
+            bad = conn.exec_driver_sql('PRAGMA foreign_key_check').fetchall()
+            if bad:
+                raise RuntimeError(f'迁移后外键核对未通过：{bad[:5]}')
+        finally:
+            conn.exec_driver_sql('PRAGMA foreign_keys=ON')
+            conn.commit()
 
 
 class Database:

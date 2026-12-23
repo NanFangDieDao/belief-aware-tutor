@@ -20,6 +20,7 @@ def _yaml(path):
 class KbService:
     def __init__(self, kb_dir, cache_dir):
         self.kb_dir = kb_dir
+        self.cache_dir = cache_dir
         self.fg_cfg = _yaml(FG_CFG)
         self.rt = U.load_runtime(os.path.join(kb_dir, 'units'))
         self.unit_ids = sorted(self.rt['unit_nodes'])

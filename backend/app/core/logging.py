@@ -32,8 +32,9 @@ def setup_logging(log_dir: str, level=logging.INFO):
         h = logging.StreamHandler(sys.stderr)
     else:
         os.makedirs(log_dir, exist_ok=True)
-        h = logging.handlers.TimedRotatingFileHandler(os.path.join(log_dir, 'app.log'), when='midnight', backupCount=30,
-                                                      encoding='utf-8', utc=True)
+        # 按大小轮转（R16-09）：每个文件 20 MB，保留 10 个，日志最多约 220 MB；应用只有一个进程，不会争用
+        h = logging.handlers.RotatingFileHandler(os.path.join(log_dir, 'app.log'), maxBytes=20 * 2**20, backupCount=10,
+                                                 encoding='utf-8')
     h.setFormatter(JsonFormatter())
     root.addHandler(h)
     return root

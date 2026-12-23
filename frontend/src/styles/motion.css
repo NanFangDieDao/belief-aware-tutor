@@ -1,27 +1,121 @@
-/* 动效类（DOC-07 第 6 节）。“减少动态效果”时全部停止循环并直接给出终态。 */
+/*
+ * 动效（DOC-07 5.0 第 6 节）。苹果的动效理念：动效说明发生了什么（从哪里来、到哪里去），
+ * 按压立刻有反馈，弹簧式收尾，可以被打断；不做与状态无关的装饰性循环。
+ * 全站只有一种持续动画：导师工作时墨滴向外化开（.ink-mark.live）。
+ * 每个效果都先写好终态，“减少动态效果”时直接给出终态（只保留柔和的透明度变化），循环全部停止。
+ */
 @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+/* 卡片列表依次出现：上浮 + 轻微放大，弹簧收尾 */
+@keyframes stagger-in { from { opacity: 0; transform: translateY(18px) scale(0.965); } to { opacity: 1; transform: none; } }
+/* 三点输入提示（墨色深浅交替） */
+@keyframes dot-pulse { 0%, 80%, 100% { opacity: 0.25; transform: scale(0.8); } 40% { opacity: 1; transform: scale(1); } }
+/* 新回复像墨迹一样从模糊中显影，一段接一段 */
+@keyframes ink-in { from { opacity: 0; filter: blur(6px); transform: translateY(6px); } to { opacity: 1; filter: blur(0); transform: none; } }
+/* 墨滴向外化开 */
+@keyframes ink-bloom { 0% { opacity: 0.9; transform: scale(0.6); } 100% { opacity: 0; transform: scale(1.9); } }
+/* 墨水在水里慢慢漂移（登录页） */
+@keyframes ink-drift { 0% { transform: translate3d(0, 0, 0) scale(1); } 50% { transform: translate3d(14px, -10px, 0) scale(1.06); } 100% { transform: translate3d(-8px, 6px, 0) scale(1.1); } }
+/* 墨滴落下：先缩成一点，再化开 */
+@keyframes ink-drop-in { 0% { opacity: 0; transform: scale(0.2); filter: blur(10px); } 60% { opacity: 1; } 100% { opacity: 1; transform: none; filter: blur(0); } }
+/* 学生的消息从输入框升起 */
+@keyframes send-in { from { opacity: 0; transform: translateY(26px) scale(0.94); } to { opacity: 1; transform: none; } }
+/* 朱笔划线：从左到右划过旧说法 */
+@keyframes strike { from { background-size: 0% 2px; } to { background-size: 100% 2px; } }
+@keyframes aura { 0%, 100% { opacity: 0.55; transform: scale(1); } 50% { opacity: 0.9; transform: scale(1.06); } }
 @keyframes grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes grow-y { from { transform: scaleY(0); } to { transform: scaleY(1); } }
 @keyframes spin { to { transform: rotate(360deg); } }
-@keyframes sweep { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
-@keyframes pulse { 0% { box-shadow: 0 0 0 0 currentColor; } 70% { box-shadow: 0 0 0 8px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
-@keyframes pop { 0% { opacity: 0; transform: scale(0.4); } 70% { opacity: 1; transform: scale(1.12); } 100% { transform: scale(1); } }
-@keyframes drift-a { 0%, 100% { transform: translate(0, 0) scale(1); } 50% { transform: translate(6vw, 4vh) scale(1.08); } }
-@keyframes drift-b { 0%, 100% { transform: translate(0, 0) scale(1.05); } 50% { transform: translate(-5vw, -6vh) scale(0.95); } }
+@keyframes pop { 0% { opacity: 0; transform: scale(0.5); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes bounce { 0% { transform: scale(1); } 40% { transform: scale(1.28); } 100% { transform: scale(1); } }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+/* 页面切换：同级页面淡入上移 */
+@keyframes materialize { from { opacity: 0; transform: translateY(10px) scale(0.995); } to { opacity: 1; transform: none; } }
+/* 面板与对话框弹出：从略小处放大，弹簧收尾 */
+@keyframes sheet-in { from { opacity: 0; transform: scale(0.92) translateY(10px); } to { opacity: 1; transform: none; } }
+/* 输错时左右摇晃（和系统的密码框一样） */
+@keyframes shake { 0%, 100% { transform: none; } 15% { transform: translateX(-10px); } 30% { transform: translateX(9px); } 45% { transform: translateX(-7px); } 60% { transform: translateX(5px); } 75% { transform: translateX(-3px); } 90% { transform: translateX(1px); } }
+/* 勾选标记被“画”出来 */
+@keyframes draw { from { stroke-dashoffset: var(--len, 24); } to { stroke-dashoffset: 0; } }
+/* 大标题随滚动退场，工具栏里的行内标题接替它 */
+@keyframes title-recede { to { opacity: 0; transform: scale(0.96) translateY(-4px); } }
 
-.rise { animation: rise 0.7s var(--ease) both; animation-delay: calc(var(--i, 0) * 90ms); }
-.grow { transform-origin: left center; animation: grow 1.05s var(--ease) both; animation-delay: calc(var(--i, 0) * 120ms); }
-.pop { animation: pop 0.26s var(--ease) both; }
-.sweep-text {
-  background: linear-gradient(90deg, var(--text-muted) 0%, var(--text-muted) 40%, var(--accent-a) 50%, var(--text-muted) 60%, var(--text-muted) 100%);
-  background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
-  animation: sweep 2.2s linear infinite;
+.rise { animation: rise 0.5s var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 55ms); }
+.stagger { animation: stagger-in 0.6s var(--spring-soft) backwards; animation-delay: calc(var(--i, 0) * 60ms); }
+.grow { transform-origin: left center; animation: grow 0.8s var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 45ms + 140ms); }
+.pop { animation: pop 0.45s var(--spring) backwards; }
+.materialize { animation: materialize 0.45s var(--ease-out) backwards; }
+.ink-in { animation: ink-in 0.7s var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 70ms); }
+.send-in { transform-origin: right bottom; animation: send-in 0.55s var(--spring-soft) backwards; }
+.drop-in { animation: ink-drop-in 0.7s var(--ease-out) backwards; }
+/* 三点输入提示 */
+.typing { display: inline-flex; align-items: center; gap: 4px; height: 12px; }
+.typing i { width: 6px; height: 6px; border-radius: 50%; background: var(--tint); animation: dot-pulse 1.2s var(--ease) infinite; }
+.typing i:nth-child(2) { animation-delay: 0.15s; opacity: 0.8; } .typing i:nth-child(3) { animation-delay: 0.3s; opacity: 0.6; }
+/* 新回复显影：正文的每一段依次从模糊中浮现 */
+.streaming > * { animation: ink-in 0.75s var(--ease-out) backwards; }
+.streaming > *:nth-child(2) { animation-delay: 90ms; } .streaming > *:nth-child(3) { animation-delay: 180ms; }
+.streaming > *:nth-child(4) { animation-delay: 270ms; } .streaming > *:nth-child(n+5) { animation-delay: 360ms; }
+.shake { animation: shake 0.5s var(--ease) both; }
+/* 活动指示器，只在等待时出现 */
+.spinner { display: inline-block; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--fill-strong); border-top-color: var(--tint); animation: spin 0.8s linear infinite; flex-shrink: 0; }
+
+/* 页面切换（苹果的层级关系）：同级页面淡入上移；进入下一层时新页从右侧推入、旧页后退变小；返回时反过来 */
+.fade-enter-active { animation: materialize 0.42s var(--ease-out) both; }
+.fade-leave-active { transition: opacity 0.14s var(--ease), transform 0.14s var(--ease); }
+.fade-leave-to { opacity: 0; transform: scale(0.995); }
+.push-enter-active, .pop-enter-active { transition: opacity 0.3s var(--ease), transform 0.55s var(--sheet); }
+.push-leave-active, .pop-leave-active { transition: opacity 0.16s var(--ease), transform 0.2s var(--ease-in); }
+.push-enter-from { opacity: 0; transform: translateX(40px); }
+.push-leave-to { opacity: 0; transform: translateX(-18px) scale(0.98); }
+.pop-enter-from { opacity: 0; transform: translateX(-28px) scale(0.985); }
+.pop-leave-to { opacity: 0; transform: translateX(28px); }
+
+/* 列表增删与重排：新行展开落位，删掉的行收起，其余的行平滑让位 */
+.list-move { transition: transform 0.5s var(--sheet); }
+.list-enter-active { transition: opacity 0.3s var(--ease), transform 0.5s var(--spring-soft); }
+.list-leave-active { transition: opacity 0.2s var(--ease), transform 0.25s var(--ease-in); position: absolute; left: 0; right: 0; }
+.list-enter-from { opacity: 0; transform: translateY(-8px) scale(0.98); }
+.list-leave-to { opacity: 0; transform: scale(0.96); }
+
+/* 内容展开与收起（引用卡、代码、处理过程） */
+.expand-enter-active, .expand-leave-active { transition: opacity 0.28s var(--ease), transform 0.4s var(--spring-soft); transform-origin: top center; }
+.expand-enter-from, .expand-leave-to { opacity: 0; transform: translateY(-6px) scale(0.985); }
+
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    #main .page-head h1 { transform-origin: left bottom; animation: title-recede linear both; animation-timeline: scroll(root); animation-range: 0 110px; }
+  }
 }
-.pulse-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent-a); color: rgba(94, 234, 212, 0.55); animation: pulse 1.6s infinite; display: inline-block; }
 
+/* 减少动态效果：同名关键帧改为只变透明度；位移、缩放与模糊直接到终态；循环动画停止 */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; animation-delay: 0ms !important; transition-duration: 0.001ms !important; }
+  @keyframes rise { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes stagger-in { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes dot-pulse { from, to { opacity: 0.7; } }
+  .typing i { animation: none; opacity: 0.7; }
+  @keyframes aura { from, to { opacity: 0.7; } }
+  @keyframes ink-in { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes ink-bloom { from, to { opacity: 0.35; transform: scale(1.2); } }
+  @keyframes ink-drift { from, to { transform: none; } }
+  @keyframes ink-drop-in { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes send-in { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes strike { from, to { background-size: 100% 2px; } }
+  @keyframes materialize { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes pop { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes sheet-in { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes grow { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes grow-y { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes bounce { from, to { transform: none; } }
+  @keyframes shake { from, to { transform: none; } }
+  @keyframes draw { from, to { stroke-dashoffset: 0; } }
+  *, *::before, *::after { animation-delay: 0ms !important; transition-property: opacity, color, background-color, border-color, box-shadow !important; }
+  .rise, .stagger, .grow, .pop, .materialize, .ink-in, .send-in, .drop-in, .fade-enter-active, .streaming > * { animation-duration: 0.2s !important; }
+  .ink-mark.live::after { animation: none !important; opacity: 0.35; transform: scale(1.2); }
+  .push-enter-from, .pop-enter-from, .push-leave-to, .pop-leave-to, .list-enter-from, .list-leave-to, .expand-enter-from, .expand-leave-to, .fade-leave-to { transform: none; }
+  .skel { animation: none !important; }
 }
 :root[data-reduced-motion='1'] *, :root[data-reduced-motion='1'] *::before, :root[data-reduced-motion='1'] *::after {
   animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; animation-delay: 0ms !important; transition-duration: 0.001ms !important;
 }
+:root[data-reduced-motion='1'] #main .page-head h1 { animation: none !important; }

@@ -30,16 +30,19 @@ describe('api client', () => {
     expect([e1.status, e1.code, e1.message, e1.detail.turn_id]).toEqual([409, 'E_SESSION_BUSY', '上一轮还在处理', 3])
     const e2 = await fail(api.get('/me'))
     expect(e2.code).toBe('E_AUTH_REQUIRED')
-    expect(e2.message).toBe('登录已过期，请重新登录。')
+    expect(e2.message).toBe('请重新登录')
     expect(lost).toHaveBeenCalledOnce()
   })
 
   it('网络中断与非 JSON 错误', async () => {
     vi.stubGlobal('fetch', vi.fn()
       .mockRejectedValueOnce(new TypeError('Failed to fetch'))
-      .mockResolvedValueOnce(new Response('bad gateway', { status: 502 })))
+      .mockResolvedValueOnce(new Response('bad gateway', { status: 502 }))
+      .mockResolvedValueOnce(new Response('<html>', { status: 500 })))
     expect((await fail(api.get('/a'))).code).toBe('E_NETWORK')
-    const e = await fail(api.get('/b'))
-    expect([e.status, e.code]).toEqual([502, 'E_INTERNAL'])
+    const e = await fail(api.get('/b'))                        // 网关返回网页：按状态码给一句话（R16-08）
+    expect([e.status, e.code, e.message]).toEqual([502, 'E_UNAVAILABLE', '服务暂时不可用，稍后再试'])
+    const e5 = await fail(api.get('/c'))
+    expect([e5.status, e5.code, e5.message]).toEqual([500, 'E_INTERNAL', '出错了，可以重试'])
   })
 })

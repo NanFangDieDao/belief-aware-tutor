@@ -1,4 +1,4 @@
-# 有域名时在应用前面加 Caddy 自动申请证书（DOC-03 第 8 节，DOC-11 第 8 节）。
+# 有域名时在应用前面加 Caddy 自动申请证书（DOC-03 第 8 节，DOC-11 第 8 节）。只有公网 IP 时用 Caddyfile.ip（R16-19，由 supervisord 的 caddy 程序启动）。
 # 把 example.edu.cn 换成实际域名；应用改为只监听本机（BAT_HOST=127.0.0.1），并设 BAT_COOKIE_SECURE=1。
 example.edu.cn {
 	encode gzip

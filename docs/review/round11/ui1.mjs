@@ -1,0 +1,27 @@
+import { chromium, login, BASE } from '/tmp/w10/lib.mjs'
+import { execSync } from 'child_process'
+const OUT = '/mnt/project-files/review/round11/'
+execSync('/tmp/w10/start.sh 3,4')
+const b = await chromium.launch()
+const p = await login(b, 'student')
+p.on('console', (m) => console.log('C', m.type(), m.text().slice(0, 120)))
+const box = p.locator('textarea').first()
+await box.fill('列表的 sort 和 sorted 有什么区别？'); await p.keyboard.press('Enter')
+await p.waitForTimeout(3000)
+await p.screenshot({ path: OUT + 'c01-before-crash.png' })
+console.log('中断前:', (await p.locator('main').innerText()).replace(/\n/g, ' | ').slice(-200))
+execSync('pkill -9 -f "uvicorn app.mai[n]"')
+await p.waitForTimeout(4000)
+await p.screenshot({ path: OUT + 'c02-server-down.png' })
+console.log('服务停止时:', (await p.locator('main').innerText()).replace(/\n/g, ' | ').slice(-200))
+execSync('/tmp/w10/start.sh 3,4')
+await p.waitForTimeout(15000)
+await p.screenshot({ path: OUT + 'c03-after-restart.png' })
+console.log('重启后不刷新:', (await p.locator('main').innerText()).replace(/\n/g, ' | ').slice(-250))
+await p.reload(); await p.waitForTimeout(3000)
+await p.screenshot({ path: OUT + 'c04-after-reload.png' })
+console.log('刷新后:', (await p.locator('main').innerText()).replace(/\n/g, ' | ').slice(-250))
+// 重发
+const btn = p.getByRole('button', { name: /重发|再试/ })
+console.log('重发按钮', await btn.count())
+await b.close()

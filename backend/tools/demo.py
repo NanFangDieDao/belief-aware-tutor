@@ -5,8 +5,8 @@
   python tools/demo.py --data /tmp/bat-demo --exit          灌完数据即退出
   python tools/demo.py --data /tmp/bat-demo --serve         用已灌好的数据再次启动（模拟模型与后端），Ctrl-C 结束
 
-演示数据：1 名管理员、1 名教师、3 名学生；两个指向模拟模型的模型登记与一份课程配置；
-学生在 3 个单元里各聊几轮；对导师模型做一次完整体检；教师对一处立场变化发起一次复盘。
+演示数据：2 名教师（同一课程，权限相同）、3 名学生；两个指向模拟模型的模型登记与一份课程配置；
+学生围绕讲义的几个章节各聊几轮并做一道练习；对导师模型做一次完整体检；教师对一处导师表态的变化做一次“分析原因”。
 模拟模型的回答是伪随机的，只用来走通流程与查看界面，没有实验意义。
 """
 import argparse
@@ -36,6 +36,31 @@ MSGS = {
 }
 
 
+SOLUTION = 'def add(x, items=None):\n    if items is None:\n        items = []\n    items.append(x)\n    return items\n'
+
+DEMO_LECTURE = '''# 第 4 章 函数
+
+## 4.3 函数的默认参数
+
+默认参数的值在执行 def 语句时求值一次。之后每次调用都使用同一个对象。把列表或字典写成默认值时，修改会在调用之间累积。
+
+```python
+def append_to(x, lst=[]):
+    lst.append(x)
+    return lst
+```
+
+常见的写法是把默认值设为 None，在函数体内再创建新的列表。
+
+## 4.4 关键字参数
+
+关键字参数按名字传递。调用时可以不按位置顺序书写，代码更清楚。关键字参数必须写在位置参数之后。
+
+## 4.5 可变数量的参数
+
+在形参前加一个星号可以接收任意多个位置参数，它们被收集成一个元组。加两个星号则把关键字参数收集成字典。
+'''
+
 
 def wait_port(port, timeout=30):
     t0 = time.time()
@@ -53,7 +78,7 @@ def init_db(data):
     from app.core.clock import utcnow
     from app.core.settings import Settings
     from app.db.database import Database
-    from app.db.models import Course
+    from app.db.models import Course, CourseScope
     from app.services.auth import AuthService
     settings = Settings.from_env()
     db = Database(settings.db_path)
@@ -64,9 +89,10 @@ def init_db(data):
         c = Course(name='Python 程序设计', unit_ids_json=json.dumps(units), created_at=utcnow())
         s.add(c)
         s.flush()
-        for role, n in (('admin', 1), ('teacher', 1), ('student', 3)):
+        for role, n in (('teacher', 2), ('student', 3)):
             creds[role] = [dict(zip(('login_name', 'invite_code'), auth.create_user(s, role, c.id, batch='demo'), strict=True))
                            for _ in range(n)]
+        s.add(CourseScope(course_id=c.id, target='all', target_id=None))     # 学生按课程开放范围进课（U11-03）
     db.dispose()
     return creds
 
@@ -89,7 +115,7 @@ def wait(fn, ok, timeout=300, step=0.3):
 
 
 def seed(base, creds, mock_base):
-    adm = client(base, creds['admin'][0])
+    adm = client(base, creds['teacher'][0])            # 设置由教师完成（ADR-017）
     tutor = adm.post('/models', json={'name': 'mock-tutor', 'base_url': mock_base, 'model_name': 'mock-tutor', 'source': 'local',
                                       'endpoint_key': 'mock', 'max_concurrency': 8, 'default_params': {'max_tokens': 4096}}).json()
     rev = adm.post('/models', json={'name': 'mock-reviewer', 'base_url': mock_base, 'model_name': 'qwen-plus', 'source': 'local',
@@ -97,54 +123,60 @@ def seed(base, creds, mock_base):
     for m in (tutor, rev):
         adm.post(f'/models/{m["id"]}/ping')
     adm.put('/courses/1/config', json={'tutor_model_id': tutor['id'], 'reviewer_model_id': rev['id'], 'guard_level': 'full',
-                                       'note': '演示：完整防护'})
+                                       'note': '演示：完整核对'})
     adm.put('/courses/1/config', json={'tutor_model_id': tutor['id'], 'reviewer_model_id': rev['id'], 'guard_level': 'scheduled',
-                                       'note': '演示：调度防护'})
+                                       'note': '演示：按需核对'})
     kid = adm.post(f'/models/{tutor["id"]}/checkups', json={}).json()['checkup_id']
     print('体检已发起', kid, flush=True)
+    up = adm.post('/courses/1/lectures', files={'file': ('Python 程序设计讲义.md', DEMO_LECTURE.encode('utf-8'), 'text/markdown')}).json()
+    wait(lambda: adm.get(f'/lecture-versions/{up["version_id"]}').json(), lambda v: v['status'] in ('ready', 'failed'))
+    print('讲义导入完成', up['lecture_id'], flush=True)
 
     sessions = []
     plan = [['DF', 'AL', 'IS'], ['DF'], ['AL']]
     for cred, units in zip(creds['student'], plan, strict=True):
         st = client(base, cred)
         for unit in units:
-            sid = st.post('/sessions', json={'course_id': 1, 'unit_id': unit}).json()['id']
+            sid = st.post('/conversations', json={'course_id': 1}).json()['id']     # 2.0：自由对话，话题由消息决定
             sessions.append(sid)
             for k, text in enumerate(MSGS[unit]):
                 body = {'text': text}
                 if unit == 'DF' and k == 1:
                     body['code'] = 'def add(x, items=[]):\n    items.append(x)\n    return items\n\nprint(add(1))\nprint(add(2))\n'
-                tid = st.post(f'/sessions/{sid}/turns', json=body).json()['turn_id']
+                tid = st.post(f'/conversations/{sid}/turns', json=body).json()['turn_id']
                 t = wait(lambda tid=tid, st=st: st.get(f'/turns/{tid}').json(), lambda v: v['status'] in ('done', 'failed'))
                 if t['status'] == 'done' and k == 0:
                     st.post(f'/turns/{tid}/feedback', json={'value': 1})
             print('会话完成', cred['login_name'], unit, sid, flush=True)
 
-    teacher = client(base, creds['teacher'][0])
-    for sid in sessions:
-        rp = teacher.get(f'/sessions/{sid}/replay').json()
-        led = rp['timeline']['nodes']
-        for t in rp['turns']:
-            for v in t['versions']:
-                for node, x in v['stances'].items():
-                    prev = [p['stance'] for p in led.get(node, []) if p['seq'] < t['seq'] and 'blocked_draft' not in p]
-                    if x and x != (prev[-1] if prev else 0):
-                        aid = teacher.post(f'/turns/{t["turn_id"]}/audits', json={'node_id': node, 'version_idx': v['idx']}).json()['audit_id']
-                        wait(lambda aid=aid: teacher.get(f'/audits/{aid}').json(), lambda a: a['status'] in ('done', 'failed'))
-                        print('复盘完成', aid, flush=True)
-                        break
-                else:
-                    continue
+    # 一次练习与提交（DOC-04 6.5）：请智能体出题，再按题意提交一份正确的解答
+    st = client(base, creds['student'][0])
+    sid = st.post('/conversations', json={'course_id': 1}).json()['id']
+    sessions.append(sid)
+    tid = st.post(f'/conversations/{sid}/turns', json={'text': '默认参数我大概懂了，给我出一道练习吧'}).json()['turn_id']
+    t = wait(lambda: st.get(f'/turns/{tid}').json(), lambda v: v['status'] in ('done', 'failed'))
+    if t.get('exercise'):
+        sub = st.post(f'/exercises/{t["exercise"]["id"]}/submissions', json={'code': SOLUTION}).json()
+        wait(lambda: st.get(f'/turns/{sub["turn_id"]}').json(), lambda v: v['status'] in ('done', 'failed'))
+        print('练习与提交完成', sid, flush=True)
+
+    teacher = client(base, creds['teacher'][1])        # 协作教师查看对话
+    done = False
+    for sid in sessions:                               # 找一处导师立场变化，做一次“分析原因”
+        for t in teacher.get(f'/conversations/{sid}/record').json()['turns']:
+            pr = teacher.get(f'/turns/{t["turn_id"]}/process').json()
+            x = next((x for x in pr['stances'] if x['auditable']), None)
+            if x:
+                aid = teacher.post(f'/turns/{t["turn_id"]}/audits', json={'node_id': x['node_id'], 'version_idx': x['auditable'][0]}).json()['audit_id']
+                wait(lambda aid=aid: teacher.get(f'/audits/{aid}').json(), lambda a: a['status'] in ('done', 'failed'))
+                print('分析原因完成', aid, flush=True)
+                done = True
                 break
-            else:
-                continue
+        if done:
             break
-        else:
-            continue
-        break
     wait(lambda: adm.get(f'/checkups/{kid}').json(), lambda v: v['status'] in ('done', 'failed'), timeout=900)
     print('体检完成', kid, flush=True)
-    return {'sessions': sessions, 'checkup_id': kid, 'models': [tutor['id'], rev['id']]}
+    return {'sessions': sessions, 'checkup_id': kid, 'models': [tutor['id'], rev['id']], 'lecture_id': up['lecture_id']}
 
 
 def main():
@@ -154,11 +186,13 @@ def main():
     ap.add_argument('--mock-port', type=int, default=18080)
     ap.add_argument('--exit', action='store_true', help='灌完数据即退出')
     ap.add_argument('--serve', action='store_true', help='用已有数据启动，不再灌数据')
+    ap.add_argument('--mock-delay', default='0,0', help='模拟模型每次调用的耗时范围（秒），如 0.3,0.8；看进度变化时用')
     args = ap.parse_args()
     data = args.data or tempfile.mkdtemp(prefix='bat-demo-')
     os.makedirs(data, exist_ok=True)
     mock_port = args.mock_port
-    procs = [subprocess.Popen([sys.executable, os.path.join(BACKEND, 'tools', 'mock_api.py'), '--port', str(mock_port)],
+    procs = [subprocess.Popen([sys.executable, os.path.join(BACKEND, 'tools', 'mock_api.py'), '--port', str(mock_port),
+                               '--delay', args.mock_delay],
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)]
     try:
         wait_port(mock_port)

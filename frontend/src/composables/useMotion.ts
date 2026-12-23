@@ -8,8 +8,8 @@ export function prefersReducedMotion() {
 
 const easeOutCubic = (t: number) => 1 - (1 - t) ** 3
 
-/** 数字滚动：1.2 秒，缓出（三次方）。 */
-export function useCountUp(target: Ref<number | null | undefined>, duration = 1200) {
+/** 数字滚动：0.6 秒，缓出（三次方）。 */
+export function useCountUp(target: Ref<number | null | undefined>, duration = 600) {
   const shown = ref(0)
   let raf = 0
   const run = (to: number) => {
@@ -29,7 +29,7 @@ export function useCountUp(target: Ref<number | null | undefined>, duration = 12
   return shown
 }
 
-/** 列表项依次出现的延迟（上浮淡入 90ms、条形生长 120ms），写到 --i 上由 motion.css 使用。 */
+/** 列表项依次出现的延迟（上浮淡入 30ms、条形生长 40ms），写到 --i 上由 motion.css 使用。 */
 export const stagger = (i: number) => ({ '--i': String(i) })
 
 export function useMotion() {
@@ -39,7 +39,7 @@ export function useMotion() {
     growBar: 'grow',
     popIn: 'pop',
     countUp: useCountUp,
-    /** ECharts 的描线动画参数：1.8 秒；减少动态效果时关闭。 */
-    drawLine: () => (prefersReducedMotion() ? { animation: false } : { animationDuration: 1800, animationEasing: 'cubicOut' as const }),
+    /** ECharts 的描线动画参数：0.7 秒；减少动态效果时关闭。 */
+    drawLine: () => (prefersReducedMotion() ? { animation: false } : { animationDuration: 700, animationEasing: 'cubicOut' as const }),
   }
 }

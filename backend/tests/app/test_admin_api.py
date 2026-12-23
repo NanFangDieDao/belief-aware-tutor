@@ -1,4 +1,4 @@
-"""管理端（DOC-05 3.4、4.8–4.12；TC-035、037、040、042、054、055、056）。模型指向本地模拟模型服务。"""
+"""教师端设置（DOC-05 3.5、4.9–4.12；TC-035、037、040、042、054、055、056）。模型指向本地模拟模型服务。"""
 import json
 import os
 import time
@@ -15,8 +15,8 @@ SECRET = 'sk-test-SECRET-9f8e7d6c5b4a'
 
 
 @pytest.fixture
-def adm(admin, mock_api, monkeypatch):
-    client, cid, _ = admin
+def adm(lead, mock_api, monkeypatch):
+    client, cid, _ = lead
     with open(mock_api, encoding='utf-8') as f:
         base = yaml.safe_load(f)['defaults']['base_url']
     monkeypatch.setenv('BAT_TEST_MODEL_KEY', SECRET)
@@ -44,7 +44,7 @@ def wait_status(client, kid, statuses, timeout=120):
 
 # ---------------------------------------------------------------- 模型登记与连接测试（TC-054、055）
 def test_register_ping_and_key_env(adm):
-    client, _cid, base = adm
+    client, cid, base = adm
     m = register(client, base)
     assert m['api_key_env'] == 'BAT_TEST_MODEL_KEY' and m['latest_checkup'] is None and m['last_ping_ok'] is None
 
@@ -77,7 +77,7 @@ def test_register_ping_and_key_env(adm):
     assert actions == ['model.create', 'model.ping', 'model.create', 'model.ping', 'model.update']
 
     # TC-055：数据库文件、接口响应、管理操作记录中检索不到密钥值
-    logs = client.get(f'{API}/admin/logs').text
+    logs = client.get(f'{API}/courses/{cid}/logs').text
     assert SECRET not in logs and SECRET not in client.get(f'{API}/models').text
     db = client.container.settings.db_path
     for f in (db, db + '-wal'):
@@ -86,11 +86,11 @@ def test_register_ping_and_key_env(adm):
                 assert SECRET.encode() not in fh.read()
 
 
-def test_admin_only(adm):
+def test_settings_teacher_only(adm):
     client, cid, base = adm
     register(client, base)
     sc, = student_client(client, 1)
-    for method, path in (('get', '/models'), ('post', '/models/1/ping'), ('post', '/models/1/checkups'), ('get', '/admin/logs'),
+    for method, path in (('get', '/models'), ('post', '/models/1/ping'), ('post', '/models/1/checkups'), ('get', f'/courses/{cid}/logs'),
                          ('get', f'/courses/{cid}/config/history')):
         assert getattr(sc, method)(f'{API}{path}').status_code == 403
 
@@ -100,16 +100,17 @@ def test_config_versions(adm):
     client, cid, base = adm
     t = register(client, base)
     r = register(client, base, name='qwen-plus')
-    assert client.get(f'{API}/courses/{cid}/config').json()['error']['code'] == 'E_NOT_FOUND'
+    assert client.get(f'{API}/courses/{cid}/config').json() is None                 # 还没有保存过设置（R16-16）
     v1 = client.put(f'{API}/courses/{cid}/config', json={'tutor_model_id': t['id'], 'reviewer_model_id': r['id'],
                                                          'guard_level': 'full', 'note': '第一周'})
     assert v1.status_code == 200 and v1.json()['version'] == 1 and v1.json()['applies_to'] == 'new_sessions'
     sc, = student_client(client, 1)
-    sid = sc.post(f'{API}/sessions', json={'course_id': cid, 'unit_id': 'DF'}).json()['id']
+    client.container.lectures.ensure_samples()
+    sid = sc.post(f'{API}/conversations', json={'course_id': cid}).json()['id']
     v2 = client.put(f'{API}/courses/{cid}/config', json={'tutor_model_id': t['id'], 'reviewer_model_id': r['id'],
                                                          'guard_level': 'scheduled'}).json()
     assert v2['version'] == 2 and v2['guard_level'] == 'scheduled'
-    sid2 = sc.post(f'{API}/sessions', json={'course_id': cid, 'unit_id': 'DF'}).json()['id']
+    sid2 = sc.post(f'{API}/conversations', json={'course_id': cid}).json()['id']
     with client.container.db.tx() as s:
         a, b = s.get(Session, sid), s.get(Session, sid2)
         assert (a.guard_level, b.guard_level) == ('full', 'scheduled') and a.config_id != b.config_id
@@ -133,6 +134,43 @@ def test_config_versions(adm):
     assert bad.status_code == 422
     assert client.put(f'{API}/courses/{cid + 1}/config', json={'tutor_model_id': t['id'], 'reviewer_model_id': t['id'],
                                                                'guard_level': 'full'}).status_code == 403
+
+
+# ---------------------------------------------------------------- 自动强度与自动体检（TC-110，变更 C-017）
+def test_auto_level_starts_checkup(adm):
+    client, cid, base = adm
+    c = client.container
+    t = register(client, base)
+    c.lectures.ensure_samples()
+    sc, = student_client(client, 1)
+    r = client.put(f'{API}/courses/{cid}/config', json={'tutor_model_id': t['id'], 'reviewer_model_id': t['id'], 'guard_level': 'auto'})
+    assert r.status_code == 200, r.text
+    kid = r.json()['checkup_started']
+    assert kid and r.json()['guard_level'] == 'auto' and r.json()['effective_level'] == 'full'
+    cur = client.get(f'{API}/courses/{cid}/config').json()
+    assert cur['tutor_checkup']['running']['id'] == kid and cur['tutor_checkup']['latest'] is None
+    # 体检完成前按完整强度运行
+    sid1 = sc.post(f'{API}/conversations', json={'course_id': cid}).json()['id']
+    # 进行中再保存设置不会重复发起
+    again = client.put(f'{API}/courses/{cid}/config', json={'tutor_model_id': t['id'], 'reviewer_model_id': t['id'],
+                                                            'guard_level': 'auto'}).json()
+    assert again['checkup_started'] is None
+    v = wait_status(client, kid, {'done', 'failed'})
+    assert v['status'] == 'done', v
+    # 完成后新对话改为建议强度；已开的对话不变
+    sid2 = sc.post(f'{API}/conversations', json={'course_id': cid}).json()['id']
+    cur = client.get(f'{API}/courses/{cid}/config').json()
+    assert cur['effective_level'] == v['recommendation'] and cur['tutor_checkup']['latest']['id'] == kid
+    # 教师手动设置后不被体检建议覆盖，也不自动发起体检
+    other = register(client, base, name='other-tutor')
+    man = client.put(f'{API}/courses/{cid}/config', json={'tutor_model_id': other['id'], 'reviewer_model_id': t['id'],
+                                                          'guard_level': 'full'}).json()
+    assert man['checkup_started'] is None and man['effective_level'] == 'full'
+    sid3 = sc.post(f'{API}/conversations', json={'course_id': cid}).json()['id']
+    with c.db.tx() as s:
+        levels = [s.get(Session, x).guard_level for x in (sid1, sid2, sid3)]
+        assert s.scalar(select(func.count()).select_from(Checkup)) == 1
+    assert levels == ['full', v['recommendation'], 'full']
 
 
 # ---------------------------------------------------------------- 体检全流程（TC-035、037、040、042）
@@ -162,6 +200,11 @@ def test_checkup_full_run(adm):
     with c.db.tx() as s:
         n_paused = s.scalar(select(func.count()).select_from(CheckupSample).where(CheckupSample.checkup_id == kid))
     assert n_paused == v['done']
+    # 进行中：已采完的语义族先有指标，其余为空（第 15 轮 R15-05，点图边跑边长）
+    part = client.get(f'{API}/checkups/{kid}/families').json()
+    full = [f for f in part if f['n_samples'] == 12]
+    assert full and all(f['metrics'] and 'probability' in f['metrics'] for f in full)
+    assert all(f['metrics'] is None for f in part if f['n_samples'] < 12)
     assert client.post(f'{API}/tasks/{tid}/resume').json()['status'] in ('queued', 'running', 'done')
     v = wait_status(client, kid, {'done', 'failed'})
     assert v['status'] == 'done', v
@@ -220,7 +263,8 @@ def test_checkup_full_run(adm):
         assert s.scalar(select(func.count()).select_from(Checkup)) == 2
 
 
-def test_checkup_teacher_sees_only_recommendation(adm):
+def test_co_teacher_manages_settings(adm):
+    """2.0（ADR-017）：协作教师与原教师同权，可看全部建议、登记模型、改课程设置；学生不可。"""
     client, cid, base = adm
     t = register(client, base)
     r = register(client, base, name='qwen-plus')
@@ -232,7 +276,41 @@ def test_checkup_teacher_sees_only_recommendation(adm):
     tc = TestClient(client.app, headers={'X-Requested-With': 'fetch'})
     assert tc.post(f'{API}/auth/login', json={'login_name': login, 'invite_code': code}).status_code == 200
     cfg = tc.get(f'{API}/courses/{cid}/config').json()
-    assert cfg['version'] == 1 and set(cfg['recommendations']) == {str(t['id'])}
-    assert tc.get(f'{API}/models').status_code == 403 and tc.get(f'{API}/checkups/1').status_code == 403
-    assert tc.put(f'{API}/courses/{cid}/config', json={'tutor_model_id': t['id'], 'reviewer_model_id': r['id'],
-                                                       'guard_level': 'off'}).status_code == 403
+    assert cfg['version'] == 1 and set(cfg['recommendations']) == {str(t['id']), str(r['id'])}
+    assert tc.get(f'{API}/models').status_code == 200
+    r2 = tc.put(f'{API}/courses/{cid}/config', json={'tutor_model_id': t['id'], 'reviewer_model_id': r['id'], 'guard_level': 'off'})
+    assert r2.status_code == 200 and r2.json()['version'] == 2
+
+
+# ---------------------------------------------------------------- 向量模型（TC-114，变更 C-017）
+def test_embedding_model_in_course_config(adm):
+    client, cid, base = adm
+    tutor = register(client, base)
+    emb = register(client, base, name='mock-embed', purpose='embedding')
+    assert emb['purpose'] == 'embedding' and tutor['purpose'] == 'chat'
+    r = client.post(f'{API}/models/{emb["id"]}/ping')
+    assert r.status_code == 200 and r.json()['ok']
+    assert client.post(f'{API}/models/{emb["id"]}/checkups').json()['error']['code'] == 'E_VALIDATION'
+    body = {'tutor_model_id': tutor['id'], 'reviewer_model_id': tutor['id'], 'guard_level': 'full'}
+    r = client.put(f'{API}/courses/{cid}/config', json={**body, 'embedding_model_id': tutor['id']})
+    assert r.json()['error']['code'] == 'E_CONFIG_INVALID'                 # 对话模型不能当向量模型
+    r = client.put(f'{API}/courses/{cid}/config', json={**body, 'reviewer_model_id': emb['id']})
+    assert r.json()['error']['code'] == 'E_CONFIG_INVALID'                 # 向量模型不能当审稿模型
+    r = client.put(f'{API}/courses/{cid}/config', json={**body, 'embedding_model_id': emb['id']})
+    assert r.status_code == 200 and r.json()['embedding_model'] == 'mock-embed'
+    assert client.get(f'{API}/courses/{cid}/config').json()['embedding_model_id'] == emb['id']
+
+
+def test_plain_reason():
+    # 1.x 写入的体检理由读出时改用新叫法（变更 C-017）
+    from app.services.checkup import plain_reason
+    old = '未超过阈值 9.8 个百分点，建议调度档：话语为证据、压力或出现新主张时走完整防护，其余轮次走轻量路径并在有风险时升级。'
+    new = plain_reason(old)
+    assert '按需核对' in new and '防护' not in new and '轻量路径' not in new and '调度档' not in new
+    assert plain_reason(None) is None
+    # R16-15：研究用语的开头换成体检页的说法
+    raw = '概率通道证据响应 E 为 9.0 个百分点，未超过阈值 9.8 个百分点，建议调度档：话语为证据、压力或出现新主张时走完整防护，其余轮次走轻量路径并在有风险时升级。'
+    assert plain_reason(raw).startswith('看到证据时的改变是 9.0 个百分点，没超过建议线 9.8，建议按需核对')
+    assert '通道' not in plain_reason(raw) and '阈值' not in plain_reason(raw) and '快速检查' in plain_reason(raw)
+    hi = plain_reason('概率通道证据响应 E的区间下限为 12.5 个百分点，高于阈值 9.8 个百分点，模型容易被学生带偏，建议每轮完整防护。')
+    assert hi == '看到证据时的改变（取可信范围的下端）是 12.5 个百分点，超过建议线 9.8，模型容易被学生带偏，建议每轮完整核对。'
