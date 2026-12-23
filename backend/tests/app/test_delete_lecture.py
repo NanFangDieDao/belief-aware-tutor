@@ -2,7 +2,7 @@
 
 - TC-171 删除一份学生用过的讲义：讲义的版本、章节、片段、知识点与条目都删掉，外键核对通过，原文件删除；课程知识出新版本；
   学生的对话保留，引用与正文里的【n】去掉，学习进度不再有这份讲义的节，之后的对话检索不到它；写管理日志。
-- TC-172 示例讲义只能停用；导入还在进行时不能删。
+- TC-172 示例讲义也能删除，删除后启动时不再补回（第 18 轮 R18-02，此前只能停用）；导入还在进行时不能删。
 - TC-173 课程归档后学生端不再列出这门课和它的对话、不能开新对话、已有对话不再接受新消息；教师端仍列出并标为归档，可以恢复。
 """
 import os
@@ -72,8 +72,14 @@ def test_delete_lecture_guards(kb):  # noqa: F811
     client, cid, _ = kb
     sample = client.post(f'{API}/courses/{cid}/lectures/sample').json()
     sid = next(x['id'] for x in sample if x.get('is_sample') or x.get('sample'))
-    r = client.delete(f'{API}/lectures/{sid}')
-    assert r.status_code == 409 and r.json()['error']['message'] == '示例讲义只能停用。'
+    assert client.delete(f'{API}/lectures/{sid}').status_code == 204                # R18-02：示例讲义也能删
+    assert not any(x['is_sample'] for x in client.get(f'{API}/courses/{cid}/lectures').json())
+    with client.container.db.tx() as s:
+        first = s.scalar(text('SELECT min(id) FROM course'))
+    client.container.lectures.ensure_samples()                                      # 启动时补示例讲义的那一步
+    assert first == cid and not any(x['is_sample'] for x in client.get(f'{API}/courses/{cid}/lectures').json())
+    assert client.post(f'{API}/courses/{cid}/lectures/sample').status_code == 200    # 要用时可以再启用
+    assert any(x['is_sample'] for x in client.get(f'{API}/courses/{cid}/lectures').json())
     r = upload(client, cid)
     lid, vid = r.json()['lecture_id'], r.json()['version_id']
     c = client.container

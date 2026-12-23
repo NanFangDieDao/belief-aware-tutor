@@ -311,7 +311,7 @@ const reasons = computed(() => Object.entries(summary.value?.pending_reasons || 
         <button v-if="!d.is_sample && d.current" class="btn btn-ghost" type="button" data-test="resplit" :disabled="!canAdjust || !!draft" @click="resplit">重新切分…</button>
         <button v-if="!d.is_sample" class="btn btn-ghost" type="button" :disabled="!!importing || sending !== null" @click="picker?.click()">上传新版本…</button>
         <button class="btn btn-ghost" type="button" @click="toggleLecture">{{ d.status === 'active' ? '停用讲义' : '启用讲义' }}</button>
-        <button v-if="!d.is_sample" class="btn btn-ghost btn-danger" type="button" data-test="lecture-delete" :disabled="!!importing" @click="removeLecture">删除…</button>
+        <button class="btn btn-ghost btn-danger" type="button" data-test="lecture-delete" :disabled="!!importing" @click="removeLecture">删除…</button>
       </ToolbarItems>
     <input ref="picker" class="sr-only" type="file" accept=".pdf,.docx,.pptx,.md,.markdown,.txt" tabindex="-1" aria-hidden="true" @change="onPick">
 
